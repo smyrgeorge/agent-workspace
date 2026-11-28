@@ -66,7 +66,7 @@ desk, what they're sent kept in `agent-workspace-test-branches--told'; bd not ru
             (agent-workspace-test-branches--told nil)
             ;; The minimap off (its own tests have it).
             (agent-workspace-minimap nil))
-       (set-frame-size (selected-frame) 220 40)
+       (agent-workspace-test-frame-size 220 40)
        (cl-letf (((symbol-function 'agent-workspace--start)
                   (lambda (agent)
                     (let ((buffer (get-buffer-create (agent-workspace-buffer-name agent))))
@@ -296,7 +296,7 @@ last column a $), however long its agent's state; the GUI's to the edge
 \(doom-pbk.83)."
   (agent-workspace-test-branches "edge"
     (pcase-let ((`(,ken ,_ada) (agent-workspace-test-branches--crew)))
-      (set-frame-size (selected-frame) 150 40)
+      (agent-workspace-test-frame-size 150 40)
       (agent-workspace-open t)
       (agent-workspace--raise-hand ken '(:kind permission :title "npm install --save-dev a-long-package-name"))
       (agent-workspace-branches)

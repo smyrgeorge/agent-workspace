@@ -58,7 +58,7 @@ desk; bd not run (`issues': what it answers, plists of bd's JSON)."
             (agent-workspace-minimap nil))
        (ignore agent-workspace-new-asked)
        ;; Wide enough for the room on the right (its own tests: test-agent-workspace-room.el).
-       (set-frame-size (selected-frame) 220 40)
+       (agent-workspace-test-frame-size 220 40)
        (cl-letf (((symbol-function 'agent-workspace--start)
                   (lambda (agent)
                     (let ((buffer (get-buffer-create (agent-workspace-buffer-name agent))))
@@ -813,7 +813,7 @@ right once the frame is wide; a layout while the minibuffer is open done
 once it closes (doom-pbk.68)."
   (agent-workspace-test-app "drag"
     (agent-workspace-test-app--crew '("ada" "builder") '("ken" "builder") '("sam" "investigator"))
-    (set-frame-size (selected-frame) 142 40)
+    (agent-workspace-test-frame-size 142 40)
     (let ((app (agent-workspace-open t))
           (bars (lambda () (mapcar (lambda (name)
                                      (window-total-height (get-buffer-window (format " *bar · %s · drag*" name))))
@@ -828,7 +828,7 @@ once it closes (doom-pbk.68)."
       (should (equal (funcall bars) '(1 1)))
       ;; The frame widened in 8 steps: one layout, the room on the right.
       (dolist (width '(150 160 170 180 190 200 205 210))
-        (set-frame-size (selected-frame) width 40)
+        (agent-workspace-test-frame-size width 40)
         (agent-workspace--resized-h (selected-frame)))
       (should (= (agent-workspace-test-app--relayouts) 1))
       (let ((room (get-buffer-window (agent-workspace--room-buffer project))))
@@ -1714,7 +1714,7 @@ height as it was (doom-pbk.78)."
   (agent-workspace-test-app "small"
     (agent-workspace-test-app--crew '("ada" "builder") '("ken" "builder") '("sam" "investigator")
                      '("liz" "builder") '("tom" "builder"))
-    (set-frame-size (selected-frame) 80 24)
+    (agent-workspace-test-frame-size 80 24)
     (agent-workspace-open t)
     (let ((height (frame-height)))
       (should (< (window-min-size (frame-root-window)) (window-total-height (frame-root-window))))
@@ -1742,7 +1742,7 @@ the room alone (2) a key away. Lower still: no room at the bottom, the
 pane bigger (doom-pbk.79)."
   (agent-workspace-test-app "small-pane"
     (pcase-let ((`(,ada ,ken ,_sam) (agent-workspace-test-app--crew '("ada" "builder") '("ken" "builder") '("sam" "investigator"))))
-      (set-frame-size (selected-frame) 80 24)
+      (agent-workspace-test-frame-size 80 24)
       (let ((app (agent-workspace-open t)))
         (agent-workspace-layout app)
         (should (= (window-total-width (agent-workspace-test-app--issues-window project)) 24))
@@ -1763,7 +1763,7 @@ pane bigger (doom-pbk.79)."
         (should (> (window-total-width (get-buffer-window (agent-workspace--room-buffer project))) 50))
         (agent-workspace-view-stage)
         ;; Lower: no room at the bottom.
-        (set-frame-size (selected-frame) 80 18)
+        (agent-workspace-test-frame-size 80 18)
         (agent-workspace-layout app)
         (should-not (get-buffer-window (agent-workspace--room-buffer project)))
         (should (>= (window-body-height (get-buffer-window (agent-workspace-agent-buffer ken))) 10))))))
@@ -1931,7 +1931,7 @@ exits, none of their processes left; back in the workspace you came from."
            (log (expand-file-name "awa/quit.log" agent-workspace-test-tmp))
            (process-environment (cons (concat "MOCK_ACP_LOG=" log) process-environment)))
       (ignore-errors (delete-file log))
-      (set-frame-size (selected-frame) 160 40)
+      (agent-workspace-test-frame-size 160 40)
       (cl-letf (((symbol-function 'agent-workspace--issues-refresh) #'ignore)
                 ((symbol-function 'y-or-n-p) (lambda (&rest args) (error "Asked: %S" args))))
         (agent-workspace-test-app--persp

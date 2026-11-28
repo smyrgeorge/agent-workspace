@@ -12,6 +12,8 @@ jobs:
   test:
     name: Emacs ${{ matrix.emacs }}
     runs-on: ubuntu-latest
+    # A run takes 5 minutes or so: one stuck stopped, not waited for 6 hours.
+    timeout-minutes: 30
     # The development snapshot can break on its own: said, not failing the run.
     continue-on-error: ${{ matrix.emacs == 'snapshot' }}
     strategy:

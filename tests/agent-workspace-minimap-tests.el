@@ -54,7 +54,7 @@ the minimap shown (as by default)."
             (agent-workspace--minimap-shown (make-hash-table :test #'equal))
             (agent-workspace--minimap-measured (make-hash-table :test #'eq :weakness 'key))
             (agent-workspace-minimap t))
-       (set-frame-size (selected-frame) 220 40)
+       (agent-workspace-test-frame-size 220 40)
        (cl-letf (((symbol-function 'agent-workspace--start)
                   (lambda (agent)
                     (let ((buffer (get-buffer-create (agent-workspace-buffer-name agent))))
@@ -195,7 +195,7 @@ saying how many rows it needs, nothing changed; hiding it works anywhere
     (with-current-buffer (agent-workspace--issues-buffer project)
       (agent-workspace-minimap-toggle))
     (should-not (agent-workspace-minimap-shown-p project))
-    (set-frame-size (selected-frame) 80 24)
+    (agent-workspace-test-frame-size 80 24)
     (agent-workspace-layout (agent-workspace--app project))
     (with-current-buffer (agent-workspace--issues-buffer project)
       (should (string-match-p "\\`No room for the minimap: it needs 28 rows, the frame has [0-9]+\\'"
@@ -596,7 +596,7 @@ dots; not while the app is left; no redraw waiting once it's closed."
         (should (string-search "README:1" (agent-workspace-test-minimap--text project)))
         ;; Back: drawn as it is now (the frame's size again: a wait in batch
         ;; gives it the terminal's).
-        (set-frame-size (selected-frame) 220 40)
+        (agent-workspace-test-frame-size 220 40)
         (agent-workspace-open t)
         (should (string-search "src/a.el:2" (agent-workspace-test-minimap--text project)))
         (agent-workspace--close-app project)

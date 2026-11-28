@@ -51,7 +51,7 @@ after; agents' sessions plain buffers, at the desk; treemacs stood in for
             (agent-workspace--sidebar-timers (make-hash-table :test #'equal))
             (agent-workspace-minimap nil)
             (agent-workspace-test-sidebar--treemacs nil))
-       (set-frame-size (selected-frame) 160 40)
+       (agent-workspace-test-frame-size 160 40)
        (cl-letf (((symbol-function 'agent-workspace--start)
                   (lambda (agent)
                     (let ((buffer (get-buffer-create (agent-workspace-buffer-name agent))))

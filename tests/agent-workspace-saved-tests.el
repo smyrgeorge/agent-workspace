@@ -52,7 +52,7 @@ tests were written; test-agent-workspace-loops.el tests the default."
             (agent-workspace--crew-kept (make-hash-table :test #'equal))
             (started nil))
        (ignore started)
-       (set-frame-size (selected-frame) 160 40)
+       (agent-workspace-test-frame-size 160 40)
        (cl-letf (((symbol-function 'agent-workspace--start)
                   (lambda (agent)
                     (push (agent-workspace-agent-name agent) started)

@@ -741,29 +741,31 @@ assignee, a list)."
                               (errors (generate-new-buffer " *agent-workspace-bd-errors*" t))
                               (stderr (make-pipe-process :name "agent-workspace-bd-now errors" :buffer errors
                                                          :noquery t :sentinel #'ignore))
-                              ;; Done once its sentinel ran: Emacs reads what
-                              ;; it said first. It's not live as soon as it
-                              ;; exits, maybe before that's read (a busy
-                              ;; machine): bd's answer lost, run again.
+                              ;; Its sentinel not waited for: Emacs runs one
+                              ;; only while no output waits to be read, any
+                              ;; process's, and waiting for one that has
+                              ;; exited reads its own and returns (another's
+                              ;; kept it from running till the deadline).
                               (process (make-process :name "agent-workspace-bd-now" :buffer (current-buffer)
                                                      :command (cons "bd" args)
                                                      :connection-type 'pipe :noquery t :stderr stderr
-                                                     :sentinel (lambda (process _event)
-                                                                 (unless (process-live-p process)
-                                                                   (process-put process 'done t))))))
+                                                     :sentinel #'ignore)))
                          (unwind-protect
                              (progn
-                               ;; Its errors' pipe read too: its end is
-                               ;; known only once both are (one Emacs was
-                               ;; busy for as it exited waited till the
-                               ;; deadline).
-                               (while (and (not (process-get process 'done)) (< (float-time) end))
+                               ;; Its errors' pipe read too as it runs (one
+                               ;; Emacs was busy for as it exited waited
+                               ;; till the deadline).
+                               (while (and (process-live-p process) (< (float-time) end))
                                  (accept-process-output process 0.05)
                                  (when (process-live-p stderr)
                                    (accept-process-output stderr 0)))
                                (if (process-live-p process)
                                    (progn (delete-process process) (cons 'timeout ""))
-                                 ;; Its errors, read to their end.
+                                 ;; It's not live as soon as it exits, maybe
+                                 ;; before what it said is read (a busy
+                                 ;; machine: bd's answer lost, run again):
+                                 ;; read to its end, then its errors.
+                                 (accept-process-output process 0)
                                  (let ((until (+ (float-time) 0.5)))
                                    (while (and (process-live-p stderr) (< (float-time) until))
                                      (accept-process-output stderr 0.05)))

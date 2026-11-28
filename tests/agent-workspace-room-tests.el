@@ -43,7 +43,7 @@ agents' sessions plain buffers; `sent' what they were sent."
             (agent-workspace--apps (make-hash-table :test #'equal))
             (sent nil))
        (ignore sent)
-       (set-frame-size (selected-frame) 220 40)
+       (agent-workspace-test-frame-size 220 40)
        (cl-letf (((symbol-function 'agent-workspace--start)
                   (lambda (agent)
                     (let ((buffer (get-buffer-create (agent-workspace-buffer-name agent))))
@@ -116,7 +116,7 @@ frame; the room alone (2) the whole stage's place, the stage back with 1."
       (agent-workspace-view-stage))
     (should (get-buffer-window (agent-workspace-agent-buffer (agent-workspace-agent "ada" project))))
     ;; A narrower frame: at the bottom.
-    (set-frame-size (selected-frame) 160 40)
+    (agent-workspace-test-frame-size 160 40)
     (agent-workspace-layout (agent-workspace--app project))
     (should (equal (mapcar #'cdr (agent-workspace-test-room--room-windows)) '((110 14) (110 2))))
     (should (= (window-body-height (agent-workspace-test-room--compose-window project)) 1))))
@@ -908,7 +908,7 @@ most."
       (agent-workspace--compose-resized-h (selected-frame))
       (should (> (window-body-height (agent-workspace-test-room--compose-window project)) 3))
       ;; At the bottom (16 rows): half of it at most.
-      (set-frame-size (selected-frame) 160 40)
+      (agent-workspace-test-frame-size 160 40)
       (agent-workspace-layout app)
       (should (= (agent-workspace-test-room--typed project (apply #'concat (make-list 12 "\nline"))) 5))
       (should (equal (mapcar #'cdr (agent-workspace-test-room--room-windows)) '((110 10) (110 6)))))))
@@ -939,7 +939,7 @@ the app opens again, the file trimmed to the last ones kept."
   (agent-workspace-test-with-reset
     (let* ((project (agent-workspace-test-room--project "turn"))
            (default-directory project))
-      (set-frame-size (selected-frame) 220 40)
+      (agent-workspace-test-frame-size 220 40)
       (cl-letf (((symbol-function 'agent-workspace--issues-refresh) #'ignore))
         (unwind-protect
             (let ((ada (agent-workspace-create :role "builder" :name "ada" :kind 'mock)))
@@ -968,7 +968,7 @@ the desk, its crew's app open (`app'); closed after."
   `(agent-workspace-test-with-reset
      (let* ((project (agent-workspace-test-room--project ,name))
             (default-directory project))
-       (set-frame-size (selected-frame) 220 40)
+       (agent-workspace-test-frame-size 220 40)
        (cl-letf (((symbol-function 'agent-workspace--issues-refresh) #'ignore))
          (unwind-protect
              (let ((ada (agent-workspace-create :role "builder" :name "ada" :kind 'mock)))

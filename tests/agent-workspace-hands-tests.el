@@ -53,7 +53,7 @@
             (agent-workspace-test-hands--log (expand-file-name (concat "awh/" ,name ".log") agent-workspace-test-tmp))
             (process-environment (cons (concat "MOCK_ACP_LOG=" agent-workspace-test-hands--log) process-environment)))
        (ignore-errors (delete-file agent-workspace-test-hands--log))
-       (set-frame-size (selected-frame) 220 40)
+       (agent-workspace-test-frame-size 220 40)
        (cl-letf (((symbol-function 'agent-workspace--issues-refresh) #'ignore))
          (unwind-protect
              (let ((ada (agent-workspace-create :role "builder" :name "ada" :kind 'mock))

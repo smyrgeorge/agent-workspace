@@ -61,7 +61,7 @@ written: the default, on, has its own test."
             (agent-workspace--talk (make-hash-table :test #'equal))
             (agent-workspace--messages-waiting (make-hash-table :test #'equal)))
        (ignore-errors (delete-file agent-workspace-test-messages--log))
-       (set-frame-size (selected-frame) 220 40)
+       (agent-workspace-test-frame-size 220 40)
        (cl-letf (((symbol-function 'agent-workspace--issues-refresh) #'ignore))
          (unwind-protect
              (let ,(mapcar (lambda (agent)

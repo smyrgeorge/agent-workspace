@@ -114,6 +114,23 @@
         (with-current-buffer buffer (set-buffer-modified-p nil))
         (kill-buffer buffer)))))
 
+;; ====== THE FRAME'S SIZE ======
+
+(defconst agent-workspace-test-frame-fixed
+  (condition-case err
+      (progn (set-frame-size (selected-frame) 80 25) nil)
+    (error (error-message-string err)))
+  "Why this Emacs can't size its frame in batch mode, or nil.
+Emacs 32's batch frame is a tty's root frame, sized as its terminal:
+`set-frame-size' refuses (Bug#82248).")
+
+(defun agent-workspace-test-frame-size (width height)
+  "The frame WIDTH columns by HEIGHT lines, as a test lays its windows out;
+the test skipped where Emacs can't size it (`agent-workspace-test-frame-fixed')."
+  (when agent-workspace-test-frame-fixed
+    (ert-skip (format "A layout of %sx%s: %s" width height agent-workspace-test-frame-fixed)))
+  (set-frame-size (selected-frame) width height))
+
 (defmacro agent-workspace-test-with-reset (&rest body)
   "BODY from one window on *scratch*, and again after."
   (declare (indent 0))

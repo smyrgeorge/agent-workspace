@@ -231,7 +231,9 @@ changed by hand still isn't written)."
                      (condition-case err
                          (json-parse-string (buffer-string) :object-type 'plist :array-type 'array
                                             :null-object nil :false-object nil)
-                       (json-error (setq not-json (if (integerp (cadr err)) (cadr err) t)) nil)))))
+                       ;; Its line the first number said: (LINE COLUMN
+                       ;; POSITION), Emacs 29's (MESSAGE SOURCE LINE ...).
+                       (json-error (setq not-json (or (seq-find #'integerp (cdr err)) t)) nil)))))
         (cl-flet ((problem (format &rest args)
                     (push (concat (agent-workspace--crew-file-name) ": " (apply #'format format args)) problems)))
           (cond
