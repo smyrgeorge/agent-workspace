@@ -1,0 +1,328 @@
+# Agents
+
+An agent of a crew has a name, a role, a colour and a state. It's an agent-shell session in its own git worktree, on a
+branch of its own for each piece of work. Its role says what it does and may do ([Roles and crews](roles.md)).
+
+## Making one
+
+`c` in the app, or `M-x agent-workspace-new` in the project, makes an agent. It asks for its role (or a crew), then its
+name. The agent gets its worktree and its session starts; then it waits for you, or, if it loops, takes the next ready
+issue of its role.
+
+| Key or command | Action |
+|---|---|
+| `c` | A new agent, or a [crew](roles.md#crews) |
+| `C-u c` | Also ask for its model, permission mode and colour |
+| `c` (on a ready issue) | An agent for that issue |
+| `M-x agent-workspace-new` | A new agent, from the project (the app needn't be open) |
+| `bin/agent-workspace new --role builder [--name ada] [--prompt TEXT]` | A new agent, from the shell ([The command line](command-line.md#new)) |
+
+1. **Its role, or a crew** (`Role or crew:`). Each role is a row, its columns lined up: its icon in its colour, its
+   name, what it does, how many of it run against its maximum, its model (`your default` if it has none), its permission
+   mode (`auto` if it has none), the issues it takes (its labels, then how many the app's issue list has ready for it),
+   the role it hands them to, and the one it replaced. The roles are grouped by where they come from, each group under a
+   divider: [yours, the project's, the starters](roles.md#where-roles-live), then the [crews](roles.md#crews), then the
+   role and crew files left out for a mistake.
+
+   ```
+   ──── local · .agent-shell/agent-workspace/roles ────────────────────────────────────────────────
+   ⚗ tester        my own tests                      2 of 2  your default  auto  test  replaces the project's
+   ──── starters ──────────────────────────────────────────────────────────────────────────────────
+   ⚙ builder       builds what you give it           1 of 4  your default  auto  build ·3 ready  → tester, documenter, reviewer
+   ✎ scribe        writes issues with you            1 of 1  at its max
+   ──── crews ─────────────────────────────────────────────────────────────────────────────────────
+   ⁂ small         write and build; you merge        scribe, builder              nothing to add
+   ⁂ full          write, build, review and merge    scribe, builder, reviewer    + reviewer
+   ⁂ extended      full, with two builders           scribe, builder 2, reviewer  + builder, reviewer
+   ──── left out ──────────────────────────────────────────────────────────────────────────────────
+   ✗ helper        line 3: mode autoo: not one of default, acceptEdits, plan, auto, dontAsk, bypassPermissions
+   ```
+
+   - A role at its maximum is dimmed, says `at its max`, and is refused. So is a crew with nothing to add, and a file
+     left out, which names its file and line.
+   - The role offered first (an issue's) is selected, in its group.
+   - In a narrower minibuffer, the columns on the right go first: the role it replaced, the role it hands to, its
+     labels, its mode, its model. Then what it does is cut. A crew's row loses where it comes from, then its agents;
+     what it would add is cut last.
+   - `c` on a ready issue makes an agent for that issue, claimed for it at once as `t` does, with no crews offered. On
+     any other issue, it makes a plain agent.
+2. **Its name.** Leave it empty and one is made for it from `agent-workspace-names` (`ada`, `grace`, `linus`...), each
+   with an initial no other agent has. With none left, it's its role and a number, `builder-3`. A name is a lowercase
+   letter, then lowercase letters, digits or `-`, 20 characters at most. A name the crew has is refused, including an
+   agent [saved](#the-saved-crew) but not running. A name made for it passes over those a forgotten agent left (its
+   worktree or branch still there).
+
+- With `C-u`, it also asks for the agent's model, permission mode and colour. Its role's are the defaults (its mode is
+  auto, unless its role says).
+- A crew picked asks nothing more: see [Crews](roles.md#crews).
+- If its worktree can't be made, nothing is made, and you're told why. If its session doesn't start, it's stuck, saying
+  why.
+- Made while the crew isn't running (no app open), it's added to the [saved crew](#the-saved-crew), and the others
+  start beside it when the app opens.
+
+From Lisp, `:issue` makes it for an issue. Its worktree goes on the issue's [branch](#its-branches), and the issue is
+its first message ("Work on demo-a1b: ..."):
+
+```elisp
+(agent-workspace-create :role "builder" :name "ada" :issue "demo-a1b" :issue-title "Lexer: string escapes")
+```
+
+## An agent
+
+Each agent has its own session, permission mode, worktree, colour and name.
+
+- **Its session** is an agent-shell session of its role's `kind` (Claude Code by default), in the buffer
+  `ada · builder`. It's told who it is, and that it works with you ([What an agent is told](getting-started.md#what-an-agent-is-told)).
+  Its role's model, tools, denied tools and MCP servers apply. Its environment has its name (`BEADS_ACTOR`,
+  `AGENT_WORKSPACE_AGENT`) and the project's issues (`BEADS_DIR`).
+- **Its permission mode** is Claude Code's auto mode: Claude decides what needs your OK. A role's `mode` changes it for
+  the role's agents, and `e` (or `C-u c`) for one agent. `agent-workspace-permission-mode` sets it for every Claude Code
+  agent (nil: Claude Code's own default). Another kind of agent starts in its own default mode. The agent's line shows
+  its mode.
+- **Its worktree** is `.agent-shell/worktrees/builder-ada`: its role, then its name. It's made with the agent on the
+  branch `agent/ada`, from your checkout's HEAD. Each piece of its work gets a [branch](#its-branches) there. The
+  worktree is kept when the agent stops, so the next start finds its work, on the branch it was on. Renaming the agent
+  or changing its role moves it. It's locked, with the agent's name as the reason (`git worktree list -v`).
+  `.agent-shell/` stays out of git: a crew adds it to the repository's `.git/info/exclude` if no `.gitignore` does.
+- **Its colour** is one of the theme's ANSI colours (`agent-workspace-colours`). By default it's its role's, if that's
+  free, else a free one: none of the crew's, including saved agents not running.
+- **Its name** goes into the issues' history: its `bd` commands run as `ada`.
+
+| Option | Default | What it does |
+|---|---|---|
+| `agent-workspace-permission-mode` | `"auto"` | The permission mode of Claude Code agents; nil: Claude Code's own default |
+| `agent-workspace-worktrees-directory` | `".agent-shell/worktrees"` | Where agents' worktrees go, in their project |
+| `agent-workspace-colours` | blue, magenta, green, yellow, cyan, red, white, black | The colours agents get, in the order a free one is taken |
+| `agent-workspace-names` | `ada`, `grace`, `linus`, `ken`, `margaret`... | The names a new agent gets when you leave its name empty |
+
+## Its states
+
+| State | Means |
+|---|---|
+| waking up | its session is starting |
+| at the desk | it waits for you |
+| working | its turn runs, timed from its start |
+| hand raised | it waits for a permission or an answer: "wants to run npm install" |
+| done, have a look | its turn ended; once you show its session, it's at the desk |
+| napping | it [loops](working-together.md#loops) and no issue is ready for it: "napping: nothing to build" |
+| stuck | an error stopped it |
+| asleep | you stopped it; it stays in the crew |
+| gone home | killed, or its process ended |
+
+A state follows its session's events: it's never polled. It's always shown by its glyph and words, never by colour
+alone.
+
+- A command or a monitor an agent left running in the background can wake it after its turn, with no prompt of yours.
+  It's working then too, and its [loop](working-together.md#loops) and [the inbox](working-together.md#the-inbox)'s
+  events wait for it. Once it stops, it's done (napping again if it loops).
+- Such a turn is over when Claude Code says it ended. Otherwise, it's over once the session has been quiet for 2 minutes
+  with no tool running. That's always the case with another agent, since ACP gives it no way to say so.
+- A subagent's work (Claude Code's) doesn't wake it. Another agent's subagents can't be told apart from it.
+- That turn ends as one of yours does: its reply in the room, and a question it left on its canvas raising its hand. A
+  hand already raised for a question on its canvas stays raised through it.
+
+| Option | Default | What it does |
+|---|---|---|
+| `agent-workspace-quiet-turn` | `120` | Seconds of quiet before a turn the agent started by itself is over |
+
+## Its branches
+
+Each piece of an agent's work gets a branch of its own, in its worktree, made as the work starts. Its line shows the
+branch it's on.
+
+| Key or command | Action |
+|---|---|
+| `d`, or `M-x agent-workspace-review` | A branch's changes in Magit: what it did since it left yours (`main...fix/demo-a1b-…`). Without Magit, as a diff |
+| `M`, or `M-x agent-workspace-merge` | Merge a branch into your checkout. It closes the issue the branch is for, tells the agent and deletes the branch. The agent rests on `agent/ada`, at the result |
+| `b` | Every branch waiting to be merged, in the stage's place ([The branches to merge](the-app.md#the-branches-to-merge)) |
+
+`M-x agent-workspace-review` and `M-x agent-workspace-merge` are there once the agent workspace is loaded (the app
+opened once).
+
+- **An issue** given to it (`t`, the room's `[Give it to ken]`, its [loop](working-together.md#loops), `:issue` as
+  it's made) gets a branch named after its type, id and title: `fix/demo-a1b-minimap-dividers-line-up`. The prefix is
+  `fix/` for a bug, `feat/` for a feature, else the issue's type (`task/`, `chore/`). Then come the title's first 4
+  words, leaving out small ones like "a" or "the".
+  - The branch is made from your checkout's branch as it is then.
+  - An issue given back to the agent finds its branch again, with its work, whatever its words. A branch another agent
+    has is taken from it, if that agent is at rest.
+  - Given while the agent works, the branch comes as the issue starts its next turn.
+- **A prompt of yours** while the agent rests (from the room, `#`, or typed in its session) gets a branch named from its
+  first words (lowercase, an `Area: ` before them dropped, at most 48 characters), such as `fix-the-parser`. It's made
+  where the agent is, with no file changes. A `/` command doesn't get one, nor what the agent is only told (a merge,
+  an event).
+- **Between pieces of work**, the agent rests on `agent/ada`, at your branch's tip. Nothing is merged from it. An agent
+  with work there from before keeps it, and `M` merges it.
+- Each branch is noted as its agent's in the repository's config (`branch.BRANCH.agent-workspace-agent`), so the
+  branches of an agent you forgot are still known as its.
+
+An agent that can't edit gets no branch, and stays on `agent/ada` for a prompt or an issue. That's one whose role denies
+it editing (the scribe, the investigator, the reviewer, the triager, the planner, the designer, security, the profiler,
+the lead), or one in plan mode. An issue's branch that a builder made is still checked out for such an agent: a reviewer
+reviews there.
+
+- An agent whose worktree has uncommitted changes can't take an issue: you're told which branch has them.
+- A branch it leaves holding nothing (a question answered, an investigation) is deleted.
+
+### Merging
+
+- `d` and `M` take the branch the agent is on, or ask which when others of its branches hold work (a looping agent's
+  earlier issues).
+- A merge always makes a merge commit naming the branch, even when it could fast-forward:
+  `Merge branch 'fix/demo-a1b-minimap-dividers-line-up'`.
+- While the agent works, or has uncommitted changes, the branch stays for now, and you're told: `M` again later.
+- A merge that conflicts stops in your checkout, for you to resolve.
+- Merging an issue's branch (`fix/demo-a1b-…`) closes the issue, its reason naming the branch, and the room says so:
+  `merged fix/demo-a1b-… into main: demo-a1b closed`. It doesn't close an issue closed already, a branch of no issue, or
+  a merge stopped on conflicts (close the issue once you've finished it).
+- A reviewer closes the issue of each branch it merges.
+
+| Option | Default | What it does |
+|---|---|---|
+| `agent-workspace-close-on-merge` | `t` | nil: merging a branch closes no issue |
+
+## What you do to one
+
+You can interrupt an agent, kill it, restart it fresh, put it to sleep, wake it, rename it, change its role or recolour
+it. Forgetting it takes it out of the crew.
+
+| Key | Action |
+|---|---|
+| `i` | Interrupt it (its raised hands refused) |
+| `K` | Kill it: it's gone home |
+| `r` | Restart it fresh |
+| `Z` | Put it to sleep, or wake it |
+| `e` | Change its name, colour, role, permission mode or model |
+| `X`, or its `mouse-3` menu | Forget it: out of the crew (asked first) |
+
+- Renaming it moves its worktree and `agent/ada` too. The branches of its work keep their names. It can't take the name
+  of a forgotten agent whose worktree or branch is still there.
+- Renaming it or changing its role can't happen while it works. Its running session starts again, fresh, in its moved
+  worktree.
+- Waking it, or restarting one that isn't running, needs room in its role (its `max`).
+- Killing it gives back the issue you gave it, if that issue is still in progress and assigned to the agent: open and
+  unassigned again.
+- Forgetting it ends its session, gives back the issue you gave it as killing does, and selects the next agent. Its
+  worktree and branches go too when they hold nothing your checkout hasn't. Otherwise, you're shown what they hold
+  (uncommitted changes, and each of its branches with commits not on yours) and asked whether to keep them.
+
+## Its panels
+
+An agent can open [project dashboards](https://github.com/smyrgeorge/agent-ui/blob/main/docs/dashboards.md) and keep
+them open while it works, such as a test watcher or a service's logs (`agent-ui open tests`, from its session). A panel
+it opens runs in its worktree, on its branch's code (its `.agent-ui/dashboards/NAME.el`), and is its own:
+`tests · ada`.
+
+| Key | Action |
+|---|---|
+| `v` | Go into the agent's Agent UI, where its panels are; again, the next view |
+| `q` (in a view) | Close it |
+
+- Two agents opening `tests` get one each, and yours from the main checkout stays yours.
+- They're shown in the agent's pane, with its canvases, never popped up elsewhere. Its line counts them: `◫2`.
+- The agent reads them as data (`agent-ui get --panel tests`). A panel not shown (its agent's pane folded) fetches only
+  when its agent reads it.
+- They share the project's trust: trust the project and its agents' worktrees are trusted too. A panel file changed on
+  an agent's branch is asked about again.
+- They close when the agent is killed, put to sleep or forgotten, and when the crew closes.
+- A renamed agent keeps them: they open again in its moved worktree, under its new name.
+- They're saved with the crew, by name, and open again when it starts again ([The saved crew](#the-saved-crew)).
+
+## Its name on its worktree
+
+- Its worktree is a project of its own, named `demo · ada` (projectile's and project.el's name for it).
+- A file of its worktree shows the agent in its mode line, in its colour: `▌A ada · builder`. A click there selects the
+  agent.
+- A tab bar can start that file's tab with the agent's avatar, `▌A`: `(agent-workspace-tab-prefix BUFFER)` gives it.
+- A worktree left by an agent you've forgotten shows its name dimmed.
+
+## The saved crew
+
+The crew is kept per project on this machine, in `.agent-shell/agent-workspace/crew.json`, beside the room and the
+inbox. It isn't committed. `M-x agent-workspace-open` in a project whose crew isn't running starts every agent in it
+again.
+
+| Key or command | Action |
+|---|---|
+| `M-x agent-workspace-open` | Start the saved crew again |
+| `gR` | Read `crew.json` again, after you edit it |
+
+It keeps:
+
+- each agent's name, role and colour, its model and permission mode when they aren't its role's, and its kind when it
+  isn't Claude Code;
+- whether it's asleep, and whether it [loops](working-together.md#loops);
+- the [panels](#its-panels) it has open, by name, never their data;
+- which agent is selected, whether the minimap is shown, whether its agents may message each other, and the event
+  sources you turned off.
+
+It doesn't keep an agent's session, state, issue or branch. Started again, its worktree is on the branch it was on.
+
+```json
+{
+  "version": 2,
+  "agents": [
+    {
+      "name": "ada",
+      "role": "builder",
+      "colour": "blue",
+      "loop": true,
+      "panels": [
+        "logs",
+        "tests"
+      ]
+    },
+    {
+      "name": "ken",
+      "role": "builder",
+      "colour": "green",
+      "asleep": true
+    }
+  ],
+  "layout": {
+    "view": "stage",
+    "room": "right",
+    "selected": "ada",
+    "open": true,
+    "minimap": true,
+    "talk": "on",
+    "sources_off": []
+  }
+}
+```
+
+- It's written when the crew changes (a panel opened or closed too), as `jq .` prints it, a key a line. It's read as
+  JSON, never run, so scripts can read it too.
+- Closing the crew leaves it as it was, with its agents' panels in it.
+- Started again, every agent is fresh, each in its worktree, with its role as it is now. Its panels open again there,
+  fetched afresh.
+- Asleep agents stay asleep, and their panels open when they wake.
+- Looping agents come back awake and take the next ready issue (asleep, with `agent-workspace-loop` set to nil). The
+  others wait for you.
+- An agent made while the crew isn't running (`M-x agent-workspace-new`, `bin/agent-workspace new` or `crew`) is added
+  to it. The saved agents stay in it, and start beside the new one when the app opens.
+- An agent that can't start (its role is gone, its worktree can't be made) is stuck, saying why, and the others start.
+- A panel whose file is gone is skipped, saying so, and the others open.
+- A wrong agent is left out, and a warning names it: `crew.json: agent 2 (ken): its colour "pink" isn't one of ...`. It
+  stays in the file as it was, for you to mend.
+- A file that isn't JSON, or isn't a crew, is reported, and nothing starts. It's kept as it is until you make an agent.
+- A project's crew runs in one Emacs at a time. Opening it in another Emacs (or making an agent there) is refused,
+  saying which Emacs runs it.
+- After you edit the file, `gR` reads it again. Until then, the crew changing doesn't overwrite your edit, and the room
+  says so.
+- `gR` asks before it starts an agent, forgets one or turns a loop on. It applies a colour, the panels or a loop turned
+  off without asking.
+
+| Option | Default | What it does |
+|---|---|---|
+| `agent-workspace-crew-file` | `".agent-shell/agent-workspace/crew.json"` | The saved crew, in its project |
+
+## Closing a crew
+
+`Q` in the app, killing its workspace, or quitting Emacs stops every agent at once, without asking, even one working or
+with its hand raised. No process of theirs is left running: what hasn't exited after a few seconds is killed. Their
+worktrees and branches stay, and so does the saved crew.
+
+| Option | Default | What it does |
+|---|---|---|
+| `agent-workspace-exit-timeout` | `7` | Seconds a stopped session's processes have to exit, before any left is killed |

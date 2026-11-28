@@ -1,0 +1,82 @@
+name: Feature request
+description: Suggest a new feature or an improvement for Agent workspace.
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for suggesting an improvement. Please describe the problem you are trying to solve
+        as well as the solution you have in mind.
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem / motivation
+      description: What problem are you trying to solve? Why is the current behavior insufficient?
+      placeholder: I want my reviewer to ..., but currently ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: solution
+    attributes:
+      label: Proposed solution
+      description: Describe the feature or change you would like to see. For a role's or crew's new key, sketch its file.
+      placeholder: |
+        ```markdown
+        ---
+        name: reviewer
+        ...
+        ---
+        ```
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: Any alternative solutions or workarounds you have considered or are using (a role's instructions, a hook, a script calling bin/agent-workspace).
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      description: Which part of Agent workspace would this touch?
+      multiple: true
+      options:
+        - Roles and crews (their files, a new key)
+        - Sessions (what an agent is told, its permissions)
+        - The app (its layout, the stage, the bars, the minimap)
+        - The issue list, Beads
+        - The room, messages, raised hands, the inbox
+        - Handing work over, branches, loops
+        - The command line (bin/agent-workspace)
+        - Integration with agent-shell or Agent UI
+        - Documentation
+        - Other / not sure
+
+  - type: dropdown
+    id: breaking
+    attributes:
+      label: Is this a breaking change?
+      description: Would it change how existing roles or crews are read, or how a crew works?
+      options:
+        - "No"
+        - "Yes"
+        - Not sure
+
+  - type: textarea
+    id: additional
+    attributes:
+      label: Additional context
+      description: Links to related issues, screenshots, mockups, or anything else that helps.
+
+  - type: checkboxes
+    id: contribution
+    attributes:
+      label: Contribution
+      options:
+        - label: I am willing to open a pull request for this feature.
+          required: false

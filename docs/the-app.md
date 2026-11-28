@@ -1,0 +1,364 @@
+# The app
+
+A crew runs from one app: the project's issues on the left, with the minimap under them, the stage where the agents
+work in the middle, and the room on the right.
+
+![The crew's app: the issues and the minimap on the left, the stage with an agent's pane open and two folded to bars, the room under them](images/app.png)
+
+## Opening it
+
+| Command or key | What it does |
+|---|---|
+| `M-x agent-workspace-open` | Open the crew of the project you're in. Outside a project, it asks which |
+| `M-x agent-workspace-open-here`, or `C-u M-x agent-workspace-open` | The same, in the window you're in |
+| `c` | A new agent, or a whole [crew](roles.md#crews) |
+| `q` | Leave the app; the crew goes on |
+| `Q` | Close the crew at once |
+
+- With persp-mode on, the app opens in a workspace of its own, `crew · demo`. When another open crew's project has
+  the same folder name, the workspace's name adds the parent folder's: `crew · b/web`. Without persp-mode, it takes
+  the selected frame, and leaving gives you back the windows you had.
+- `agent-workspace-open-here` keeps the workspace you're in, and lays the app out in its frame.
+- The first time, the stage is empty and says so: `c` makes an agent, or a whole crew. A crew saved in the project
+  starts again ([The saved crew](agents.md#the-saved-crew)).
+- A project that isn't a git repository, or has no commit yet, can't have a crew: every agent needs a worktree,
+  branched from a commit. Opening it says why (`agent-workspace-no-crew-function` can offer what would fix it).
+- A project's crew runs in one Emacs at a time. Opening it in another Emacs is refused, saying which Emacs runs it.
+- In a small frame (a terminal's 80x24), the issue list narrows, and the room at the bottom shrinks, or goes (`2`
+  shows it). An agent's pane still opens.
+- When you leave with `q`, the crew goes on. Its lanes show [under treemacs](#the-crew-under-treemacs) while treemacs
+  shows the project, and the mode line shows what needs you. A click there brings you back.
+- A file opened from the app (from an agent's reply, a branch's changes) goes where you came from: the app is left,
+  and the crew goes on.
+- `Q`, or killing the crew's workspace, closes the crew at once, without asking. Every agent exits, and the app's
+  windows, buffers and workspace go. Its worktrees stay, and so does the saved crew.
+
+## The issues
+
+The issues are on the left, grouped by where they stand. Moving onto an issue in progress selects its agent. The
+[minimap](#the-minimap) is under them.
+
+- **In progress:** each with the agent on it.
+- **Ready:** grouped by the role they're for (a role whose labels they have), then by epic. A role nobody in the crew
+  has is flagged. Each epic's heading says how many of its issues are there, and its issues are under it. A subtask
+  goes under its nearest epic, and issues of no epic come last.
+- **Blocked:** grouped by what blocks them. bd's `blocked` status counts too.
+- **Done today:** who closed each, and when.
+- Deferred issues aren't shown, nor bd's pinned and hooked ones.
+- Each issue's type comes before its id: its icon in its colour (`agent-workspace-issue-types`). In a terminal, it's
+  the type's first letter.
+- A long title goes on a second row.
+
+They're read with `bd`, in the background: when the app opens, on `gr`, after an agent's `bd` command, and at the end
+of each turn. A project whose issues Beads doesn't track says so there.
+
+## The stage
+
+The stage is in the middle. Every agent has a pane there, in role order. The selected agent's pane is open, and the
+others are folded to a bar.
+
+- An open pane shows the agent's session. Below it is its
+  [Agent UI](https://github.com/smyrgeorge/agent-ui/blob/main/docs/canvas.md#in-the-sessions-pane), as in any
+  session's pane: its canvas, its other canvases (`ask`, where it asks you things) and its
+  [panels](agents.md#its-panels). They're laid out to use the room, each with a bar naming it.
+- `v` goes into them, and again to the next one. `V` lets Agent UI take the whole pane, the session keeping its last
+  lines; `V` again goes back.
+- A question in Agent UI doesn't take your cursor: the agent raises its hand instead.
+- `q` in a view closes it. A view also goes when the agent clears it, or once you've answered the question on `ask`.
+  With no view left, the session takes the whole pane again.
+- A folded agent's bar shows its avatar, name, role, state and how long it's been working. It shows `↻` while it
+  loops, `✉2` while two events wait for it, and `◫2` when it has two panels open.
+- A bar and an open pane's header line show, first on their right, how full the agent's context is: `20%`. It's green,
+  yellow from 60% and red from 85%, as agent-shell colours it. Hover it for the tokens and cost. It's updated as the
+  agent reports its usage, and shows nothing until it has. Then come its permission mode, its model and its branch.
+- A raised hand tints the line in the warning colour, its options as buttons ([Raised hands](#raised-hands)).
+- In a window under 90 columns, a line keeps only the name, the state, the buttons, the context and the panels.
+- The stage arranges itself: drag a border, or resize the frame, and it's tiled again.
+
+## Keys
+
+The app's keys are plain Emacs bindings in its buffers' maps (`agent-workspace-keymaps`). Every view has the app's
+keys, below, and its own on top: a view's own key wins where both have one. The room's feed, the inbox's view and an
+agent's canvas have keys of their own only.
+
+| Key | Where | Action |
+|---|---|---|
+| `j` / `k` | the issues | The next / previous issue |
+| `RET` (or `l`, `o`) | the issues | Its agent's pane, or the issue (on an epic's heading, the epic) |
+| `t` | the issues | Give the issue to an agent, on a [branch of its own](agents.md#its-branches): now if it's free, after its turn if it's working |
+| `gr` | the issues | Read the issues again |
+| `j` / `k` | a bar | The next / previous agent, the cursor in its pane |
+| `RET` / `TAB` | a bar | Its pane / open or fold it |
+| `j` / `k` | the minimap | The next / previous lane |
+| `RET` / `o` / `d` | the minimap | Its agent's pane / the file it's in, or was last in / its branch's changes |
+| `c` | anywhere | A new agent, or the agents a [crew](roles.md#crews) lacks; on a ready issue, an agent for it |
+| `C-u c` | anywhere | A new agent, asking its model, permission mode and colour too |
+| `i` / `K` / `r` | anywhere | Interrupt it / kill it (gone home) / restart it fresh |
+| `X` | anywhere | [Forget it](agents.md#what-you-do-to-one): out of the crew (asked first) |
+| `Z` | anywhere | Put it to sleep, or wake it |
+| `e` | anywhere | Change its name, colour, role, permission mode or model |
+| `d` / `M` | anywhere | Its [branch](agents.md#its-branches)'s changes / merge its branch |
+| `b` | anywhere | The [branches waiting to be merged](#the-branches-to-merge), in the stage's place (`q` back) |
+| `v` | anywhere | Its Agent UI, the cursor in its first view; there, the next view |
+| `V` | anywhere | Its Agent UI full size, the session keeping its last lines; again: back |
+| `I` | anywhere | Its issue |
+| `L` | anywhere | Its [loop](working-together.md#loops) on or off: once free, it takes the next ready issue by itself |
+| `a` / `A` | anywhere | The next [raised hand](#raised-hands) / answer it |
+| `f` + a letter | anywhere | The agent whose name starts with it |
+| `#` | anywhere | Talk to it in the room |
+| `1` / `2` | anywhere | The stage / the room alone |
+| `m` | anywhere | Show or hide the minimap |
+| `P` | anywhere | Pause the crew's events, or let them go again ([The inbox](working-together.md#the-inbox)) |
+| `T` | anywhere | May its agents message each other: off, ask me, on ([Agents asking each other](working-together.md#agents-asking-each-other)) |
+| `E` | anywhere | The events waiting, in the room's place: reorder, drop, send now, turn a source off |
+| `gr` / `gR` | anywhere | Lay the app out again / read `crew.json` again |
+| `q` / `Q` | anywhere | Leave / close |
+| `?` | anywhere | The keys of where you are (a bar, the issues, the minimap, the room, the branches, the inbox), then the app's |
+
+"Anywhere" is the issues, the bars, the minimap and the branches' view. The agent a key acts on is the one you're on:
+the issue's, the bar's, the lane's, the branch's, else the selected one.
+
+### In an agent's session
+
+The app's keys work in an agent's own session too, after a prefix you bind to `agent-workspace-session-map`:
+
+```elisp
+(with-eval-after-load 'agent-shell
+  (define-key agent-shell-mode-map (kbd "C-c w") agent-workspace-session-map))
+```
+
+| Key | Action |
+|---|---|
+| `C-c w` + a key | The app's key, for this agent |
+| `C-c w ]` / `C-c w [` | The next / previous agent |
+| `C-c w TAB` | Open or fold its pane |
+| `v` / `V` (in its canvas or panels, on the stage) | As in the app |
+| A click on a tab (its canvas or a panel full size) | Show it |
+
+### With the mouse
+
+| Action | What it does |
+|---|---|
+| A click on a bar or a pane's header line | Select its agent |
+| `mouse-3` on a bar or a header line | Its actions |
+| A click on a raised hand's button (the room, a bar, a header line) | Answer it |
+| A click on the mode line's tally | Open its crew's app |
+| A click on an agent's name in the mode line of a file of its worktree | Select it |
+
+### With evil
+
+The package binds no Vim states. To have the app's keys in evil's normal and motion states, over evil's own (`c`, `q`,
+`j`, `k`), bind each view's keys there once they're bound, and type in the compose line in insert state:
+
+```elisp
+(require 'subr-x)                       ; named-let
+
+(defun my/agent-workspace-evil-keys ()
+  "The app's keys in evil's normal and motion states too."
+  (dolist (variable agent-workspace-keymaps)
+    (unless (eq variable 'agent-workspace-compose-mode-map)
+      (let ((map (symbol-value variable)))
+        (named-let walk ((keymap map) (prefix []))
+          (map-keymap-internal
+           (lambda (event binding)
+             (let ((keys (vconcat prefix (vector event))))
+               (cond ((keymapp binding) (walk binding keys))
+                     ((and binding (symbolp binding))
+                      (evil-define-key* '(normal motion) map keys binding)))))
+           keymap)))))
+  (evil-set-initial-state 'agent-workspace-compose-mode 'insert)
+  (evil-define-key* '(normal insert) agent-workspace-compose-mode-map
+    (kbd "RET") #'agent-workspace-compose-send))
+
+(with-eval-after-load 'evil
+  (with-eval-after-load 'agent-workspace-keys
+    (my/agent-workspace-evil-keys)))
+```
+
+## The minimap
+
+The minimap is under the issues. It shows what each agent did over the last 15 minutes, a line each, in the crew's
+order.
+
+```text
+ CREW  15 minutes                         where now
+ ▌A ⚙ ⌕⌕⌕✎✎▶✎✎✎✎▶✎✎✎▶ │ ⚙  src/lexer.el:214
+ ▌K ⚙ ··············· │ ○  at the desk
+ ▌S ⌕ ··⌕⌕⌕✎✎✎▶!!!!!! │ !  wants to use npm ins…
+ ⚠ ada + sam: src/lexer.el
+      -15m    -5m now
+      ⌕ read  ✎ edit  ▶ run  ! asks you
+```
+
+| Key | Action |
+|---|---|
+| `RET` (on an agent's line) | Select its agent |
+| `o` | Open the file it's in, in its worktree at its line (once its turn is over, the one it was last in) |
+| `d` | Its branch's changes |
+| `RET` or `d` (on a `⚠`) | Both agents' changes to that file |
+| `j` / `k` | The next / previous lane |
+| `m` (anywhere in the app) | Show or hide the minimap; the crew keeps your choice |
+
+- Each lane starts with the agent's avatar and its role's icon (`▶` for a role without one). The icon is dimmed with the
+  avatar: waking, asleep, gone home. Hover either for the agent's name and role, `ada · builder`.
+- A cell is a minute. It shows what the agent did most then: asked you, edited, ran a command, or read and searched. `·`
+  means nothing.
+- After the bar comes the agent's state. While it works, the file and line it's in this turn follow. While its hand is
+  raised, what it asks you follows. Otherwise (before its turn touches a file, done, at the desk), its state is in
+  words, dimmed.
+- An agent that did nothing in those minutes has a lane of `·`.
+- `⚠` marks a file changed on two branches, committed there or uncommitted in two worktrees: they'll conflict when you
+  merge. Agents on one branch (a reviewer on its builder's) count as one.
+- An agent's changed files are checked again when its turn ends and when its branch changes. A branch it leaves no
+  longer counts as its.
+- Every cell is one column, so the bars line up from lane to lane. A glyph your font lacks gives way to one it has:
+  JetBrains Mono has no `✎`, so an edit is `±`, and the legend says so.
+- A line too long for the window ends in `…`.
+- The minimap is as tall as its lines, with the axis and legend under them, and half a line of space above and below (a
+  blank line below, in a terminal). With no agents, it's one line: `No agents yet.`
+- Past 10 lanes, the lanes scroll (`j`, `k` or the wheel), and the axis and legend stay under them.
+- It's drawn again as the agents do things, and once a minute while a lane has something, only while it's shown.
+
+| Option | Default | What it does |
+|---|---|---|
+| `agent-workspace-minimap` | `t` | nil hides the minimap in new crews |
+| `agent-workspace-minimap-lines` | `10` | The most lanes shown before they scroll, here and under treemacs |
+| `agent-workspace-activity-minutes` | `15` | The minutes of each agent's activity kept: the lanes' cells |
+
+## The crew under treemacs
+
+Once you've left the app, the minimap shows under treemacs, while treemacs shows the crew's project. It's as wide as
+treemacs, its lines cut to fit. Without treemacs, there's nothing there.
+
+```text
+ CREW · demo          ▶1 !1
+ ▌A ⚙ ⌕⌕⌕✎✎▶✎✎✎✎▶✎✎✎▶ │ ⚙  …el:214
+ ▌S ⌕ ··⌕⌕⌕✎✎✎▶!!!!!! │ !  wants…
+      -15m    -5m now
+      ⌕ read  ✎ edit  ▶ run  ! as…
+```
+
+| Key | Action |
+|---|---|
+| `RET` or a click (on a lane) | Open the app with that agent selected |
+| A click on its header | Open the app |
+| A click on the mode line's tally | Open the app |
+
+- It's as tall as the minimap, and padded alike. It shows at most 10 lanes, then they scroll with the wheel, the axis
+  and legend under them.
+- It goes when treemacs closes or shows another project. It isn't shown in the crew's own frame, where the minimap shows
+  it all.
+- Meanwhile, the mode line of the frames not showing the crew says what needs you: hands raised, done, stuck (`!1 ✓1`).
+  It says nothing while agents only work.
+
+| Option | Default | What it does |
+|---|---|---|
+| `agent-workspace-mode-line-tally` | `needs-you` | `all` counts the working agents too; nil shows nothing |
+| `agent-workspace-sidebar` | `t` | nil keeps the crew from treemacs |
+
+## The room
+
+The room is one chat for the whole crew: a feed of what matters, and below it a compose line that stays in view. It's on
+the right, 78 columns wide, or at the bottom in a frame under 200 columns. `2` shows the room alone, and `1` the stage
+again. Agents don't talk to each other there: only you to them, and them to you.
+
+![The room alone: agents joining, an answer, a raised hand with its buttons, the room's offers to give an issue, the compose line](images/room.png)
+
+| Key | Action |
+|---|---|
+| `RET` | Send (in the compose line); open the line's agent's pane (in the feed) |
+| `TAB` | Complete a `#` name, role or `all` (in the compose line) |
+| `M-p` / `M-n` | Your previous / next message (in the compose line) |
+| `i`, `a` or `#` (in the feed) | Go to the compose line |
+| `F` (in the feed) | Raised hands only, then the selected agent's only, then all |
+| `TAB` / `x` (on a [thread](working-together.md#agents-asking-each-other)) | Fold or unfold it / stop it, or let it go again |
+| `1` / `2`, `gr`, `q` / `Q`, `?` (in the feed) | As anywhere in the app |
+| `#` (in the issues, on a bar, in a session after its prefix) | Talk to the agent you're on |
+
+The feed shows:
+
+- each agent's turns: the first lines of its answers;
+- the issues an agent files, claims, labels, hands on and closes, as the issues show them after its `bd` commands and
+  turns. Your own changes, and what was there when the app opened, aren't shown;
+- the crew's changes: an agent joining, going home, started again, renamed, leaving, stuck;
+- raised hands, with their buttons;
+- your messages: those from the compose line, and those you type in an agent's session or answer on its canvas
+  (`you → ada`, before its answer). One queued while the agent works shows once it's sent;
+- the events from outside and the agents' messages, while they wait and once delivered
+  ([Working together](working-together.md)).
+
+With the cursor on its last line, the feed follows new lines. Anywhere else (scrolled up, a line clicked), it stays put,
+the cursor on the same line.
+
+In the compose line:
+
+- `#ada fix the test` goes to ada, `#builders ...` to the first free builder, and `#all ...` to everyone awake. A
+  message without `#` goes to the selected agent (`→ ada` before it).
+- An agent that's working gets your message after its turn, and the feed says so.
+- A `#` at the start of a message lists the agents (with their role and state), the roles and `all` as soon as it's
+  typed (with Corfu), narrowed as you type. `TAB` completes it. A `#` further on is just text.
+- Typing `#ada `, or taking ada from the list, selects ada.
+- The compose line shows one line of text. When what you write needs more (a long line wrapping, or new lines), it grows
+  into the feed, up to 5 lines or half the room, and scrolls past that. It shrinks back as you delete, and is one line
+  again once the message is sent.
+- A feed following its last line keeps it in view, and resizing the frame or the app keeps the compose line's height.
+
+The feed is kept per project on this machine, in `.agent-shell/agent-workspace/room.jsonl`: its last 500 entries.
+
+| Option | Default | What it does |
+|---|---|---|
+| `agent-workspace-room-side` | `right` | `bottom` puts the room at the bottom in any frame |
+| `agent-workspace-room-width` | `78` | The room's width on the right |
+| `agent-workspace-room-height` | `16` | The room's height at the bottom (less in a low frame) |
+| `agent-workspace-compose-lines` | `1` | The lines of text the compose line shows, at least |
+| `agent-workspace-compose-max-lines` | `5` | The most lines it grows to (half the room at most) |
+| `agent-workspace-room-kept` | `500` | How many of the room's entries are kept, per project |
+
+## Raised hands
+
+When several agents wait for you, you can answer them from one place. A raised hand's options are buttons under it in
+the room, on its agent's bar and on its pane's header line.
+
+| Key | Action |
+|---|---|
+| `a` | The next raised hand, across the crew |
+| `A` | Answer it |
+
+- A permission's options are agent-shell's own: Allow, Always allow, Reject. They're pressed as they are.
+- A question on the agent's canvas (a choice) has its options, answered as its canvas's own Answer button does.
+- Anything else has "Go to it", which opens the agent's pane at the question: its view, with the cursor on it.
+- When you answer from the room, it says what you picked: "→ Allow (you)".
+- A hand answered in its session leaves the room.
+
+## The branches to merge
+
+`b` in the app lists every branch waiting to be merged, in the stage's place. The issues, the minimap and the room
+stay. `q` gives the stage back.
+
+![The branches to merge, in the stage's place: each agent's branch, ahead and behind, whether it merges cleanly, its agent's state](images/branches.png)
+
+```text
+ BRANCHES TO MERGE   demo → main                                        4
+  Agent   Branch                        Ahead Behind  Merges     Now
+▸ ▌K ken  feat/demo-6-tokens-numbers        3      0  cleanly    done, have a look
+  ▌K ken  fix/demo-2-parser-recover         1      4  conflicts  done, have a look
+  ▌A ada  feat/demo-1-strings-escapes       2      0  cleanly    building demo-1
+  ▌M mia  feat/demo-9-comments              1      2  cleanly    forgotten
+```
+
+| Key | Action |
+|---|---|
+| `j` / `k` | The next / previous branch |
+| `RET` | Its commits, in Magit's log (`main..feat/demo-6-…`); without Magit, `git log`'s |
+| `d` / `M` | Its changes / merge it, as on a bar, without asking which; a forgotten agent's branch is deleted once merged |
+| `D` | Delete it, once you say so, after showing its commits; never one an agent is on |
+| `gr` / `q` | Work it out again / the stage again |
+
+- It lists each agent's branches with commits your branch hasn't, in the stage's order, the one it's on first. Then come
+  those kept from agents you've forgotten, dimmed.
+- Each row shows how far the branch is ahead of your branch and behind it, and whether it would merge cleanly or with
+  conflicts. That's worked out with `git merge-tree`, without touching your checkout (git 2.38 or later; with an older
+  git, it says nothing there).
+- It's worked out as it opens, on `gr`, after `RET`, `d`, `M` or `D`, and when an agent's turn ends while it's shown;
+  never on a timer.
+- Merging works as from a bar ([Merging](agents.md#merging)).

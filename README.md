@@ -1,0 +1,227 @@
+# Agent workspace
+
+**A crew of coding agents on one project, run from one app in Emacs.**
+
+Agent workspace has several coding agents work on one project at once, as a **crew**. Each agent has a name, a role, a
+colour and a state, and works in its own git worktree, on a branch of its own for each piece of work, so agents don't
+get in each other's way or touch your checkout. Each is an [agent-shell](https://github.com/xenodium/agent-shell)
+session. Its role, a Markdown file, says what it does and may do. One app shows it all: the project's issues on the
+left, a stage with a pane per agent beside them, and a room where the crew talks to you. Agents take
+ready issues by themselves, hand work on to each other through the issues, and wait for you to merge what they built.
+
+![The crew's app: the issues and the minimap on the left, the stage with an agent's pane open and two folded to bars, the room under them](docs/images/app.png)
+
+> [!NOTE]
+> Agent workspace is young and under active development. Its issues are [Beads](https://github.com/gastownhall/beads)'
+> (`bd`): there are no other issue trackers yet. Expect rough edges, and please
+> [report what you find](https://github.com/smyrgeorge/agent-workspace/issues).
+
+## Features
+
+- **A crew on one project**, each agent with a name, a role, a colour and a state, in one app: the issues, a stage
+  with a pane per agent, and a room.
+- **A worktree per agent, a branch per piece of work**, named after its issue (`fix/demo-a1b-lexer-escapes`). Your
+  checkout stays yours: you review and merge each branch, or the crew's reviewer does.
+- **Roles as Markdown files**: what an agent may do without asking, what it may never do, its model, permission mode,
+  the issues it takes, where its finished work goes, and its instructions. Twelve ship with the package.
+- **Crews as Markdown files**: the agents a crew should have, made at once. Three ship with the package.
+- **Any agent agent-shell runs**: Claude Code by default; Codex, Gemini CLI, OpenCode, Qwen Code, Copilot, Goose and
+  Cursor too.
+- **The project's issues beside the agents**: in progress, ready by role and epic, blocked, done today. `t` gives one
+  to an agent.
+- **Loops**: an agent takes the next ready issue of its role by itself, claimed so two never get the same one, and naps
+  when nothing is left.
+- **Work handed on through issues**: builder, tester, documenter, reviewer, which merges what it approves; changes go
+  back to the builder who made them.
+- **The room**: one chat for the crew. Their answers, their issues, raised hands, and your messages
+  (`#ada fix the test`).
+- **Raised hands answered from one place**: a permission or a question, as buttons, across the crew.
+- **A minimap**: what each agent did, minute by minute, and the files two agents change (a merge conflict later).
+- **Branches to merge**: each with its commits ahead and behind, and whether it merges cleanly, merged with one key.
+- **Agents asking each other**, through an inbox, as data: on, ask you first, or off.
+- **An inbox for events from outside**: a script, CI or a timer sends one, delivered when its agent is free.
+- **A lead**: a role that answers your questions about the crew, and runs it on your word.
+- **Saved crews**, per project, started again as the app opens.
+- **Driven from the shell** with one command, `bin/agent-workspace` (JSON replies): for you, your scripts, and the
+  agents.
+
+## A role
+
+A Markdown file in the project's `.agent-workspace/roles/`:
+
+```markdown
+---
+description: tests built work, reproduces a bug as a failing test
+tools: Read, Grep, Glob, Edit(tests/**), Write(tests/**), Bash(git add:*), Bash(git commit:*), Bash(bd:*)
+deny: Bash(git push:*)
+labels: test
+hands-to: documenter, reviewer
+returns-to: builder
+max: 2
+icon: md-flask ⚗
+verb: testing
+colour: yellow
+---
+Test what the builder built against its issue, then run the whole suite.
+```
+
+Its front matter says what its agents may do, which issues they take (`labels`), and where they hand them when done.
+The text after it is their instructions. The package ships starters: the roles `scribe`, `investigator`, `builder`,
+`reviewer`, `tester`, `documenter`, `triager`, `planner`, `designer`, `security`, `profiler` and `lead`, and the crews
+`small`, `full` and `extended`. Every key: [Roles and crews](docs/roles.md).
+
+## Screenshots
+
+The app, in a frame under 200 columns wide: the issues and the minimap, the stage, the room at the bottom:
+
+![The crew's app: the issues and the minimap on the left, the stage with an agent's pane open and two folded to bars, the room under them](docs/images/app.png)
+
+| The room alone (`2`) | The branches to merge (`b`) |
+|---|---|
+| ![The room alone: agents joining, an answer, a raised hand with its buttons, the room's offers to give an issue, the compose line](docs/images/room.png) | ![The branches to merge, in the stage's place: each agent's branch, ahead and behind, whether it merges cleanly, its agent's state](docs/images/branches.png) |
+
+## Requirements
+
+- Emacs 29.1 or later, running as a server (`M-x server-start`): the command reaches Emacs through `emacsclient`.
+- [agent-shell](https://github.com/xenodium/agent-shell), installed as a dependency.
+- [Agent UI](https://github.com/smyrgeorge/agent-ui), not on MELPA yet: install it from GitHub first.
+- `git`, and [Beads](https://github.com/gastownhall/beads)' `bd` for the crew's issues.
+- An agent agent-shell runs: Claude Code by default.
+
+## Install
+
+Agent workspace and Agent UI aren't on MELPA yet. Install both from GitHub.
+
+With `package-vc` (Emacs 29+):
+
+```elisp
+(package-vc-install "https://github.com/smyrgeorge/agent-ui")
+(package-vc-install "https://github.com/smyrgeorge/agent-workspace")
+```
+
+With `use-package` (Emacs 30+):
+
+```elisp
+(use-package agent-ui
+  :vc (:url "https://github.com/smyrgeorge/agent-ui" :rev :newest)
+  :config (agent-ui-mode 1))
+
+(use-package agent-workspace
+  :vc (:url "https://github.com/smyrgeorge/agent-workspace" :rev :newest)
+  :config
+  (server-start)
+  (agent-workspace-mode 1))
+```
+
+With [straight.el](https://github.com/radian-software/straight.el):
+
+```elisp
+(straight-use-package
+ '(agent-ui :host github :repo "smyrgeorge/agent-ui"
+            :files (:defaults "bin" "skills" "assets")))
+(straight-use-package
+ '(agent-workspace :host github :repo "smyrgeorge/agent-workspace"
+                   :files (:defaults "bin" "starters")))
+```
+
+With Doom Emacs, in `packages.el`:
+
+```elisp
+(package! agent-ui
+  :recipe (:host github :repo "smyrgeorge/agent-ui"
+           :files (:defaults "bin" "skills" "assets")))
+(package! agent-workspace
+  :recipe (:host github :repo "smyrgeorge/agent-workspace"
+           :files (:defaults "bin" "starters")))
+```
+
+The package needs its `bin/` and `starters/` folders, not only its Lisp files: keep them in your recipe's `:files`.
+
+## Setup
+
+```elisp
+(require 'agent-workspace)
+(server-start)            ; bin/agent-workspace reaches Emacs through it
+(agent-workspace-mode 1)
+```
+
+`agent-workspace-mode` ties the agent workspace to Emacs. A crew's agent is told what it is as its session starts, the
+app's buffers are shown where they belong, its agents' canvases and panels go on their panes, and the crews' agents
+stop as Emacs quits. Only `agent-workspace.el` loads with Emacs: the rest loads the first time you use it. Turn on
+Agent UI too (`(agent-ui-mode 1)`, see [its setup](https://github.com/smyrgeorge/agent-ui#setup)), so the agents get
+their canvases.
+
+The app's keys are plain Emacs bindings in its buffers. In an agent's own session, the same keys work after a prefix
+you bind:
+
+```elisp
+(with-eval-after-load 'agent-shell
+  (define-key agent-shell-mode-map (kbd "C-c w") agent-workspace-session-map))
+```
+
+Then, in a git repository with a commit, `M-x agent-workspace-open` opens its crew's app. The stage is empty the
+first time: `c` makes an agent, or a whole crew. [Getting started](docs/getting-started.md) goes through a first crew.
+
+## Try it from a shell
+
+The command is `bin/agent-workspace` in the package's folder (its full path is in `agent-workspace-command`). Any shell
+in a project can use it while Emacs runs its server:
+
+```sh
+alias agent-workspace="$(emacsclient --eval 'agent-workspace-command' | tr -d '"')"
+
+agent-workspace crew full                       # the agents the crew file full has, made: ada, grace, linus
+agent-workspace new --role tester --name ken    # one more agent
+agent-workspace status                          # the crew as it is
+agent-workspace give demo-a1b --to grace        # an issue given to grace, as t does
+agent-workspace send --to grace --from ci "The build broke on main"   # an event, delivered when she's free
+```
+
+Every reply is JSON: `{"ok":true,...}`, or `{"ok":false,"error":"..."}` saying what's wrong.
+[The command line](docs/command-line.md) has every operation.
+
+## How it works
+
+Emacs runs each agent as an agent-shell session in its own worktree, `.agent-shell/worktrees/ROLE-NAME`, and follows
+its session's events: its state is never polled. The issues come from `bd`, in the background, again after each
+agent's `bd` command and at the end of each turn. An agent works on the branch made for its issue, claims and hands on
+issues with `bd` as itself, and sees its crew and messages another with `bin/agent-workspace`. Emacs tells which agent
+ran a command by its processes, not by what its shell says. The crew is saved per project in
+`.agent-shell/agent-workspace/crew.json`, beside its room and its inbox, never committed.
+
+## Documentation
+
+- [Getting started](docs/getting-started.md)
+- [The app](docs/the-app.md): opening it, the issues, the stage, the keys, the minimap, the crew under treemacs, the
+  room, raised hands, the branches to merge
+- [Agents](docs/agents.md): making one, its worktree, its states, its branches, what you do to one, its panels, the
+  saved crew
+- [Roles and crews](docs/roles.md): role files, the starters, crew files, agents other than Claude Code
+- [Working together](docs/working-together.md): loops, work handed on through issues, agents asking each other, the
+  lead, the inbox
+- [The command line](docs/command-line.md)
+- [Customization](docs/customization.md), [the Emacs Lisp interface](docs/lisp.md)
+
+## Development
+
+```sh
+make deps        # clone the dependencies into .deps/
+make compile     # byte-compile, warnings as errors
+make lint        # package-lint and checkdoc
+make test        # the unit tests, in emacs -Q (git and bd on PATH; without bd, those that need it are skipped)
+make AGENT_UI=~/dev/agent-ui test   # against a working copy of Agent UI
+make melpazoid   # the checks MELPA's reviewers run (scripts/melpazoid.sh: Docker; Agent UI installed first)
+scripts/release.sh   # a release: agent-workspace.el's version tagged (vX.Y.Z) and pushed, checked first
+```
+
+The screenshots in this README are made by a script, `scripts/media.sh` (macOS: it uses `screencapture`):
+
+```sh
+make media-deps   # the dependencies, and doom-themes for the look
+make media        # every screenshot, into docs/images/
+scripts/media.sh room branches   # only those
+```
+
+## License
+
+GPL-3.0-or-later. See [LICENSE](LICENSE).

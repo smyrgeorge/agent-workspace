@@ -1,0 +1,238 @@
+# The command line
+
+`bin/agent-workspace`, in the package's folder (`agent-workspace-command`), shows the crew of the project it's run in
+and runs it: it makes agents, gives them issues, sends them events, wakes them, puts them to sleep, turns their loops on
+and off. It's for you, your scripts, and the crew's agents: an agent sees its crew and messages another with it, and a
+lead runs the crew with it. It reaches Emacs through `emacsclient`, and Emacs does the work: each call is one quick
+round trip, its reply JSON on stdout.
+
+The examples call it `agent-workspace`. To have it by that name in a shell:
+
+```sh
+alias agent-workspace="$(emacsclient --eval 'agent-workspace-command' | tr -d '"')"
+```
+
+An agent's roles may name it `{command}`: its full path, filled in as the agent's session starts
+([What it may name](roles.md#what-it-may-name)).
+
+The project is the git repository of the folder it's run in: its main checkout, from one of its worktrees too. The
+crew needn't be open in the app: an agent made from the shell then goes in the [saved crew](agents.md#the-saved-crew),
+and starts with the others when the app opens.
+
+## Operations
+
+```sh
+agent-workspace new --role builder                  # a new agent, a name made for it
+agent-workspace new --role investigator --name sam --prompt "Look into demo-a1b"
+agent-workspace crew full                           # the agents of the crew file full the crew lacks
+agent-workspace send --to ada --from ci "The build broke on main"
+agent-workspace send --to '#builder' --from cron - < triage.txt   # a role's first free agent; - reads stdin
+agent-workspace status                              # the crew as it is
+agent-workspace give demo-a1b --to grace            # as t: claimed as grace, sent now or after her turn
+agent-workspace sleep linus                         # as Z on an awake agent
+agent-workspace wake linus                          # as Z on an agent asleep or gone home
+agent-workspace loop linus on                       # as L; off turns it off
+```
+
+| Operation | Arguments | What it does |
+|---|---|---|
+| `new` | `--role ROLE [--name NAME] [--prompt TEXT]` | Makes an agent: its worktree, its session; NAME left out, one is made for it; TEXT its first message |
+| `crew` | `NAME` | Makes the agents the crew file NAME has that the crew lacks |
+| `send` | `--to NAME\|#ROLE\|#all [--from SOURCE] TEXT\|-` | An event for an agent, a role's first free agent or every agent; from an agent's session, its message |
+| `status` | | The crew as it is |
+| `give` | `ISSUE --to NAME` | Gives the issue to the agent, as `t` does |
+| `wake` | `NAME` | Wakes the agent (asleep or gone home): a fresh session |
+| `sleep` | `NAME` | Puts the agent to sleep, as `Z` does |
+| `loop` | `NAME on\|off` | Turns its loop on or off, as `L` does |
+
+A TEXT of `-` is read from stdin; after `--`, the rest is the text. `--to #builder` needs quoting in a shell, where `#`
+starts a comment: `--to '#builder'`. Options also take `--option=VALUE`. `agent-workspace --help` prints the command's
+own summary.
+
+## Replies and exit statuses
+
+The reply is JSON on stdout, errors included:
+
+| Reply | Meaning |
+|---|---|
+| `{"ok": true, ...}` | Done. |
+| `{"ok": false, "error": "No agent ken in this crew"}` | Not done, and why. |
+
+| Status | Meaning |
+|---|---|
+| `0` | Done. |
+| `1` | Not done; the reply says why. |
+| `2` | A wrong use: an unknown operation, a missing or extra argument. |
+| `3` | No Emacs to talk to: no server answered, or Emacs runs without the agent workspace (`(require 'agent-workspace)`). |
+
+In a folder whose project can have no crew, every operation is refused, saying why: `No crew here: not a git
+repository: every agent works in a git worktree of its own`.
+
+## new
+
+```sh
+agent-workspace new --role ROLE [--name NAME] [--prompt TEXT]
+```
+
+Makes an agent of ROLE, as `c` does ([Making one](agents.md#making-one)): its worktree, then its session. NAME left
+out, one is made for it from `agent-workspace-names`. TEXT, if given, is its first message, sent once it's ready.
+
+```json
+{"ok": true, "name": "ada", "role": "builder",
+ "worktree": "/home/you/src/demo/.agent-shell/worktrees/builder-ada", "branch": "agent/ada", "state": "waking"}
+```
+
+It's refused for a role that isn't one of the project's, or that's at its `max`, and for a name the crew has. If its
+worktree can't be made, nothing is made. If its session doesn't start, it's made, and stuck: `"state": "stuck"`.
+`branch` is null when none is checked out.
+
+## crew
+
+```sh
+agent-workspace crew NAME
+```
+
+Makes the agents the crew file NAME has that the crew lacks, as picking it in `c`'s menu does
+([Crews](roles.md#crews)): none if it lacks nothing.
+
+```json
+{"ok": true,
+ "made": [{"name": "grace", "role": "builder", "worktree": "...", "branch": "agent/grace", "state": "waking"},
+          {"name": "linus", "role": "reviewer", "worktree": "...", "branch": "agent/linus", "state": "waking"}],
+ "failed": [{"role": "reviewer", "error": "..."}]}
+```
+
+`failed` is there only when an agent couldn't be made (its worktree). An unknown crew is refused, naming the crews
+there are: `No crew fast: small, full, extended`. A crew file left out for a mistake is refused, saying which.
+
+## send
+
+```sh
+agent-workspace send --to NAME|#ROLE|#all [--from SOURCE] TEXT|-
+```
+
+From your shell or a script: an event for an agent, a role's first free agent (`#builder`), or every agent (`#all`, a
+copy each), from SOURCE (default `shell`). It's queued and delivered when its agent is free, as data, never
+instructions ([The inbox](working-together.md#the-inbox)).
+
+```json
+{"ok": true, "events": [{"id": 12, "to": "ada", "state": "queued"}]}
+```
+
+An event's `state` is `queued`, or `delivered` when its agent was free at once. It's refused while events from outside
+are off (`agent-workspace-outside-events`), for a role nobody in the crew has, and past a source's or an agent's limit.
+A SOURCE is named with letters, digits, `.`, `_` and `-`. The copy for an agent you turned SOURCE off for is dropped,
+said in the room, and left out of `events`.
+
+From an agent's session, `send` is that agent's message to another one
+([Agents asking each other](working-together.md#agents-asking-each-other)). It takes no `--from` (refused, saying
+so). Its event's `state` is `waiting` while the crew asks for your OK. It's refused while agents may not talk
+(`agent-workspace-agents-talk`, or `T` off), on a stopped thread, and past the agent's limit.
+
+## status
+
+```sh
+agent-workspace status
+```
+
+The crew as it is. It works from any shell, an agent's too.
+
+```json
+{"ok": true, "project": "/home/you/src/demo",
+ "agents": [{"name": "ada", "role": "builder", "state": "working", "words": "building demo-a1b", "time": "4m",
+             "loop": true, "issue": "demo-a1b", "issue_title": "Lexer: string escapes",
+             "branch": "feat/demo-a1b-lexer-string-escapes",
+             "worktree": "/home/you/src/demo/.agent-shell/worktrees/builder-ada",
+             "changed": ["src/lexer.el", "tests/lexer-test.el"], "asking": null, "events": 0},
+            {"name": "sam", "role": "investigator", "state": "hand", "words": "wants to run npm install", ...,
+             "asking": {"kind": "permission", "title": "npm install", "words": "wants to run npm install"}}],
+ "conflicts": [{"file": "src/lexer.el", "agents": ["ada", "sam"]}],
+ "offers": [{"issue": "demo-3", "title": "Parser: recover", "to": "ken", "role": "builder"}],
+ "talk": "on"}
+```
+
+| Key | What |
+|---|---|
+| `state` | `waking`, `desk` (at the desk), `working`, `hand` (hand raised), `done`, `nap` (napping), `stuck`, `asleep`, `home` (gone home) |
+| `words` | Its state as its bar says it |
+| `time` | How long its turn has run (`"4m"`, `"1h 12m"`), or null |
+| `loop` | Whether it loops |
+| `issue`, `issue_title` | The issue it works on, or null |
+| `branch`, `worktree` | The branch its worktree is on, and its worktree |
+| `changed` | The files it changed: its branch's and uncommitted |
+| `asking` | Its raised hand, or null: `kind` (`permission`, `question`...), `title`, `words` |
+| `events` | How many events wait for it |
+| `conflicts` | The files changed on two branches or more, and by whom: the minimap's `⚠` |
+| `offers` | The room's offers still standing: an issue ready for a role, and its free agent |
+| `talk` | Whether agents may message each other now: `on`, `ask` or `off` |
+
+## give
+
+```sh
+agent-workspace give ISSUE --to NAME
+```
+
+Gives ISSUE to the agent NAME, as `t` does: claimed in `bd` as the agent, its branch opened in its worktree, and
+`Work on ISSUE: TITLE` sent now, or after its turn if it's working.
+
+```json
+{"ok": true, "name": "grace", "role": "builder", "worktree": "...", "branch": "feat/demo-a1b-lexer-string-escapes",
+ "state": "working", "issue": "demo-a1b", "prompt": "sent"}
+```
+
+`prompt` is `sent`, or `queued` after its turn. It's refused, giving nothing, for an issue `bd` doesn't know, a closed
+issue or an epic, another agent's issue, an agent asleep or gone home, an agent whose worktree has uncommitted changes,
+and in a project whose issues Beads doesn't track.
+
+## wake, sleep
+
+```sh
+agent-workspace wake NAME    # -> {"ok": true, "name": "linus", "role": "reviewer", ..., "state": "waking"}
+agent-workspace sleep NAME   # -> {"ok": true, "name": "linus", "role": "reviewer", ..., "state": "asleep"}
+```
+
+- `wake` wakes an agent asleep or gone home, with a fresh session, as `Z` does. It's refused for an awake agent, and
+  when its role is at its `max`.
+- `sleep` stops an awake agent's session, as `Z` does: it stays in the crew. It's refused for one not running, and for
+  the lead asking it of itself (its session would end with its command).
+
+## loop
+
+```sh
+agent-workspace loop NAME on|off   # -> {"ok": true, "name": "linus", ..., "loop": true}
+```
+
+Turns the agent's loop on or off, as `L` does ([Loops](working-together.md#loops)). It's refused for a role with no
+labels, and in a project whose issues Beads doesn't track. The room says it only if it changed.
+
+## In the room
+
+`give`, `wake`, `sleep` and `loop` are said in the room, with who did them: the agent that ran them, or `shell` for
+yours and your scripts'. `shell gave demo-a1b to grace`, `max woke linus`, `max turned linus's loop on`.
+
+## From an agent's session
+
+Emacs knows a request from an agent's session by its processes: the agent whose session's process is an ancestor of the
+command's, whatever its shell's `AGENT_WORKSPACE_AGENT` says. Elsewhere (your shell, a script, your terminal in an
+agent's worktree), that variable's word is taken. Such an agent:
+
+- may run `status`, and `send` (its own message);
+- is refused `give`, `wake`, `sleep`, `loop`, `new` and `crew` unless its role leads (`leads: true`): `only a lead runs
+  the crew: ada's role, builder, doesn't lead` ([The lead](working-together.md#the-lead)).
+
+## Environment
+
+| Variable | What it does |
+|---|---|
+| `EMACSCLIENT` | The client the command runs (default `emacsclient`). Set it when `emacsclient` isn't on the `PATH`. |
+| `EMACS_SOCKET_NAME` | The server `emacsclient` talks to, when it isn't the default one. |
+| `TMPDIR` | Where the command writes its request for Emacs (default `/tmp`). |
+| `AGENT_WORKSPACE_AGENT` | Who asks, outside an agent's session: an agent's name (set in every agent's session). |
+
+On Linux, run outside a desktop session (cron: no `XDG_RUNTIME_DIR`, no `EMACS_SOCKET_NAME`), it finds a desktop Emacs's
+server in `/run/user/UID/emacs/server`, where `emacsclient` alone wouldn't look.
+
+Emacs answers each request through its server, so it must run one (`M-x server-start`). Without one, the command fails
+with exit status 3 and says so; it says so too when Emacs runs but the agent workspace isn't loaded. The request is
+written to a temporary folder that Emacs reads, so nothing of it is quoted into Lisp. The first request loads the agent
+workspace's parts.

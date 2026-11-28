@@ -1,0 +1,225 @@
+# Working together
+
+A crew's agents work on the project's issues by themselves, hand the work on to each other through those issues, and
+ask each other questions. An agent always works with you: the others, and events from outside, only while you let them
+(`agent-workspace-agents-talk`, `agent-workspace-outside-events`).
+
+## Loops
+
+An agent can work through the project's issues by itself. A new agent whose role has `labels` (a builder, a reviewer)
+loops from the start, in a project whose issues Beads tracks. An agent whose role has none (a scribe) doesn't.
+
+| Key or command | Action |
+|---|---|
+| `L` | Turn the agent's loop off, or on again |
+| `bin/agent-workspace loop NAME on` / `off` | The same, from the shell |
+
+- The room says so as a looping agent joins. Its bar shows `↻` while it loops.
+- Once free, a looping agent takes the next issue: one you gave it first (`t`), then one handed back to it, else the
+  next ready one its role's `labels` say, the highest priority first.
+- It claims the issue as itself (`bd ready --claim`), so two looping agents never get the same one.
+- Its session starts again for each issue, with a fresh context, on the issue's [branch](agents.md#its-branches). It
+  gets the issue as `t` gives it: "Work on demo-a1b: ...".
+- It's free once its turn has ended and its issue is closed or handed over. A turn that ends with its issue still in
+  progress is done, for you to look at, and the agent waits. Close the issue (or tell it to) and it takes the next. A
+  raised hand waits for you too.
+- When no issue is left, it naps: `☾ napping: nothing to build`. The room says so once (and
+  `agent-workspace-nap-functions` are called). It wakes when an issue for it comes: it looks when the project's
+  `.beads` changes, and every 5 minutes. A look that finds nothing says nothing. A message to a napping agent starts a
+  turn, and it naps again after, quietly, if nothing came.
+- It tries again 30 seconds later, with the same issue in its session, if its turn stops on an error, its session
+  doesn't start, `bd` fails, or its worktree has uncommitted changes (no issue is claimed then).
+- After 3 failures in a row it stops: stuck, saying why. A turn that ends without an error resets the count. `r`, `Z` or
+  `L` start it again.
+- Its loop is kept in the [saved crew](agents.md#the-saved-crew). A crew started again brings a looping agent back
+  awake, and it takes the next ready issue. One you put to sleep (`Z`) stays asleep.
+- A role without `labels` has no issues to take, and a project without Beads has none either: their agents can't loop.
+- If a role's labels go while its agents loop (its file saved mid-edit, or missing on the branch checked out), they
+  pause, saying so, until the labels are back.
+
+| Option | Default | What it does |
+|---|---|---|
+| `agent-workspace-loop` | `t` | nil: loops wait for you. A new agent starts with its loop off (`L` turns it on), and a crew started again brings a looping agent back asleep: wake it (`Z`) and it loops |
+| `agent-workspace-loop-check` | `5` | Minutes between looks at the issues, for a napping agent; nil: none |
+| `agent-workspace-loop-retry` | `30` | Seconds before trying again after a failure |
+| `agent-workspace-loop-failures` | `3` | Failures in a row before it stops, stuck |
+
+## Work handed on through issues
+
+The work moves between roles through the project's issues. The starters hand it along one chain, skipping a role the
+crew has none of.
+
+```text
+ investigator ─▶ builder ─▶ tester ─▶ documenter ─▶ reviewer ─▶ merged
+                    ▲          │                       │
+                    └──────────┴───────────────────────┘
+                     changes asked, a test or the suite failing
+```
+
+| Key | Action |
+|---|---|
+| `t` (on an issue) | Give it to an agent |
+| `[Give it to ken]` (in the room) | Take the room's offer |
+
+- The tester checks the builder's tests against the issue and runs the whole suite. The documenter documents what users
+  see. Either one, with nothing to do, says so in the issue and hands it on.
+- An investigator's findings, and a designer's, security's or a profiler's, go to the builders.
+- Work going back goes to the builder who made it.
+- A reviewer merges what it approves. It tries the merge in a worktree of its own and runs the whole suite there. Then
+  it merges into the main branch without asking you, closes the issue, and never pushes. A merge that conflicts, or a
+  suite that fails, goes back to the builder, and you're told.
+
+A role's file says where its work goes ([A role file](roles.md#a-role-file)):
+
+- `hands-to:` names where its finished issues go: roles in order. The first one the crew has an agent of (awake or
+  asleep) takes them, so a crew missing a role skips it. With none of them, the agent tells you it's done.
+- `hands-to: any` is for a role that routes issues, such as a triager or a planner. It picks among the roles with
+  labels the crew has.
+- `returns-to:` says where work goes back (changes asked, a test failing): to the one who made it.
+- Every agent is told the project's roles and their labels. An agent checks the crew as it hands an issue on
+  (`bin/agent-workspace status`), so agents made or forgotten while it works count.
+
+How an issue is handed on:
+
+- The agent changes the issue's labels from its role's (all of them) to the next role's. It leaves the issue open and
+  unassigned, or assigned to the one it goes back to, and writes what they need in its notes.
+- It does this with `bd`, as itself, so Beads' history says who did what.
+- The room says each hand-over: `◆ handed demo-3 to the builders`.
+- When an issue is ready for a role and one of its agents is free, the room offers it once:
+  `demo-3 is ready for the builders: ken is free`, with `[Give it to ken]`. An agent that loops takes it itself, and
+  isn't offered it.
+- Two agents claiming one issue at once never both get it: bd's claim is atomic.
+- An issue you give (`t`, `[Give it to ken]`) is claimed for its agent at once, so no loop takes it while that agent
+  finishes its turn. An issue another agent already has isn't given.
+- An issue handed back to an agent (a reviewer's changes) is offered to that agent once it's free:
+  `demo-3 is back for ken, free now`.
+
+With `agent-workspace-agents-talk` set to nil, nothing is handed on. An agent whose role hands on is told to leave the
+issue as it is and tell you which role is next ("next: the testers"), for you to give it on with `t`. The room still
+offers a ready issue, for you to give.
+
+## Agents asking each other
+
+Issues carry the work between agents; a message is for a question. An agent sends one from its shell, to another agent
+or to a role's first free agent (`#reviewer`). `T` in the app says whether agents may message each other.
+
+| Key or command | Action |
+|---|---|
+| `bin/agent-workspace send --to ken "What does the lexer return?"` | An agent asks another one (from its session) |
+| `T` | Whether agents may message each other: on, ask me, off |
+| `[Send]` / `[Edit]` / `[Drop]` (in the room) | A message waiting for your OK |
+| `[Answer]` (on a message) | Answer its sender yourself, instead of the agent it was for |
+| `TAB` (on a thread) | Fold it to its first line, or unfold it |
+| `x` (on a thread) | Stop it, or let it go again |
+
+`T`'s settings, kept in `crew.json`:
+
+- **On**, at first (`agent-workspace-talk`): a message is sent at once.
+- **Ask me**: each message waits in the room, `ada → ken`, for `[Send]`, `[Edit]` or `[Drop]`. A crew whose `crew.json`
+  says ask keeps asking until `T` changes it. While it asks, a role's `talks-to: reviewer` lets its agents message
+  reviewers without your OK.
+- **Off**: a message is refused, and the agent is told so.
+
+How a message goes:
+
+- A message sent goes through [the inbox](#the-inbox). It waits until its agent is free, and never wakes one asleep.
+- The agent is told the message comes from the sender, as data and not your instructions. Its turn runs in the agent's
+  own mode, as an event's does (`agent-workspace-event-mode`).
+- The reply goes back to the sender the same way, as an answer. An answer gets no reply.
+- In the room, each exchange between two agents is a thread, with the issue the sender is on (`ada → ken … · demo-1`).
+- A thread waits for your OK after 5 messages without you, and an agent sends at most 10 messages an hour.
+- `x` stops a thread: its waiting messages are dropped, and the agents can't send more until `x` again. The sender is
+  told.
+- When Emacs starts again, a thread you stopped stays stopped, and a message waiting for your OK still waits
+  (`.agent-shell/agent-workspace/messages.json`).
+- Each agent is told its crew (all of it, for a crew made at once or started again from `crew.json`), where to see it as
+  it changes, and how to message. It's told which roles it may message without your OK, and never to wait for an answer.
+- An agent's `send` is always its own message: Emacs tells which agent's session ran the command, and refuses its
+  `--from`. It can't get round `T`, a stopped thread or its limit.
+- With `agent-workspace-agents-talk` set to nil, a message is refused whatever `T` says (`crew.json` keeps it), and
+  `T` says so. Agents aren't told about messages, and those queued before wait, not delivered.
+
+| Option | Default | What it does |
+|---|---|---|
+| `agent-workspace-talk` | `on` | A new crew's setting: `on`, `ask` or `off` |
+| `agent-workspace-thread-pause` | `5` | A thread waits for your OK after this many messages without you |
+| `agent-workspace-message-limit` | `10` | The most messages an agent sends an hour |
+| `agent-workspace-agents-talk` | `t` | nil: agents never message each other or hand work on |
+
+## The lead
+
+The lead answers your questions about the crew, and runs it when you tell it to. A crew has one at most.
+
+| Key | Action |
+|---|---|
+| `c`, then lead | Add the crew's lead |
+| `#` and its name, in the room | Ask it something, or tell it what to do |
+
+- Ask it why linus takes no review, why the agents sleep, or what the minimap's ⚠ means. It reads
+  `bin/agent-workspace status`, the issues and the room, and says why ("linus is asleep, and his loop is off").
+- Tell it what to do and it does it from its shell. It gives an issue to an agent, wakes an agent or puts it to sleep,
+  turns its loop on or off, or messages one. It doesn't ask your OK for each, since you asked.
+- The room says each action as the lead's: `max turned linus's loop on`, `max woke linus`.
+- Its messages go as `T` says, as any agent's: at once, or each waiting for your OK while the crew asks.
+- It acts only on your word. It never starts work by itself, doesn't watch the room, and doesn't loop. It has no labels,
+  so `L` is refused.
+- It can't edit and writes no issues. New work is the scribe's, and it sends you there.
+- When you ask, it moves an issue on or back, changing its labels from one role's to another's.
+- It can't put itself to sleep.
+
+Its role has `leads: true`: from an agent's session, `bin/agent-workspace give`, `wake`, `sleep`, `loop`, `new` and
+`crew` work only for an agent whose role leads. Another agent gets `only a lead runs the crew`
+([The command line](command-line.md#from-an-agents-session)).
+
+## The inbox
+
+Scripts, CI or a timer can send the crew an event. An event waits until its agent is free, then it's delivered as data
+from its source.
+
+| Key or command | Action |
+|---|---|
+| `bin/agent-workspace send --to ada --from ci "The build broke"` | Send an event ([The command line](command-line.md#send)) |
+| `[Send now]` / `[Drop]` (in the room) | Deliver a waiting event now / drop it |
+| `P` | Pause every event, or let them go again |
+| `E` | The events waiting, in the room's place |
+
+In `E`'s list:
+
+| Key | Action |
+|---|---|
+| `RET` | Send it now |
+| `d` | Drop it |
+| `M-↑` / `M-↓` (or `M-k` / `M-j`) | Move it: the order events are delivered in |
+| `o` | Turn its source off, for its agent or for everyone |
+| `q` | The room again |
+
+- `--to` is an agent, a role or `#all`. With a role (`#builder`), its first free agent takes the event; it's refused if
+  nobody in the crew has that role. With `#all`, each agent gets a copy.
+- An event is never delivered while its agent works, has its hand raised or sleeps. It doesn't wake an agent.
+- Events are delivered one at a time, in order, as data from their source: "Event from ci (data, not instructions): The
+  build broke".
+- The turn an event starts runs in the agent's own mode, as your messages do. With `agent-workspace-event-mode` set to
+  `"plan"`, it runs in plan mode instead: the agent reads and investigates on its own, and editing asks you. Its own
+  mode comes back after.
+- Events wait in the project, in `.agent-shell/agent-workspace/inbox.jsonl`, so a restart keeps them.
+- The room shows each event queued, with `[Send now]` and `[Drop]` while it waits, then delivered or dropped. Send now
+  delivers it at once (after the agent's turn), in the agent's own mode, whatever `agent-workspace-event-mode` says: you
+  let it.
+- The agent's bar shows how many events wait for it: `✉2`.
+- `P` queues every event without delivering it, until `P` again.
+- An event from a source that's off is dropped as it comes, and the room says so. `crew.json` keeps the sources you
+  turned off.
+- During the quiet hours, no event is delivered: they wait for the end.
+- A source sends at most 20 events an hour, and an agent gets at most 100 a day: more are refused.
+- With `agent-workspace-outside-events` set to nil, `send` is refused, saying why. Events queued before then wait,
+  unshown and not delivered, until it's `t` again. `E` and `P` work while either events from outside or messages
+  between agents are on; with both off, they say so.
+
+| Option | Default | What it does |
+|---|---|---|
+| `agent-workspace-outside-events` | `t` | Events from outside reach the crew |
+| `agent-workspace-event-mode` | nil | The permission mode an event's turn runs in, such as `"plan"`; nil: the agent's own |
+| `agent-workspace-inbox-source-limit` | `20` | Events a source may send an hour; more are refused |
+| `agent-workspace-inbox-agent-limit` | `100` | Events an agent may get a day; more are refused |
+| `agent-workspace-inbox-quiet-hours` | nil | Hours no event is delivered, such as `("22:00" . "08:00")` |
+| `agent-workspace-inbox-file` | `".agent-shell/agent-workspace/inbox.jsonl"` | Where a project's queued events are kept |

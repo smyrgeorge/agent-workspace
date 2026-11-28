@@ -1,0 +1,228 @@
+# Getting started
+
+Agent workspace has several coding agents work on one project at once, as a **crew**. Each agent is an
+[agent-shell](https://github.com/xenodium/agent-shell) session in a git worktree of its own, with a name, a role, a
+colour and a state. One app in Emacs shows the project's issues, a stage with a pane per agent, and a room where the
+crew talks to you. From a shell, one command does the same: `bin/agent-workspace`.
+
+![The crew's app: the issues and the minimap on the left, the stage with an agent's pane open and two folded to bars, the room under them](images/app.png)
+
+## The model
+
+- A **crew** is a project's agents. A project has one crew, run in one Emacs at a time.
+- An **agent** has a name (`ada`), a role (`builder`), a colour and a state (at the desk, working, hand raised...). Its
+  session runs in its own worktree, `.agent-shell/worktrees/builder-ada`, in the buffer `ada · builder`. Each piece
+  of its work gets a branch of its own there: `feat/demo-a1b-lexer-string-escapes` for an issue.
+- A **role** is a Markdown file, `NAME.md`: its front matter says what its agents may do (their tools, what they're
+  denied, their model and permission mode), which issues they take (`labels`), and where they hand them when done
+  (`hands-to`). The text after it is their instructions.
+- A **crew file** lists the agents a crew should have: `agents: scribe, builder 2, reviewer`. Picking it makes those
+  the crew lacks.
+- The **issues** are the project's [Beads](https://github.com/gastownhall/beads) issues, read and written with `bd`.
+  An agent takes one you give it, or, when it **loops**, the next ready issue its role's labels say.
+- The **app** shows the issues on the left (with the **minimap** under them), the **stage** in the middle (a pane per
+  agent, the selected one open), and the **room** on the right: one chat for the whole crew.
+- You review each branch and merge it, or the crew's reviewer does. Agents never push.
+
+## Requirements
+
+| What | Used for |
+|---|---|
+| Emacs 29.1 or later, running as a server | Everything. `bin/agent-workspace` reaches it through `emacsclient`. |
+| [agent-shell](https://github.com/xenodium/agent-shell) 0.99.0 or later | The agents' sessions. |
+| [Agent UI](https://github.com/smyrgeorge/agent-ui) 0.1.0 or later | Each agent's canvas and panels, on its pane; a question on its canvas as a raised hand. Not on MELPA yet. |
+| `git` | Every agent's worktree and branches, and merging them. A project needs a first commit. |
+| [Beads](https://github.com/gastownhall/beads)' `bd` | The crew's issues: the issue list, giving an issue, loops, work handed on. Without it, agents work on what you tell them. |
+| `bash` and `emacsclient` | `bin/agent-workspace`. |
+| An agent agent-shell runs | Claude Code by default; others with a role's `kind` ([Agents other than Claude Code](roles.md#agents-other-than-claude-code)). |
+
+Optional, used when they're there:
+
+| What | Used for |
+|---|---|
+| [Magit](https://magit.vc) | A branch's changes and commits. Without it, `git diff` and `git log` in a buffer. |
+| [treemacs](https://github.com/Alexander-Miller/treemacs) | The crew's lanes under treemacs once you've left the app ([The crew under treemacs](the-app.md#the-crew-under-treemacs)). |
+| [persp-mode](https://github.com/Bad-ptr/persp-mode.el) | The app in a workspace of its own. Without it, in the selected frame, your windows given back as you leave. |
+| [nerd-icons](https://github.com/rainstormstudio/nerd-icons.el) and its font | The icons of roles, states and issue types. Without them, plain glyphs, as in a terminal. |
+| [Corfu](https://github.com/minad/corfu) | The room's `#` list popping up as you type. `TAB` completes without it. |
+| projectile or project.el | The projects offered when you open the app outside one. |
+
+## Installing
+
+Agent workspace isn't on MELPA yet, and neither is Agent UI: install both from their repositories. Whichever way you
+use, the package's `bin/` and `starters/` folders must be installed with its Lisp files: the command, and the starter
+roles and crews, live there.
+
+With Emacs's built-in `package-vc` (Emacs 29.1 or later), Agent UI first:
+
+```elisp
+(package-vc-install "https://github.com/smyrgeorge/agent-ui")
+(package-vc-install "https://github.com/smyrgeorge/agent-workspace")
+```
+
+This installs agent-shell from your package archives.
+
+With `use-package` and its `:vc` keyword (built in from Emacs 30):
+
+```elisp
+(use-package agent-ui
+  :vc (:url "https://github.com/smyrgeorge/agent-ui" :rev :newest)
+  :config (agent-ui-mode 1))
+
+(use-package agent-workspace
+  :vc (:url "https://github.com/smyrgeorge/agent-workspace" :rev :newest)
+  :config
+  (require 'server)
+  (unless (server-running-p) (server-start))
+  (agent-workspace-mode 1))
+```
+
+With [straight.el](https://github.com/radian-software/straight.el):
+
+```elisp
+(straight-use-package
+ '(agent-ui :type git :host github :repo "smyrgeorge/agent-ui"
+            :files (:defaults "bin" "assets" "skills")))
+(straight-use-package
+ '(agent-workspace :type git :host github :repo "smyrgeorge/agent-workspace"
+                   :files (:defaults "bin" "starters")))
+```
+
+With Doom Emacs, in `packages.el`:
+
+```elisp
+(package! agent-ui
+  :recipe (:host github :repo "smyrgeorge/agent-ui"
+           :files (:defaults "bin" "assets" "skills")))
+(package! agent-workspace
+  :recipe (:host github :repo "smyrgeorge/agent-workspace"
+           :files (:defaults "bin" "starters")))
+```
+
+## Setting it up
+
+```elisp
+(require 'agent-workspace)
+(server-start)            ; bin/agent-workspace reaches Emacs through its server
+(agent-workspace-mode 1)
+```
+
+Loading the package changes nothing by itself. `agent-workspace-mode` is a global minor mode that ties the agent
+workspace to Emacs, agent-shell and Agent UI, and turning it off removes it again:
+
+- **A crew's agent is told what it is**, in its system prompt, or first in its first message for an agent that takes
+  none ([What an agent is told](#what-an-agent-is-told)).
+- **The app's buffers are shown where they belong**: a file opened from the app goes where you came from, the app left
+  (a rule of `display-buffer-alist`). An agent's canvases and panels go on its pane on the stage.
+- **Its mode line entries**: the crew's tally in the frames not showing it, and an agent's name on the files of its
+  worktree ([Its name on its worktree](agents.md#its-name-on-its-worktree)).
+- **The crew under treemacs**, once you've left the app, while treemacs shows its project.
+- **agent-shell's queue and steering**, so the room tells your messages from the app's; projectile's and project.el's
+  name for an agent's worktree, `demo · ada`.
+- **The crews' agents stop as Emacs quits**, asking nothing, and no process of theirs is left.
+
+Emacs must run a server: the command talks to it through `emacsclient`. Without one, the command fails with exit
+status 3 and says so.
+
+Only `agent-workspace.el` is loaded with Emacs, so Emacs's start doesn't wait for it. The rest, its parts
+(`agent-workspace-parts.el`), is loaded the first time it's used: `M-x agent-workspace-open`, `M-x agent-workspace-new`,
+or a request from `bin/agent-workspace`. What the mode ties to Emacs is tied once they are.
+
+Turn on Agent UI as well, `(agent-ui-mode 1)` ([its setup](https://github.com/smyrgeorge/agent-ui#setup)): it gives
+each agent its canvas, to show its plan and ask its questions on.
+
+### Keys
+
+The app's keys are plain Emacs bindings in its buffers: `c`, `t`, `j`, `k`, `?`... ([Keys](the-app.md#keys)). With
+evil, add them to its normal and motion states yourself ([With evil](the-app.md#with-evil)).
+
+In an agent's own session, the same keys work after a prefix you bind. `agent-workspace-session-map` holds them:
+
+```elisp
+(with-eval-after-load 'agent-shell
+  (define-key agent-shell-mode-map (kbd "C-c w") agent-workspace-session-map))
+```
+
+`C-c w ]` is then the next agent, `C-c w ?` lists the keys. Bind a key for opening the app too:
+
+```elisp
+(global-set-key (kbd "C-c a w") #'agent-workspace-open)
+```
+
+## A first crew
+
+In a git repository with a commit, whose issues Beads tracks (`bd init`):
+
+1. `M-x agent-workspace-open`. The app opens, in a workspace of its own named `crew · demo` with persp-mode, else in
+   the selected frame. The issues are on the left. The stage is empty, and says so.
+2. `c`. "Role or crew:" lists the roles, a row each (what it does, how many run against its maximum, its model, its
+   mode, the issues it takes), then the crews. Pick the crew `full`: a scribe, a builder and a reviewer are made at
+   once, each named from `agent-workspace-names` (in a new project: the scribe `ada`, the builder `grace`, the
+   reviewer `linus`), each in its own worktree. The builder and the reviewer loop: their roles have labels.
+3. In the room's compose line, at the bottom of the room: `#scribe we need string escapes in the lexer`. The scribe
+   writes the issue with you, with `bd`, labelled for the builders.
+4. The issue shows under **Ready**, for the builders. The builder, free and looping, takes it: it claims it as itself,
+   its worktree goes on the branch `feat/demo-a1b-lexer-string-escapes`, and its fresh session gets
+   `Work on demo-a1b: Lexer: string escapes`. The issue moves to **In progress**, with the builder on it.
+5. When it wants to run a command its role doesn't allow, it raises its hand: the room, its bar and its pane's header
+   line show the options as buttons. `a` goes to the next raised hand, `A` answers it.
+6. Done, the builder hands the issue to the reviewers. The reviewer reviews its branch, tries the merge with the whole
+   suite in a worktree of its own, then merges it into the main branch and closes the issue. Changes asked go back to
+   the builder.
+
+With the crew `small` there's no reviewer: the builder tells you its work is ready. `d` shows its branch's changes, and
+`M` merges it into your checkout, closing its issue.
+
+`q` leaves the app: the crew goes on, its lanes under treemacs and what needs you in the mode line. `Q` closes it at
+once: every agent exits. Its worktrees stay, and the crew is saved in `.agent-shell/agent-workspace/crew.json`:
+`M-x agent-workspace-open` starts it again.
+
+## From a shell
+
+The same crew from a shell. The examples call `bin/agent-workspace` by its name alone: its full path is in
+`agent-workspace-command` ([The command line](command-line.md)).
+
+```sh
+agent-workspace crew full                # the agents of the crew file full the crew lacks, made
+agent-workspace status                   # each agent's state, issue, branch, raised hand, as JSON
+agent-workspace give demo-a1b --to grace # as t: claimed as grace, sent now or after her turn
+agent-workspace loop grace off           # as L
+```
+
+`crew full`'s reply lists the agents it made:
+
+```json
+{"ok":true,"made":[{"name":"ada","role":"scribe","worktree":"/home/you/src/demo/.agent-shell/worktrees/scribe-ada","branch":"agent/ada","state":"waking"},
+                   {"name":"grace","role":"builder","worktree":"...","branch":"agent/grace","state":"waking"},
+                   {"name":"linus","role":"reviewer","worktree":"...","branch":"agent/linus","state":"waking"}]}
+```
+
+## What an agent is told
+
+A crew's agent is told, in its system prompt, after agent-shell's (`agent-shell-system-prompt`):
+
+- who it is: `You are grace, the builder in a crew of coding agents the user runs at once on demo, from Emacs`;
+- that it works for you: its work comes from you, in its session, the room or an issue you give it;
+- where it works: its own worktree, never your checkout; on the branch made for it, never switching, making or renaming
+  one; its `bd` commands run as itself (`BEADS_ACTOR`);
+- the project's roles and the labels of the issues each is for;
+- how it hands an issue on, if its role does ([Work handed on through issues](working-together.md#work-handed-on-through-issues));
+- its crew, and how to message another agent, while agents may talk
+  ([Agents asking each other](working-together.md#agents-asking-each-other));
+- then its role's instructions.
+
+A lead is told instead that it runs the crew on your word, and never starts work by itself
+([The lead](working-together.md#the-lead)). Its environment has its name (`BEADS_ACTOR`, `AGENT_WORKSPACE_AGENT`) and
+the project's issues (`BEADS_DIR`: it works in a worktree).
+
+`agent-workspace-system-prompt` (`t`) turns this on. An agent whose kind takes no system prompt from Emacs is told it
+first in its first message, the one the crew sends it or the one you type, as a block of its own. Set it to nil to tell
+agents yourself, with `(agent-workspace-agent-context)`, called while an agent's session starts
+([Emacs Lisp interface](lisp.md#what-agents-are-told)).
+
+## Next steps
+
+- [The app](the-app.md): every key, the room, the minimap, the branches to merge.
+- [Roles and crews](roles.md): writing your own.
+- [Working together](working-together.md): loops, handing work on, the lead, the inbox.
+- [Customization](customization.md): the options.

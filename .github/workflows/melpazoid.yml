@@ -1,0 +1,39 @@
+# melpazoid <https://github.com/riscy/melpazoid>: the checks MELPA's reviewers
+# run on a recipe (its build, package-lint, byte-compile, checkdoc, and its
+# own), in a container with the newest Emacs. Agent UI, not on MELPA yet, is
+# installed there first from its latest commit (scripts/melpazoid.sh).
+
+name: melpazoid
+
+on:
+  workflow_dispatch:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  melpazoid:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with: { python-version: '3.10' }
+
+      # melpazoid reads the recipe with an Emacs of the runner's own.
+      - name: Emacs
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq emacs-nox && emacs --version
+
+      - name: Agent UI
+        run: git clone --depth 1 https://github.com/smyrgeorge/agent-ui "$RUNNER_TEMP/agent-ui"
+
+      - name: Run (scripts/melpazoid.sh, a warning failing it)
+        env:
+          MELPAZOID: ${{ runner.temp }}/melpazoid
+          AGENT_UI: ${{ runner.temp }}/agent-ui
+          # Not on MELPA yet: true once it is.
+          EXIST_OK: false
+        run: echo $GITHUB_REF && scripts/melpazoid.sh

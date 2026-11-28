@@ -1,0 +1,270 @@
+# Emacs Lisp interface
+
+The app and `bin/agent-workspace` are built on functions your own code can call too: a command of yours, a hook, a
+script run by `emacsclient`. An agent is an `agent-workspace-agent` structure, kept in its project's crew while Emacs
+runs. A project is its git repository's main checkout, a folder.
+
+## Loading
+
+Only `agent-workspace.el` is loaded with Emacs. These are autoloaded from it, so calling one loads the rest: the
+commands `agent-workspace-open`, `agent-workspace-open-here`, `agent-workspace-new`, `agent-workspace-check-roles` and
+`agent-workspace-copy-role`, and the functions `agent-workspace-select` and `agent-workspace-request` (what
+`bin/agent-workspace` calls). `agent-workspace-mode`, the options in `agent-workspace.el`, `agent-workspace-command`
+and `agent-workspace-session-map` are there with Emacs.
+
+What asks whether there's a crew (`agent-workspace-agents`, `agent-workspace-frame-p`...) isn't autoloaded, so asking
+never loads the agent workspace: check `(featurep 'agent-workspace-core)` first (no crew without it). For the rest,
+`(require 'agent-workspace-parts)` first.
+
+```elisp
+;; The agents of this project's crew, nil while the agent workspace isn't loaded.
+(and (featurep 'agent-workspace-core) (agent-workspace-agents))
+```
+
+## The mode
+
+`agent-workspace-mode` is a global minor mode ([Setting it up](getting-started.md#setting-it-up)). It ties the agent
+workspace to Emacs, agent-shell and Agent UI once its parts are loaded, however they are: a command,
+`bin/agent-workspace`. Turned off, it unties all of it. Unloading the package (`unload-feature`) turns it off.
+
+## Crews and agents
+
+| Function | What it does |
+|---|---|
+| `(agent-workspace-project &optional DIRECTORY)` | The project of DIRECTORY (default: `default-directory`): its git repository's main checkout, from one of its worktrees too, or nil. In an agent's buffer, its crew's project. |
+| `(agent-workspace-crews)` | The projects with a crew in this Emacs. |
+| `(agent-workspace-agents &optional PROJECT)` | PROJECT's crew (default: the current project's): its agents, in the order they were made. |
+| `(agent-workspace-agent NAME &optional PROJECT)` | The agent named NAME in PROJECT's crew, or nil. |
+| `(agent-workspace-buffer-agent &optional BUFFER)` | The agent of BUFFER (default: the current one): its session, or an app buffer drawing it. nil for any other. |
+| `(agent-workspace-file-agent &optional FILE)` | The agent whose worktree FILE (default: the buffer's file) is in, or nil. |
+| `(agent-workspace-read-agent PROMPT &optional PROJECT)` | An agent of PROJECT's crew, read in the minibuffer, the buffer's own agent offered first. |
+| `(agent-workspace-crew-members PROJECT)` | PROJECT's crew, running or not: `((NAME . ROLE)...)`, the agents running, then those its saved crew keeps. |
+| `(agent-workspace-live-p AGENT)` | Non-nil if AGENT's session runs (not asleep, not gone home). |
+| `(agent-workspace-state-text AGENT)` | Its state in words: `"building demo-a1b"`, `"wants to run npm install"`, `"at the desk"`. |
+| `(agent-workspace-role AGENT)` | Its role, a plist: `:name`, `:description`, `:verb`, `:instructions`, `:model`, `:mode`, `:tools`, `:deny`, `:labels`, `:hands-to`, `:kind`... |
+| `(agent-workspace-role-filled AGENT)` | Its role with its placeholders filled in (`{main}`, `{name}`...). |
+| `(agent-workspace-model-of AGENT)` | The model it runs: its own, else its role's; nil, its agent's default. |
+| `(agent-workspace-mode-of AGENT)` | The permission mode its session starts in: its own, else its role's, else its kind's (`agent-workspace-permission-mode` for Claude Code); nil, its agent's own default. |
+| `(agent-workspace-buffer-name AGENT)` | Its session's buffer's name: `"ada · builder"`. |
+
+An agent's fields are read with `agent-workspace-agent-` and the field's name: `name`, `role` (its role's name),
+`colour`, `kind` (a key of `agent-workspace-kinds`), `model` and `mode` (its own, when not its role's), `project`,
+`worktree`, `branch` (the one its worktree is on: `agent/ada` at rest), `buffer` (its session's, while it runs),
+`state`, `since` (when its turn started, a `float-time`), `ask` (its raised hand: a plist, its `:kind` `permission` or
+`question`, its `:title`), `error` (why it's stuck), `issue` and `issue-title` (the issue it works on), and `loop`.
+Change them only through the functions below.
+
+An agent's `state` is one of `agent-workspace-states`: `waking`, `desk` (at the desk), `working`, `hand` (hand
+raised), `done`, `nap` (napping), `stuck`, `asleep`, `home` (gone home).
+
+```elisp
+;; Every agent of this crew whose hand is raised, and what it wants.
+(seq-keep (lambda (agent)
+            (and (eq (agent-workspace-agent-state agent) 'hand)
+                 (cons (agent-workspace-agent-name agent) (agent-workspace-state-text agent))))
+          (agent-workspace-agents))
+```
+
+## Making and running them
+
+| Function | What it does |
+|---|---|
+| `(agent-workspace-create &key role name colour model mode kind prompt issue issue-title issue-type project)` | Makes an agent in PROJECT's crew (default: the current project's) and starts it: ROLE and NAME required; COLOUR (default: its role's while free, else a free one), MODEL and MODE (default: its role's), KIND (default: its role's, else `agent-workspace-kind`). Its worktree is made, and its session starts there. PROMPT, if given, is its first message. ISSUE (with ISSUE-TITLE, ISSUE-TYPE) is the issue it's for: claimed in `bd` as it, its branch opened, and `Work on ID: TITLE` its first message unless PROMPT. Returns the agent. A user error, nothing made, if its role, name or worktree won't do; its session not starting, it's stuck. |
+| `(agent-workspace-send AGENT TEXT &key submit no-branch)` | Puts TEXT in AGENT's prompt; SUBMIT: sends it. Working, it gets it after its turn; waking up, once it's ready. NO-BRANCH: it's no work of its own (it's told something), so no branch is made for it at rest. Returns `sent`, `queued` or `inserted`. Sent this way, it's the app's message, not yours. |
+| `(agent-workspace-give-issue AGENT ID TITLE &optional TYPE)` | Gives issue ID to AGENT, as `t` does: claimed in `bd` as AGENT, its branch opened, then `Work on ID: TITLE` sent now, or after its turn (`queued` then). A user error, nothing given, if AGENT is asleep or gone, another agent has it, or its branch can't be opened. |
+| `(agent-workspace-give AGENT ISSUE &optional TITLE TYPE)` | Notes ISSUE as AGENT's and opens its branch, nothing claimed or sent (what `agent-workspace-give-issue` does first). nil ISSUE: none. |
+| `(agent-workspace-issue-prompt ISSUE &optional TITLE)` | The message giving an issue: `"Work on demo-a1b: TITLE"`. |
+| `(agent-workspace-interrupt AGENT)` | Interrupts its turn, its raised hands refused. |
+| `(agent-workspace-kill AGENT)` | Ends its session: it's gone home, its worktree kept. The issue you gave it, still in progress and its, goes back. |
+| `(agent-workspace-restart AGENT)` | Starts it again, with a fresh session. |
+| `(agent-workspace-sleep AGENT)` | Puts it to sleep: its session stopped, it stays in the crew. |
+| `(agent-workspace-wake AGENT)` | Wakes it (asleep or gone home): a fresh session. A user error if it's awake, or its role has no room. |
+| `(agent-workspace-forget AGENT &optional WORKTREE)` | Takes it out of its crew. Its worktree and branches: WORKTREE `keep` or `remove`; nil: removed when they hold nothing the main checkout hasn't, else you're asked. |
+| `(agent-workspace-recolour AGENT COLOUR)` | Gives it COLOUR, one of `agent-workspace-colours`. |
+| `(agent-workspace-rename AGENT NAME)` | Renames it: its session, its worktree and its rest branch too. Not while it works. |
+| `(agent-workspace-set-role AGENT ROLE)` | Gives it ROLE: its worktree moved after it. Not while it works. |
+| `(agent-workspace-loop-set AGENT ON &optional WHY)` | Turns its loop ON (non-nil) or off. WHY is said in the room. |
+| `(agent-workspace-loop-p AGENT)` | Non-nil if it loops. |
+| `(agent-workspace-close &optional PROJECT)` | Closes PROJECT's crew at once: every agent exits, asking nothing, no process of theirs left. Their worktrees and branches stay. Returns their processes. |
+| `(agent-workspace-close-all)` | Closes every crew, as Emacs quits. |
+
+```elisp
+;; A builder for an issue, from your own command.
+(agent-workspace-create :role "builder" :name "ada" :issue "demo-a1b" :issue-title "Lexer: string escapes")
+
+;; Tell every awake agent of this crew something, after its turn.
+(dolist (agent (seq-filter #'agent-workspace-live-p (agent-workspace-agents)))
+  (agent-workspace-send agent "The main branch moved: rebase before you merge." :submit t :no-branch t))
+```
+
+### Raised hands
+
+| Function | What it does |
+|---|---|
+| `(agent-workspace-hand-options AGENT)` | Its raised hand's options: `((LABEL . PRESS)...)`, PRESS a function of no argument answering it so; nil if its hand isn't raised. |
+| `(agent-workspace-hand-answer AGENT LABEL &optional KEY)` | Answers its raised hand with its option LABEL, said in the room. KEY: only if it's still that hand, else a user error. |
+
+```elisp
+;; Allow what sam asks, from anywhere.
+(agent-workspace-hand-answer (agent-workspace-agent "sam") "Allow")
+```
+
+## Branches
+
+| Function | What it does |
+|---|---|
+| `(agent-workspace-review AGENT &optional BRANCH)` | Shows what BRANCH (default: the one it's on) changed since it left the main checkout's branch: in Magit, else as a diff. A command. |
+| `(agent-workspace-merge AGENT &optional BRANCH)` | Merges BRANCH (default: the one it's on) into the main checkout's branch, always with a merge commit; the branch deleted, AGENT back at rest, its issue closed (`agent-workspace-close-on-merge`). A command. |
+| `(agent-workspace-agent-branches AGENT)` | Its branches: the one it's on, `agent/NAME`, and those of its work. |
+| `(agent-workspace-branches-to-merge PROJECT &optional MAIN)` | The branches waiting to be merged into MAIN (default: the main checkout's branch), as the branches' view lists them. |
+| `(agent-workspace-issue-branch ISSUE &optional TYPE TITLE)` | The branch made for ISSUE: `"fix/demo-a1b-lexer-escapes"`. |
+| `(agent-workspace-branch NAME)` | The branch the agent NAME rests on: `"agent/NAME"`. |
+| `(agent-workspace-main-branch PROJECT)` | The branch PROJECT's main checkout is on, or its commit. |
+| `(agent-workspace-worktree-directory PROJECT NAME ROLE)` | The worktree of the agent NAME of ROLE: `.agent-shell/worktrees/ROLE-NAME`. |
+| `(agent-workspace-no-crew-reason &optional DIRECTORY)` | Why DIRECTORY's project can have no crew (not a git repository, no commit yet), or nil if it can. |
+| `(agent-workspace-conflicts &optional PROJECT)` | The files of PROJECT's crew changed on two branches or more: `((FILE AGENT...)...)`, the minimap's `⚠`. |
+
+## The app
+
+| Function | What it does |
+|---|---|
+| `(agent-workspace-open &optional HERE)` | Opens the crew of the project you're in, in its own workspace (persp-mode), else the selected frame; HERE: in the window you're in. Starts its saved crew. A command; returns the app. |
+| `(agent-workspace-open-here)` | `(agent-workspace-open t)`. A command. |
+| `(agent-workspace-select AGENT &optional GO)` | Selects AGENT in its app: its pane opens, the others fold, the issue list's cursor on its issue. GO: the cursor in its pane. |
+| `(agent-workspace-leave)` | Leaves the app, back where you came from. The crew goes on. A command. |
+| `(agent-workspace-quit)` | Closes the app and its crew at once. A command. |
+| `(agent-workspace-frame-p &optional FRAME)` | Non-nil if FRAME (default: the selected one) shows a crew's app. Code that lays out windows (a tiling window manager) can leave such a frame alone. |
+| `(agent-workspace-workspace-name PROJECT)` | The name of its crew's workspace: `"crew · demo"`. |
+| `(agent-workspace-issues-ready PROJECT)` | Its ready issues, as its app's issue list last fetched them (each with its `:role`), or `none`. |
+| `(agent-workspace-mode-line)` | In a buffer of an agent's worktree, the agent for its mode line: `"▌A ada · builder"`; else nil. The mode adds it to `mode-line-misc-info`. |
+| `(agent-workspace-tab-prefix BUFFER)` | BUFFER's tab's start, if it visits a file of an agent's worktree: its avatar and a space; else nil. For a tab bar of yours. |
+| `(agent-workspace-project-name ROOT)` | ROOT's project name if it's an agent's worktree: `"demo · ada"`. |
+
+```elisp
+;; Open ada's crew with her selected, her pane focused.
+(let ((agent (agent-workspace-agent "ada" "~/src/demo/")))
+  (let ((default-directory (agent-workspace-agent-project agent)))
+    (agent-workspace-open))
+  (agent-workspace-select agent t))
+```
+
+## Roles and crews
+
+| Function | What it does |
+|---|---|
+| `(agent-workspace-roles &optional PROJECT)` | PROJECT's roles: an alist of a name and its role (a plist, its `:origin` `starter`, `project` or `local`, and what it `:replaces`), the starters, the project's and yours. |
+| `(agent-workspace-roles-left-out &optional PROJECT)` | Its role files left out for their errors: `((NAME :file FILE :origin ORIGIN :message MESSAGE :error TEXT)...)`. |
+| `(agent-workspace-role-problems &optional PROJECT)` | What's wrong with its role files: `(error\|warning MESSAGE)` each. |
+| `(agent-workspace-role-read FILE)` | Reads the role FILE: `(ROLE . PROBLEMS)`, ROLE nil if it has errors. |
+| `(agent-workspace-role-count PROJECT ROLE &optional ALL)` | How many agents of ROLE run in its crew; ALL: asleep and gone home too. |
+| `(agent-workspace-crew-specs &optional PROJECT)` | Its crew files: an alist of a name and its crew (a plist, its `:agents` `((ROLE . COUNT)...)`). |
+| `(agent-workspace-crew-make PROJECT NAME)` | Makes what its crew lacks of the crew file NAME. Returns `(MADE FAILED TEXT)`: the agents made, those not made `((ROLE . WHY)...)`, and what the room was told. |
+| `(agent-workspace-check-roles &optional PROJECT)` | Reads every role and crew file again and lists their problems in a buffer. A command; returns the problems. |
+
+## The room, messages and the inbox
+
+| Function | What it does |
+|---|---|
+| `(agent-workspace-room-post PROJECT &rest ENTRY)` | Posts ENTRY in its room: a plist, `:kind` (`note`, `you`, `reply`, `issue`, `joined`, `home`, `stuck`, `hand`...), `:agent` (its name), `:text`, `:to`. |
+| `(agent-workspace-inbox-add PROJECT TO TEXT &key from)` | Queues an event from FROM (a source's name, default `"shell"`) for TO: an agent's name, `"#ROLE"` or `"#all"`. Returns the events, each with its `:state` (`"queued"` or `"delivered"`). Refused while `agent-workspace-outside-events` is nil. |
+| `(agent-workspace-inbox PROJECT)` | Its queued events, the oldest first. |
+| `(agent-workspace-inbox-count AGENT)` | How many events wait for AGENT. |
+| `(agent-workspace-inbox-paused-p PROJECT)` | Non-nil if its events are paused (`P`). |
+| `(agent-workspace-message-send SENDER TO TEXT)` | A message from the agent SENDER to TO (an agent's name, `"#ROLE"`), as `T` says: refused, waiting for your OK, or queued. |
+| `(agent-workspace-talk-mode PROJECT)` | Whether its agents may message each other now: `off`, `ask` or `on`. |
+
+```elisp
+;; CI's verdict for the builders, from a script run by emacsclient.
+(let ((default-directory "~/src/demo/"))
+  (agent-workspace-inbox-add (agent-workspace-project) "#builder" "The build broke on main" :from "ci"))
+```
+
+## The saved crew
+
+| Function | What it does |
+|---|---|
+| `(agent-workspace-crew-read PROJECT)` | Reads its `crew.json` (JSON, never evaluated): `(CREW . PROBLEMS)`, CREW a plist (`:agents`, `:layout`), nil without a file or with one that isn't a crew. |
+| `(agent-workspace-crew-saved PROJECT)` | The agents of its saved crew not running, as `crew.json` keeps them. |
+| `(agent-workspace-crew-save &optional PROJECT)` | Writes its `crew.json` now, if it changed. |
+
+## What agents are told
+
+With `agent-workspace-system-prompt` set to nil, a crew's agent is told nothing of its crew. This gives the text to
+tell it yourself:
+
+| Function | What it does |
+|---|---|
+| `(agent-workspace-agent-context)` | What the crew's agent whose session starts is told: who it is and how it works, then what `agent-workspace-context-functions` add, then its role's instructions. nil for any other session. |
+
+`agent-workspace-agent-context` knows its agent only while its session starts (its config is being made, and
+`agent-shell--start` called): call it from code that runs then, such as a kind's `:config` function
+(`agent-workspace-kinds`), not later. agent-shell sends the system prompt once the agent has answered, after that:
+the agent workspace keeps its own text in the session's config for that reason.
+
+```elisp
+;; Tell a crew's Claude Code agents what they are in their config's system prompt,
+;; as the agent workspace does itself.
+(setq agent-workspace-system-prompt nil)
+(with-eval-after-load 'agent-workspace-session
+  (setf (alist-get 'claude-code agent-workspace-kinds)
+        (list :claude-code t
+              :config (lambda ()
+                        (let ((config (agent-shell-anthropic-make-claude-code-config))
+                              (crew (agent-workspace-agent-context)))
+                          (when crew
+                            (setf (alist-get :system-prompt config)
+                                  (string-join (delq nil (list agent-shell-system-prompt crew)) "\n\n")))
+                          config)))))
+```
+
+## Hooks
+
+These hooks are yours: the agent workspace's own handlers aren't on them, and run before them.
+
+| Hook | Called |
+|---|---|
+| `agent-workspace-change-functions` | With an agent and what changed, a symbol: `created`, `state`, `renamed`, `role`, `unmoved` (a rename or role change failed), `colour`, `settings` (its model or mode), `issue`, `branch`, `panels`, `canvas` (one closed or emptied), `loop`, `session` (a new one started), `usage`, `activity`, `forgotten`, `closed` (its crew closed). |
+| `agent-workspace-state-change-functions` | With an agent, its old state and its new one, when its state changes (before `agent-workspace-change-functions`). |
+| `agent-workspace-hand-functions` | With an agent that raised its hand, its `ask` set: for each request, a second one while the first still waits too. |
+| `agent-workspace-session-functions` | With an agent and its session's buffer, once its session started. |
+| `agent-workspace-nap-functions` | With a looping agent that found no issue left for it: it naps. Once, until it takes an issue again. |
+| `agent-workspace-renamed-functions` | With an agent just renamed and its name before. |
+| `agent-workspace-moving-functions` | With an agent whose worktree is about to move (renamed, or given a role), its session stopped: close what's open there, to open again once it's `renamed` (or given a `role`), or where it was if it's `unmoved`. |
+| `agent-workspace-closing-functions` | With a project as its crew closes, before any agent stops. |
+| `agent-workspace-open-functions` | With a project as its app opens anew, until one returns non-nil. |
+| `agent-workspace-layout-functions` | With a project when its app's layout changes: an agent selected, a pane opened or folded. |
+| `agent-workspace-issues-fetched-functions` | With a project and its issues as just fetched: a plist, `:doing`, `:ready`, `:blocked`, `:done` (issue plists, for the list), `:issues` (every one as `bd` has it), `:actor` (the agent whose `bd` command led to the fetch), `:started`, `:error`. |
+| `agent-workspace-event-given-functions` | With an agent and the event being given to it, just before its prompt is sent (or queued after its turn). |
+| `agent-workspace-context-functions` | With the agent whose session starts: a paragraph more it's told, or nil. |
+| `agent-workspace-event-text-functions` | With an event, until one returns its text as its agent is told it. |
+| `agent-workspace-room-event-line-functions` | With a project and a room entry of kind `event`, until one returns its buttons' line. |
+| `agent-workspace-offer-skip-functions` | With an agent, until one returns non-nil: it's never offered an issue in the room. |
+
+For example, a message when an agent raises its hand or gets stuck (swap in your notification tool of choice), the
+app opened on it with a click of yours:
+
+```elisp
+(add-hook 'agent-workspace-state-change-functions
+          (lambda (agent _old new)
+            (when (memq new '(hand stuck))
+              (message "%s (%s) %s" (agent-workspace-agent-name agent) (agent-workspace-agent-role agent)
+                       (agent-workspace-state-text agent)))))
+```
+
+A turn's end, from agent-shell's own events:
+
+```elisp
+(add-hook 'agent-workspace-session-functions
+          (lambda (agent buffer)
+            (agent-shell-subscribe-to
+             :shell-buffer buffer :event 'turn-complete
+             :on-event (lambda (_event)
+                         (message "%s finished" (agent-workspace-agent-name agent))))))
+```
+
+A line more every crew's agent is told:
+
+```elisp
+(add-hook 'agent-workspace-context-functions
+          (lambda (_agent) "Run the tests with make test before you hand an issue on."))
+```

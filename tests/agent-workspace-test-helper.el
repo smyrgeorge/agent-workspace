@@ -1,0 +1,253 @@
+;;; agent-workspace-test-helper.el --- What Agent workspace's tests share  -*- lexical-binding: t; -*-
+
+;;; Commentary:
+
+;; Loaded first by `make test', in `emacs -Q --batch': the agent workspace
+;; loaded with its parts, Agent UI's and agent-shell, every folder they
+;; write to in a temp folder of the run's own (nothing written to the
+;; user's Emacs directory, nor to their git config), and the tools the
+;; tests share: one window on *scratch* before and after a test, waits
+;; with timers and processes running, throwaway git and Beads projects (bd
+;; init, copied from a template made once a run), the four first starter
+;; roles and two crews of them (fixtures/: so a starter added doesn't
+;; change what the tests of how roles are listed expect), and a stand-in
+;; agent (tests/stand-in.el, agent-shell's mock agent kind running it).
+
+;;; Code:
+
+(require 'ert)
+(require 'cl-lib)
+(require 'seq)
+(require 'subr-x)
+(require 'json)
+
+;; ====== FOLDERS ======
+
+(defconst agent-workspace-test-dir
+  (file-name-directory (or load-file-name buffer-file-name))
+  "The tests' folder.")
+
+(defconst agent-workspace-test-root (expand-file-name "../" agent-workspace-test-dir)
+  "The package's folder.")
+
+(defconst agent-workspace-test-tmp
+  (file-name-as-directory
+   (file-truename (or (getenv "TEST_TMP") (make-temp-file "agent-workspace-tests-" t))))
+  "This run's temp folder (its true name: buffers visit files by theirs).")
+
+(defun agent-workspace-test-tmp-file (name)
+  "NAME in the run's temp folder, its folders made."
+  (let ((file (expand-file-name name agent-workspace-test-tmp)))
+    (make-directory (file-name-directory file) t)
+    file))
+
+;; Their folders (`locate-user-emacs-file') in the temp folder.
+(setq user-emacs-directory (agent-workspace-test-tmp-file "emacs.d/")
+      agent-ui-trust-file (agent-workspace-test-tmp-file "emacs.d/agent-ui/trusted.eld")
+      temporary-file-directory (agent-workspace-test-tmp-file "tmp/")
+      find-file-visit-truename t
+      vc-follow-symlinks t)
+
+;; Nothing compiled to native code as it loads (processes of their own).
+(setq native-comp-jit-compilation nil
+      native-comp-enable-subr-trampolines nil)
+
+;; git: none of the user's settings (their hooks, signing), nor the
+;; system's; a test's repository says who commits.
+(setenv "GIT_CONFIG_GLOBAL" "/dev/null")
+(setenv "GIT_CONFIG_NOSYSTEM" "1")
+
+;; ====== LOADED ======
+
+(add-to-list 'load-path agent-workspace-test-root)
+(add-to-list 'load-path agent-workspace-test-dir)
+(require 'server)
+(require 'agent-shell)
+(require 'agent-shell-mock-agent)
+(require 'agent-ui)
+(require 'agent-ui-parts)
+(agent-ui-mode 1)
+(require 'agent-workspace)
+;; Its parts, loaded when first used otherwise: not while a test fakes
+;; one of their functions (loaded then, it would replace it).
+(require 'agent-workspace-parts)
+(agent-workspace-mode 1)
+
+;; The stand-in agent, as agent-shell's mock agent kind runs it.
+(defconst agent-workspace-test-stand-in (expand-file-name "stand-in.el" agent-workspace-test-dir)
+  "The stand-in agent.")
+
+(setq agent-shell-mock-agent-acp-command
+      (list (expand-file-name invocation-name invocation-directory)
+            "--batch" "-Q" (concat "--init-directory=" (agent-workspace-test-tmp-file "mock-acp-home/"))
+            "-l" agent-workspace-test-stand-in "-f" "mock-acp-main"))
+
+;; The stand-in, two kinds of agent of the crew's (after the others: the
+;; tests of a role's kind: list them first): mock, its modes Claude Code's
+;; as it lists them, starting in auto; mock-claude, given Claude Code's
+;; options as Claude Code is.
+(dolist (kind `((mock :config agent-shell-mock-agent-make-agent-config :modes ,agent-workspace-modes :mode "auto")
+                (mock-claude :config agent-shell-mock-agent-make-agent-config :claude-code t)))
+  (add-to-list 'agent-workspace-kinds kind t))
+
+;; ====== ONE WINDOW ======
+
+(defun agent-workspace-test-reset ()
+  "One window, on *scratch*; the buffers tests made killed."
+  ;; Side panels first: `delete-other-windows' can't make one the only window.
+  (dolist (window (window-list nil 'nomini))
+    (when (window-parameter window 'window-side)
+      (let ((ignore-window-parameters t))
+        (ignore-errors (delete-window window)))))
+  (select-window (frame-first-window))
+  (let ((ignore-window-parameters t))
+    (delete-other-windows))
+  (set-window-dedicated-p nil nil)
+  (switch-to-buffer (get-buffer-create "*scratch*"))
+  (dolist (buffer (buffer-list))
+    ;; Killing one can kill others (a session's canvases...).
+    (unless (or (not (buffer-live-p buffer))
+                (eq buffer (current-buffer))
+                (string-prefix-p " " (buffer-name buffer))
+                (member (buffer-name buffer) '("*Messages*" "*scratch*")))
+      (let ((kill-buffer-query-functions nil))
+        (with-current-buffer buffer (set-buffer-modified-p nil))
+        (kill-buffer buffer)))))
+
+(defmacro agent-workspace-test-with-reset (&rest body)
+  "BODY from one window on *scratch*, and again after."
+  (declare (indent 0))
+  `(progn (agent-workspace-test-reset)
+          (unwind-protect (progn ,@body)
+            (agent-workspace-test-reset))))
+
+;; ====== WAITING ======
+
+(defun agent-workspace-test--pump (seconds)
+  "Up to SECONDS of Emacs at work: a redisplay, timers, processes' output."
+  (redisplay t)
+  (accept-process-output nil seconds))
+
+(defun agent-workspace-test-wait-for (predicate &optional timeout)
+  "Wait until PREDICATE returns non-nil, TIMEOUT seconds at most (10).
+Timers, redisplay and processes run meanwhile.  Its value, or nil."
+  (let ((end (+ (float-time) (or timeout 10)))
+        value)
+    (while (and (not (setq value (funcall predicate))) (< (float-time) end))
+      (agent-workspace-test--pump 0.05))
+    value))
+
+(defun agent-workspace-test-sleep (seconds)
+  "Let SECONDS pass, timers and processes running."
+  (let ((end (+ (float-time) seconds)))
+    (while (< (float-time) end)
+      (agent-workspace-test--pump (min 0.05 (max 0.001 (- end (float-time))))))))
+
+(defun agent-workspace-test-process-sentinel (process _event)
+  "A test's PROCESS's sentinel: it ended, all its output read.
+A process is no longer live as soon as it exits, its last output maybe
+still unread; Emacs reads what's left before it runs the sentinel."
+  (unless (process-live-p process)
+    (process-put process 'agent-workspace-test-ended t)))
+
+(defun agent-workspace-test-process-ended-p (process)
+  "Whether PROCESS, made with `agent-workspace-test-process-sentinel', ended."
+  (process-get process 'agent-workspace-test-ended))
+
+;; ====== FILES ======
+
+(defun agent-workspace-test-file (name content)
+  "Write CONTENT to NAME in the temp folder; return its path."
+  (let ((file (agent-workspace-test-tmp-file name)))
+    (with-temp-file file (insert content))
+    file))
+
+(defun agent-workspace-test-json-lines (file)
+  "FILE's lines, a JSON object each (JSON Lines), as plists.
+Null and false nil, arrays lists; nil if there's no FILE.  Only the
+lines ended: another process appending to FILE (a stand-in agent's log)
+may be writing its last one as it's read."
+  (when (file-exists-p file)
+    (with-temp-buffer
+      (insert-file-contents file)
+      (goto-char (point-max))
+      (skip-chars-backward "^\n")
+      (mapcar (lambda (line) (json-parse-string line :object-type 'plist :null-object nil :false-object nil
+                                                :array-type 'list))
+              (split-string (buffer-substring (point-min) (point)) "\n" t)))))
+
+;; ====== GIT AND BEADS ======
+
+(defvar agent-workspace-test--bd-templates nil
+  "Projects `bd init' made, to copy: (ARGS . FOLDER) each.")
+
+(defun agent-workspace-test--call (program &rest args)
+  "Run PROGRAM with ARGS in `default-directory'.
+An error with its output if it fails."
+  (with-temp-buffer
+    (let ((status (apply #'call-process program nil t nil args)))
+      (unless (eql status 0)
+        (error "%s %s: %s" program (string-join args " ") (string-trim (buffer-string)))))))
+
+(defun agent-workspace-test-git-user ()
+  "`default-directory', a git repository, commits as a test user.
+In its own config: its copies too, and git run by the code under test."
+  (agent-workspace-test--call "git" "config" "user.name" "T")
+  (agent-workspace-test--call "git" "config" "user.email" "t@t"))
+
+(defun agent-workspace-test-bd-init-check ()
+  "An error if bd init, just run in `default-directory', left anything
+uncommitted."
+  (when-let* ((left (process-lines "git" "status" "--porcelain")))
+    (error "Bd init left these uncommitted in %s: %s" default-directory (string-join left ", "))))
+
+(defun agent-workspace-test-bd-init (&rest args)
+  "Make `default-directory' a bd project, as `bd init ARGS' there would.
+A folder, empty or a new git repository: copied from the one bd init
+made in a template folder, the first time this process asked for ARGS."
+  (let* ((dir (file-name-as-directory (expand-file-name default-directory)))
+         (template (or (cdr (assoc args agent-workspace-test--bd-templates))
+                       (let ((folder (file-name-as-directory
+                                      (make-temp-file (agent-workspace-test-tmp-file "bd-template-") t))))
+                         (let ((default-directory folder))
+                           (agent-workspace-test--call "git" "init" "-q")
+                           (agent-workspace-test-git-user)
+                           (apply #'agent-workspace-test--call "bd" "init" args)
+                           (agent-workspace-test-bd-init-check))
+                         (push (cons args folder) agent-workspace-test--bd-templates)
+                         folder))))
+    ;; Its own repository (a git init there) replaced by the template's.
+    (when (file-exists-p (expand-file-name ".git" dir))
+      (delete-directory (expand-file-name ".git" dir) t))
+    (agent-workspace-test--call "cp" "-R" (concat template ".") dir)
+    (let ((default-directory dir))
+      (agent-workspace-test--call "git" "config" "core.hooksPath"
+                                  (expand-file-name ".beads/hooks" (file-truename dir))))))
+
+;; ====== THE FOUR FIRST STARTERS ======
+;; The four first starters alone (builder, investigator, reviewer, scribe, as
+;; they were: copies in fixtures/starters/), for the tests of how roles are
+;; listed, picked and checked, so a starter added doesn't change what they
+;; expect; and two starter crews of them (pair: scribe, builder; review:
+;; scribe, builder 2, reviewer; in fixtures/crews/), the shipped ones naming
+;; roles they don't have.  The starters themselves are tested as they ship.
+
+(defconst agent-workspace-test-four-starters (expand-file-name "fixtures/starters/" agent-workspace-test-dir)
+  "The four first starters, as they were.")
+
+(defconst agent-workspace-test-two-crews (expand-file-name "fixtures/crews/" agent-workspace-test-dir)
+  "Two starter crews of the four first starters: pair, review.")
+
+(defmacro agent-workspace-test-with-four-starters (&rest body)
+  "BODY with only the four first starters and two crews of them.
+The roles and crews read anew."
+  (declare (indent 0))
+  `(let ((agent-workspace-starter-roles-directory agent-workspace-test-four-starters)
+         (agent-workspace-starter-crews-directory agent-workspace-test-two-crews)
+         (agent-workspace--roles-cache (make-hash-table :test #'equal))
+         (agent-workspace--crew-specs-cache (make-hash-table :test #'equal)))
+     ,@body))
+
+(provide 'agent-workspace-test-helper)
+
+;;; agent-workspace-test-helper.el ends here

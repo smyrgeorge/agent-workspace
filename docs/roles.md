@@ -1,0 +1,220 @@
+# Roles and crews
+
+A **role** is what a kind of agent does and may do. A **crew file** lists the agents a crew should have. Both are
+Markdown files, as Claude Code's own agents are: a front matter, then text. The package ships starters of both, and a
+project adds its own, and you yours.
+
+## The starter roles
+
+These ship with the package, in `starters/roles/`:
+
+| Role | Does | May |
+|---|---|---|
+| scribe | writes issues with you | read, `bd`; no edits |
+| investigator | investigates what you give it, writes its findings into the issue, hands it to the builders | read, search the web, `bd`; no edits |
+| builder | builds what you give it with its tests, runs them, commits on its branch, hands it on (to the testers, the documenters or the reviewers) | edit, commit; never push |
+| reviewer | reviews a branch; approved, merges it once the whole suite passes in a worktree of its own, without asking you, and closes its issue; changes asked, a conflict or a failure go back to its builder | read, `bd`, merge there, then into the main branch; no edits, never push |
+| tester | tests built work against its issue, runs the suite, reproduces a bug as a failing test; hands it on (to the documenters or the reviewers), or back to its builder | edit its tests (`tests/`), commit; never push |
+| documenter | documents finished features: how to use them, their keys and settings | edit the docs (`docs/`, Markdown), commit; never push |
+| triager | triages new issues (labelled `triage`): type, priority, duplicates, splits, then the role that takes each | read, `bd`; no edits; on haiku |
+| planner | breaks an epic into issues with acceptance criteria and their order, shown to you before filing | read, `bd`; no edits |
+| designer | draws UI and UX mockups on its canvas for you to pick, writes your pick into the issue | read, `bd`, Agent UI; no edits |
+| security | reviews a change or the code for vulnerabilities, each finding with its severity, place and fix | read, search the web, `bd`; no edits |
+| profiler | measures and profiles, finds the hot spots, proposes fixes with their expected gain | read, `bd`; no edits |
+| lead | answers your questions about the crew, runs it when you tell it to: gives an issue, wakes or puts an agent to sleep, turns a loop on or off, messages one ([The lead](working-together.md#the-lead)) | read, `bd`, `bin/agent-workspace`; no edits, no issues written |
+
+- The tester edits only `tests/` without asking, and the documenter only `docs/` and Markdown files. A project whose
+  tests or docs are elsewhere changes that in its copy (`M-x agent-workspace-copy-role`).
+- The starters name no `kind`, so they run on `agent-workspace-kind` (Claude Code). They're written for Claude Code:
+  their `tools` and `deny` use its syntax.
+- The designer's Agent UI tools are named as Claude Code names an MCP server's tools (`mcp__agent-ui`).
+- The triager runs on Claude Code's `haiku`. Another agent keeps its own default model: a Claude Code model is set for
+  Claude Code only.
+- Their colours, icons and maximums are in their files: four builders at most, two reviewers, two testers, two
+  investigators, one of each other.
+
+## A role file
+
+A front matter, then its instructions:
+
+```markdown
+---
+description: writes and runs tests
+tools: Read, Edit, Bash(npm test:*)
+deny: WebFetch
+model: haiku
+mode: acceptEdits
+labels: test
+max: 2
+icon: md-flask ⚗
+verb: testing
+colour: yellow
+---
+Write the tests first, then run them.
+```
+
+| Key | What | Check |
+|---|---|---|
+| `name` | Its file's name, if given | Another: an error |
+| `description` | What it does (required) | None, or empty: an error |
+| `kind` | Which agent runs it: `claude-code`, `codex`, `gemini-cli`, `opencode`, `qwen-code`, `copilot`, `goose`, `cursor` (`agent-workspace-kinds`). Default: `agent-workspace-kind` (`claude-code`) | Another: an error |
+| `tools` | Allowed without asking: Claude Code's `allowedTools`. A comma-separated line, or a YAML list | Each `Tool` or `Tool(pattern)`, else an error |
+| `deny` | Never offered: Claude Code's `disallowedTools` | The same |
+| `model` | Claude Code's `fable`, `opus`, `sonnet`, `haiku`, or a model's id (`claude-...`); another agent's own. None, or `inherit`: your default model | Claude Code's not one of `agent-workspace-models`: a warning |
+| `mode` | Its permission mode: Claude Code's `default`, `acceptEdits` (or `accept-edits`), `plan`, `auto`, `dontAsk`, `bypassPermissions`; another agent's own. None: `agent-workspace-permission-mode` (`auto`) for Claude Code, another agent's own default | Claude Code's not one: an error |
+| `labels` | The issues it's for: their Beads labels. Its agents loop on them | |
+| `max` | How many of it may run at once | Not a whole number above 0: an error |
+| `talks-to` | The roles it may [message](working-together.md#agents-asking-each-other) without your OK while the crew asks | Naming no role of the project's, or its own: a warning |
+| `hands-to` | Where its finished issues [go](working-together.md#work-handed-on-through-issues): roles in order, the first the crew has an agent of; `any`: every role with labels, the agent choosing | The same |
+| `returns-to` | Where work goes back (changes asked, a test failing), to the one who made it | The same |
+| `leads` | `true`: its agents run the crew from their shell ([The lead](working-together.md#the-lead)). Default `false` | Neither `true` nor `false`: an error |
+| `icon` | A nerd icon (`md-NAME` or `cod-NAME`) for the GUI, then a glyph for a terminal | Not a nerd icon: a warning |
+| `verb` | What its agents show while they work: `testing` ("testing demo-a1b") | |
+| `colour` (or `color`) | Its agents' colour, while no other agent has it: `blue`, `magenta`, `green`, `yellow`, `cyan`, `red`, `white` or `black` | Another: an error |
+
+Claude Code enforces `tools`, `deny` and `mode`: they're its options, not only told. Its instructions, the text after
+the front matter, are added to its agents' system prompt, after what every crew's agent is told
+([What an agent is told](getting-started.md#what-an-agent-is-told)). There's no worktree key: every agent has its own.
+
+### What it may name
+
+`tools`, `deny` and the instructions can name the agent's own paths, filled in as its session starts:
+
+| Placeholder | Is |
+|---|---|
+| `{main}` | The project's main checkout |
+| `{main-branch}` | The branch it's on |
+| `{name}` | The agent's name |
+| `{project}` | The main checkout's folder name |
+| `{command}` | `bin/agent-workspace`, its full path (`agent-workspace-command`) |
+
+They're filled in shell-quoted, so a rule names the exact command, as the reviewer's do:
+`Bash(git -C {main} merge --no-ff *)`. The lead's `Bash({command}:*)` lets it run the crew's command without asking.
+
+A `*` before a git command's subcommand (`Bash(git -C * merge *)`) would allow git's own options there too, and `-c`
+runs anything without a prompt. Any other `{word}` is left as it is, with a warning.
+
+### Where roles live
+
+| Place | Folder | |
+|---|---|---|
+| The starters | `starters/roles/` in the package's folder | `agent-workspace-starter-roles-directory` *(variable)* |
+| The project's own | `.agent-workspace/roles/`, committed | `agent-workspace-roles-directory` |
+| Yours, for a project | `.agent-shell/agent-workspace/roles/`, out of git | `agent-workspace-local-roles-directory` |
+
+- A role replaces the one with the same name before it: a starter, then the project's, then yours. The picker says
+  where each comes from, and what it replaced.
+- Your own roles are for a repository where the rest of the team doesn't use crews. `.agent-shell/` is ignored: a crew
+  adds it to the repository's `.git/info/exclude`. Both folders are relative to the main checkout, so its agents'
+  worktrees have them too.
+
+| Command | Action |
+|---|---|
+| `M-x agent-workspace-copy-role` | Copy a role to change it: a starter into the project's roles, or a starter or a project's role into yours |
+| `M-x agent-workspace-check-roles` | Read every role and crew file again and list its problems, each line taking you to its file and line |
+
+### What the check refuses
+
+- A role file needs its front matter and a `description`. Its name (its file's) is a lowercase letter, then lowercase
+  letters, digits or `-`.
+- A file with a mistake is left out (the [picker](agents.md#making-one) lists it, refused), and a warning names its
+  file and line. Mistakes are a front matter missing or not closed, a line of it that isn't a key, a `name` that isn't
+  its file's, a `kind`, `mode`, `max` or `colour` that isn't one there is, a `leads` that isn't `true` or `false`, and a
+  `tools` or `deny` entry that isn't `Tool` or `Tool(pattern)`.
+- Some problems are only warned about, and the role is kept:
+  - an unknown key, or one given twice (the last is used);
+  - a Claude Code role's `model` that isn't `inherit`, one of `agent-workspace-models`, or a model's id (`claude-...`);
+  - another agent's role with `deny` (weaker there: [below](#agents-other-than-claude-code));
+  - an `icon` that isn't a nerd icon;
+  - a `{word}` in `tools` or `deny` that isn't one of the placeholders (it's left as it is);
+  - a tool both allowed and denied (it's denied);
+  - no instructions;
+  - a `talks-to`, `hands-to` or `returns-to` naming no role of the project's, or its own.
+
+## Agents other than Claude Code
+
+A role's `kind` runs another agent agent-shell knows. `agent-workspace-kinds` lists them, each with the function
+making its agent-shell config:
+
+| Kind | agent-shell's config |
+|---|---|
+| `claude-code` | `agent-shell-anthropic-make-claude-code-config` |
+| `codex` | `agent-shell-openai-make-codex-config` |
+| `gemini-cli` | `agent-shell-google-make-gemini-config` |
+| `opencode` | `agent-shell-opencode-make-agent-config` |
+| `qwen-code` | `agent-shell-qwen-make-agent-config` |
+| `copilot` | `agent-shell-github-make-copilot-config` |
+| `goose` | `agent-shell-goose-make-agent-config` |
+| `cursor` | `agent-shell-cursor-make-agent-config` |
+
+- An agent follows its role's kind. Given another role (or when its role file's `kind` changes), it starts again on
+  that kind, and its own model and mode are dropped. An agent given its own kind (`:kind` in Lisp, `kind` in
+  `crew.json`) keeps it.
+- Its `model` and `mode` are its kind's. Claude Code's are checked against its names and modes, and its agents start in
+  `agent-workspace-permission-mode` (`auto`). Another agent's are taken as they are, and its agents start in its own
+  default mode. A kind's `:models`, `:modes` and `:mode` in `agent-workspace-kinds` give them, when you know them.
+- Only Claude Code takes `tools` and `deny` as options. Another agent's permission requests are asked of you, unless
+  `agent-workspace-session-rules-function` answers them. That function is called in its session's buffer as it
+  starts, with its role's rules in Claude Code's syntax, `(:tools RULES :deny RULES)`: one matching `deny` refused, one
+  matching `tools` allowed, and with neither, asked of you, as your function decides.
+- This is weaker: nothing is hidden from the agent, and in a mode that asks nothing, nothing is refused. A role naming
+  another `kind` with `deny` gets a warning.
+- An agent whose kind takes no system prompt is told what it is in a crew first in its first message
+  ([What an agent is told](getting-started.md#what-an-agent-is-told)).
+
+## Crews
+
+A crew file lists the agents a crew should have. Pick it in `c`'s menu, and the agents the crew lacks are made at once:
+the whole crew on an empty stage, only what's missing in a crew that has some, nothing when every agent is there.
+
+| Key or command | Action |
+|---|---|
+| `c`, then a crew | Make the agents the crew lacks |
+| `bin/agent-workspace crew full` | The same, from the shell ([The command line](command-line.md#crew)) |
+| `M-x agent-workspace-check-roles` | List the crew files' problems, with the roles' |
+
+These ship with the package, in `starters/crews/`:
+
+| Crew | Agents |
+|---|---|
+| small | scribe, builder: you review and merge, the builder telling you its work is ready |
+| full | scribe, builder, reviewer: the reviewer merges what it approves |
+| extended | scribe, two builders, reviewer |
+
+- For each role, it makes the file's count less the crew's agents of that role. Asleep and gone-home agents count, and,
+  while the crew isn't running, those `crew.json` keeps.
+- Each agent is made as `c` makes one with its name left empty: a name from `agent-workspace-names`, its role's
+  colour, model and mode, [looping](working-together.md#loops) if its role has labels. Nothing is asked, not even with
+  `C-u`. They're made in the file's order.
+- The room says who was made: `crew full: + builder ada, reviewer ken`.
+- It only adds. The crew's agents stay as they are (their loops too), including one beyond the file's count or of a role
+  it doesn't list.
+- An agent whose worktree can't be made isn't made, and the room says why. One whose session doesn't start is stuck,
+  saying why. The others are made.
+- A crew isn't saved as such: the [saved crew](agents.md#the-saved-crew) is still just its agents.
+
+### A crew file
+
+```markdown
+---
+description: write, build, review and merge
+agents: scribe, builder 2, reviewer
+---
+Notes for you: not read.
+```
+
+- `agents` are roles, each with how many (none: 1). A YAML list works too (`- builder 2`).
+- A crew file needs its front matter, with a `description` and `agents`. A file with a mistake is left out (the menu
+  lists it, refused), and a warning names its file and line. Mistakes are those of a role file's front matter, and a
+  role that isn't one of the project's, a count that isn't a whole number above 0, and more agents of a role than its
+  `max` allows.
+- An unknown key, and a role given twice (the last is used), are only warned about.
+
+| Place | Folder | |
+|---|---|---|
+| The starters | `starters/crews/` in the package's folder | `agent-workspace-starter-crews-directory` *(variable)* |
+| The project's own | `.agent-workspace/crews/`, committed | `agent-workspace-crews-directory` |
+| Yours, for a project | `.agent-shell/agent-workspace/crews/`, out of git | `agent-workspace-local-crews-directory` |
+
+A crew replaces the one with the same name before it: a starter, then the project's, then yours. Its row in the menu
+says where it comes from.
