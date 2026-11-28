@@ -57,6 +57,17 @@
 (setenv "GIT_CONFIG_GLOBAL" "/dev/null")
 (setenv "GIT_CONFIG_NOSYSTEM" "1")
 
+;; ====== NO FILE WATCHES ======
+
+;; Batch Emacs never delivers file-notify's events: they wait in its input
+;; queue, read only by a later `read-event' (a question there, asking
+;; forever). On Emacs 29 and 30 one waiting also stops every process's
+;; sentinel while Emacs waits (`accept-process-output'): its descriptor is
+;; the keyboard's, never read then, and Emacs runs sentinels only once no
+;; input waits (fixed in Emacs 31). No watch made: a test that changes what
+;; one watches calls its callback itself.
+(advice-add 'file-notify-add-watch :override #'ignore)
+
 ;; ====== LOADED ======
 
 (add-to-list 'load-path agent-workspace-test-root)
