@@ -1840,6 +1840,14 @@ stage, the canvas's tab is shown (doom-pbk.67)."
      (unwind-protect (progn ,@body)
        (persp-mode -1))))
 
+(defun agent-workspace-test-app--current-persp ()
+  "The current persp-mode workspace: `persp-get-current' (persp-mode 4),
+`get-current-persp' where it isn't there (persp-mode 3, Doom's)."
+  (if (fboundp 'persp-get-current)
+      (persp-get-current)
+    (with-suppressed-warnings ((obsolete get-current-persp))
+      (get-current-persp))))
+
 (ert-deftest agent-workspace-app/its-own-workspace ()
   "SPC o w: the crew's own workspace, made; q back to the one you came from
 \(the crew on, its tally there); its workspace killed however (SPC TAB d):
@@ -1848,14 +1856,14 @@ the crew closes, its agents exit, its buffers go."
     (agent-workspace-test-app--persp
       (pcase-let ((`(,ada) (agent-workspace-test-app--crew '("ada" "builder"))))
         (agent-workspace-open)
-        (should (equal (safe-persp-name (get-current-persp)) "crew · persp"))
-        (should (memq (agent-workspace-agent-buffer ada) (persp-buffers (get-current-persp))))
+        (should (equal (persp-name (agent-workspace-test-app--current-persp)) "crew · persp"))
+        (should (memq (agent-workspace-agent-buffer ada) (persp-buffers (agent-workspace-test-app--current-persp))))
         (agent-workspace-leave)
-        (should (equal (safe-persp-name (get-current-persp)) "main"))
+        (should (equal (persp-name (agent-workspace-test-app--current-persp)) "main"))
         (setf (agent-workspace-agent-state ada) 'hand)
         (should (string-match-p "!1" (agent-workspace--tally-mode-line)))
         (agent-workspace-open)
-        (should (equal (safe-persp-name (get-current-persp)) "crew · persp"))
+        (should (equal (persp-name (agent-workspace-test-app--current-persp)) "crew · persp"))
         ;; Killed as SPC TAB d kills it.
         (persp-kill "crew · persp")
         (should-not (agent-workspace--app project))
@@ -1873,7 +1881,7 @@ were, its side window too (doom-pbk.159: down to one window)."
       (pcase-let ((`(,ada) (agent-workspace-test-app--crew '("ada" "builder"))))
         (agent-workspace-open)
         (agent-workspace-leave)
-        (should (equal (safe-persp-name (get-current-persp)) "main"))
+        (should (equal (persp-name (agent-workspace-test-app--current-persp)) "main"))
         (delete-other-windows)
         (switch-to-buffer (get-buffer-create "left-file"))
         (set-window-buffer (split-window-right) (get-buffer-create "right-file"))
@@ -1886,7 +1894,7 @@ were, its side window too (doom-pbk.159: down to one window)."
             (persp-kill "crew · persp-other"))
           (should-not (agent-workspace--app project))
           (should (eq (agent-workspace-agent-state ada) 'home))
-          (should (equal (safe-persp-name (get-current-persp)) "main"))
+          (should (equal (persp-name (agent-workspace-test-app--current-persp)) "main"))
           (should (equal (mapcar (lambda (window) (buffer-name (window-buffer window))) (window-list nil 'nomini))
                          before)))))))
 
@@ -1902,18 +1910,18 @@ and its workspace killed acting on its own; each its own stage hint
         (let ((ada (let ((default-directory a)) (agent-workspace-create :role "builder" :name "ada")))
               (bob (let ((default-directory b)) (agent-workspace-create :role "builder" :name "bob"))))
           (let ((default-directory a)) (agent-workspace-open))
-          (should (equal (safe-persp-name (get-current-persp)) "crew · web"))
+          (should (equal (persp-name (agent-workspace-test-app--current-persp)) "crew · web"))
           (should (equal (frame-parameter nil 'agent-workspace) (agent-workspace--root a)))
           (agent-workspace-leave)
           (let ((default-directory b)) (agent-workspace-open))
-          (should (equal (safe-persp-name (get-current-persp)) "crew · b/web"))
+          (should (equal (persp-name (agent-workspace-test-app--current-persp)) "crew · b/web"))
           (should (equal (frame-parameter nil 'agent-workspace) (agent-workspace--root b)))
           (should-not (eq (agent-workspace--hint-buffer a) (agent-workspace--hint-buffer b)))
           (agent-workspace-leave)
           ;; a's again: its own.
           (let ((default-directory a)) (agent-workspace-open))
           (agent-workspace-test-sleep 0.1)
-          (should (equal (safe-persp-name (get-current-persp)) "crew · web"))
+          (should (equal (persp-name (agent-workspace-test-app--current-persp)) "crew · web"))
           (should (equal (frame-parameter nil 'agent-workspace) (agent-workspace--root a)))
           (agent-workspace-leave)
           ;; b's killed: b's crew closed, a's on.
@@ -1954,7 +1962,7 @@ exits, none of their processes left; back in the workspace you came from."
               (should (= (length pids) 2))
               (with-current-buffer (agent-workspace--issues-buffer project)
                 (agent-workspace-quit))
-              (should (equal (safe-persp-name (get-current-persp)) "main"))
+              (should (equal (persp-name (agent-workspace-test-app--current-persp)) "main"))
               (should-not (persp-get-by-name "crew · quit" *persp-hash* nil))
               (should-not (agent-workspace-crews))
               (should-not (seq-some (lambda (agent) (buffer-live-p (agent-workspace-agent-buffer agent)))

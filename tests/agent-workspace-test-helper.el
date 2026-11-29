@@ -51,6 +51,9 @@
       vc-follow-symlinks t)
 
 ;; Nothing compiled to native code as it loads (processes of their own).
+;; Declared: an Emacs built without native compilation hasn't them.
+(defvar native-comp-jit-compilation)
+(defvar native-comp-enable-subr-trampolines)
 (setq native-comp-jit-compilation nil
       native-comp-enable-subr-trampolines nil)
 
