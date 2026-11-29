@@ -56,7 +56,8 @@
 (defmacro agent-workspace-test-branches (name &rest body)
   "BODY in a new project NAME (`project'), a frame 220x40, no app or crew
 before or after; agents' sessions plain buffers (no agent runs), at the
-desk, what they're sent kept in `agent-workspace-test-branches--told'; bd not run."
+desk, what they're sent kept in `agent-workspace-test-branches--told'; bd
+not run."
   (declare (indent 1))
   `(agent-workspace-test-with-reset
      (let* ((project (agent-workspace-test-branches--project ,name))
@@ -105,9 +106,10 @@ desk, what they're sent kept in `agent-workspace-test-branches--told'; bd not ru
                        (format "%s, part %d" issue i))))
 
 (defun agent-workspace-test-branches--crew ()
-  "ken (on feat/demo-6-tokens-numbers, 3 commits, after fix/demo-2-parser-recover,
-1, a parser file), ada (feat/demo-1-strings-escapes, 2) and mia (feat/demo-9-comments,
-1, then task/demo-10-nothing, none), forgotten, her worktree kept: (KEN ADA)."
+  "ken (on feat/demo-6-tokens-numbers, 3 commits, after
+fix/demo-2-parser-recover, 1, a parser file), ada (feat/demo-1-strings-escapes,
+2) and mia (feat/demo-9-comments, 1, then task/demo-10-nothing, none),
+forgotten, her worktree kept: (KEN ADA)."
   (let ((ken (agent-workspace-test-branches--agent "ken"))
         (ada (agent-workspace-test-branches--agent "ada"))
         (mia (agent-workspace-test-branches--agent "mia")))

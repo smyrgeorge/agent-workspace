@@ -15,6 +15,9 @@
 
 (require 'agent-workspace-test-helper)
 
+;; Required by the test that needs it, when it's there: not to compile.
+(declare-function nerd-icons-codicon "nerd-icons")
+
 (require 'persp-mode)
 
 ;; Git as git is, not as your ~/.gitconfig has it (hooks, signing...).

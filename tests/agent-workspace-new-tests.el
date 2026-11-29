@@ -11,6 +11,9 @@
 
 (require 'agent-workspace-test-helper)
 
+;; Required by the test that needs it, when it's there: not to compile.
+(declare-function nerd-icons-mdicon "nerd-icons")
+
 ;; Git as git is, not as your ~/.gitconfig has it (hooks, signing...).
 (setenv "GIT_CONFIG_GLOBAL" "/dev/null")
 (setenv "GIT_CONFIG_NOSYSTEM" "1")

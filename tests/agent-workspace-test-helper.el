@@ -41,7 +41,9 @@
     (make-directory (file-name-directory file) t)
     file))
 
-;; Their folders (`locate-user-emacs-file') in the temp folder.
+;; Their folders (`locate-user-emacs-file') in the temp folder. Agent UI's
+;; trust file set before it loads (its defcustom keeps it): declared.
+(defvar agent-ui-trust-file)
 (setq user-emacs-directory (agent-workspace-test-tmp-file "emacs.d/")
       agent-ui-trust-file (agent-workspace-test-tmp-file "emacs.d/agent-ui/trusted.eld")
       temporary-file-directory (agent-workspace-test-tmp-file "tmp/")

@@ -15,6 +15,17 @@
 
 (require 'agent-workspace-test-helper)
 
+;; Corfu and Flycheck: required by the tests that need them, when they're
+;; there, not to compile them. Corfu's options special: a test's let
+;; binds them dynamically (compiled, it bound a lexical corfu-auto).
+(defvar corfu-auto)
+(defvar corfu-auto-trigger)
+(defvar corfu-auto-delay)
+(declare-function corfu-mode "corfu")
+(declare-function corfu-auto--post-command "corfu-auto")
+(declare-function corfu-auto--complete-deferred "corfu-auto" (&optional tick))
+(declare-function flycheck-may-enable-mode "flycheck")
+
 (setenv "GIT_CONFIG_GLOBAL" "/dev/null")
 (setenv "GIT_CONFIG_NOSYSTEM" "1")
 

@@ -58,6 +58,8 @@ its panels and crew closed after."
          (unwind-protect
              (let ((ada (agent-workspace-create :role "builder" :name "ada"))
                    (ken (agent-workspace-create :role "builder" :name "ken")))
+               ;; Not every test reads both.
+               (ignore ada ken)
                ,@body)
            (agent-workspace-close-all)
            (dolist (buffer (buffer-list))

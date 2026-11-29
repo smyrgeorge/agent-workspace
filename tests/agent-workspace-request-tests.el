@@ -71,6 +71,8 @@ before or after."
                                `(,(intern (car agent))
                                  (agent-workspace-create :role ,(cadr agent) :name ,(car agent) :kind 'mock)))
                              agents)
+                 ;; Not every test reads every agent.
+                 (ignore ,@(mapcar (lambda (agent) (intern (car agent))) agents))
                  (should (agent-workspace-test-wait-for (lambda () (seq-every-p (lambda (agent)
                                                                    (eq (agent-workspace-agent-state agent) 'desk))
                                                                  (agent-workspace-agents project)))

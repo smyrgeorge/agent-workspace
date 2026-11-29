@@ -140,8 +140,8 @@ minimap; its buffer current."
   "Twelve agents (NAME ROLE), no role past its most.")
 
 (defun agent-workspace-test-minimap--crew (n &optional from)
-  "The first N of `agent-workspace-test-minimap--twelve' made, but the FROM first (made
-already): the agents made."
+  "The first N of `agent-workspace-test-minimap--twelve' made, but the
+FROM first (made already): the agents made."
   (mapcar (lambda (spec) (agent-workspace-create :role (cadr spec) :name (car spec)))
           (nthcdr (or from 0) (seq-take agent-workspace-test-minimap--twelve n))))
 
@@ -328,7 +328,8 @@ icon, and the issue list too, the flag on its role's issues gone
            (app (agent-workspace-open t))
            (lanes (lambda () (let ((text (agent-workspace-test-minimap--text project)))
                                (list (string-search "▌A" text) (string-search "▌K" text))))))
-      (ignore app)
+      ;; kim there for its lane, not read.
+      (ignore app kim)
       (agent-workspace-sleep ada)
       (with-current-buffer (agent-workspace--issues-buffer project)
         (setq agent-workspace--issues-data

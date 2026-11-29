@@ -38,10 +38,15 @@ media-deps: deps
 
 # Every file byte-compiled, a warning an error, each in an Emacs of its own
 # (as a package manager may build them: a macro or a struct of another part
-# known only through its require).
+# known only through its require): the package's, then its tests' (not in
+# the package, nor checked by MELPA: kept as clean).
 compile:
 	@status=0; for file in $(ELS); do \
 	  $(BATCH) --eval '(setq byte-compile-error-on-warn t)' -f batch-byte-compile $$file || status=1; \
+	done; \
+	for file in $(wildcard tests/*.el); do \
+	  $(BATCH) -L tests $(addprefix -L ,$(wildcard $(TEST_DEPS))) \
+	    --eval '(setq byte-compile-error-on-warn t)' -f batch-byte-compile $$file || status=1; \
 	done; exit $$status
 
 lint: package-lint checkdoc

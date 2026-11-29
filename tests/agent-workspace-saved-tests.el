@@ -109,7 +109,8 @@ crew's JSON (a broken file written by a test)."
               "}\n"))))
 
 (defun agent-workspace-test-saved--file (project)
-  "PROJECT's crew.json's text, or nil, as `agent-workspace-test-saved--compact' has it."
+  "PROJECT's crew.json's text, or nil, as
+`agent-workspace-test-saved--compact' has it."
   (let ((file (agent-workspace-test-saved--path project)))
     (and (file-exists-p file)
          (agent-workspace-test-saved--compact (with-temp-buffer (insert-file-contents file) (buffer-string))))))
@@ -872,9 +873,9 @@ off, applied."
   "A panel showing where it runs.")
 
 (defmacro agent-workspace-test-aws2-panels (name &rest body)
-  "BODY as `agent-workspace-test-saved' runs it, its project with two panels committed, logs
-and tests, and trusted (the trust file the test's own); the panels open
-closed after."
+  "BODY as `agent-workspace-test-saved' runs it, its project with two
+panels committed, logs and tests, and trusted (the trust file the test's
+own); the panels open closed after."
   (declare (indent 1))
   `(let ((agent-ui-trust-file (agent-workspace-test-tmp-file (format "aws2-trust-%s.eld" ,name))))
      (unwind-protect

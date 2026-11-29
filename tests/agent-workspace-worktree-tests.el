@@ -18,6 +18,9 @@
 
 (require 'agent-workspace-test-helper)
 
+;; Required by the test that needs it, when it's there: not to compile.
+(declare-function projectile-default-project-name "projectile")
+
 ;; Git as git is, not as your ~/.gitconfig has it (hooks, signing...); its
 ;; commits and merges made as a test user (no identity guessed: on Linux,
 ;; root@host fails).

@@ -37,14 +37,15 @@
     (file-name-as-directory (file-truename dir))))
 
 (defvar agent-workspace-test-messages--talk 'ask
-  "The crew's switch `agent-workspace-test-messages' gives a new crew (`agent-workspace-talk').")
+  "The crew's switch `agent-workspace-test-messages' gives a new crew.
+Its `agent-workspace-talk'.")
 
 (defmacro agent-workspace-test-messages (name roles agents &rest body)
   "BODY in a new project NAME (`project', its own ROLES) whose AGENTS
 \((NAME ROLE)...), stand-ins, are at the desk, each bound to its name; its
 app open; no crew, inbox or app before or after. The crew asks for your OK
-\(`agent-workspace-talk' ask: `agent-workspace-test-messages--talk'), as these tests were
-written: the default, on, has its own test."
+\(`agent-workspace-talk' ask: `agent-workspace-test-messages--talk'), as
+these tests were written: the default, on, has its own test."
   (declare (indent 3))
   `(agent-workspace-test-with-reset
      (let* ((project (agent-workspace-test-messages--project ,name ,roles))
@@ -68,6 +69,8 @@ written: the default, on, has its own test."
                              `(,(intern (car agent))
                                (agent-workspace-create :role ,(cadr agent) :name ,(car agent) :kind 'mock)))
                            agents)
+               ;; Not every test reads every agent.
+               (ignore ,@(mapcar (lambda (agent) (intern (car agent))) agents))
                (should (agent-workspace-test-wait-for (lambda () (seq-every-p (lambda (agent) (eq (agent-workspace-agent-state agent) 'desk))
                                                                (agent-workspace-agents project)))
                                        20))
