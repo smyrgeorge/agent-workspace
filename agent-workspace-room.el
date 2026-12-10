@@ -314,6 +314,12 @@ id) never names a new one."
 
 ;; ====== THE FEED ======
 
+(defvar agent-workspace-room-post-functions nil
+  "Called with a project and an entry just posted in its room.
+
+Called with a project and an entry just posted in its room: a plist, as
+`agent-workspace-room-post' takes it, with its :time.")
+
 (defun agent-workspace-room-post (project &rest entry)
   "Post ENTRY in PROJECT's room:
 a plist, :kind (you, reply, issue, joined, home, restarted, renamed,
@@ -334,6 +340,7 @@ to), :event (an event's id)."
         ;; in a moment.
         (unless (agent-workspace--room-append project buffer entry before dropped)
           (agent-workspace--room-redraw-soon project))))
+    (run-hook-with-args 'agent-workspace-room-post-functions project entry)
     entry))
 
 (defun agent-workspace--room-append (project buffer entry before dropped)

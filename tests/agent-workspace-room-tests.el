@@ -163,6 +163,21 @@ home, started again, leaving: each a line, its time and name."
         (should (string-search part feed)))
       (should (string-match-p "\\` [0-9][0-9]:[0-9][0-9] ▌A ada" feed)))))
 
+(ert-deftest agent-workspace-room/its-posts-told ()
+  "Each entry posted: `agent-workspace-room-post-functions' told, with its
+project and the entry, its time too."
+  (agent-workspace-test-room "posts"
+    (let (told)
+      (let ((agent-workspace-room-post-functions
+             (list (lambda (project entry) (push (list project entry) told)))))
+        (agent-workspace-room-post project :kind 'note :agent "ada" :text "hello")
+        (agent-workspace-create :role "builder" :name "ken"))
+      (should (equal (car (car (last told))) project))
+      (should (eq (plist-get (cadr (car (last told))) :kind) 'note))
+      (should (equal (plist-get (cadr (car (last told))) :text) "hello"))
+      (should (string-match-p "\\`[0-9][0-9]:[0-9][0-9]\\'" (plist-get (cadr (car (last told))) :time)))
+      (should (seq-some (lambda (call) (eq (plist-get (cadr call) :kind) 'joined)) told)))))
+
 (ert-deftest agent-workspace-room/what-it-says-of-a-turn ()
   "A turn's answer: its first lines, on one."
   (should (equal (agent-workspace--first-lines "First.\n\nSecond line.\nThird.\nFourth.") "First. Second line. Third."))

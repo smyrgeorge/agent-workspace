@@ -238,6 +238,7 @@ These hooks are yours: the agent workspace's own handlers aren't on them, and ru
 | `agent-workspace-context-functions` | With the agent whose session starts: a paragraph more it's told, or nil. |
 | `agent-workspace-event-text-functions` | With an event, until one returns its text as its agent is told it. |
 | `agent-workspace-room-event-line-functions` | With a project and a room entry of kind `event`, until one returns its buttons' line. |
+| `agent-workspace-room-post-functions` | With a project and an entry just posted in its room (as `agent-workspace-room-post` takes it, with its `:time`). |
 | `agent-workspace-offer-skip-functions` | With an agent, until one returns non-nil: it's never offered an issue in the room. |
 
 For example, a message when an agent raises its hand or gets stuck (swap in your notification tool of choice), the
