@@ -323,7 +323,7 @@ isn't."
     ("security" ("Edit" "Write" "NotebookEdit") ("WebSearch" "WebFetch" "Bash(git blame:*)") ("Edit" "Write"))
     ("profiler" ("Edit" "Write" "NotebookEdit") ("Bash(git diff:*)") ("Edit" "Write"))
     ;; Runs the crew from its shell, on your word.
-    ("lead" ("Edit" "Write" "NotebookEdit") ("Bash({command}:*)" "Bash(git log:*)") ("Edit" "Write")))
+    ("lead" () ("Bash({command}:*)" "Bash(git log:*)" "Edit" "Write") ("Bash(git push:*)")))
   "The starters and what each may do: denied, allowed, not allowed.")
 
 (ert-deftest agent-workspace-roles/the-starters ()

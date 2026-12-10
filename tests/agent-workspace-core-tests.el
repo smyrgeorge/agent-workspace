@@ -667,15 +667,17 @@ role itself untouched; the main branch asked once."
 
 (ert-deftest agent-workspace/what-a-lead-is-told ()
   "An agent whose role leads is told it runs the crew for the user, on their
-word, from its shell, never starting work by itself; not that it doesn't
-hand work to other agents."
+word, from its shell, never starting work by itself; that it may do what
+they give it itself, but never hand work to another agent by itself; not
+the others' line, that it doesn't hand work to other agents."
   (let* ((agent (agent-workspace-test-core--agent :name "max" :role "lead"))
          (agent-workspace-role-function
           (lambda (_project name) (list :name name :leads t :instructions "Run the crew.")))
          (text (let ((agent-workspace--starting agent)) (agent-workspace-agent-context))))
     (dolist (part '("You are max, the lead" "You run the crew for the user, on their word"
                     "bin/agent-workspace status" "only when they ask you to"
-                    "Never start work by yourself." "your own git worktree"))
+                    "Never start work by yourself." "your own git worktree"
+                    "never hand work to another agent by yourself"))
       (should (string-search part text)))
     (should-not (string-search "Don't hand work to other agents" text))
     (should (string-suffix-p "\n\nRun the crew." text))))
