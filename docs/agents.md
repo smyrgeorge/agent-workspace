@@ -210,8 +210,8 @@ it. Forgetting it takes it out of the crew.
 
 An agent can open [project dashboards](https://github.com/smyrgeorge/agent-ui/blob/main/docs/dashboards.md) and keep
 them open while it works, such as a test watcher or a service's logs (`agent-ui open tests`, from its session). A panel
-it opens runs in its worktree, on its branch's code (its `.agent-ui/dashboards/NAME.el`), and is its own:
-`tests · ada`.
+it opens runs in its worktree, on its branch's code (its `.agent-ui/dashboards/NAME.el`, one its branch alone has too),
+and is its own: `tests · ada`. A file from elsewhere is no panel: Agent UI opens a project's dashboards only.
 
 | Key | Action |
 |---|---|
@@ -302,7 +302,8 @@ It doesn't keep an agent's session, state, issue or branch. Started again, its w
 - An agent made while the crew isn't running (`M-x agent-workspace-new`, `bin/agent-workspace new` or `crew`) is added
   to it. The saved agents stay in it, and start beside the new one when the app opens.
 - An agent that can't start (its role is gone, its worktree can't be made) is stuck, saying why, and the others start.
-- A panel whose file is gone is skipped, saying so, and the others open.
+- A panel whose file is gone, or one that's no dashboard of the project (a file from elsewhere, from an older
+  `crew.json`), is skipped, saying so, and the others open.
 - A wrong agent is left out, and a warning names it: `crew.json: agent 2 (ken): its colour "pink" isn't one of ...`. It
   stays in the file as it was, for you to mend.
 - A file that isn't JSON, or isn't a crew, is reported, and nothing starts. It's kept as it is until you make an agent.

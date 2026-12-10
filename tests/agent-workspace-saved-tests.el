@@ -904,21 +904,28 @@ own); the panels open closed after."
                             (buffer-list)))
         #'string<))
 
+(defun agent-workspace-test-saved--own (agent)
+  "A dashboard AGENT's branch alone has, try: its worktree's
+.agent-ui/dashboards/try.el, not the main checkout's."
+  (let ((own (expand-file-name ".agent-ui/dashboards/try.el" (agent-workspace-agent-worktree agent))))
+    (make-directory (file-name-directory own) t)
+    (write-region agent-workspace-test-saved--panel nil own)))
+
 (defun agent-workspace-test-saved--draft (agent)
-  "A panel's file elsewhere in AGENT's worktree: drafts/try.el."
+  "A dashboard's file elsewhere in AGENT's worktree: drafts/try.el."
   (let ((draft (expand-file-name "drafts/try.el" (agent-workspace-agent-worktree agent))))
     (make-directory (file-name-directory draft) t)
     (write-region agent-workspace-test-saved--panel nil draft)))
 
 (ert-deftest agent-workspace-saved/panels-kept-across-a-rename ()
   "An agent renamed (its worktree moved): its panels open again in its new
-worktree, named after it, one from a file there too; crew.json keeps them
-(doom-ukm.6)."
+worktree, named after it, one its branch alone has too; crew.json keeps
+them (doom-ukm.6)."
   (agent-workspace-test-aws2-panels "panels-renamed"
     (let ((ada (agent-workspace-create :role "builder" :name "ada")))
-      (agent-workspace-test-saved--draft ada)
+      (agent-workspace-test-saved--own ada)
       (agent-workspace-test-saved--open-panel ada "tests")
-      (agent-workspace-test-saved--open-panel ada "drafts/try.el")
+      (agent-workspace-test-saved--open-panel ada "try")
       (agent-workspace-rename ada "grace")
       (agent-workspace-test-sleep 0.1)
       (should (equal (agent-workspace-test-saved--open-panels) '("Agent UI: tests · grace" "Agent UI: try · grace")))
@@ -926,14 +933,14 @@ worktree, named after it, one from a file there too; crew.json keeps them
         (should (equal (file-name-as-directory
                         (file-truename (agent-ui-dashboards--root (buffer-local-value 'agent-ui-dashboards--state canvas))))
                        (file-name-as-directory (file-truename (agent-workspace-agent-worktree ada))))))
-      (should (string-search "{\"name\": \"grace\", \"role\": \"builder\", \"colour\": \"blue\", \"panels\": [\"drafts/try.el\", \"tests\"]}"
+      (should (string-search "{\"name\": \"grace\", \"role\": \"builder\", \"colour\": \"blue\", \"panels\": [\"tests\", \"try\"]}"
                              (agent-workspace-test-saved--file project))))))
 
 (ert-deftest agent-workspace-saved/an-agents-panels-written ()
   "An agent's open panels in its entry, by name, sorted: written as one opens
 or closes; none, no panels (put to sleep, they close: gone from it). One
-opened from a file of its worktree: that file. Yours, from the main
-checkout: in no agent's."
+its branch alone has: by its name too. Yours, from the main checkout: in
+no agent's."
   (agent-workspace-test-aws2-panels "panels-written"
     (let ((ada (agent-workspace-create :role "builder" :name "ada"))
           (ken (agent-workspace-create :role "builder" :name "ken")))
@@ -949,10 +956,10 @@ checkout: in no agent's."
         (kill-buffer logs)
         (agent-workspace-test-sleep 0.1)
         (should (string-search "\"colour\": \"blue\", \"panels\": [\"tests\"]}" (agent-workspace-test-saved--file project))))
-      (agent-workspace-test-saved--draft ada)
-      (agent-workspace-test-saved--open-panel ada "drafts/try.el")
-      (should (equal (agent-workspace-agent-panel-names ada) '("drafts/try.el" "tests")))
-      (should (string-search "\"panels\": [\"drafts/try.el\", \"tests\"]}" (agent-workspace-test-saved--file project)))
+      (agent-workspace-test-saved--own ada)
+      (agent-workspace-test-saved--open-panel ada "try")
+      (should (equal (agent-workspace-agent-panel-names ada) '("tests" "try")))
+      (should (string-search "\"panels\": [\"tests\", \"try\"]}" (agent-workspace-test-saved--file project)))
       (agent-workspace-sleep ken)
       (agent-workspace-test-sleep 0.1)
       (should (string-search "{\"name\": \"ken\", \"role\": \"builder\", \"colour\": \"magenta\", \"asleep\": true}"
@@ -1110,18 +1117,30 @@ listed; an asleep one's kept for when it wakes (doom-ukm.7)."
       (agent-workspace-wake ken)
       (should (equal (agent-workspace-test-saved--open-panels) '("Agent UI: logs · ada" "Agent UI: tests · ken"))))))
 
+(ert-deftest agent-workspace-saved/a-file-from-elsewhere-no-panel ()
+  "A dashboard's file elsewhere in its worktree (an older crew.json's):
+Agent UI opens none, so it's skipped, said, the others open."
+  (agent-workspace-test-aws2-panels "panels-elsewhere"
+    (let ((ada (agent-workspace-create :role "builder" :name "ada"))
+          (warned nil))
+      (agent-workspace-test-saved--draft ada)
+      (cl-letf (((symbol-function 'display-warning) (lambda (_type message &rest _) (push message warned))))
+        (agent-workspace-open-panels ada '("drafts/try.el" "tests")))
+      (should (equal warned '("ada's panel drafts/try.el: not one of this project's (in .agent-ui/dashboards/): give its name: skipped")))
+      (should (equal (agent-workspace-agent-panel-names ada) '("tests"))))))
+
 (ert-deftest agent-workspace-saved/panels-closed-and-opened-again ()
   "Q, then SPC o w: each agent's panels open again with it, in its worktree
-\(one from a file there too); the one put to sleep closed its own: none."
+\(one its branch alone has too); the one put to sleep closed its own: none."
   (agent-workspace-test-aws2-panels "panels-cycle"
     (agent-workspace-open t)
     (let ((ada (agent-workspace-create :role "builder" :name "ada"))
           (ken (agent-workspace-create :role "builder" :name "ken"))
           (sam (agent-workspace-create :role "builder" :name "sam")))
-      (agent-workspace-test-saved--draft ada)
+      (agent-workspace-test-saved--own ada)
       (agent-workspace-test-saved--open-panel ada "tests")
       (agent-workspace-test-saved--open-panel ada "logs")
-      (agent-workspace-test-saved--open-panel ada "drafts/try.el")
+      (agent-workspace-test-saved--open-panel ada "try")
       (agent-workspace-test-saved--open-panel ken "tests")
       (agent-workspace-test-saved--open-panel sam "logs")
       (agent-workspace-sleep sam)
@@ -1133,7 +1152,7 @@ listed; an asleep one's kept for when it wakes (doom-ukm.7)."
     (should (equal (agent-workspace-test-saved--open-panels)
                    '("Agent UI: logs · ada" "Agent UI: tests · ada" "Agent UI: tests · ken" "Agent UI: try · ada")))
     (should (equal (agent-workspace-agent-panel-names (agent-workspace-agent "ada" project))
-                   '("drafts/try.el" "logs" "tests")))
+                   '("logs" "tests" "try")))
     (should (eq (agent-workspace-agent-state (agent-workspace-agent "sam" project)) 'asleep))))
 
 ;; ====== A ROUND TRIP ======

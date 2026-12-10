@@ -27,9 +27,11 @@
 ;; works.
 ;;
 ;; A panel an agent opens (agent-ui open NAME, from its session) runs in its
-;; worktree: its branch's .agent-ui/dashboards/NAME.el, its commands there.  It's
-;; the agent's own, named "NAME · AGENT" ("tests · ada"): two agents opening
-;; tests get one each; one you open from the main checkout stays its own.
+;; worktree: its branch's .agent-ui/dashboards/NAME.el (one its branch alone
+;; has too; never a file from elsewhere, which Agent UI refuses), its
+;; commands there.  It's the agent's own, named "NAME · AGENT" ("tests ·
+;; ada"): two agents opening tests get one each; one you open from the main
+;; checkout stays its own.
 ;; Never popped up in a pane: the stage shows it in its agent's pane.  Hidden,
 ;; it fetches only when its agent reads it and its data is old (Agent UI's
 ;; agent-ui get).  Its trust is its project's: trusting the project trusts its
@@ -56,7 +58,6 @@
 (declare-function agent-ui-dashboard-default-canvas-name "agent-ui-dashboards")
 (declare-function agent-ui-open-dashboard "agent-ui-dashboards")
 (declare-function agent-ui-error-message "agent-ui-core")
-(defvar agent-ui-dashboard-directory)
 (declare-function agent-ui-dashboard-of "agent-ui-dashboards")
 
 ;; ====== WHOSE ======
@@ -156,17 +157,12 @@ its panels opened again there, named after it; not moved after all
 ;; ====== SAVED WITH THE CREW ======
 
 (defun agent-workspace--panel-saved-name (canvas)
-  "Panel CANVAS as crew.json keeps it, as agent-ui open takes it:
-its name (one opened from a file elsewhere in its worktree: that file,
-relative to it)."
-  (let* ((panel (agent-ui-dashboard-of canvas))
-         (name (plist-get panel :name))
-         (file (plist-get panel :file))
-         (root (plist-get panel :root)))
-    (if (file-equal-p file (expand-file-name (concat name ".el")
-                                             (expand-file-name agent-ui-dashboard-directory root)))
-        name
-      (file-relative-name file root))))
+  "Panel CANVAS as crew.json keeps it, as agent-ui open takes it: its name.
+
+Panel CANVAS as crew.json keeps it, as agent-ui open takes it: its name.
+A panel is one of its project's dashboards, in its worktree's
+.agent-ui/dashboards/: Agent UI opens no file from elsewhere."
+  (plist-get (agent-ui-dashboard-of canvas) :name))
 
 (defun agent-workspace-agent-panel-names (agent)
   "AGENT's open panels as crew.json keeps them, sorted.
