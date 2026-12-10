@@ -213,7 +213,35 @@ for nothing)."
                 (propertize "\n" 'face '(:height 0.1) 'line-height pixels))
               'agent-workspace-lanes-pad t))
 
-(defun agent-workspace--lanes-size (window lines)
+(defun agent-workspace--above-p (above window)
+  "Non-nil if ABOVE is a window of WINDOW's column, above it."
+  (and (window-live-p above) (not (eq above window))
+       (eq (window-parent above) (window-parent window))
+       (< (nth 1 (window-pixel-edges above)) (nth 1 (window-pixel-edges window)))))
+
+(defun agent-workspace--resize-against (window delta above)
+  "WINDOW DELTA pixels taller (shorter if negative), ABOVE giving or taking it.
+ABOVE, a window of its column above it (treemacs's): the windows between
+keep their height, each border between moved by DELTA, top down (taller)
+or bottom up (shorter).  As much as ABOVE can give, or WINDOW give back."
+  (let* ((between (let (windows (next (window-next-sibling above)))
+                    (while (and next (not (eq next window)))
+                      (push next windows)
+                      (setq next (window-next-sibling next)))
+                    (nreverse windows)))
+         (delta (if (> delta 0)
+                    (- (window-resizable above (- delta) nil nil t))
+                  (window-resizable window delta nil 'safe t)))
+         (edges (cons above between)))
+    (unless (zerop delta)
+      (dolist (other between) (window-preserve-size other nil nil))
+      ;; As small as a lanes' window may be (`window-resize''s `safe').
+      (let ((window-min-height window-safe-min-height))
+        (dolist (edge (if (> delta 0) edges (reverse edges)))
+          (adjust-window-trailing-edge edge (- delta) nil t)))
+      (dolist (other between) (window-preserve-size other nil t)))))
+
+(defun agent-workspace--lanes-size (window lines &optional against)
   "WINDOW, a lanes' window, as tall as LINES, its header line and padding.
 
 WINDOW, a lanes' window, as tall as LINES, its header line and padding,
@@ -221,8 +249,10 @@ to the pixel: in whole lines a window divider (a pixel) cut its
 last line, and the cursor there scrolled the lanes.  Smaller, under
 `window-min-height' if it needs (one agent's: 3 lines of 4), as
 `display-buffer''s `window-height' makes it; taller, what the window above it
-can give at most.  Its height kept as it is then (`window-preserve-size'): a
-window resized beside it doesn't take it."
+can give at most.  AGAINST, a window of its column (treemacs's, over it
+under treemacs): that one gives what it gains and takes what it frees,
+the windows between keeping their height.  Its height kept as it is then
+\(`window-preserve-size'): a window resized beside it doesn't take it."
   (let* ((window-resize-pixelwise t)
          (pads (agent-workspace--lanes-pads window))
          (want (+ (window-header-line-height window)
@@ -236,10 +266,12 @@ window resized beside it doesn't take it."
     (unless (zerop delta)
       ;; Its own kept height let go while it's resized.
       (window-preserve-size window nil nil)
-      (let ((ignore (and (< delta 0) 'safe)))
-        (setq delta (window-resizable window delta nil ignore t))
-        (unless (zerop delta)
-          (window-resize window delta nil ignore t))))
+      (if (agent-workspace--above-p against window)
+          (agent-workspace--resize-against window delta against)
+        (let ((ignore (and (< delta 0) 'safe)))
+          (setq delta (window-resizable window delta nil ignore t))
+          (unless (zerop delta)
+            (window-resize window delta nil ignore t)))))
     (unless (eql (window-preserved-size window) (window-pixel-height window))
       (window-preserve-size window nil t))))
 

@@ -37,7 +37,9 @@
 ;; (then they scroll with the wheel, the axis and legend under them),
 ;; whatever made it otherwise (treemacs shown again on a workspace switch,
 ;; split from it; a border dragged): sized again as its frame's windows
-;; change.  Its header line its own: CREW · PROJECT, the tally at its right.
+;; change, against treemacs's window (treemacs gives what it gains and takes
+;; what it frees: another's window under it, a workflow's runs, keeps its
+;; height).  Its header line its own: CREW · PROJECT, the tally at its right.
 ;; Never in the crew's own frame (the app has its minimap).  treemacs
 ;; hidden, or on a project without a crew: gone.  RET or a click on a lane:
 ;; the app, that agent selected; on its header: the app.
@@ -180,8 +182,13 @@ See THE CREW UNDER TREEMACS."
   "WINDOW, PROJECT's lanes' under treemacs, as tall as they are.
 As `agent-workspace--lanes-size' makes it, whatever made it otherwise:
 treemacs shown again (a workspace switch: quit, then split from it, half
-each), a workspace's windows put back, a border dragged."
-  (condition-case nil (agent-workspace--lanes-size window (agent-workspace--minimap-lines project)) (error nil)))
+each), a workspace's windows put back, a border dragged.  Against
+treemacs's window: treemacs gives what it gains and takes what it frees,
+another's window under treemacs (a workflow's runs) keeping its height."
+  (condition-case nil
+      (agent-workspace--lanes-size window (agent-workspace--minimap-lines project)
+                                   (and (fboundp 'treemacs-get-local-window) (treemacs-get-local-window)))
+    (error nil)))
 
 (defun agent-workspace--sidebar-show (frame project)
   "PROJECT's lanes under treemacs in FRAME: their window."

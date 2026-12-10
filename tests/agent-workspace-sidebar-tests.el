@@ -270,6 +270,38 @@ window split from the crew's, half each), a border dragged (doom-pbk.127)."
       (agent-workspace--sidebar-draw project)
       (should (= (window-total-height window) 14)))))
 
+(ert-deftest agent-workspace-sidebar/treemacs-gives-and-takes ()
+  "An agent more, taller; one forgotten, shorter: treemacs's window giving
+and taking it; another's window under it (a workflow's runs, slot 2)
+keeping its height."
+  (agent-workspace-test-sidebar "against"
+    (agent-workspace-create :role "builder" :name "ada")
+    (agent-workspace-open t)
+    (agent-workspace-leave)
+    (agent-workspace-test-sidebar--treemacs-show project)
+    (let* ((window (agent-workspace--sidebar-window (selected-frame)))
+           (treemacs (car agent-workspace-test-sidebar--treemacs))
+           (runs (display-buffer-in-side-window (get-buffer-create " *runs stand-in*")
+                                                '((side . left) (slot . 2) (window-height . 4)))))
+      (agent-workspace--sidebar-sync)
+      ;; Its height kept, as the runs' window does (agent-workflow's).
+      (window-preserve-size runs nil t)
+      (let ((runs-height (window-pixel-height runs))
+            (column (+ (window-pixel-height treemacs) (window-pixel-height window))))
+        (should (equal (mapcar (lambda (w) (nth 1 (window-pixel-edges w))) (list treemacs window runs))
+                       (sort (mapcar (lambda (w) (nth 1 (window-pixel-edges w))) (list treemacs window runs)) #'<)))
+        (should (= (window-total-height window) 5))
+        (let ((bo (agent-workspace-create :role "builder" :name "bo")))
+          (agent-workspace--sidebar-draw project)
+          (should (= (window-total-height window) 6))
+          (should (= (window-pixel-height runs) runs-height))
+          (should (= (+ (window-pixel-height treemacs) (window-pixel-height window)) column))
+          (agent-workspace-forget bo 'remove)
+          (agent-workspace--sidebar-draw project)
+          (should (= (window-total-height window) 5))
+          (should (= (window-pixel-height runs) runs-height))
+          (should (= (+ (window-pixel-height treemacs) (window-pixel-height window)) column)))))))
+
 (ert-deftest agent-workspace-sidebar/a-folder-made-a-repository ()
   "treemacs on a folder before it's a git repository: no crew there; git
 init, a commit, its crew opened and left: its lanes under treemacs
