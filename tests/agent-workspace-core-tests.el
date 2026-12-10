@@ -677,7 +677,7 @@ the others' line, that it doesn't hand work to other agents."
     (dolist (part '("You are max, the lead" "You run the crew for the user, on their word"
                     "bin/agent-workspace status" "only when they ask you to"
                     "Never start work by yourself." "your own git worktree"
-                    "never hand work to another agent by yourself"))
+                    "never hand work to another agent by yourself" "add an agent or a crew's agents: new, crew"))
       (should (string-search part text)))
     (should-not (string-search "Don't hand work to other agents" text))
     (should (string-suffix-p "\n\nRun the crew." text))))

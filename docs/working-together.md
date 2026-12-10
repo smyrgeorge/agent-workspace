@@ -158,15 +158,16 @@ The lead answers your questions about the crew, and runs it when you tell it to.
 - Ask it why linus takes no review, why the agents sleep, or what the minimap's ⚠ means. It reads
   `bin/agent-workspace status`, the issues and the room, and says why ("linus is asleep, and his loop is off").
 - Tell it what to do and it does it from its shell. It gives an issue to an agent, wakes an agent or puts it to sleep,
-  turns its loop on or off, or messages one. It doesn't ask your OK for each, since you asked.
+  turns its loop on or off, messages one, or adds agents to the crew: one of a role (`agent-workspace new`), or what a
+  crew file has that the crew lacks (`agent-workspace crew`). It doesn't ask your OK for each, since you asked.
 - The room says each action as the lead's: `max turned linus's loop on`, `max woke linus`.
 - Its messages go as `T` says, as any agent's: at once, or each waiting for your OK while the crew asks.
 - It acts only on your word. It never starts work by itself, doesn't watch the room, and doesn't loop. It has no labels,
   so `L` is refused.
 - It does what you give it itself, as any agent: it edits, runs commands and writes issues, in its worktree, on its
   branch. Commands its role doesn't allow are checked before they run, as anyone's.
-- It never hands work to another agent by itself: an issue given, a message, a wake, a loop, or an issue written for
-  another role (whose looping agents would take it) only on your word.
+- It never hands work to another agent by itself: an issue given, a message, a wake, a loop, a new agent's first
+  prompt, or an issue written for another role (whose looping agents would take it) only on your word.
 - When you ask, it moves an issue on or back, changing its labels from one role's to another's.
 - It can't put itself to sleep.
 
