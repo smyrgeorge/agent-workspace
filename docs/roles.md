@@ -21,7 +21,7 @@ These ship with the package, in `starters/roles/`:
 | designer | draws UI and UX mockups on its canvas for you to pick, writes your pick into the issue | read, `bd`, Agent UI; no edits |
 | security | reviews a change or the code for vulnerabilities, each finding with its severity, place and fix | read, search the web, `bd`; no edits |
 | profiler | measures and profiles, finds the hot spots, proposes fixes with their expected gain | read, `bd`; no edits |
-| lead | answers your questions about the crew, runs it when you tell it to: gives an issue, wakes or puts an agent to sleep, turns a loop on or off, messages one ([The lead](working-together.md#the-lead)); does what you give it | anything: edits, `bd`, `bin/agent-workspace`; hands work on only on your word |
+| lead | answers your questions about the crew, runs it when you tell it to: gives an issue, wakes or puts an agent to sleep, turns a loop on or off, messages one ([The lead](working-together.md#the-lead)); does what you give it, and keeps the issues as you ask: opens, changes, closes, reopens, deletes | anything: edits, `bd`, `bin/agent-workspace`; hands work on only on your word |
 
 - The tester edits only `tests/` without asking, and the documenter only `docs/` and Markdown files. A project whose
   tests or docs are elsewhere changes that in its copy (`M-x agent-workspace-copy-role`).

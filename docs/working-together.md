@@ -164,8 +164,12 @@ The lead answers your questions about the crew, and runs it when you tell it to.
 - Its messages go as `T` says, as any agent's: at once, or each waiting for your OK while the crew asks.
 - It acts only on your word. It never starts work by itself, doesn't watch the room, and doesn't loop. It has no labels,
   so `L` is refused.
-- It does what you give it itself, as any agent: it edits, runs commands and writes issues, in its worktree, on its
-  branch. Commands its role doesn't allow are checked before they run, as anyone's.
+- It does what you give it itself, as any agent: it edits and runs commands, in its worktree, on its branch. Commands
+  its role doesn't allow are checked before they run, as anyone's.
+- It keeps the project's issues as you ask, with all of `bd`: it opens them, changes them (title, description,
+  priority, type, status, assignee, labels, notes, dependencies, comments), closes, reopens or deletes them. It deletes
+  one only when you say delete, since that can't be undone. An issue another agent holds is that agent's work: the lead
+  closes, deletes or reassigns it only when you say so, and tells you whose it was.
 - It never hands work to another agent by itself: an issue given, a message, a wake, a loop, a new agent's first
   prompt, or an issue written for another role (whose looping agents would take it) only on your word.
 - When you ask, it moves an issue on or back, changing its labels from one role's to another's.
