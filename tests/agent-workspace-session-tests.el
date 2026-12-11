@@ -216,6 +216,12 @@ its session."
   (when-let* ((param (plist-get (agent-workspace-test-session--new-session name) :systemPrompt)))
     (mapconcat (lambda (block) (plist-get block :text)) (plist-get param :content) "")))
 
+(defun agent-workspace-test-session--shell-prompt (own)
+  "agent-shell's system prompt, OWN its `agent-shell-system-prompt':
+after its built-in one, in an agent-shell that has one."
+  (string-join (delq nil (list (bound-and-true-p agent-shell-builtin-system-prompt) own))
+               "\n\n"))
+
 (ert-deftest agent-workspace-session/told-what-it-is-as-it-starts ()
   "What a crew's agent is told (`agent-workspace-agent-context'), worked out
 as its session starts: in its system prompt, after agent-shell's, for an
@@ -225,7 +231,9 @@ nil: neither."
     (let ((agent-shell-system-prompt "Emacs's own."))
       (agent-workspace-test-session--create "ada")
       (let ((told (agent-workspace-test-session--system-prompt "ada")))
-        (should (string-prefix-p "Emacs's own.\n\nYou are ada, the builder" told)))
+        (should (string-prefix-p (concat (agent-workspace-test-session--shell-prompt "Emacs's own.")
+                                         "\n\nYou are ada, the builder")
+                                 told)))
       ;; An agent that takes none: first in its first message (once:
       ;; agent-workspace-core-tests.el's told-first-in-its-first-message).
       (let* ((process-environment (cons "MOCK_ACP_NO_SYSTEM_PROMPT=1" process-environment))
@@ -240,7 +248,7 @@ nil: neither."
       (let ((agent-workspace-system-prompt nil))
         (agent-workspace-test-session--create "sue")
         (let ((told (agent-workspace-test-session--system-prompt "sue")))
-          (should (string-prefix-p "Emacs's own." told))
+          (should (string-prefix-p (agent-workspace-test-session--shell-prompt "Emacs's own.") told))
           (should-not (string-match-p "You are sue" told)))))))
 
 (defun agent-workspace-test-session--mode-set (name)
