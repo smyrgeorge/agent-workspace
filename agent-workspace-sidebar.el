@@ -46,9 +46,10 @@
 ;;
 ;; Drawn again as the minimap is (as agents change, a few times a second at
 ;; most; once a minute while a lane has something), only while it's shown: no
-;; timer otherwise.  Whether it's shown is worked out as a frame's windows
-;; change (nothing while no crew is open) and as treemacs follows another
-;; project.
+;; timer otherwise.  Something changed while it wasn't (its windows another
+;; workspace's): drawn when they're put back, not left as it was.  Whether
+;; it's shown is worked out as a frame's windows change (nothing while no
+;; crew is open) and as treemacs follows another project.
 
 ;;; Code:
 
@@ -95,6 +96,10 @@ while treemacs shows its project (see THE CREW UNDER TREEMACS)."
 
 (defvar agent-workspace--sidebar-timers (make-hash-table :test #'equal)
   "A project's lanes under treemacs: their redraw to come.")
+
+(defvar agent-workspace--sidebar-stale (make-hash-table :test #'equal)
+  "A project's lanes under treemacs changed while nothing showed them (t):
+drawn as their window is put back (a workspace's windows restored).")
 
 (defvar agent-workspace--sidebar-projects (make-hash-table :test #'equal)
   "A folder treemacs shows: its project's root, or :none (asked of git once).")
@@ -224,7 +229,11 @@ THE CREW UNDER TREEMACS)."
       (force-mode-line-update t))
     (cond
      ((not project))
-     (window (agent-workspace--sidebar-fit window project))
+     ;; Put back as it was (a workspace's windows restored): drawn, if
+     ;; something changed meanwhile.
+     (window (if (gethash project agent-workspace--sidebar-stale)
+                 (agent-workspace--sidebar-draw project)
+               (agent-workspace--sidebar-fit window project)))
      ((agent-workspace--sidebar-show frame project)
       (agent-workspace--sidebar-draw project)))))
 
@@ -256,10 +265,14 @@ and none is shown.  In `window-state-change-functions'."
   "PROJECT's lanes under treemacs drawn again where they're shown:
 as the minimap's (`agent-workspace--lanes-draw': its lines, padded, the
 cursor on its lane), their window as tall as they are; again at the next
-minute while a lane has something."
-  (let ((project (agent-workspace--root project)))
+minute while a lane has something.  Shown nowhere: stale, drawn when their
+window is put back (`agent-workspace--sidebar-sync')."
+  (let* ((project (agent-workspace--root project))
+         (windows (agent-workspace--sidebar-windows project)))
     (agent-workspace--sidebar-cancel project)
-    (when-let* ((windows (agent-workspace--sidebar-windows project)))
+    (if (not windows)
+        (puthash project t agent-workspace--sidebar-stale)
+      (remhash project agent-workspace--sidebar-stale)
       (with-current-buffer (window-buffer (car windows))
         (let ((point (agent-workspace--lanes-draw (car windows) project)))
           (dolist (window windows)
@@ -283,12 +296,13 @@ minute while a lane has something."
 
 (defun agent-workspace--sidebar-changed-h (agent what)
   "AGENT did something, or its crew changed (WHAT):
-its lanes under treemacs drawn again soon, if they're shown; a crew made
-or gone, the frames' worked out again.  In
-`agent-workspace-change-functions'."
+its lanes under treemacs drawn again soon, if they're shown, else when
+their window is put back; a crew made or gone, the frames' worked out
+again.  In `agent-workspace-change-functions'."
   (let ((project (agent-workspace--root (agent-workspace-agent-project agent))))
     (when (memq what '(activity state created forgotten renamed colour role closed))
-      (when (agent-workspace--sidebar-windows project)
+      (if (not (agent-workspace--sidebar-windows project))
+          (puthash project t agent-workspace--sidebar-stale)
         (let ((timer (gethash project agent-workspace--sidebar-timers)))
           (when (and timer (> (- (timer-until timer (current-time))) 0.25))
             (agent-workspace--sidebar-cancel project)))
@@ -301,6 +315,7 @@ shown under treemacs somewhere, the frames worked out again once it's
 gone (no timer otherwise).  In `agent-workspace-closing-functions'."
   (let ((root (agent-workspace--root project)))
     (agent-workspace--sidebar-cancel root)
+    (remhash root agent-workspace--sidebar-stale)
     (when (seq-some (lambda (frame) (equal (frame-parameter frame 'agent-workspace-sidebar) root))
                     (frame-list))
       (run-at-time 0 nil #'agent-workspace--sidebar-sync-all))))

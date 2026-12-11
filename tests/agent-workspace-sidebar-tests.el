@@ -49,6 +49,7 @@ after; agents' sessions plain buffers, at the desk; treemacs stood in for
             (agent-workspace--activity (make-hash-table :test #'eq :weakness 'key))
             (agent-workspace--sidebar-projects (make-hash-table :test #'equal))
             (agent-workspace--sidebar-timers (make-hash-table :test #'equal))
+            (agent-workspace--sidebar-stale (make-hash-table :test #'equal))
             (agent-workspace-minimap nil)
             (agent-workspace-test-sidebar--treemacs nil))
        (agent-workspace-test-frame-size 160 40)
@@ -207,6 +208,37 @@ minute (a lane of dots doesn't change)."
       (should (= (window-total-height window) 6))
       (should (string-search "▌K" (with-current-buffer (window-buffer window) (buffer-string))))
       (should-not (gethash project agent-workspace--sidebar-timers)))))
+
+(ert-deftest agent-workspace-sidebar/drawn-again-when-its-windows-are-put-back ()
+  "Its windows taken away (another workspace: treemacs and the lanes gone)
+and put back as they were (that workspace's windows restored, not shown
+again by us): what changed meanwhile drawn, not the lanes as they were
+left. ada done, then seen in the app (at the desk) while they were away:
+the lanes said done until something else changed."
+  (agent-workspace-test-sidebar "back"
+    (let ((ada (agent-workspace-create :role "builder" :name "ada")))
+      (agent-workspace-open t)
+      (agent-workspace-leave)
+      (agent-workspace--set-state ada 'done)
+      (agent-workspace-test-sidebar--treemacs-show project)
+      (let ((buffer (window-buffer (agent-workspace--sidebar-window (selected-frame))))
+            (config (current-window-configuration)))
+        (should (string-search "done" (with-current-buffer buffer (buffer-string))))
+        ;; Another workspace: no treemacs, no lanes.
+        (delete-window (car agent-workspace-test-sidebar--treemacs))
+        (agent-workspace--sidebar-sync)
+        (should-not (agent-workspace--sidebar-window (selected-frame)))
+        ;; Seen in the app meanwhile: at the desk; nothing shows the lanes,
+        ;; no redraw to come.
+        (agent-workspace--set-state ada 'desk)
+        (should-not (gethash project agent-workspace--sidebar-timers))
+        ;; Back: its windows put back as they were.
+        (set-window-configuration config)
+        (agent-workspace--sidebar-sync)
+        (should (eq (window-buffer (agent-workspace--sidebar-window (selected-frame))) buffer))
+        (with-current-buffer buffer
+          (should-not (string-search "done" (buffer-string)))
+          (should (string-search "at th" (buffer-string))))))))
 
 (ert-deftest agent-workspace-sidebar/as-tall-as-the-minimap-s-lanes ()
   "Under treemacs as tall as the minimap: its header line, a line an agent,
