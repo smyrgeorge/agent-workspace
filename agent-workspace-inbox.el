@@ -67,13 +67,7 @@
 (require 'agent-workspace-app)
 
 ;; Defined in its other parts, loaded with it (agent-workspace-parts.el).
-(declare-function agent-workspace--app "agent-workspace-app")
-(declare-function agent-workspace--app-buffer-add "agent-workspace-app")
-(declare-function agent-workspace--app-buffers "agent-workspace-app")
-(declare-function agent-workspace--here-or-error "agent-workspace-app")
-(declare-function agent-workspace--ordered "agent-workspace-app")
 (declare-function agent-workspace--percent-escaped "agent-workspace-look")
-(declare-function agent-workspace--redraw "agent-workspace-app")
 (declare-function agent-workspace--room-buffer "agent-workspace-room")
 (declare-function agent-workspace-mode-of "agent-workspace-session")
 (declare-function agent-workspace-roles "agent-workspace-roles")

@@ -84,8 +84,6 @@
 (defvar agent-workspace--crew-reading)
 
 ;; Defined in its other parts, loaded with it (agent-workspace-parts.el).
-(declare-function agent-workspace--app "agent-workspace-app")
-(declare-function agent-workspace--here-or-error "agent-workspace-app")
 (declare-function agent-workspace--inbox-set-sources-off "agent-workspace-inbox")
 (declare-function agent-workspace--minimap-set "agent-workspace-minimap")
 (declare-function agent-workspace--project-role "agent-workspace-roles")

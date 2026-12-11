@@ -55,10 +55,7 @@
 ;; Defined in its other parts, loaded with it (agent-workspace-parts.el).
 (declare-function agent-workspace-worktree-of "agent-workspace-names")
 
-(declare-function agent-ui-dashboard-default-canvas-name "agent-ui-dashboards")
-(declare-function agent-ui-open-dashboard "agent-ui-dashboards")
 (declare-function agent-ui-error-message "agent-ui-core")
-(declare-function agent-ui-dashboard-of "agent-ui-dashboards")
 
 ;; ====== WHOSE ======
 

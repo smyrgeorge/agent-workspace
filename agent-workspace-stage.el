@@ -58,13 +58,6 @@
 (declare-function agent-ui-canvas-part "agent-ui-agent")
 (declare-function agent-ui-canvas-session "agent-ui-agent")
 (declare-function agent-ui-canvas-shows-p "agent-ui-canvas")
-(declare-function agent-workspace--app "agent-workspace-app")
-(declare-function agent-workspace--app-buffer-add "agent-workspace-app")
-(declare-function agent-workspace--app-buffers "agent-workspace-app")
-(declare-function agent-workspace--canvas-changed "agent-workspace-app")
-(declare-function agent-workspace--percent-escaped "agent-workspace-look")
-(declare-function agent-workspace--shown-p "agent-workspace-app")
-(declare-function agent-workspace-line "agent-workspace-look")
 (defvar agent-workspace-line-map)
 
 (declare-function agent-ui-canvas-buffer-name "agent-ui-canvas")

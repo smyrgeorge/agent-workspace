@@ -52,12 +52,10 @@
 (require 'agent-workspace-app)
 
 ;; Defined in its other parts, loaded with it (agent-workspace-parts.el).
-(declare-function agent-workspace--here-or-error "agent-workspace-app")
 (declare-function agent-workspace--inbox-button "agent-workspace-inbox")
 (declare-function agent-workspace--inbox-event "agent-workspace-inbox")
 (declare-function agent-workspace--inbox-take "agent-workspace-inbox")
 (declare-function agent-workspace--inbox-targets "agent-workspace-inbox")
-(declare-function agent-workspace--ordered "agent-workspace-app")
 (declare-function agent-workspace--part-at "agent-workspace-session")
 (declare-function agent-workspace--room-redraw-soon "agent-workspace-room")
 (declare-function agent-workspace-event-text "agent-workspace-inbox")

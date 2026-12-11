@@ -68,19 +68,7 @@
 (declare-function agent-workspace--pad "agent-workspace-branches")
 
 ;; Defined in its other parts, loaded with it (agent-workspace-parts.el).
-(declare-function agent-workspace--app "agent-workspace-app")
-(declare-function agent-workspace--app-buffer-add "agent-workspace-app")
-(declare-function agent-workspace--app-buffers "agent-workspace-app")
-(declare-function agent-workspace--current "agent-workspace-app")
-(declare-function agent-workspace--here-or-error "agent-workspace-app")
 (declare-function agent-workspace--not-sent-by-app "agent-workspace-session")
-(declare-function agent-workspace--ordered "agent-workspace-app")
-(declare-function agent-workspace--percent-escaped "agent-workspace-look")
-(declare-function agent-workspace--resize-own "agent-workspace-app")
-(declare-function agent-workspace-agent-avatar "agent-workspace-look")
-(declare-function agent-workspace-agent-name-text "agent-workspace-look")
-(declare-function agent-workspace-glyph "agent-workspace-look")
-(declare-function agent-workspace-layout "agent-workspace-app")
 (declare-function agent-workspace-send "agent-workspace-session")
 
 (declare-function agent-shell-subscribe-to "agent-shell")
