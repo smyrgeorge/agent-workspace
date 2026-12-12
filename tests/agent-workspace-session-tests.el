@@ -24,6 +24,9 @@
 
 (defvar agent-workspace-test-session--log nil "The stand-in's log file, this test's.")
 
+;; agent-workflow's, not loaded in these tests: bound here for one.
+(defvar agent-workflow-command)
+
 (defun agent-workspace-test-session--git (&rest args)
   "Run git with ARGS in `default-directory'; its output."
   (with-temp-buffer
@@ -311,7 +314,8 @@ allowedTools, its mode set before its first prompt; its model too."
 disallowedTools, its allowed ones in allowedTools (the tester's edits only
 under tests/, the documenter's in docs/ and Markdown; the reviewer's merges
 with this project's paths, the ones its instructions say, its merge undone
-in the main checkout too)."
+in the main checkout too; the lead's agent-workflow command, its path
+filled in)."
   (agent-workspace-test-session--with-crew "starters"
     (pcase-dolist (`(,role ,name ,denied ,allowed ,not-allowed)
                    `(("tester" "tia" ("Bash(git push:*)") ("Edit(tests/**)" "Write(tests/**)" "Bash(bd:*)")
@@ -329,9 +333,12 @@ in the main checkout too)."
                      ("designer" "dee" ("Edit" "Write" "NotebookEdit") ("mcp__agent-ui") ("Edit"))
                      ("security" "sec" ("Edit" "Write" "NotebookEdit") ("WebFetch") ("Edit"))
                      ("profiler" "pip" ("Edit" "Write" "NotebookEdit") ("Bash(git diff:*)") ("Edit"))
-                     ("lead" "lee" ("Edit" "Write" "NotebookEdit") (,(format "Bash(%s:*)" agent-workspace-command) "Bash(bd:*)")
-                      ("Edit" "Write" "NotebookEdit"))))
-      (agent-workspace-test-session--create name :role role :kind 'mock-claude)
+                     ("lead" "lee" ("Edit" "Write" "NotebookEdit")
+                      (,(format "Bash(%s:*)" agent-workspace-command) "Bash(bd:*)"
+                       "Bash(/opt/agent\\ workflow/bin/agent-workflow:*)")
+                      ("Edit" "Write" "NotebookEdit" "Bash({agent-workflow}:*)"))))
+      (let ((agent-workflow-command "/opt/agent workflow/bin/agent-workflow"))
+        (agent-workspace-test-session--create name :role role :kind 'mock-claude))
       (let ((options (plist-get (plist-get (plist-get (agent-workspace-test-session--new-session name) :_meta) :claudeCode)
                                 :options)))
         (should (equal (plist-get options :disallowedTools) denied))

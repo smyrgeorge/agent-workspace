@@ -21,7 +21,7 @@ These ship with the package, in `starters/roles/`:
 | designer | draws UI and UX mockups on its canvas for you to pick, writes your pick into the issue | read, `bd`, Agent UI; no edits |
 | security | reviews a change or the code for vulnerabilities, each finding with its severity, place and fix | read, search the web, `bd`; no edits |
 | profiler | measures and profiles, finds the hot spots, proposes fixes with their expected gain | read, `bd`; no edits |
-| lead | answers your questions about the crew, runs it when you tell it to: gives an issue, wakes or puts an agent to sleep, turns a loop on or off, messages one ([The lead](working-together.md#the-lead)); keeps the issues as you ask: opens, changes, closes, reopens, deletes; hands a change you give it to an agent of the crew whose role makes it | read, `bd`, `bin/agent-workspace`; no edits; hands work on only on your word |
+| lead | answers your questions about the crew, runs it when you tell it to: gives an issue, wakes or puts an agent to sleep, turns a loop on or off, messages one ([The lead](working-together.md#the-lead)); keeps the issues as you ask: opens, changes, closes, reopens, deletes; hands a change you give it to an agent of the crew whose role makes it; answers about the project's [agent workflows](https://github.com/smyrgeorge/agent-workflow) and runs them on your word | read, `bd`, `bin/agent-workspace`, `bin/agent-workflow`; no edits; hands work on and runs workflows only on your word |
 
 - The tester edits only `tests/` without asking, and the documenter only `docs/` and Markdown files. A project whose
   tests or docs are elsewhere changes that in its copy (`M-x agent-workspace-copy-role`).
@@ -90,7 +90,8 @@ the front matter, are added to its agents' system prompt, after what every crew'
 | `{agent-workflow}` | [agent-workflow](https://github.com/smyrgeorge/agent-workflow)'s `bin/agent-workflow`, once it's loaded: its path as every session is told it (`~/` for your home folder) |
 
 They're filled in shell-quoted, so a rule names the exact command, as the reviewer's do:
-`Bash(git -C {main} merge --no-ff *)`. The lead's `Bash({command}:*)` lets it run the crew's command without asking.
+`Bash(git -C {main} merge --no-ff *)`. The lead's `Bash({command}:*)` lets it run the crew's command without asking,
+and its `Bash({agent-workflow}:*)` agent-workflow's.
 
 A placeholder with no value, `{agent-workflow}` without agent-workflow, leaves out a `tools` or `deny` entry naming
 it; the instructions keep it as it is. A package adds its own to `agent-workspace-role-placeholders`: a name, and a

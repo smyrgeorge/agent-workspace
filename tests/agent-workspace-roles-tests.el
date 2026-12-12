@@ -322,9 +322,10 @@ agent-workflow loaded), or a {word} in its instructions, isn't."
     ("designer" ("Edit" "Write" "NotebookEdit") ("mcp__agent-ui") ("Edit" "Write"))
     ("security" ("Edit" "Write" "NotebookEdit") ("WebSearch" "WebFetch" "Bash(git blame:*)") ("Edit" "Write"))
     ("profiler" ("Edit" "Write" "NotebookEdit") ("Bash(git diff:*)") ("Edit" "Write"))
-    ;; Runs the crew from its shell, on your word; a change you give it
-    ;; goes to an agent of the crew.
-    ("lead" ("Edit" "Write" "NotebookEdit") ("Bash({command}:*)" "Bash(git log:*)")
+    ;; Runs the crew from its shell, on your word, and agent-workflow's
+    ;; runs (its command's path filled in); a change you give it goes to an
+    ;; agent of the crew.
+    ("lead" ("Edit" "Write" "NotebookEdit") ("Bash({command}:*)" "Bash({agent-workflow}:*)" "Bash(git log:*)")
      ("Edit" "Write" "NotebookEdit" "Bash(git push:*)" "Bash(git commit:*)")))
   "The starters and what each may do: denied, allowed, not allowed.")
 

@@ -178,6 +178,10 @@ The lead answers your questions about the crew, and runs it when you tell it to.
   prompt, or an issue written for another role (whose looping agents would take it) only on your word. A change you
   give it is that word.
 - When you ask, it moves an issue on or back, changing its labels from one role's to another's.
+- With [agent-workflow](https://github.com/smyrgeorge/agent-workflow) loaded, it answers about the project's workflow
+  runs from `agent-workflow status` and `logs`, and runs them on your word: it starts one, sends one back, answers what
+  one asks, continues, cancels or pauses them. Its role allows the command (`Bash({agent-workflow}:*)`, its path filled
+  in), so none of these asks you first.
 - It can't put itself to sleep.
 
 Its role has `leads: true`: from an agent's session, `bin/agent-workspace give`, `wake`, `sleep`, `loop`, `new` and
