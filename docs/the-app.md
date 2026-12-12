@@ -47,6 +47,11 @@ The issues are on the left, grouped by where they stand. Moving onto an issue in
 - Deferred issues aren't shown, nor bd's pinned and hooked ones.
 - Each issue's type comes before its id: its icon in its colour (`agent-workspace-issue-types`). In a terminal, it's
   the type's first letter.
+- Ids are shown without the project's issue prefix, which every id of it starts with (bd's issue prefix and its `-`):
+  `pbk.196` for `doom-pbk.196`, in every section, an epic's heading and what blocks an issue. Hovering over one shows
+  it in full. An id that doesn't start with it is shown in full. What you do with an issue (`RET`, `t`, `c`) uses its
+  full id, as do the room, the status and what agents are told. `agent-workspace-issues-short-ids` nil shows every id
+  in full. The prefix is asked of bd when the app opens, and again on `gr`.
 - A long title goes on a second row.
 - A title that starts with its epic's lead (the epic's title up to its first `: `, 30 characters at most) is shown
   without it, in every section: under the epic `Agent workspace: enhancements`, `Agent workspace: its issue list`

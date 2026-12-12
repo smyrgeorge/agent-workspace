@@ -247,6 +247,7 @@ again."
                      (dolist (call (prog1 (nreverse calls) (setq calls nil)))
                        (funcall (cdr call) (cond ((member "ready" (car call)) nil)
                                                  ((member "closed" (car call)) done)
+                                                 ((member "config" (car call)) '((value . "p")))
                                                  (t all))))))
            (issue (lambda (id &rest more)
                     (append more `((id . ,id) (title . ,(concat "Title of " id)) (status . "open")
@@ -255,9 +256,10 @@ again."
                 ((symbol-function 'executable-find) (lambda (name &rest _) (and (equal name "bd") "/usr/bin/bd")))
                 ((symbol-function 'agent-workspace--bd)
                  (lambda (_dir args callback) (push (cons args callback) calls) nil)))
-        ;; The baseline: what's there, nothing said.
+        ;; The baseline: what's there, nothing said. Its prefix asked too,
+        ;; the first time only.
         (agent-workspace--issues-refresh project)
-        (should (= (length calls) 3))
+        (should (= (length calls) 4))
         (funcall answer (list (funcall issue "p-1")))
         (should-not (string-search "p-1" (agent-workspace-test-room--feed project)))
         ;; Ada's bd command; another while its fetch runs.

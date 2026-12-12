@@ -1787,6 +1787,199 @@ title whole (doom-pbk.200)."
                              (append (plist-get agent-workspace-test-app--leads :all)
                                      (plist-get agent-workspace-test-app--leads :done))))))))
 
+(defconst agent-workspace-test-app--prefixed
+  (list :all (agent-workspace-test-app--bd-json
+              '(:id "doom-pbk" :title "Agent workspace: enhancements" :status "open" :issue_type "epic")
+              '(:id "doom-pbk.196" :title "Agent workspace: on it" :status "in_progress" :assignee "ada"
+                :issue_type "task" :parent "doom-pbk" :labels ["build"])
+              '(:id "doom-pbk.199" :title "Agent workspace: next" :status "open" :priority 2 :issue_type "bug"
+                :parent "doom-pbk" :labels ["build"])
+              '(:id "other-x1" :title "Imported" :status "open" :priority 2 :issue_type "task" :labels ["build"])
+              '(:id "doom-qkl4" :title "Waits" :status "open" :issue_type "task"
+                :dependencies [((type . "blocks") (depends_on_id . "doom-pbk.199"))
+                               ((type . "blocks") (depends_on_id . "other-x1"))]))
+        :ready (agent-workspace-test-app--bd-json '(:id "doom-pbk.199") '(:id "other-x1") '(:id "doom-pbk"))
+        :done (agent-workspace-test-app--bd-json
+               '(:id "doom-raf2.1" :title "Set up" :status "closed" :issue_type "task" :assignee "ada"
+                 :closed_at "2026-01-01T10:00:00Z")))
+  "What bd answers in a project whose issue prefix is doom: other-x1 an id
+of another prefix (imported), doom-qkl4 blocked by both.")
+
+(defun agent-workspace-test-app--prefixed (project &optional prefix)
+  "`agent-workspace-test-app--prefixed' as PROJECT's list's data, its
+prefix PREFIX (default \"doom-\")."
+  (append (agent-workspace--issues-parse project agent-workspace-test-app--prefixed)
+          (list :prefix (or prefix "doom-"))))
+
+(ert-deftest agent-workspace-app/the-issues-short-ids ()
+  "The issue list's ids without the project's issue prefix (\"doom-\"), in
+every section, an epic's heading and what blocks an issue; the full id on
+hover, and kept by the row's issue. An id of another prefix, in full. The
+option off, or no prefix known (bd hasn't said, it has none): every id in
+full. A long title's second row starts under its title, as before."
+  (agent-workspace-test-app "short-ids"
+    (agent-workspace-test-app--crew '("ada" "builder"))
+    (agent-workspace-open t)
+    (let* ((lines (agent-workspace--issues-lines project (agent-workspace-test-app--prefixed project) 49))
+           (text (agent-workspace-test-app--text lines))
+           (done (mapcar (lambda (line) (replace-regexp-in-string " [0-9]+h\\'" "" line)) text)))
+      (should (member " ▌A t pbk.196 on it ○" text))
+      (should (equal (seq-take (member " READY 2" text) 6)
+                     '(" READY 2"
+                       "  ⚙ builders  2"
+                       "    e pbk Agent workspace: enhancements 1"
+                       "      b pbk.199 next"
+                       "    no epic 1"
+                       "      t other-x1 Imported")))
+      (should (member "    t qkl4 Waits ⊘ pbk.199 other-x1" text))
+      (should (member " ▌A t raf2.1 Set up ada" done))
+      (should-not (seq-some (lambda (line) (string-search "doom-" line)) text))
+      ;; The full id on hover; the row's issue, its epic, theirs.
+      (let ((row (seq-find (lambda (line) (string-search "pbk.199 next" line)) lines))
+            (heading (seq-find (lambda (line) (string-search "pbk Agent" line)) lines))
+            (blocked (seq-find (lambda (line) (string-search "qkl4 Waits" line)) lines)))
+        (should (equal (get-text-property (string-search "pbk.199" row) 'help-echo row) "doom-pbk.199"))
+        (should (equal (plist-get (get-text-property 0 'agent-workspace-issue row) :id) "doom-pbk.199"))
+        (should (equal (get-text-property (string-search "pbk " heading) 'help-echo heading) "doom-pbk"))
+        (should (equal (plist-get (get-text-property 0 'agent-workspace-epic heading) :id) "doom-pbk"))
+        (should (equal (get-text-property (string-search "pbk.199" blocked) 'help-echo blocked) "doom-pbk.199"))
+        (should-not (get-text-property (string-search "other-x1" blocked) 'help-echo blocked)))
+      ;; In full: the option off, no prefix, none set.
+      (dolist (full (list (let ((agent-workspace-issues-short-ids nil))
+                            (agent-workspace--issues-lines project (agent-workspace-test-app--prefixed project) 49))
+                          (agent-workspace--issues-lines project (agent-workspace--issues-parse
+                                                                  project agent-workspace-test-app--prefixed)
+                                                         49)
+                          (agent-workspace--issues-lines project (agent-workspace-test-app--prefixed project "") 49)))
+        (let ((text (agent-workspace-test-app--text full)))
+          (should (member " ▌A t doom-pbk.196 on it ○" text))
+          (should (member "    e doom-pbk Agent workspace: enhancements 1" text))
+          (should (member "    t doom-qkl4 Waits ⊘ doom-pbk.199 other-x1" text)))))
+    ;; A second row under its title, the id shorter.
+    (let* ((issues (list :all (agent-workspace-test-app--bd-json
+                               '(:id "doom-a1b" :title "A title long enough to need a second row here, wrapped"
+                                 :status "open" :priority 2 :issue_type "task"))
+                         :ready (agent-workspace-test-app--bd-json '(:id "doom-a1b"))
+                         :done nil))
+           (lines (agent-workspace--issues-lines project (append (agent-workspace--issues-parse project issues)
+                                                                 (list :prefix "doom-"))
+                                                 49))
+           (first (seq-find (lambda (line) (string-search "a1b A title" line)) lines))
+           (second (cadr (member first lines))))
+      (should (= (- (length second) (length (string-trim-left second)))
+                 (string-search "A title" first))))))
+
+(ert-deftest agent-workspace-app/a-short-id-s-row-acts-on-its-full-id ()
+  "What the list does with an issue drawn with its short id uses its full
+id: RET opens it (an epic's heading, the epic); drawn again, the cursor
+stays on it; c makes an agent for it, t gives it."
+  (agent-workspace-test-app "short-acts"
+    (agent-workspace-test-app--crew '("ada" "builder"))
+    (agent-workspace-open t)
+    (let ((opened nil) (given nil) (made nil))
+      (with-current-buffer "*issues · short-acts*"
+        (setq agent-workspace--issues-data (agent-workspace-test-app--prefixed project))
+        (agent-workspace--issues-redraw project)
+        (should (agent-workspace--issues-goto-id "doom-pbk.199"))
+        (should (looking-at-p " +[^ ] pbk\\.199 next"))
+        (let ((agent-workspace-open-issue-function (lambda (id _dir) (push id opened))))
+          (agent-workspace-issue-open)
+          (forward-line -1)
+          (should (get-text-property (point) 'agent-workspace-epic))
+          (agent-workspace-issue-open))
+        (should (equal opened '("doom-pbk" "doom-pbk.199")))
+        (forward-line 1)
+        (agent-workspace--issues-redraw project)
+        (should (equal (plist-get (get-text-property (point) 'agent-workspace-issue) :id) "doom-pbk.199"))
+        (cl-letf (((symbol-function 'agent-workspace-new) (lambda (&rest args) (push args made) nil)))
+          (agent-workspace-new-here))
+        (should (equal (seq-drop (car made) 2) '("doom-pbk.199" "Agent workspace: next" "bug")))
+        (cl-letf (((symbol-function 'agent-workspace-give-issue)
+                   (lambda (agent id &rest _) (push (list (agent-workspace-agent-name agent) id) given) 'sent))
+                  ((symbol-function 'completing-read) (lambda (prompt names &rest _) (push prompt given) (car names))))
+          (agent-workspace-issue-give))
+        (should (equal given '(("ada" "doom-pbk.199") "Give doom-pbk.199 to: ")))
+        (should (equal (plist-get (seq-find (lambda (ready) (equal (plist-get ready :id) "doom-pbk.199"))
+                                            (plist-get agent-workspace--issues-data :ready))
+                                  :given)
+                       "ada"))))))
+
+(defconst agent-workspace-test-app--refresh (symbol-function 'agent-workspace--issues-refresh)
+  "issues.el's fetch, as it is (the tests' app stubs it).")
+
+(ert-deftest agent-workspace-app/the-issue-prefix-asked-of-bd-once ()
+  "The project's issue prefix asked of bd (its config's issue_prefix) with
+the list's first fetch, beside the issues, and kept: the next fetches ask
+for the issues alone. gr asks again (bd rename-prefix). bd failing to
+say: the list drawn in full, asked again with the next fetch. None set:
+in full, not asked again."
+  (should (equal (agent-workspace--issues-prefix-of '((key . "issue_prefix") (schema_version . 1) (value . "doom")))
+                 "doom-"))
+  (should (equal (agent-workspace--issues-prefix-of '((value . "doom-"))) "doom-"))
+  (should (equal (agent-workspace--issues-prefix-of '((key . "issue_prefix") (value . ""))) ""))
+  (should (equal (agent-workspace--issues-prefix-of '(((id . "p-1")))) ""))
+  (should-not (agent-workspace--issues-prefix-of 'error))
+  (agent-workspace-test-app "prefix"
+    (agent-workspace-test-app--crew '("ada" "builder"))
+    (make-directory (expand-file-name ".beads" project))
+    (agent-workspace-open t)
+    (let* ((calls nil)
+           (prefix "doom")
+           (buffer (agent-workspace--issues-buffer project))
+           ;; bd answering the fetch running: ASKED, whether it asked for
+           ;; the prefix.
+           (answer (lambda ()
+                     (let ((asked nil))
+                       (dolist (call (prog1 (nreverse calls) (setq calls nil)))
+                         (funcall (cdr call)
+                                  (cond ((member "config" (car call))
+                                         (setq asked t)
+                                         (if (eq prefix 'error) 'error `((key . "issue_prefix") (value . ,prefix))))
+                                        ((member "ready" (car call)) (plist-get agent-workspace-test-app--prefixed :ready))
+                                        ((member "closed" (car call)) nil)
+                                        (t (plist-get agent-workspace-test-app--prefixed :all)))))
+                       asked)))
+           (shown (lambda () (with-current-buffer buffer (buffer-substring-no-properties (point-min) (point-max))))))
+      (cl-letf (((symbol-function 'agent-workspace--issues-refresh) agent-workspace-test-app--refresh)
+                ((symbol-function 'agent-workspace--bd)
+                 (lambda (_dir args callback) (push (cons args callback) calls) nil)))
+        (agent-workspace--issues-refresh project)
+        (should (= (length calls) 4))
+        (should (member '("config" "get" "issue_prefix" "--json") (mapcar #'car calls)))
+        (should (funcall answer))
+        (should (equal (plist-get (buffer-local-value 'agent-workspace--issues-data buffer) :prefix) "doom-"))
+        (should (string-search "pbk.199 next" (funcall shown)))
+        (should-not (string-search "doom-pbk.199" (funcall shown)))
+        ;; Kept: not asked again.
+        (agent-workspace--issues-refresh project)
+        (should (= (length calls) 3))
+        (should-not (funcall answer))
+        (should (string-search "pbk.199 next" (funcall shown)))
+        ;; gr: asked again, renamed since.
+        (setq prefix "dm")
+        (with-current-buffer buffer (agent-workspace-issues-refresh))
+        (should (= (length calls) 4))
+        (should (funcall answer))
+        (should (string-search "doom-pbk.199 next" (funcall shown)))
+        ;; bd failing to say: in full, asked again next time.
+        (setq prefix 'error)
+        (with-current-buffer buffer (agent-workspace-issues-refresh))
+        (should (funcall answer))
+        (should-not (plist-get (buffer-local-value 'agent-workspace--issues-data buffer) :error))
+        (should (string-search "doom-pbk.199 next" (funcall shown)))
+        (setq prefix "doom")
+        (agent-workspace--issues-refresh project)
+        (should (funcall answer))
+        (should (string-search "pbk.199 next" (funcall shown)))
+        (should-not (string-search "doom-pbk.199" (funcall shown)))
+        ;; None set: in full, and kept so.
+        (setq prefix "")
+        (with-current-buffer buffer (agent-workspace-issues-refresh))
+        (should (funcall answer))
+        (should (string-search "doom-pbk.199 next" (funcall shown)))
+        (agent-workspace--issues-refresh project)
+        (should-not (funcall answer))))))
+
 (ert-deftest agent-workspace-app/an-epic-s-heading ()
   "On an epic's heading: j/k go from issue to issue over it, as over a
 role's; RET opens the epic; t says it's an epic, nothing given; drawn

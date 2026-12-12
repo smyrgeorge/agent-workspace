@@ -26,7 +26,8 @@
 ;; The app's issues, on its left: the work, beside the agents.
 ;;
 ;; The project's Beads issues (bd, in the background), each with its type
-;; before its id (the Beads panel's icon): in progress (each with the avatar
+;; before its id (the Beads panel's icon), its id without the project's
+;; issue prefix (pbk.196 for doom-pbk.196): in progress (each with the avatar
 ;; and state of the agent on it), ready (grouped by the role they're for: a
 ;; role whose labels they have; a role nobody in the crew has, flagged; then
 ;; by epic, their nearest open ancestor of that type, under its heading),
@@ -93,6 +94,22 @@ and the next refresh fetches again.")
 the agent whose bd command asks for the next fetch, its name.")
 (defvar-local agent-workspace--issues-hl nil "In the issue list: its highlight.")
 (defvar-local agent-workspace--issues-timer nil "In the issue list: a fetch to come.")
+(defvar-local agent-workspace--issues-prefix nil
+  "In the issue list: its project's issue prefix, as bd has it.
+Its issue prefix and its \"-\" (\"doom-\"), \"\" if it has none, nil
+until bd has said (fetched with the issues, once, and again on gr).")
+
+(defcustom agent-workspace-issues-short-ids t
+  "Non-nil: the issue list shows ids without the project's issue prefix.
+
+Non-nil: the issue list shows an id without the prefix all the project's
+ids start with (bd's issue prefix and its \"-\"): pbk.196 for
+doom-pbk.196, in every section, its epics' headings and what blocks an
+issue; its full id on hover.  An id that doesn't start with it is shown
+in full.  What the list does with an issue uses its full id.  nil: every
+id in full."
+  :type 'boolean
+  :group 'agent-workspace)
 
 (define-derived-mode agent-workspace-issues-mode special-mode "Issues"
   "A crew's issues: the work, beside its agents."
@@ -171,12 +188,15 @@ closing)."
         (if agent-workspace--issues-pending
             ;; What it fetches may be from before: fetched again after it.
             (setq agent-workspace--issues-again t)
-          (let ((answers (list :all nil :ready nil :done nil))
-                (left 3)
-                (today (format-time-string "%Y-%m-%d"))
-                (actor agent-workspace--issues-actor)
-                (started (float-time))
-                (fetch (list :processes nil :timer nil)))
+          (let* ((answers (list :all nil :ready nil :done nil))
+                 ;; Its prefix asked once: each bd run costs a few
+                 ;; tenths of a second, and a crew's fetches are many.
+                 (prefix (not agent-workspace--issues-prefix))
+                 (left (if prefix 4 3))
+                 (today (format-time-string "%Y-%m-%d"))
+                 (actor agent-workspace--issues-actor)
+                 (started (float-time))
+                 (fetch (list :processes nil :timer nil)))
             (setq agent-workspace--issues-pending fetch
                   agent-workspace--issues-actor nil)
             (cl-flet ((got (key)
@@ -188,10 +208,14 @@ closing)."
                                      (eq (buffer-local-value 'agent-workspace--issues-pending buffer) fetch))
                             (cancel-timer (plist-get fetch :timer))
                             (with-current-buffer buffer
+                              (when prefix
+                                (setq agent-workspace--issues-prefix
+                                      (agent-workspace--issues-prefix-of (plist-get answers :prefix))))
                               (setq agent-workspace--issues-pending nil
                                     agent-workspace--issues-data
                                     (append (agent-workspace--issues-parse project answers)
-                                            (list :actor actor :started started)))
+                                            (list :actor actor :started started
+                                                  :prefix agent-workspace--issues-prefix)))
                               (agent-workspace--issues-redraw project)
                               (agent-workspace--run-hook agent-workspace--issues-fetched-handlers 'agent-workspace-issues-fetched-functions
                                                   project agent-workspace--issues-data)
@@ -201,11 +225,39 @@ closing)."
               (plist-put fetch :timer (run-at-time agent-workspace-issues-timeout nil
                                                    #'agent-workspace--issues-timed-out project fetch))
               (plist-put fetch :processes
-                         (list (agent-workspace--bd project '("list" "--json" "--limit" "0") (got :all))
-                               (agent-workspace--bd project '("ready" "--json" "--limit" "0") (got :ready))
-                               (agent-workspace--bd project (list "list" "--json" "--status" "closed"
-                                                                  "--closed-after" today "--limit" "0")
-                                                    (got :done)))))))))))
+                         (append
+                          (list (agent-workspace--bd project '("list" "--json" "--limit" "0") (got :all))
+                                (agent-workspace--bd project '("ready" "--json" "--limit" "0") (got :ready))
+                                (agent-workspace--bd project (list "list" "--json" "--status" "closed"
+                                                                   "--closed-after" today "--limit" "0")
+                                                     (got :done)))
+                          (and prefix
+                               (list (agent-workspace--bd project '("config" "get" "issue_prefix" "--json")
+                                                          (got :prefix)))))))))))))
+
+(defun agent-workspace--issues-prefix-of (answer)
+  "The issue prefix bd's ANSWER says, and its \"-\".
+ANSWER: bd's JSON for `bd config get issue_prefix --json', or `error'.
+\"doom-\" for ((key . \"issue_prefix\") (value . \"doom\")); \"\" with
+none set; nil when bd failed (asked again with the next fetch)."
+  (unless (eq answer 'error)
+    (let ((value (and (consp answer) (alist-get 'value answer))))
+      (if (and (stringp value) (not (string-empty-p (string-remove-suffix "-" value))))
+          (concat (string-remove-suffix "-" value) "-")
+        ""))))
+
+(defun agent-workspace--short-id (id prefix)
+  "ID as the issue list shows it: without PREFIX, the project's.
+\"pbk.196\" for \"doom-pbk.196\" (PREFIX \"doom-\"), its full id on hover;
+ID itself when it doesn't start with PREFIX, PREFIX is nil or \"\", or
+`agent-workspace-issues-short-ids' is nil."
+  (if (and agent-workspace-issues-short-ids
+           prefix
+           (not (string-empty-p prefix))
+           (string-prefix-p prefix id)
+           (> (length id) (length prefix)))
+      (propertize (substring id (length prefix)) 'help-echo id)
+    id))
 
 (defun agent-workspace--issues-fetch-stop (buffer)
   "The fetch BUFFER's issue list runs, stopped:
@@ -393,24 +445,28 @@ FIRST columns end."
       (list (substring text 0 cut)
             (agent-workspace--fit (string-trim-left (substring text cut)) rest)))))
 
-(defun agent-workspace--issue-lines (project issue width &optional deeper)
+(defun agent-workspace--issue-lines (project issue width &optional deeper prefix)
   "ISSUE's rows (one, or two when its title is long), WIDTH wide:
 its agent's avatar (PROJECT's agent on it), its type
 \(`agent-workspace-type-glyph', a column of its own), its id, its title
 without the lead it shares with its epic's (:lead); on the right its
 agent's state, what blocks it, its priority, or when it was done.
 DEEPER: that many columns further in (under its epic's heading), its
-second row too."
+second row too.  PREFIX: the project's issue prefix (\"doom-\"), left
+out of its id and its blockers' (`agent-workspace--short-id')."
   (let* ((status (plist-get issue :status))
          (agent (and (memq status '(in_progress closed)) (agent-workspace--issue-agent project issue)))
          (avatar (if agent (agent-workspace-agent-avatar agent) "  "))
          (type (agent-workspace-type-glyph (plist-get issue :type) (eq status 'closed)))
-         (id (propertize (plist-get issue :id) 'face (if (eq status 'closed) 'shadow 'link)))
+         (id (propertize (agent-workspace--short-id (plist-get issue :id) prefix)
+                         'face (if (eq status 'closed) 'shadow 'link)))
          (title-face (if (memq status '(closed blocked)) 'shadow 'default))
          (right (pcase status
                   ('in_progress (if agent (agent-workspace-state-glyph agent)
                                   (propertize (or (plist-get issue :assignee) "") 'face 'shadow)))
-                  ('blocked (propertize (concat "⊘ " (string-join (plist-get issue :blocked-by) " ")) 'face 'shadow))
+                  ('blocked (propertize (concat "⊘ " (mapconcat (lambda (id) (agent-workspace--short-id id prefix))
+                                                                (plist-get issue :blocked-by) " "))
+                                        'face 'shadow))
                   ('ready (if (eql (plist-get issue :priority) 1) (propertize "P1" 'face 'warning)
                             (if (eql (plist-get issue :priority) 0) (propertize "P0" 'face 'error) "")))
                   (_ (propertize (concat (or (plist-get issue :assignee) "") " "
@@ -419,7 +475,7 @@ second row too."
          (tail (agent-ui-even-glyphs (concat right " ")))
          (end (if (agent-workspace--graphic-p) (list (string-pixel-width tail)) (+ 2 (string-width tail))))
          (lead (make-string (1+ (or deeper 0)) ?\s))
-         (indent (+ (length lead) 2 1 1 1 (string-width (plist-get issue :id)) 1))
+         (indent (+ (length lead) 2 1 1 1 (string-width id) 1))
          (titles (agent-workspace--wrap-title (substring (plist-get issue :title) (length (plist-get issue :lead)))
                                               (max 8 (- width indent (string-width tail) 1))
                                               (max 8 (- width indent 1))))
@@ -449,8 +505,10 @@ their order."
   "PROJECT's issue list's lines from DATA, WIDTH wide:
 each carrying its issue (and its agent); in READY, each role group's
 split by epic (`agent-workspace--by-epic'), under their headings (each
-carrying its epic), when it has one."
-  (let ((lines nil))
+carrying its epic), when it has one.  Ids without DATA's :prefix, the
+project's issue prefix (`agent-workspace--short-id')."
+  (let ((lines nil)
+        (prefix (plist-get data :prefix)))
     (cl-flet* ((head (title count)
                  (push (agent-workspace--at-right (concat " " (propertize title 'face '(shadow bold)))
                                                   (propertize (format "%s " count) 'face 'shadow)
@@ -459,7 +517,7 @@ carrying its epic), when it has one."
                (add (issue &optional deeper)
                  (let ((agent (and (eq (plist-get issue :status) 'in_progress)
                                    (agent-workspace--issue-agent project issue))))
-                   (dolist (line (agent-workspace--issue-lines project issue width deeper))
+                   (dolist (line (agent-workspace--issue-lines project issue width deeper prefix))
                      (push (propertize line 'agent-workspace-issue issue 'agent-workspace-agent agent) lines))))
                ;; An epic's heading in a role group: its icon (the epic
                ;; type's), id and title (cut to fit), how many of its
@@ -469,7 +527,9 @@ carrying its epic), when it has one."
                         (agent-workspace--at-right
                          (if epic
                              (concat "    " (agent-workspace-type-glyph "epic") " "
-                                     (propertize (plist-get epic :id) 'face 'shadow) " "
+                                     (propertize (agent-workspace--short-id (plist-get epic :id) prefix)
+                                                 'face 'shadow)
+                                     " "
                                      (propertize (or (plist-get epic :title) "") 'face 'bold))
                            (concat "    " (propertize "no epic" 'face 'shadow)))
                          (propertize (format "%d " count) 'face 'shadow)
@@ -964,13 +1024,15 @@ failing): nothing run for it."
   "The issues fetched again (a fetch still running stopped first: it may hang).
 
 The issues fetched again (a fetch still running stopped first: it may
-hang), the app laid out again."
+hang), the project's issue prefix too, the app laid out again."
   (interactive)
   (let* ((app (agent-workspace--here-or-error))
          (project (agent-workspace--app-project app)))
     (agent-workspace--issues-fetch-stop (agent-workspace--issues-buffer project))
     (with-current-buffer (agent-workspace--issues-buffer project)
-      (setq agent-workspace--issues-again nil))
+      ;; Its prefix too: bd rename-prefix changes it.
+      (setq agent-workspace--issues-again nil
+            agent-workspace--issues-prefix nil))
     (agent-workspace--issues-refresh project)
     (agent-workspace-layout app)))
 

@@ -20,8 +20,10 @@
 #   update ID [--claim] [--status S] [--assignee A] [--add-label L]
 #             [--remove-label L] [--if-assignee=A] [--if-status=S]
 #   close ID [--reason R] [--force]
+#   config get issue_prefix
 #
-# With --json, JSON as bd prints it (create: the issue; the others: a list),
+# With --json, JSON as bd prints it (create: the issue; config: its key and
+# value, the prefix demo, its ids'; the others: a list),
 # else a line saying what it did. Options as --name VALUE or --name=VALUE;
 # --limit taken, no limit kept. Its actor: BEADS_ACTOR, else USER. Exit
 # status: 0 done, 1 refused (bd's "Error updating ID: ..."), 13 an --if-
@@ -109,7 +111,7 @@ sub shown {
 # ====== ITS COMMAND LINE ======
 
 my ($command, @args) = @ARGV;
-fail(2, "stand-in bd: a command: create, show, list, ready, update, close") unless defined $command;
+fail(2, "stand-in bd: a command: create, show, list, ready, update, close, config") unless defined $command;
 
 # Its options: (NAME => [VALUE...]) and the other words. A flag (no value):
 # those named in FLAGS.
@@ -142,6 +144,7 @@ my %known = (
   ready  => [qw(json assignee label-any exclude-type claim limit)],
   update => [qw(json claim status assignee add-label remove-label if-assignee if-status)],
   close  => [qw(json reason force)],
+  config => [qw(json)],
 );
 fail(2, "stand-in bd: no command $command") unless $known{$command};
 for my $name (keys %opt) {
@@ -215,6 +218,11 @@ if ($command eq 'ready') {
     answer(\@claimed, $issue ? "✓ Claimed $issue->{id}" : "No ready issue to claim");
   }
   answer([map { shown($_) } @issues], join("\n", map { "$_->{id}: $_->{title}" } @issues));
+}
+
+if ($command eq 'config') {
+  fail(2, "stand-in bd: config get issue_prefix only") unless "@words" eq 'get issue_prefix';
+  answer({key => 'issue_prefix', schema_version => 1, value => 'demo'}, 'demo');
 }
 
 if ($command eq 'update' || $command eq 'close') {
