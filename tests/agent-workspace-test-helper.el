@@ -62,6 +62,14 @@
 (setenv "GIT_CONFIG_GLOBAL" "/dev/null")
 (setenv "GIT_CONFIG_NOSYSTEM" "1")
 
+;; Run from a crew's agent, none of its environment: a test's bd on its
+;; own project's issues, not the agent's (BEADS_DIR: bd init refused
+;; there), and bin/agent-workspace asking as no agent unless a test says
+;; (AGENT_WORKSPACE_AGENT: an agent no test's crew has).
+(setenv "BEADS_DIR")
+(setenv "BEADS_DB")
+(setenv "AGENT_WORKSPACE_AGENT")
+
 ;; ====== NO FILE WATCHES ======
 
 ;; Batch Emacs never delivers file-notify's events: they wait in its input
