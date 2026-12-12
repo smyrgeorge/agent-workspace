@@ -528,7 +528,8 @@ and role on hover, \"ada · scribe\"."
 working, the file and line it's in this turn
 \(`agent-workspace-activity-where', the file cut on the left); its hand
 raised, what it asks you; else (no file yet this turn, done, at the
-desk...) its state in words, dimmed."
+desk...) its state in words, dimmed: waiting, what on, after its glyph
+\(\"2 commands\")."
   (let ((location (agent-workspace-activity-where agent))
         (state (agent-workspace-agent-state agent)))
     (cond
@@ -542,7 +543,11 @@ desk...) its state in words, dimmed."
                     (concat "…" (substring file (- (length file) (max 0 (1- room)))))
                   file)
                 (or line ""))))
-     (t (agent-workspace--fit (propertize (agent-workspace-state-text agent) 'face 'shadow) width)))))
+     (t (agent-workspace--fit (propertize (if (eq state 'waiting)
+                                              (agent-workspace-state-words agent)
+                                            (agent-workspace-state-text agent))
+                                          'face 'shadow)
+                              width)))))
 
 (defun agent-workspace--minimap-lane (agent width &optional now)
   "AGENT's line, WIDTH columns:

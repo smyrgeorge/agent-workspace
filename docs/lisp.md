@@ -55,7 +55,7 @@ An agent's fields are read with `agent-workspace-agent-` and the field's name: `
 Change them only through the functions below.
 
 An agent's `state` is one of `agent-workspace-states`: `waking`, `desk` (at the desk), `working`, `hand` (hand
-raised), `done`, `nap` (napping), `stuck`, `asleep`, `home` (gone home).
+raised), `done`, `waiting` (on its background work), `nap` (napping), `stuck`, `asleep`, `home` (gone home).
 
 ```elisp
 ;; Every agent of this crew whose hand is raised, and what it wants.

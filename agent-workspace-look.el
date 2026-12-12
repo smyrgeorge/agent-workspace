@@ -67,6 +67,7 @@
 (declare-function agent-workspace-agent-panels "agent-workspace-panels")
 (declare-function agent-workspace--tab-name "agent-workspace-stage")
 (declare-function agent-workspace--ask-key "agent-workspace-hands")
+(declare-function agent-workspace--background-words "agent-workspace-background")
 ;; agent-shell's own, internal: guarded.
 (declare-function agent-shell-subscribe-to "agent-shell")
 (declare-function agent-shell--context-usage-face "agent-shell-usage")
@@ -82,6 +83,7 @@
     (hand         "nf-md-hand_back_right"           "!")
     (done         "nf-md-check_circle_outline"      "✓")
     (desk         "nf-md-circle_outline"            "○")
+    (waiting      "nf-md-timer_sand"                "⧖")
     (nap          "nf-md-weather_night"             "☾")
     (loop         "nf-md-autorenew"                 "↻")
     (asleep       "nf-md-power_sleep"               "⏻")
@@ -251,11 +253,14 @@ AGENT's state in words, as its bar says them after its glyph, in its
 state's face: \"at the desk\", \"wants to run npm install\", gone home
 struck through.  Working, its issue alone, \"proj-a1b\", or \"\" on
 none: the sentences say \"building proj-a1b\"
-\(`agent-workspace-state-text')."
-  (let ((text (if (eq (agent-workspace-agent-state agent) 'working)
-                  ;; Its role's icon before them says what it does.
-                  (or (agent-workspace-agent-issue agent) "")
-                (agent-workspace-state-text agent)))
+\(`agent-workspace-state-text').  Waiting, what on: \"2 commands\"
+\(\"waiting on 2 commands\")."
+  (let ((text (pcase (agent-workspace-agent-state agent)
+                ;; Its role's icon before them says what it does.
+                ('working (or (agent-workspace-agent-issue agent) ""))
+                ;; Its glyph says it waits.
+                ('waiting (agent-workspace--background-words agent))
+                (_ (agent-workspace-state-text agent))))
         (face (agent-workspace-state-face agent)))
     (pcase (agent-workspace-agent-state agent)
       ('home (propertize text 'face '(shadow (:strike-through t))))

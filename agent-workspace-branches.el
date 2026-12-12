@@ -222,9 +222,12 @@ the project, its main branch, how many branches wait."
 
 (defun agent-workspace--branches-now (row)
   "ROW's Now: its agent's state in its bar's words, or forgotten.
-Working, its issue alone: \"demo-1\"."
+Working, its issue alone: \"demo-1\".  Waiting, in a sentence (no glyph
+says it here): \"waiting on 2 commands\"."
   (if-let* ((agent (agent-workspace--branches-agent row)))
-      (agent-workspace-state-words agent)
+      (if (eq (agent-workspace-agent-state agent) 'waiting)
+          (agent-workspace-state-text agent)
+        (agent-workspace-state-words agent))
     (propertize "forgotten" 'face 'shadow)))
 
 (defun agent-workspace--branches-who (row)

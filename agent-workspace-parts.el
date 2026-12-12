@@ -42,6 +42,7 @@
   (require 'agent-workspace-core)
   (require 'agent-workspace-worktree)
   (require 'agent-workspace-session)
+  (require 'agent-workspace-background)
   (require 'agent-workspace-roles)
   (require 'agent-workspace-crews)
   (require 'agent-workspace-names)

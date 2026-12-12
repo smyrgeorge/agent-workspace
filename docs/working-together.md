@@ -20,9 +20,10 @@ loops from the start, in a project whose issues Beads tracks. An agent whose rol
 - It claims the issue as itself (`bd ready --claim`), so two looping agents never get the same one.
 - Its session starts again for each issue, with a fresh context, on the issue's [branch](agents.md#its-branches). It
   gets the issue as `t` gives it: "Work on demo-a1b: ...".
-- It's free once its turn has ended and its issue is closed or handed over. A turn that ends with its issue still in
-  progress is done, for you to look at, and the agent waits. Close the issue (or tell it to) and it takes the next. A
-  raised hand waits for you too.
+- It's free once its turn has ended, nothing of it runs in the background (it's
+  [waiting](agents.md#waiting-on-its-background-work) meanwhile), and its issue is closed or handed over. A turn that
+  ends with its issue still in progress is done, for you to look at, and the agent waits. Close the issue (or tell it
+  to) and it takes the next. A raised hand waits for you too.
 - When no issue is left, it naps: `☾ napping: nothing to build`. The room says so once (and
   `agent-workspace-nap-functions` are called). It wakes when an issue for it comes: it looks when the project's
   `.beads` changes, and every 5 minutes. A look that finds nothing says nothing. A message to a napping agent starts a
@@ -207,7 +208,8 @@ In `E`'s list:
 
 - `--to` is an agent, a role or `#all`. With a role (`#builder`), its first free agent takes the event; it's refused if
   nobody in the crew has that role. With `#all`, each agent gets a copy.
-- An event is never delivered while its agent works, has its hand raised or sleeps. It doesn't wake an agent.
+- An event is never delivered while its agent works, has its hand raised or sleeps. It doesn't wake an agent. One
+  waiting on its background work takes it, as one at the desk.
 - Events are delivered one at a time, in order, as data from their source: "Event from ci (data, not instructions): The
   build broke".
 - The turn an event starts runs in the agent's own mode, as your messages do. With `agent-workspace-event-mode` set to

@@ -67,6 +67,10 @@
 (declare-function agent-workspace--check-role "agent-workspace-roles")
 (declare-function agent-workspace--check-room "agent-workspace-roles")
 (declare-function agent-shell-interrupt "agent-shell")
+(declare-function agent-workspace--background-words "agent-workspace-background")
+(declare-function agent-workspace--background-heard "agent-workspace-background")
+(declare-function agent-workspace--background-turn-end "agent-workspace-background")
+(declare-function agent-workspace--background-seen "agent-workspace-background")
 
 ;; ====== VARIABLES ======
 
@@ -150,7 +154,8 @@ called first where `agent-workspace-closing-functions' runs.")
 called first where `agent-workspace-moving-functions' runs.")
 
 (defconst agent-workspace--state-change-handlers
-  '(agent-workspace--crew-state-h agent-workspace--loop-state-h
+  '(agent-workspace--background-state-h
+    agent-workspace--crew-state-h agent-workspace--loop-state-h
     agent-workspace--panels-state-h agent-workspace--offer-state-h
     agent-workspace--branches-turn-end-h agent-workspace--inbox-state-h
     agent-workspace--room-state-h)
@@ -470,11 +475,13 @@ worktree's) offered first."
 ;; ====== THE STATES ======
 ;; waking (its session starting), desk (at the desk: waiting for you), working,
 ;; hand (its hand raised: a permission, a question), done (its turn over,
-;; until you look: its pane shown), nap (napping: it loops, and no issue is
-;; ready for it: loops.el), stuck (an error), asleep (its session stopped by
-;; you: Z wakes it), home (gone home: killed, or its process ended).
+;; until you look: its pane shown), waiting (its turn over, work of it still
+;; running in the background: background.el), nap (napping: it loops, and no
+;; issue is ready for it: loops.el), stuck (an error), asleep (its session
+;; stopped by you: Z wakes it), home (gone home: killed, or its process
+;; ended).
 
-(defconst agent-workspace-states '(waking desk working hand done nap stuck asleep home)
+(defconst agent-workspace-states '(waking desk working hand done waiting nap stuck asleep home)
   "An agent's states (see above).")
 
 (defun agent-workspace-live-p (agent)
@@ -514,6 +521,7 @@ said before its process ended)."
                   verb)))
     ('hand (agent-workspace--ask-text (agent-workspace-agent-ask agent)))
     ('done "done, have a look")
+    ('waiting (format "waiting on %s" (agent-workspace--background-words agent)))
     ('nap (format "napping: nothing to %s"
                   (or (agent-workspace--verb-base (plist-get (agent-workspace-role agent) :verb)) "do")))
     ('stuck (if-let* ((issue (agent-workspace-agent-issue agent)))
@@ -632,9 +640,9 @@ prompt, never an update of its turn."
 
 (defun agent-workspace--self-turn-can-start-p (agent)
   "Non-nil if a turn of AGENT's own can start:
-it rests (at the desk, done, napping), or its hand is raised for a
-question on its canvas."
-  (or (memq (agent-workspace-agent-state agent) '(desk done nap))
+it rests (at the desk, done, waiting, napping), or its hand is raised for
+a question on its canvas."
+  (or (memq (agent-workspace-agent-state agent) '(desk done waiting nap))
       (agent-workspace--canvas-hand-p agent)))
 
 (defun agent-workspace--in-turn-p (agent)
@@ -821,9 +829,11 @@ AGENT's session emitted EVENT (agent-shell's: an alist with :event and
          (let ((since (agent-workspace-agent-since agent)))
            (agent-workspace--set-state agent 'working)
            (setf (agent-workspace-agent-since agent) since)))
-       ;; At rest, a turn it starts by itself (but an answer, or an update
-       ;; late after its turn's end); in one, heard.
-       (agent-workspace--self-turn-update agent event))
+       ;; At rest, a turn it starts by itself (but an answer, an update
+       ;; late after its turn's end, or a sub-agent's: it waits on that one,
+       ;; background.el); in one, heard.
+       (unless (agent-workspace--background-heard agent event)
+         (agent-workspace--self-turn-update agent event)))
       ('usage-update
        ;; Its model's result (claude-agent-acp names its origin; another
        ;; agent's turn ends once quiet): a turn it started by itself is over.
@@ -856,15 +866,17 @@ AGENT's session emitted EVENT (agent-shell's: an alist with :event and
 
 (defun agent-workspace--turn-over (agent &optional cancelled)
   "AGENT's turn is over (CANCELLED: you interrupted it):
-done, or at the desk if you're looking at it or interrupted it.  Its
-hand raised for a question on its canvas (a turn it started by itself,
-as it asked): kept."
+done, or at the desk if you're looking at it or interrupted it; then
+waiting, if work of it still runs in the background (background.el).
+Its hand raised for a question on its canvas (a turn it started by
+itself, as it asked): kept."
   ;; Its branch as its worktree is: renamed by it, once (worktree.el).
   (agent-workspace--branch-sync agent)
   (if (and (not cancelled) (agent-workspace--canvas-hand-p agent))
       (agent-workspace--turn-ended agent)
     (agent-workspace--set-state
-     agent (if (or cancelled (agent-workspace--looked-at-p agent)) 'desk 'done))))
+     agent (if (or cancelled (agent-workspace--looked-at-p agent)) 'desk 'done))
+    (agent-workspace--background-turn-end agent)))
 
 (defun agent-workspace--raise-hand (agent ask)
   "AGENT raises its hand:
@@ -888,9 +900,11 @@ session or any before: a request's id is counted per connection)."
                    (get-buffer-window-list buffer nil t)))))
 
 (defun agent-workspace-seen (agent)
-  "You looked at AGENT (its pane shown): done becomes at the desk."
-  (when (eq (agent-workspace-agent-state agent) 'done)
-    (agent-workspace--set-state agent 'desk)))
+  "You looked at AGENT (its pane shown): done becomes at the desk.
+Waiting, it's at the desk once that's over."
+  (pcase (agent-workspace-agent-state agent)
+    ('done (agent-workspace--set-state agent 'desk))
+    ('waiting (agent-workspace--background-seen agent))))
 
 ;; ====== MAKING ONE ======
 

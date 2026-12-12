@@ -68,8 +68,9 @@ is open, and the others are folded to a bar.
 - `q` in a view closes it. A view also goes when the agent clears it, or once you've answered the question on `ask`.
   With no view left, the session takes the whole pane again.
 - A folded agent's bar shows its avatar, name, role, state and how long it's been working. While it works, its state
-  is its role's icon, then its issue: `⚙ demo-1` (the icon alone on no issue). It shows `↻` while it loops, `✉2`
-  while two events wait for it, and `◫2` when it has two panels open.
+  is its role's icon, then its issue: `⚙ demo-1` (the icon alone on no issue). While it
+  [waits on its background work](agents.md#waiting-on-its-background-work), what on: `⧖ 2 commands`. It shows `↻`
+  while it loops, `✉2` while two events wait for it, and `◫2` when it has two panels open.
 - A bar and an open pane's header line show, first on their right, how full the agent's context is: `20%`. It's green,
   yellow from 60% and red from 85%, as agent-shell colours it. Hover it for the tokens and cost. It's updated as the
   agent reports its usage, and shows nothing until it has. Then come its permission mode, its model and its branch.
@@ -207,7 +208,7 @@ order.
   means nothing.
 - After the bar comes the agent's state. While it works, the file and line it's in this turn follow. While its hand is
   raised, what it asks you follows. Otherwise (before its turn touches a file, done, at the desk), its state is in
-  words, dimmed.
+  words, dimmed; waiting, what on: `⧖ 2 commands`.
 - An agent that did nothing in those minutes has a lane of `·`.
 - `⚠` marks a file changed on two branches, committed there or uncommitted in two worktrees: they'll conflict when you
   merge. Agents on one branch (a reviewer on its builder's) count as one.

@@ -104,13 +104,14 @@ Each agent has its own session, permission mode, worktree, colour and name.
 | working | its turn runs, timed from its start; its bar shows its role's icon and its issue, `⚙ demo-a1b` |
 | hand raised | it waits for a permission or an answer: "wants to run npm install" |
 | done, have a look | its turn ended; once you show its session, it's at the desk |
+| waiting | its turn ended, and work it left running in the background goes on: its bar says on what, `⧖ 2 commands` |
 | napping | it [loops](working-together.md#loops) and no issue is ready for it: "napping: nothing to build" |
 | stuck | an error stopped it |
 | asleep | you stopped it; it stays in the crew |
 | gone home | killed, or its process ended |
 
-A state follows its session's events: it's never polled. It's always shown by its glyph and words, never by colour
-alone.
+A state follows its session's events: it's never polled, but for what a waiting agent waits on. It's always shown by
+its glyph and words, never by colour alone.
 
 - A command or a monitor an agent left running in the background can wake it after its turn, with no prompt of yours.
   It's working then too, and its [loop](working-together.md#loops) and [the inbox](working-together.md#the-inbox)'s
@@ -120,6 +121,21 @@ alone.
 - A subagent's work (Claude Code's) doesn't wake it. Another agent's subagents can't be told apart from it.
 - That turn ends as one of yours does: its reply in the room, and a question it left on its canvas raising its hand. A
   hand already raised for a question on its canvas stays raised through it.
+
+### Waiting on its background work
+
+A Claude Code agent whose turn ends with work of its own still running in the background is waiting, not at the desk:
+`⧖ 2 commands`, `⧖ 1 sub-agent`, `⧖ 1 command, 1 sub-agent`.
+
+- Its commands are what Claude Code runs in the background: a command it left running, a monitor's. They're looked
+  for as its turn ends, then every 3 seconds while it waits. Its MCP servers don't count.
+- A sub-agent it left running counts from its first update after the turn, until it ends, or the agent's next turn
+  starts, or it's been quiet for 2 minutes (`agent-workspace-quiet-turn`).
+- Once none is left, it's at the desk again, or done if you haven't looked at it since its turn ended. Its next turn
+  (your prompt, or the one its background work wakes it for) makes it working, and that turn's end looks again.
+- While it waits, its [loop](working-together.md#loops) takes no issue, but a message or an event reaches it, as one
+  at the desk.
+- Another agent than Claude Code is at the desk as its turn ends: ACP says nothing of its background work.
 
 | Option | Default | What it does |
 |---|---|---|

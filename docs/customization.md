@@ -106,7 +106,7 @@ The room is kept in `.agent-shell/agent-workspace/room.jsonl`.
 | `agent-workspace-activity-minutes` | `15` | How many minutes of each agent's activity are kept: the minimap's cells. |
 | `agent-workspace-sidebar` | `t` | A crew's lanes under treemacs, while treemacs shows its project. nil: never. |
 | `agent-workspace-mode-line-tally` | `needs-you` | What a crew's tally says in the mode line of a frame not showing it: `needs-you`, its hands raised, done and stuck (nothing when none); `all`, its working agents too; nil, nothing. |
-| `agent-workspace-glyphs` *(variable)* | nerd icons, and their glyphs for a terminal | The state glyphs: `(WHAT NERD-ICON GLYPH)` each, for `waking`, `working`, `hand`, `done`, `desk`, `nap`, `loop`, `asleep`, `stuck`, `home`, `canvas`, `branch`. A role's come from its file (`icon:`). |
+| `agent-workspace-glyphs` *(variable)* | nerd icons, and their glyphs for a terminal | The state glyphs: `(WHAT NERD-ICON GLYPH)` each, for `waking`, `working`, `hand`, `done`, `desk`, `waiting`, `nap`, `loop`, `asleep`, `stuck`, `home`, `canvas`, `branch`. A role's come from its file (`icon:`). |
 | `agent-workspace-minimap-glyphs` *(variable)* | `⌕`, `✎`, `▶`, `!`, `·`, each with its fallbacks | A minimap cell's glyphs by what the agent did in its minute: the first drawn one column wide in the frame, else the next. |
 | `agent-workspace-issues-timeout` *(variable)* | `30` | Seconds a fetch of the issues may take: longer (`bd` hanging on a lock), it's stopped, and the list says so. |
 | `agent-workspace-claim-timeout` *(variable)* | `10` | Seconds `bd` may take to claim an issue you give an agent: longer, nothing is given. |

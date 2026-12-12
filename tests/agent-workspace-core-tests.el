@@ -525,9 +525,10 @@ over, the question asked again if it still waits (a new hand), else done."
 
 (ert-deftest agent-workspace/updates-that-start-no-turn ()
   "No turn of its own from its turn's late updates (just after its
-turn-complete), a subagent's, a background command's end, a stale answer.
-Your prompt into a turn it started makes it the prompt's: over at its
-turn-complete, not when quiet nor at a result."
+turn-complete), a subagent's (it waits on that one: background.el), a
+background command's end, a stale answer.  Your prompt into a turn it
+started makes it the prompt's: over at its turn-complete, not when quiet
+nor at a result."
   (let ((agent (agent-workspace-test-core--agent :state 'desk))
         (agent-workspace-quiet-turn 0.2))
     (unwind-protect
@@ -544,7 +545,7 @@ turn-complete, not when quiet nor at a result."
           (agent-workspace-test-core--tool agent "b1" "completed"
                            '((terminal_exit . ((terminal_id . "b1") (exit_code) (signal)))))
           (agent-workspace-test-core--emit agent 'permission-response)
-          (should (eq (agent-workspace-agent-state agent) 'done))
+          (should (eq (agent-workspace-agent-state agent) 'waiting))
           (should-not (gethash agent agent-workspace--self-turns))
           ;; A turn it starts, your prompt into it.
           (agent-workspace-test-core--emit agent 'agent-message-chunk '((:text-chunk . "The suite passed.")))
@@ -558,7 +559,8 @@ turn-complete, not when quiet nor at a result."
           (should (eq (agent-workspace-agent-state agent) 'working))
           (agent-workspace-test-core--emit agent 'turn-complete '((:stop-reason . "end_turn")))
           (should (eq (agent-workspace-agent-state agent) 'done)))
-      (agent-workspace--self-turn-stop agent))))
+      (agent-workspace--self-turn-stop agent)
+      (agent-workspace--background-forget agent))))
 
 (ert-deftest agent-workspace/no-issue-nor-event-in-a-turn-it-started ()
   "In a turn it started by itself, an agent isn't free: its loop gives it no

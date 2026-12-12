@@ -348,10 +348,11 @@ Emacs found it (an Emacs before's)."
 
 (defun agent-workspace--inbox-free-p (agent)
   "Non-nil if AGENT can take an event now:
-its session up, at the desk or done (not working, its hand raised,
-asleep), no event's turn of its own going."
+its session up, at the desk, done, napping or waiting on its background
+work (not working, its hand raised, asleep), no event's turn of its own
+going."
   (and (agent-workspace-live-p agent)
-       (memq (agent-workspace-agent-state agent) '(desk done nap))
+       (memq (agent-workspace-agent-state agent) '(desk done waiting nap))
        (not (gethash agent agent-workspace--event-turns))))
 
 (defun agent-workspace--inbox-for (agent events)

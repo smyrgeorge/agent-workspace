@@ -153,8 +153,8 @@ The crew as it is. It works from any shell, an agent's too.
 
 | Key | What |
 |---|---|
-| `state` | `waking`, `desk` (at the desk), `working`, `hand` (hand raised), `done`, `nap` (napping), `stuck`, `asleep`, `home` (gone home) |
-| `words` | Its state as its bar says it: working, its issue alone (`""` on none) |
+| `state` | `waking`, `desk` (at the desk), `working`, `hand` (hand raised), `done`, `waiting` (on its background work), `nap` (napping), `stuck`, `asleep`, `home` (gone home) |
+| `words` | Its state as its bar says it: working, its issue alone (`""` on none); waiting, what on (`"2 commands"`) |
 | `time` | How long its turn has run (`"4m"`, `"1h 12m"`), or null |
 | `loop` | Whether it loops |
 | `issue`, `issue_title` | The issue it works on, or null |

@@ -82,6 +82,7 @@
 ;; Defined in its other parts, loaded with it (agent-workspace-parts.el).
 (declare-function agent-shell--input "agent-shell")
 (declare-function agent-workspace--app "agent-workspace-app")
+(declare-function agent-workspace--background-p "agent-workspace-background")
 (declare-function agent-workspace--bd-give-back "agent-workspace-issues")
 (declare-function agent-workspace--bd-now "agent-workspace-issues")
 (declare-function agent-workspace--current "agent-workspace-app")
@@ -203,8 +204,11 @@ elsewhere `agent-shell--input' looks for a shell, and offers to make one
 (defun agent-workspace--loop-at-rest-p (agent)
   "Non-nil if AGENT rests:
 at the desk, done or napping, nothing queued, nothing typed at its
-prompt (you're writing to it: its loop waits)."
+prompt (you're writing to it: its loop waits), nothing of it in the
+background (waiting on it, or looking for it as its turn ended:
+background.el)."
   (and (memq (agent-workspace-agent-state agent) '(desk done nap))
+       (not (agent-workspace--background-p agent))
        (not (agent-workspace--loop-queued-p agent))
        (not (agent-workspace--loop-typed-p agent))))
 
