@@ -847,12 +847,17 @@ AGENT's session emitted EVENT (agent-shell's: an alist with :event and
        ;; Into a turn it started by itself: that turn is now your prompt's,
        ;; over at its turn-complete.
        (agent-workspace--self-turn-stop agent)
-       (agent-workspace--set-state agent 'working))
+       ;; Its question in its session still waits (a prompt steered into
+       ;; the turn asking it): its hand stays raised, it still asks you.
+       (unless (agent-workspace--session-question agent)
+         (agent-workspace--set-state agent 'working)))
       ((or 'tool-call-update 'agent-message-chunk 'permission-response 'elicitation-response)
        ;; A hand answered: back to work. Not one for a question on its
        ;; canvas: its answer is a prompt; these are a turn it started by
-       ;; itself meanwhile.
-       (when (and (eq state 'hand) (not (agent-workspace--canvas-hand-p agent)))
+       ;; itself meanwhile. Nor one for its question in its session still
+       ;; waiting: an update of the turn asking it isn't its answer.
+       (when (and (eq state 'hand) (not (agent-workspace--canvas-hand-p agent))
+                  (not (agent-workspace--session-question agent)))
          (let ((since (agent-workspace-agent-since agent)))
            (agent-workspace--set-state agent 'working)
            (setf (agent-workspace-agent-since agent) since)))

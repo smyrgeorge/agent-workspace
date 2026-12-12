@@ -9,7 +9,7 @@
 ;; given), and with A; their buttons on their bars; a hand answered elsewhere
 ;; leaving the room. A question in a stand-in's session (agent-shell's form,
 ;; as Claude Code's AskUserQuestion asks): its options the room's buttons,
-;; answered with your own words.
+;; answered with your own words, its hand raised through a prompt steered in.
 
 ;;; Code:
 
@@ -378,6 +378,34 @@ your own taken too, as its free answer."
     (should (agent-workspace-test-hands--wait (lambda () (agent-workspace-test-hands--answers "sam"))))
     (should (equal (agent-workspace-test-hands--answers "sam")
                    '((:action "accept" :content (:question_0_custom "Restore, then rebuild")))))))
+
+(ert-deftest agent-workspace-hands/a-prompt-while-it-asks-in-its-session ()
+  "sam asks in its session; a prompt sent meanwhile is queued, then steered
+into the turn asking it (agent-shell says it submitted): its hand stays
+raised, its options there; answered from the room, it works, then goes on
+\(doom-pbk.199: shown working for hours, its question open)."
+  (unless (fboundp 'agent-shell-busy-submit-reroute-queue-to-steer)
+    (ert-skip "agent-shell has no steering (agent-shell-busy-submit-reroute-queue-to-steer): not the pinned one"))
+  (agent-workspace-test-hands--asking "session-steer"
+    (agent-workspace-send sam "ask" :submit t)
+    (should (agent-workspace-test-hands--wait (lambda () (eq (agent-workspace-agent-state sam) 'hand))))
+    (should (eq (agent-workspace-send sam "Try again" :submit t) 'queued))
+    (with-current-buffer (agent-workspace-agent-buffer sam)
+      (map-put! agent-shell--state :supports-steering t)
+      (goto-char (point-max))
+      (cl-letf (((symbol-function 'y-or-n-p) (lambda (&rest _) t)))
+        (call-interactively #'agent-shell-submit-override)))
+    (should (agent-workspace-test-hands--wait
+             (lambda () (string-search "[steer] Try again" (with-current-buffer (agent-workspace-agent-buffer sam)
+                                                             (buffer-string))))))
+    (should (eq (agent-workspace-agent-state sam) 'hand))
+    (should (equal (mapcar #'car (agent-workspace-hand-options sam)) '("Restore" "Rebuild")))
+    (agent-workspace-test-hands--press project "Restore")
+    (should (eq (agent-workspace-agent-state sam) 'working))
+    (should (agent-workspace-test-hands--wait (lambda () (agent-workspace-test-hands--answers "sam"))))
+    (should (equal (agent-workspace-test-hands--answers "sam")
+                   '((:action "accept" :content (:question_0 "Restore")))))
+    (should (agent-workspace-test-hands--wait (lambda () (memq (agent-workspace-agent-state sam) '(done desk)))))))
 
 ;; ====== IN A TURN IT STARTS BY ITSELF ======
 

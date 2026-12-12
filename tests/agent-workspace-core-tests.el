@@ -344,6 +344,37 @@ told each change once."
                      (desk . working) (working . desk) (desk . stuck) (stuck . working)
                      (working . home))))))
 
+(ert-deftest agent-workspace/its-hand-kept-while-its-session-question-waits ()
+  "Its hand raised for a question in its session (agent-shell's form, its
+request kept): a prompt submitted meanwhile (steered into the turn asking
+it) and that turn's updates leave it raised; the form answered, it works,
+its time from its turn's start (doom-pbk.199: 6 hours shown working, its
+question open)."
+  (with-temp-buffer
+    (setq-local agent-shell--state
+                (list (cons :elicitations
+                            (list (cons 4 (list (cons :id 4) (cons :fields nil) (cons :status 'pending)))))))
+    (let ((agent (agent-workspace-test-core--agent :state 'desk :buffer (current-buffer))))
+      (agent-workspace-test-core--emit agent 'input-submitted '((:prompt . "hi")))
+      (let ((since (agent-workspace-agent-since agent)))
+        (agent-workspace-test-core--emit agent 'elicitation-request
+                                         '((:request-id . 4) (:message . "Restore or rebuild?")))
+        (should (eq (agent-workspace-agent-state agent) 'hand))
+        (should (eql (plist-get (agent-workspace-agent-ask agent) :request-id) 4))
+        (should (agent-workspace--session-question agent))
+        (agent-workspace-test-core--emit agent 'input-submitted '((:prompt . "Try again")))
+        (should (eq (agent-workspace-agent-state agent) 'hand))
+        (agent-workspace-test-core--emit agent 'tool-call-update)
+        (agent-workspace-test-core--emit agent 'agent-message-chunk)
+        (should (eq (agent-workspace-agent-state agent) 'hand))
+        (should (equal (agent-workspace-state-text agent) "asks: Restore or rebuild?"))
+        ;; Answered: agent-shell settles it, then says so.
+        (setf (alist-get :status (alist-get 4 (alist-get :elicitations agent-shell--state))) 'answered)
+        (should-not (agent-workspace--session-question agent))
+        (agent-workspace-test-core--emit agent 'elicitation-response '((:request-id . 4) (:action . accept)))
+        (should (eq (agent-workspace-agent-state agent) 'working))
+        (should (equal (agent-workspace-agent-since agent) since))))))
+
 (defun agent-workspace-test-core--tool (agent id status &optional meta)
   "AGENT's tool call ID updated, STATUS (ACP's: \"in_progress\"...), with
 META (its _meta)."

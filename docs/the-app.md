@@ -336,6 +336,8 @@ the room, on its agent's bar and on its pane's header line.
   view, with the cursor on it.
 - When you answer from the room, it says what you picked: "→ Allow (you)".
 - A hand answered in its session leaves the room.
+- While its question in its session waits, the agent's hand stays raised, even if you send it a prompt meanwhile (one
+  steered into its turn included). It's working again once the question is answered.
 
 ## The branches to merge
 
