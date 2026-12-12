@@ -31,9 +31,12 @@
 ;; and state of the agent on it), ready (grouped by the role they're for: a
 ;; role whose labels they have; a role nobody in the crew has, flagged; then
 ;; by epic, their nearest open ancestor of that type, under its heading),
-;; blocked (by what), done today (who, when).  A title in full, on a second
-;; row when long, without the lead it shares with its epic's ("Agent
-;; workspace: ").  Moving onto an issue in progress selects its agent.
+;; blocked (by what), done today (who, when).  A section folds to its
+;; heading and count (TAB on it, RET too; DONE TODAY folded as the app opens,
+;; `agent-workspace-issues-folded'), kept so while the app is open; j and k
+;; stop on a folded one's heading.  A title in full, on a second row when
+;; long, without the lead it shares with its epic's ("Agent workspace: ").
+;; Moving onto an issue in progress selects its agent.
 ;; Fetched again when the app opens, gr, after an agent's bd command (that
 ;; agent noted with what's fetched: the room says what it did, room.el), at
 ;; the end of each of its turns, and when the project's .beads changes, by
@@ -111,6 +114,23 @@ id in full."
   :type 'boolean
   :group 'agent-workspace)
 
+(defcustom agent-workspace-issues-folded '(done)
+  "The issue list's sections folded as the app opens: their heading alone.
+
+The issue list's sections folded as the app opens, each to its heading
+and its count (\"▸ DONE TODAY  10\"): `doing' (IN PROGRESS), `ready',
+`blocked', `done' (DONE TODAY).  TAB on a section's heading folds it or
+opens it, and the list keeps it so while the app is open, through each
+fetch.  nil: every section open."
+  :type '(set (const :tag "In progress" doing) (const :tag "Ready" ready)
+              (const :tag "Blocked" blocked) (const :tag "Done today" done))
+  :group 'agent-workspace)
+
+(defvar-local agent-workspace--issues-folded nil
+  "In the issue list: its sections folded, `done' and the like.
+`agent-workspace-issues-folded' as the app opened, then as TAB left
+them.")
+
 (define-derived-mode agent-workspace-issues-mode special-mode "Issues"
   "A crew's issues: the work, beside its agents."
   ;; Drawn again and again: no undo kept of it.
@@ -131,7 +151,8 @@ id in full."
         (with-current-buffer (generate-new-buffer name)
           (agent-workspace-issues-mode)
           (setq agent-workspace--issues-project (agent-workspace--root project)
-                default-directory (agent-workspace--root project))
+                default-directory (agent-workspace--root project)
+                agent-workspace--issues-folded (copy-sequence agent-workspace-issues-folded))
           (agent-workspace--app-buffer-add project (current-buffer))
           (current-buffer)))))
 
@@ -501,19 +522,29 @@ their order."
     (let ((groups (mapcar (lambda (group) (cons (cadr group) (reverse (cddr group)))) (nreverse groups))))
       (append (seq-filter #'car groups) (seq-remove #'car groups)))))
 
-(defun agent-workspace--issues-lines (project data width)
+(defun agent-workspace--issues-lines (project data width &optional folded)
   "PROJECT's issue list's lines from DATA, WIDTH wide:
 each carrying its issue (and its agent); in READY, each role group's
 split by epic (`agent-workspace--by-epic'), under their headings (each
 carrying its epic), when it has one.  Ids without DATA's :prefix, the
-project's issue prefix (`agent-workspace--short-id')."
+project's issue prefix (`agent-workspace--short-id').  Each section's
+heading carries its section (`doing', `ready', `blocked', `done'), ▾
+before it; one in FOLDED, its heading alone, ▸ before it, its count
+kept: \"▸ DONE TODAY  10\"."
   (let ((lines nil)
         (prefix (plist-get data :prefix)))
-    (cl-flet* ((head (title count)
-                 (push (agent-workspace--at-right (concat " " (propertize title 'face '(shadow bold)))
-                                                  (propertize (format "%s " count) 'face 'shadow)
-                                                  width)
-                       lines))
+    (cl-flet* ((head (section title count)
+                 ;; Non-nil if SECTION is open: its lines to come.
+                 (push (propertize
+                        (agent-workspace--at-right (concat " "
+                                                           (propertize (if (memq section folded) "▸" "▾")
+                                                                       'face 'shadow)
+                                                           " " (propertize title 'face '(shadow bold)))
+                                                   (propertize (format "%s " count) 'face 'shadow)
+                                                   width)
+                        'agent-workspace-section section)
+                       lines)
+                 (not (memq section folded)))
                (add (issue &optional deeper)
                  (let ((agent (and (eq (plist-get issue :status) 'in_progress)
                                    (agent-workspace--issue-agent project issue))))
@@ -540,14 +571,14 @@ project's issue prefix (`agent-workspace--short-id')."
       (if-let* ((error (plist-get data :error)))
           (note error)
         (let ((doing (plist-get data :doing)))
-          (head "IN PROGRESS" (length doing))
-          (mapc #'add doing)
-          (unless doing (note "nobody on an issue"))
+          (when (head 'doing "IN PROGRESS" (length doing))
+            (mapc #'add doing)
+            (unless doing (note "nobody on an issue")))
           (push "" lines))
         (let* ((ready (plist-get data :ready))
                (crew-roles (delete-dups (mapcar #'agent-workspace-agent-role (agent-workspace-agents project)))))
-          (head "READY" (length ready))
-          (dolist (role (append (mapcar #'car (agent-workspace-roles project)) '(nil)))
+          (dolist (role (and (head 'ready "READY" (length ready))
+                             (append (mapcar #'car (agent-workspace-roles project)) '(nil))))
             (let ((issues (seq-filter (lambda (issue) (equal (plist-get issue :role) role)) ready)))
               (when issues
                 (push (propertize
@@ -574,14 +605,14 @@ project's issue prefix (`agent-workspace--short-id')."
                       (dolist (issue its) (add issue 2))))))))
           (push "" lines))
         (when-let* ((blocked (plist-get data :blocked)))
-          (head "BLOCKED" (length blocked))
-          (mapc #'add blocked)
+          (when (head 'blocked "BLOCKED" (length blocked))
+            (mapc #'add blocked))
           (push "" lines))
         (let ((done (plist-get data :done)))
-          (head "DONE TODAY" (length done))
-          (mapc #'add (seq-take done 8))
-          (when (> (length done) 8)
-            (note (format "… and %d more" (- (length done) 8)))))))
+          (when (head 'done "DONE TODAY" (length done))
+            (mapc #'add (seq-take done 8))
+            (when (> (length done) 8)
+              (note (format "… and %d more" (- (length done) 8))))))))
     (nreverse lines)))
 
 (defun agent-workspace--issues-header ()
@@ -622,9 +653,10 @@ its position, within its issue's rows; nil, its issue gone."
 (defun agent-workspace--issues-redraw (project)
   "PROJECT's issue list drawn again, the cursor on the issue.
 
-PROJECT's issue list drawn again, the cursor on the issue (or the epic's
-heading) it was on, where it was in it (its line and column), the region
-kept (its mark found again, still active)."
+PROJECT's issue list drawn again, its sections folded as they were
+\(`agent-workspace--issues-folded'), the cursor on the issue (or the
+epic's or section's heading) it was on, where it was in it (its line and
+column), the region kept (its mark found again, still active)."
   (when-let* ((app (agent-workspace--app project))
               (buffer (agent-workspace--issues-buffer project)))
     (with-current-buffer buffer
@@ -639,25 +671,31 @@ kept (its mark found again, still active)."
                (epic (and (not issue) (get-text-property pos 'agent-workspace-epic)
                           (cons (plist-get (get-text-property pos 'agent-workspace-epic) :id)
                                 (get-text-property pos 'agent-workspace-role))))
+               (section (get-text-property pos 'agent-workspace-section))
                (start (and window (line-number-at-pos (window-start window))))
                (width (if window (max 20 (1- (window-body-width window))) (1- agent-workspace-issues-width)))
                (inhibit-read-only t))
           (erase-buffer)
           (if (not agent-workspace--issues-data)
               (insert (propertize "\n   Fetching the issues…\n" 'face 'shadow))
-            (dolist (line (agent-workspace--issues-lines project agent-workspace--issues-data width))
+            (dolist (line (agent-workspace--issues-lines project agent-workspace--issues-data width
+                                                         agent-workspace--issues-folded))
               (insert (agent-ui-even-glyphs line)
                       (propertize "\n" 'agent-workspace-issue (get-text-property 0 'agent-workspace-issue line)
                                   'agent-workspace-agent (get-text-property 0 'agent-workspace-agent line)
                                   'agent-workspace-epic (get-text-property 0 'agent-workspace-epic line)
-                                  'agent-workspace-role (get-text-property 0 'agent-workspace-role line)))))
+                                  'agent-workspace-role (get-text-property 0 'agent-workspace-role line)
+                                  'agent-workspace-section (get-text-property 0 'agent-workspace-section line)))))
           (goto-char (point-min))
           (unless (or (and issue (agent-workspace--issues-goto-id issue))
-                      (and epic (agent-workspace--issues-goto-epic epic)))
+                      (and epic (agent-workspace--issues-goto-epic epic))
+                      (and section (agent-workspace--issues-goto-section section)))
             (unless (and (agent-workspace--app-selected app)
                          (agent-workspace--issues-goto-agent (agent-workspace--app-selected app)))
               (goto-char (point-min))
-              (agent-workspace-issue-next 1)))
+              ;; On the first issue, or IN PROGRESS's heading folded.
+              (unless (agent-workspace--issues-stop-start-p)
+                (agent-workspace-issue-next 1))))
           ;; Where it was in its issue's rows; the mark too.
           (when-let* ((at (and place (agent-workspace--issues-place-find place))))
             (goto-char at))
@@ -688,6 +726,13 @@ non-nil if it's there."
           (forward-line 1))))
     found))
 
+(defun agent-workspace--issues-goto-section (section)
+  "The cursor on SECTION's heading (`doing', `ready', `blocked', `done');
+non-nil if it's there."
+  (goto-char (point-min))
+  (when-let* ((match (text-property-search-forward 'agent-workspace-section section #'eq)))
+    (goto-char (prop-match-beginning match))))
+
 (defun agent-workspace--issues-goto-agent (agent)
   "The issue list's cursor on AGENT's issue in progress, if it has one."
   (when-let* ((app (agent-workspace--app (agent-workspace-agent-project agent)))
@@ -705,17 +750,21 @@ non-nil if it's there."
           nil)))))
 
 (defun agent-workspace--issues-highlight ()
-  "The issue at point highlighted: its rows."
+  "The issue at point highlighted: its rows; a section's heading, its row."
   (let* ((window (get-buffer-window (current-buffer) t))
          (pos (if window (window-point window) (point))))
     (unless (overlayp agent-workspace--issues-hl)
       (setq agent-workspace--issues-hl (make-overlay 1 1))
       (overlay-put agent-workspace--issues-hl 'face 'hl-line))
-    (if (get-text-property pos 'agent-workspace-issue)
-        (move-overlay agent-workspace--issues-hl
-                      (or (previous-single-property-change (1+ pos) 'agent-workspace-issue) (point-min))
-                      (or (next-single-property-change pos 'agent-workspace-issue) (point-max)))
-      (move-overlay agent-workspace--issues-hl 1 1))))
+    (cond ((get-text-property pos 'agent-workspace-issue)
+           (move-overlay agent-workspace--issues-hl
+                         (or (previous-single-property-change (1+ pos) 'agent-workspace-issue) (point-min))
+                         (or (next-single-property-change pos 'agent-workspace-issue) (point-max))))
+          ((get-text-property pos 'agent-workspace-section)
+           (save-excursion
+             (goto-char pos)
+             (move-overlay agent-workspace--issues-hl (line-beginning-position) (line-beginning-position 2))))
+          (t (move-overlay agent-workspace--issues-hl 1 1)))))
 
 (defun agent-workspace--issues-agent-at ()
   "In the issue list, the agent on the issue at point, or nil."
@@ -734,25 +783,33 @@ highlight follows."
 
 ;; ====== ITS COMMANDS ======
 
+(defun agent-workspace--issues-stop-at (pos)
+  "What j and k stop on at POS in the issue list, or nil:
+its issue (a plist), or its folded section's heading (`done')."
+  (or (get-text-property pos 'agent-workspace-issue)
+      (car (memq (get-text-property pos 'agent-workspace-section) agent-workspace--issues-folded))))
+
+(defun agent-workspace--issues-stop-start-p ()
+  "Non-nil if the line here is the first of what j and k stop on.
+An issue's first row (its second isn't), a folded section's heading."
+  (when-let* ((stop (agent-workspace--issues-stop-at (line-beginning-position))))
+    (or (= (line-beginning-position) (point-min))
+        (not (eq stop (agent-workspace--issues-stop-at (1- (line-beginning-position))))))))
+
 (defun agent-workspace-issue-next (&optional n)
-  "The next issue in the list (N: that many; back if negative)."
+  "The next issue in the list (N: that many; back if negative).
+A folded section's heading counts as one: j stops on it, TAB opens it."
   (interactive "p")
   (let ((n (or n 1)))
     (dotimes (_ (abs n))
-      (let* ((start (point))
-             (here (get-text-property (point) 'agent-workspace-issue))
-             (run-start (lambda (pos) (or (previous-single-property-change (1+ pos) 'agent-workspace-issue)
-                                          (point-min)))))
-        (if (> n 0)
-            (let ((pos (or (and here (next-single-property-change (point) 'agent-workspace-issue)) (point))))
-              (while (and pos (< pos (point-max)) (not (get-text-property pos 'agent-workspace-issue)))
-                (setq pos (next-single-property-change pos 'agent-workspace-issue)))
-              (goto-char (if (and pos (< pos (point-max))) pos start)))
-          (let ((pos (if here (funcall run-start (point)) (point))))
-            (setq pos (and (> pos (point-min)) (1- pos)))
-            (while (and pos (> pos (point-min)) (not (get-text-property pos 'agent-workspace-issue)))
-              (setq pos (1- pos)))
-            (goto-char (if (and pos (get-text-property pos 'agent-workspace-issue)) (funcall run-start pos) start))))))))
+      (let ((start (point))
+            (here (agent-workspace--issues-stop-at (point)))
+            (found nil))
+        ;; Line by line: an issue's rows and a heading start a line each.
+        (while (and (not found) (= (forward-line (if (> n 0) 1 -1)) 0) (not (eobp)))
+          (setq found (and (agent-workspace--issues-stop-start-p)
+                           (not (eq (agent-workspace--issues-stop-at (point)) here)))))
+        (unless found (goto-char start))))))
 
 (defun agent-workspace-issue-previous (&optional n)
   "The previous issue in the list (N: that many back)."
@@ -761,7 +818,8 @@ highlight follows."
 
 (defun agent-workspace-issue-open ()
   "RET on an issue: the pane of the agent on it, else the issue itself;
-on an epic's heading, the epic."
+on an epic's heading, the epic; on a section's heading, it folded or
+opened (`agent-workspace-issue-fold')."
   (interactive)
   (let ((issue (or (get-text-property (point) 'agent-workspace-issue)
                    (get-text-property (point) 'agent-workspace-epic)))
@@ -769,7 +827,33 @@ on an epic's heading, the epic."
     (cond (agent (agent-workspace-select agent t))
           ((and issue agent-workspace-open-issue-function)
            (funcall agent-workspace-open-issue-function (plist-get issue :id) agent-workspace--issues-project))
-          (issue (message "%s: %s" (plist-get issue :id) (plist-get issue :title))))))
+          (issue (message "%s: %s" (plist-get issue :id) (plist-get issue :title)))
+          ((get-text-property (point) 'agent-workspace-section) (agent-workspace-issue-fold)))))
+
+(defun agent-workspace-issue-fold ()
+  "TAB on a section's heading: the section folded to it, or opened.
+
+TAB on a section's heading (IN PROGRESS, READY, BLOCKED, DONE TODAY):
+the section folded to its heading and its count, ▸ before it, or opened
+again, ▾.  In a section (on an issue): that section folded, the cursor
+on its heading.  Kept so while the app is open, through each fetch;
+`agent-workspace-issues-folded' says which are folded as it opens."
+  (interactive)
+  (let ((section (save-excursion
+                   (forward-line 0)
+                   (while (and (not (get-text-property (point) 'agent-workspace-section))
+                               (= (forward-line -1) 0)))
+                   (get-text-property (point) 'agent-workspace-section))))
+    (unless section (user-error "Not in a section of the issue list: TAB on its heading folds it"))
+    (setq agent-workspace--issues-folded
+          (if (memq section agent-workspace--issues-folded)
+              (remq section agent-workspace--issues-folded)
+            (cons section agent-workspace--issues-folded)))
+    (agent-workspace--issues-redraw agent-workspace--issues-project)
+    (when-let* (((agent-workspace--issues-goto-section section))
+                (window (get-buffer-window (current-buffer) t)))
+      (set-window-point window (point)))
+    (agent-workspace--issues-highlight)))
 
 ;; ====== GIVING ONE ======
 

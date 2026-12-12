@@ -1355,10 +1355,12 @@ by another is; deferred, pinned and hooked ones aren't shown
 (ert-deftest agent-workspace-app/the-issues ()
   "In progress (its agent's avatar and state), ready by the role it's for
 (one nobody in the crew takes, flagged), blocked (by what), done today; a
-long title on a second row; epics left out."
+long title on a second row; epics left out.  Every section open (DONE
+TODAY folded as the app opens: the-issues-sections-fold)."
   (agent-workspace-test-app "issues"
     (pcase-let ((`(,ada) (agent-workspace-test-app--crew '("ada" "builder"))))
-      (agent-workspace-open t)
+      (let ((agent-workspace-issues-folded nil))
+        (agent-workspace-open t))
       (with-current-buffer "*issues · issues*"
         (should (eq (agent-workspace-issues-ready project) 'none))
         (setq agent-workspace--issues-data (agent-workspace--issues-parse project agent-workspace-test-app--bd))
@@ -1388,6 +1390,112 @@ long title on a second row; epics left out."
         (should (equal (plist-get (get-text-property (point) 'agent-workspace-issue) :id) "p-2"))
         (agent-workspace-issue-next)
         (should (equal (plist-get (get-text-property (point) 'agent-workspace-issue) :id) "p-3"))))))
+
+(defun agent-workspace-test-app--heading (section)
+  "The issue list's SECTION's heading as drawn, its spaces squeezed:
+\"▸ DONE TODAY 1\"; nil, none."
+  (save-excursion
+    (when (agent-workspace--issues-goto-section section)
+      (string-join (split-string (buffer-substring-no-properties (point) (line-end-position))) " "))))
+
+(ert-deftest agent-workspace-app/the-issues-sections-fold ()
+  "DONE TODAY folded as the app opens: its heading and count, ▸ before it,
+its issues not drawn; the others open, ▾.  j stops on a folded heading,
+TAB on it opens it (the cursor stays), TAB on an issue folds its section
+\(the cursor on its heading), RET on a heading folds or opens it too;
+any section's heading the same (doom-pbk.204)."
+  (agent-workspace-test-app "folds"
+    (agent-workspace-test-app--crew '("ada" "builder"))
+    (agent-workspace-open t)
+    (with-current-buffer "*issues · folds*"
+      (setq agent-workspace--issues-data (agent-workspace--issues-parse project agent-workspace-test-app--bd))
+      (agent-workspace--issues-redraw project)
+      (cl-flet ((text () (buffer-substring-no-properties (point-min) (point-max)))
+                (at () (or (plist-get (get-text-property (point) 'agent-workspace-issue) :id)
+                           (get-text-property (point) 'agent-workspace-section))))
+        (should (equal agent-workspace--issues-folded '(done)))
+        (should (eq (key-binding (kbd "TAB")) #'agent-workspace-issue-fold))
+        (should (eq (key-binding (kbd "<tab>")) #'agent-workspace-issue-fold))
+        (should (equal (mapcar #'agent-workspace-test-app--heading '(doing ready blocked done))
+                       '("▾ IN PROGRESS 1" "▾ READY 3" "▾ BLOCKED 1" "▸ DONE TODAY 1")))
+        (should-not (string-search "Set up" (text)))
+        ;; Nothing under it: the list ends with it.
+        (should (equal (string-join (split-string (car (last (split-string (text) "\n" t)))) " ")
+                       "▸ DONE TODAY 1"))
+        ;; j from the last issue: DONE TODAY's heading, then nowhere further.
+        (agent-workspace--issues-goto-id "p-5")
+        (agent-workspace-issue-next)
+        (should (eq (at) 'done))
+        (agent-workspace-issue-next)
+        (should (eq (at) 'done))
+        ;; TAB on it: opened, the cursor still on it; j, its issue.
+        (agent-workspace-issue-fold)
+        (should (eq (at) 'done))
+        (should (equal (agent-workspace-test-app--heading 'done) "▾ DONE TODAY 1"))
+        (should (string-search "p-0 Set up" (text)))
+        (agent-workspace-issue-next)
+        (should (equal (at) "p-0"))
+        ;; TAB on the issue: its section folded, the cursor on its heading.
+        (agent-workspace-issue-fold)
+        (should (eq (at) 'done))
+        (should-not (string-search "Set up" (text)))
+        ;; RET on the heading: opened; again, folded.
+        (agent-workspace-issue-open)
+        (should (string-search "p-0 Set up" (text)))
+        (should (eq (at) 'done))
+        (agent-workspace-issue-open)
+        (should-not (string-search "Set up" (text)))
+        ;; READY the same: folded to its heading and count, its role groups
+        ;; gone with it; j and k stop on it.
+        (agent-workspace--issues-goto-section 'ready)
+        (agent-workspace-issue-fold)
+        (should (equal (agent-workspace-test-app--heading 'ready) "▸ READY 3"))
+        (dolist (gone '("builders" "Build the lexer" "for any role" "Docs"))
+          (should-not (string-search gone (text))))
+        (should (equal agent-workspace--issues-folded '(ready done)))
+        (agent-workspace--issues-goto-id "p-1")
+        (agent-workspace-issue-next)
+        (should (eq (at) 'ready))
+        (agent-workspace-issue-next)
+        (should (equal (at) "p-5"))
+        (agent-workspace-issue-previous 2)
+        (should (equal (at) "p-1"))
+        ;; IN PROGRESS folded: nothing under it, not even "nobody on an issue".
+        (agent-workspace-issue-fold)
+        (should (eq (at) 'doing))
+        (should (equal (agent-workspace-test-app--heading 'doing) "▸ IN PROGRESS 1"))
+        (should-not (string-search "Fix the parser" (text)))
+        ;; The list's first line a folded heading: the cursor there, drawn
+        ;; anew from nowhere (its agent's issue folded away).
+        (goto-char (point-max))
+        (set-window-point (get-buffer-window (current-buffer) t) (point-max))
+        (agent-workspace--issues-redraw project)
+        (should (eq (at) 'doing))
+        ;; Not in a section: said.
+        (setq agent-workspace--issues-data (list :error "bd failed"))
+        (agent-workspace--issues-redraw project)
+        (goto-char (point-min))
+        (should (equal (cadr (should-error (agent-workspace-issue-fold) :type 'user-error))
+                       "Not in a section of the issue list: TAB on its heading folds it"))))))
+
+(ert-deftest agent-workspace-app/the-issues-folded-lines ()
+  "The list's lines with sections folded: each folded one's heading alone,
+its count kept, ▸ before it; nothing folded, every line as before
+\(doom-pbk.204)."
+  (agent-workspace-test-app "folded-lines"
+    (agent-workspace-test-app--crew '("ada" "builder"))
+    (let ((data (agent-workspace--issues-parse project agent-workspace-test-app--bd)))
+      (cl-flet ((lines (folded)
+                  (mapcar (lambda (line) (string-join (split-string (substring-no-properties line)) " "))
+                          (agent-workspace--issues-lines project data 49 folded))))
+        (should (equal (lines '(doing ready blocked done))
+                       '("▸ IN PROGRESS 1" "" "▸ READY 3" "" "▸ BLOCKED 1" "" "▸ DONE TODAY 1")))
+        (should (equal (length (lines nil)) (+ (length (lines '(done))) 1)))
+        (should (member "▾ DONE TODAY 1" (lines nil)))
+        ;; Each heading carries its section, a folded one too.
+        (should (equal (delq nil (mapcar (lambda (line) (get-text-property 0 'agent-workspace-section line))
+                                         (agent-workspace--issues-lines project data 49 '(ready))))
+                       '(doing ready blocked done)))))))
 
 (ert-deftest agent-workspace-app/a-title-of-wide-characters ()
   "A title of wide characters without spaces (CJK) wraps onto two rows, cut
@@ -1668,8 +1776,8 @@ epic's title with …."
     (let* ((data (agent-workspace--issues-parse project agent-workspace-test-app--epics))
            (lines (agent-workspace--issues-lines project data 49))
            (text (agent-workspace-test-app--text lines)))
-      (should (equal (seq-take (member " READY 8" text) 18)
-                     '(" READY 8"
+      (should (equal (seq-take (member " ▾ READY 8" text) 18)
+                     '(" ▾ READY 8"
                        "  ⚙ builders  6"
                        "    e e-2 Modules: each one used 1"
                        "      f b-2 Sparkles P1"
@@ -1755,8 +1863,8 @@ title whole (doom-pbk.200)."
     (let* ((data (agent-workspace--issues-parse project agent-workspace-test-app--leads))
            (lines (agent-workspace--issues-lines project data 49))
            (text (agent-workspace-test-app--text lines)))
-      (should (equal (seq-take (member " READY 8" text) 16)
-                     '(" READY 8"
+      (should (equal (seq-take (member " ▾ READY 8" text) 16)
+                     '(" ▾ READY 8"
                        "  ⚙ builders  8"
                        "    e e-1 Agent workspace: enhancements 3"
                        "      b b-1 a bug, a title long enough to need"
@@ -1824,8 +1932,8 @@ full. A long title's second row starts under its title, as before."
            (text (agent-workspace-test-app--text lines))
            (done (mapcar (lambda (line) (replace-regexp-in-string " [0-9]+h\\'" "" line)) text)))
       (should (member " ▌A t pbk.196 on it ○" text))
-      (should (equal (seq-take (member " READY 2" text) 6)
-                     '(" READY 2"
+      (should (equal (seq-take (member " ▾ READY 2" text) 6)
+                     '(" ▾ READY 2"
                        "  ⚙ builders  2"
                        "    e pbk Agent workspace: enhancements 1"
                        "      b pbk.199 next"
@@ -1979,6 +2087,58 @@ in full, not asked again."
         (should (string-search "doom-pbk.199 next" (funcall shown)))
         (agent-workspace--issues-refresh project)
         (should-not (funcall answer))))))
+
+(ert-deftest agent-workspace-app/the-issues-folds-kept ()
+  "What's folded kept through each fetch and redraw while the app is open;
+the app opened again, `agent-workspace-issues-folded' folded, the others
+open: DONE TODAY by default, the option's own otherwise (doom-pbk.204)."
+  (agent-workspace-test-app "folds-kept"
+    (agent-workspace-test-app--crew '("ada" "builder"))
+    (make-directory (expand-file-name ".beads" project))
+    (let ((calls nil))
+      (cl-letf (((symbol-function 'agent-workspace--issues-refresh) agent-workspace-test-app--refresh)
+                ((symbol-function 'agent-workspace--bd)
+                 (lambda (_dir args callback) (push (cons args callback) calls) nil)))
+        (cl-flet* ((answer ()
+                     ;; bd answering the fetch running.
+                     (should calls)
+                     (dolist (call (prog1 (nreverse calls) (setq calls nil)))
+                       (funcall (cdr call)
+                                (cond ((member "config" (car call)) '((key . "issue_prefix") (value . "")))
+                                      ((member "ready" (car call)) (plist-get agent-workspace-test-app--bd :ready))
+                                      ((member "closed" (car call)) (plist-get agent-workspace-test-app--bd :done))
+                                      (t (plist-get agent-workspace-test-app--bd :all))))))
+                   ;; The app opened, its first fetch answered.
+                   (open () (agent-workspace-open t) (answer))
+                   (fetch () (agent-workspace--issues-refresh project) (answer))
+                   (headings ()
+                    (with-current-buffer (agent-workspace--issues-buffer project)
+                      (mapcar #'agent-workspace-test-app--heading '(doing ready blocked done)))))
+          (open)
+          (should (equal (headings) '("▾ IN PROGRESS 1" "▾ READY 3" "▾ BLOCKED 1" "▸ DONE TODAY 1")))
+          (with-current-buffer (agent-workspace--issues-buffer project)
+            (agent-workspace--issues-goto-section 'done)
+            (agent-workspace-issue-fold)
+            (agent-workspace--issues-goto-section 'ready)
+            (agent-workspace-issue-fold))
+          (should (equal (headings) '("▾ IN PROGRESS 1" "▸ READY 3" "▾ BLOCKED 1" "▾ DONE TODAY 1")))
+          ;; Fetched again, twice, and drawn again: as they were.
+          (fetch)
+          (fetch)
+          (agent-workspace--issues-redraw project)
+          (should (equal (headings) '("▾ IN PROGRESS 1" "▸ READY 3" "▾ BLOCKED 1" "▾ DONE TODAY 1")))
+          (with-current-buffer (agent-workspace--issues-buffer project)
+            (should (string-search "p-0 Set up" (buffer-string)))
+            (should-not (string-search "Why does it crash" (buffer-string))))
+          ;; Opened again: DONE TODAY folded, the rest open.
+          (agent-workspace--close-app project)
+          (open)
+          (should (equal (headings) '("▾ IN PROGRESS 1" "▾ READY 3" "▾ BLOCKED 1" "▸ DONE TODAY 1")))
+          ;; The option's: READY and BLOCKED folded as it opens, DONE TODAY open.
+          (agent-workspace--close-app project)
+          (let ((agent-workspace-issues-folded '(ready blocked)))
+            (open)
+            (should (equal (headings) '("▾ IN PROGRESS 1" "▸ READY 3" "▸ BLOCKED 1" "▾ DONE TODAY 1")))))))))
 
 (ert-deftest agent-workspace-app/an-epic-s-heading ()
   "On an epic's heading: j/k go from issue to issue over it, as over a

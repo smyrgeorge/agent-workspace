@@ -43,8 +43,13 @@ The issues are on the left, grouped by where they stand. Moving onto an issue in
   has is flagged. Each epic's heading says how many of its issues are there, and its issues are under it. A subtask
   goes under its nearest epic, and issues of no epic come last.
 - **Blocked:** grouped by what blocks them. bd's `blocked` status counts too.
-- **Done today:** who closed each, and when.
+- **Done today:** who closed each, and when. Folded when the app opens: its heading alone, with its count
+  (`▸ DONE TODAY  10`).
 - Deferred issues aren't shown, nor bd's pinned and hooked ones.
+- `TAB` on a section's heading folds the section to its heading and count (`▸`), or opens it again (`▾`). `RET` on
+  a heading does the same, and `TAB` on an issue folds its section. `j` and `k` stop on a folded section's heading,
+  as on an issue. The list keeps what you folded while the app is open, each time it reads the issues again. The app
+  opened again folds the sections in `agent-workspace-issues-folded` (DONE TODAY), the others open.
 - Each issue's type comes before its id: its icon in its colour (`agent-workspace-issue-types`). In a terminal, it's
   the type's first letter.
 - Ids are shown without the project's issue prefix, which every id of it starts with (bd's issue prefix and its `-`):
@@ -100,8 +105,9 @@ agent's canvas have keys of their own only.
 
 | Key | Where | Action |
 |---|---|---|
-| `j` / `k` | the issues | The next / previous issue |
-| `RET` (or `l`, `o`) | the issues | Its agent's pane, or the issue (on an epic's heading, the epic) |
+| `j` / `k` | the issues | The next / previous issue (or folded section) |
+| `RET` (or `l`, `o`) | the issues | Its agent's pane, or the issue (on an epic's heading, the epic; on a section's heading, fold or open it) |
+| `TAB` | the issues | Fold the section, or open it (on its heading); on an issue, fold its section |
 | `t` | the issues | Give the issue to an agent, on a [branch of its own](agents.md#its-branches): now if it's free, after its turn if it's working |
 | `gr` | the issues | Read the issues again |
 | `j` / `k` | a bar | The next / previous agent, the cursor in its pane |

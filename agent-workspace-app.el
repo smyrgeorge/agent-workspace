@@ -1387,6 +1387,7 @@ its agent selected, the cursor on what it asks."
     (agent-workspace-toggle . "open / fold")
     ((agent-workspace-issue-next agent-workspace-issue-previous) . "next / previous issue")
     (agent-workspace-issue-open . "its agent's pane, or the issue")
+    (agent-workspace-issue-fold . "fold / open a section")
     (agent-workspace-issue-give . "give it to an agent")
     (agent-workspace-issues-refresh . "refresh")
     ((agent-workspace-minimap-next agent-workspace-minimap-previous) . "next / previous agent")

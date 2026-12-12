@@ -76,6 +76,7 @@
      ("<down>" . agent-workspace-issue-next) ("<up>" . agent-workspace-issue-previous)
      ("RET" . agent-workspace-issue-open) ("<return>" . agent-workspace-issue-open)
      ("l" . agent-workspace-issue-open) ("o" . agent-workspace-issue-open)
+     ("TAB" . agent-workspace-issue-fold) ("<tab>" . agent-workspace-issue-fold)
      ("t" . agent-workspace-issue-give) ("gr" . agent-workspace-issues-refresh))
     ;; The minimap, under the issues: RET its agent, o the file it's in, d
     ;; its changes (on a ⚠: both agents').
