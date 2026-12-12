@@ -387,16 +387,16 @@ unreadable); with more colours (24-bit, the GUI), tinted as before
 
 (ert-deftest agent-workspace-app/laid-out ()
   "The issues on the left (50 columns, full height); the stage beside them,
-in role order: the selected agent's pane open (no mode line or tab line, its
-line as its header line), the others a bar a row high; its frame marked (tiling
-leaves it alone)."
+above the room (16 rows), in role order: the selected agent's pane open (no
+mode line or tab line, its line as its header line), the others a bar a row
+high; its frame marked (tiling leaves it alone)."
   (agent-workspace-test-app "layout"
     (pcase-let ((`(,sam ,ada ,ken) (agent-workspace-test-app--crew '("sam" "investigator") '("ada" "builder") '("ken" "builder"))))
       (let ((app (agent-workspace-open t)))
         (should (equal (agent-workspace-test-app--windows)
                        `(("*issues · layout*" 50 ,(agent-workspace-test-app--height))
-                         ("ada · builder" 92 ,(- (agent-workspace-test-app--height) 2)) (" *bar · ken · layout*" 92 1)
-                         (" *bar · sam · layout*" 92 1))))
+                         ("ada · builder" 170 ,(- (agent-workspace-test-app--height) 16 2)) (" *bar · ken · layout*" 170 1)
+                         (" *bar · sam · layout*" 170 1))))
         (should (eq (agent-workspace--app-selected app) ada))
         (let ((pane (get-buffer-window (agent-workspace-agent-buffer ada))))
           (should (eq (window-parameter pane 'mode-line-format) 'none))
@@ -406,7 +406,7 @@ leaves it alone)."
             (should (string-match-p "\\`▾ ▌A ada · builder · ○ at the desk"
                                     (substring-no-properties (agent-workspace--pane-header))))))
         (should (equal (with-current-buffer (agent-workspace--bar-buffer sam) (buffer-string))
-                       (substring-no-properties (agent-workspace-line sam 92 nil t))))
+                       (substring-no-properties (agent-workspace-line sam 170 nil t))))
         (should (string-prefix-p "▸ ▌S sam · investigator · ○ at the desk"
                                  (with-current-buffer (agent-workspace--bar-buffer sam)
                                    (buffer-substring-no-properties (point-min) (point-max)))))
@@ -540,8 +540,8 @@ kept; TAB folds it: every pane a bar, the hint below them."
       (agent-workspace-open t)
       (agent-workspace-select ken t)
       (should (equal (agent-workspace-test-app--windows)
-                     `(("*issues · select*" 50 ,(agent-workspace-test-app--height)) (" *bar · ada · select*" 92 1)
-                       ("ken · builder" 92 ,(1- (agent-workspace-test-app--height))))))
+                     `(("*issues · select*" 50 ,(agent-workspace-test-app--height)) (" *bar · ada · select*" 170 1)
+                       ("ken · builder" 170 ,(- (agent-workspace-test-app--height) 16 1)))))
       (should (eq (window-buffer) (agent-workspace-agent-buffer ken)))
       ;; Done becomes at the desk when selected.
       (setf (agent-workspace-agent-state ada) 'done)
@@ -811,8 +811,8 @@ once."
 
 (ert-deftest agent-workspace-app/a-drag-or-a-resize-laid-out-once-at-its-end ()
   "A border dragged (20 moves) or the frame widened (8 steps): one layout,
-after the last change, for the final size: bars a row, the room on the
-right once the frame is wide; a layout while the minibuffer is open done
+after the last change, for the final size: bars a row, the room still at
+the bottom, the stage's width; a layout while the minibuffer is open done
 once it closes (doom-pbk.68)."
   (agent-workspace-test-app "drag"
     (agent-workspace-test-app--crew '("ada" "builder") '("ken" "builder") '("sam" "investigator"))
@@ -829,14 +829,16 @@ once it closes (doom-pbk.68)."
       (should (= (agent-workspace-test-app--relayouts) 1))
       (should (= (window-total-width (agent-workspace-test-app--issues-window project)) 50))
       (should (equal (funcall bars) '(1 1)))
-      ;; The frame widened in 8 steps: one layout, the room on the right.
+      ;; The frame widened in 8 steps: one layout, the room at the bottom.
       (dolist (width '(150 160 170 180 190 200 205 210))
         (agent-workspace-test-frame-size width 40)
         (agent-workspace--resized-h (selected-frame)))
       (should (= (agent-workspace-test-app--relayouts) 1))
       (let ((room (get-buffer-window (agent-workspace--room-buffer project))))
-        (should (= (window-total-height room) (- (window-total-height (frame-root-window)) 2)))
-        (should (> (window-left-column room) 100)))
+        (should (= (window-total-width room) (- 210 50)))
+        (should (= (window-left-column room) 50))
+        (should (> (window-top-line room) (window-top-line (get-buffer-window (agent-workspace-agent-buffer
+                                                                                (agent-workspace-agent "ada" project)))))))
       (should (equal (funcall bars) '(1 1)))
       ;; While the minibuffer is open: done once it closes.
       (ignore-errors (window-resize (agent-workspace-test-app--issues-window project) 3 t))
@@ -1161,12 +1163,11 @@ so. In a wide stage, still below its session."
             (should (string-search "◫1" (with-current-buffer (agent-workspace--bar-buffer ken) (buffer-string))))
             (should-not (get-buffer-window theirs)))
           ;; Wide: below its session all the same.
-          (let ((agent-workspace-room-side 'bottom))
-            (agent-workspace-layout)
-            (let ((pane (get-buffer-window (agent-workspace-agent-buffer ada)))
-                  (view (get-buffer-window logs)))
-              (should (= (window-total-width (frame-root-window)) 220))
-              (should (> (window-top-line view) (window-top-line pane)))))
+          (agent-workspace-layout)
+          (let ((pane (get-buffer-window (agent-workspace-agent-buffer ada)))
+                (view (get-buffer-window logs)))
+            (should (= (window-total-width (frame-root-window)) 220))
+            (should (> (window-top-line view) (window-top-line pane))))
           ;; Closed: its Agent UI gone, its badge too.
           (kill-buffer logs)
           (agent-workspace-test-app--timers)

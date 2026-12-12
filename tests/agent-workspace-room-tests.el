@@ -106,14 +106,17 @@ over that."
   (get-buffer-window (agent-workspace--compose-buffer project)))
 
 (ert-deftest agent-workspace-room/its-place ()
-  "A column on the right, 78 wide: the feed, the compose line (its header
-line, a line of text) below it; at the bottom (16 rows) in a narrower
-frame; the room alone (2) the whole stage's place, the stage back with 1."
+  "At the bottom of the stage (16 rows), under the open pane, in a wide
+frame (220 columns) as in a narrower one: the feed, the compose line (its
+header line, a line of text) below it; the room alone (2) the whole
+stage's place, the stage back with 1."
   (agent-workspace-test-room "place"
     (agent-workspace-create :role "builder" :name "ada")
+    (should (= (window-total-width (frame-root-window)) 220))
     (should (equal (agent-workspace-test-room--room-windows)
-                   `(("*room · place*" 78 ,(- (window-total-height (frame-root-window)) 2))
-                     ("*compose · place*" 78 2))))
+                   '(("*room · place*" 170 14) ("*compose · place*" 170 2))))
+    (should (> (window-top-line (get-buffer-window (agent-workspace--room-buffer project)))
+               (window-top-line (get-buffer-window (agent-workspace-agent-buffer (agent-workspace-agent "ada" project))))))
     (should (= (window-body-height (agent-workspace-test-room--compose-window project)) 1))
     (with-current-buffer (agent-workspace--compose-buffer project)
       (should (string-search "→ ada" (overlay-get agent-workspace--compose-prompt 'before-string))))
@@ -826,7 +829,7 @@ never under 1 (doom-pbk.114)."
                                (count-screen-lines (point-min) (point-max) t window)))))
       (should (= (agent-workspace-test-room--typed project "fix the test") 1))
       ;; A line wrapping past 1 line: all of it shown.
-      (let ((height (agent-workspace-test-room--typed project (concat " " (string-join (make-list 20 "word") " ")))))
+      (let ((height (agent-workspace-test-room--typed project (concat " " (string-join (make-list 40 "word") " ")))))
         (should (> height 1))
         (should (<= height 3))
         (should (= height (funcall shown)))
@@ -920,19 +923,20 @@ most."
       ;; Laid out again: its height kept.
       (agent-workspace-layout app)
       (should (= (window-body-height (agent-workspace-test-room--compose-window project)) 4))
-      ;; Narrower, a long line wraps on more lines: fitted, once the app has
-      ;; its sizes (3 layouts in 3 seconds); before, it's the layout's.
+      ;; Narrower (the issue list wider), a long line wraps on more lines:
+      ;; fitted, once the app has its sizes (3 layouts in 3 seconds); before,
+      ;; it's the layout's.
       (with-selected-window (agent-workspace-test-room--compose-window project)
         (erase-buffer)
-        (insert (string-join (make-list 40 "word") " "))
+        (insert (string-join (make-list 60 "word") " "))
         (agent-workspace--compose-typed)
-        (should (= (window-body-height) 3)))
-      (window-resize (agent-workspace-test-room--window project) -20 t)
+        (should (= (window-body-height) 2)))
+      (window-resize (get-buffer-window (agent-workspace--issues-buffer project)) 50 t)
       (agent-workspace--compose-resized-h (selected-frame))
-      (should (= (window-body-height (agent-workspace-test-room--compose-window project)) 3))
+      (should (= (window-body-height (agent-workspace-test-room--compose-window project)) 2))
       (setf (agent-workspace--app-sizes app) (agent-workspace--sizes-now (selected-frame)))
       (agent-workspace--compose-resized-h (selected-frame))
-      (should (> (window-body-height (agent-workspace-test-room--compose-window project)) 3))
+      (should (> (window-body-height (agent-workspace-test-room--compose-window project)) 2))
       ;; At the bottom (16 rows): half of it at most.
       (agent-workspace-test-frame-size 160 40)
       (agent-workspace-layout app)

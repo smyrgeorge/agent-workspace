@@ -72,7 +72,7 @@ The text after it is their instructions. The package ships starters: the roles `
 
 ## Screenshots
 
-The app, in a frame under 200 columns wide: the issues and the minimap, the stage, the room at the bottom:
+The app: the issues and the minimap, the stage, the room at the bottom:
 
 ![The crew's app: the issues and the minimap on the left, the stage with an agent's pane open and two folded to bars, the room under them](docs/images/app.png)
 

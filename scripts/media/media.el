@@ -43,8 +43,8 @@
   "This run's temp folder: the user's Emacs directory, the scenes' projects.")
 
 (defvar media-size '(1500 . 900)
-  "The frame's text area in pixels: the app's issues, stage and room side by
-side, narrow enough that GitHub shrinks the text little.")
+  "The frame's text area in pixels: the app's issues and stage side by side,
+the room under the stage, narrow enough that GitHub shrinks the text little.")
 
 
 ;; ====== TOOLS ======

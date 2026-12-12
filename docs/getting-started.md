@@ -20,8 +20,8 @@ crew talks to you. From a shell, one command does the same: `bin/agent-workspace
   the crew lacks.
 - The **issues** are the project's [Beads](https://github.com/gastownhall/beads) issues, read and written with `bd`.
   An agent takes one you give it, or, when it **loops**, the next ready issue its role's labels say.
-- The **app** shows the issues on the left (with the **minimap** under them), the **stage** in the middle (a pane per
-  agent, the selected one open), and the **room** on the right: one chat for the whole crew.
+- The **app** shows the issues on the left (with the **minimap** under them), the **stage** beside them (a pane per
+  agent, the selected one open), and the **room** under the stage: one chat for the whole crew.
 - You review each branch and merge it, or the crew's reviewer does. Agents never push.
 
 ## Requirements

@@ -144,7 +144,7 @@ an agent selected, a pane opened or folded.")
   project            ; the crew's project
   selected           ; the selected agent
   open               ; the agent whose pane is open, or nil: every pane folded
-  (view 'stage)      ; the stage (and the room beside it), the room alone, or the branches (b) in the stage's place
+  (view 'stage)      ; the stage (and the room below it), the room alone, or the branches (b) in the stage's place
   came-from          ; unused: where q goes back to is each frame's (agent-workspace--came-from)
   own                ; its own buffers: the issue list, the bars, the hint
   windows            ; the stage's windows, as last laid out
@@ -608,7 +608,7 @@ shown)."
     (when (fboundp 'agent-workspace--minimap-place)
       (agent-workspace--minimap-place app))
     (agent-workspace--hint-draw project agents)
-    ;; The room: beside the stage, below it, or all of it.
+    ;; The room: below the stage, or all of it.
     (when (fboundp 'agent-workspace--room-place)
       (setq base (agent-workspace--room-place app base)))
     (setf (agent-workspace--app-windows app)

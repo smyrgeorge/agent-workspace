@@ -25,9 +25,9 @@
 
 ;; The room: one chat for the whole crew.
 ;;
-;; Two windows, the app's right column (78 columns; at the bottom, under the
-;; stage, in a frame under 200 columns or by `agent-workspace-room-side'), or
-;; the whole stage (the room alone: 2; the stage again: 1):
+;; Two windows, at the bottom of the stage (`agent-workspace-room-height';
+;; less in a low frame, none if not even its least fits), or the whole
+;; stage (the room alone: 2; the stage again: 1):
 ;; - the feed: a line for each thing that matters, its time, its agent's
 ;;   avatar and name: a turn's answer (its first lines; RET opens its pane),
 ;;   an issue filed, claimed, handed on or closed by an agent (its issues
@@ -75,18 +75,6 @@
 (defvar flycheck-global-modes)
 
 ;; ====== VARIABLES ======
-
-(defcustom agent-workspace-room-side 'right
-  "Where the room goes:
-`right' (a column, in frames 200 columns wide or more; at the bottom in
-narrower ones), or `bottom'."
-  :type '(choice (const right) (const bottom))
-  :group 'agent-workspace)
-
-(defcustom agent-workspace-room-width 78
-  "The room's width, a column on the right."
-  :type 'natnum
-  :group 'agent-workspace)
 
 (defcustom agent-workspace-room-height 16
   "The room's height, at the bottom:
@@ -331,6 +319,20 @@ to), :event (an event's id)."
     (run-hook-with-args 'agent-workspace-room-post-functions project entry)
     entry))
 
+(defun agent-workspace--room-width (project windows)
+  "The width PROJECT's feed is drawn to: the first of WINDOWS's (its own).
+None: the stage's in its app's frame (the selected one without), where
+the room goes, at its bottom: the frame's width, the issue list's off;
+130 in a frame 180 wide."
+  (if windows
+      (window-body-width (car windows))
+    (let ((frame (if-let* ((app (agent-workspace--app project))
+                           (frame (agent-workspace--app-frame app))
+                           ((frame-live-p frame)))
+                     frame
+                   (selected-frame))))
+      (- (window-total-width (frame-root-window frame)) (agent-workspace--issues-width-now frame)))))
+
 (defun agent-workspace--room-append (project buffer entry before dropped)
   "ENTRY, just posted in PROJECT's feed BUFFER, its lines appended.
 
@@ -363,7 +365,7 @@ ENTRY in a thread folded, a thread among DROPPED."
                 (goto-char (point-max))
                 (let ((start (point)))
                   (dolist (line (agent-workspace--room-entry-lines
-                                 project entry (if windows (window-body-width (car windows)) agent-workspace-room-width)))
+                                 project entry (agent-workspace--room-width project windows)))
                     (insert line "\n"))
                   (put-text-property start (point) 'agent-workspace-entry entry))))
             (setq agent-workspace--room-drawn agent-workspace--room-entries)
@@ -462,7 +464,7 @@ thread folded, a hand's buttons gone)."
                                windows))
                (drawn (make-hash-table :test #'eq))
                (inhibit-read-only t)
-               (width (if windows (window-body-width (car windows)) agent-workspace-room-width)))
+               (width (agent-workspace--room-width project windows)))
           (erase-buffer)
           (let ((seen nil))
             (dolist (entry agent-workspace--room-entries)
@@ -1082,20 +1084,17 @@ After `agent-workspace--resized-h' in `window-size-change-functions'."
 
 (defun agent-workspace--room-place (app area)
   "APP's room in window AREA (the stage's):
-a column on the right, at the bottom, or all of it (the room alone).
+at its bottom, or all of it (the room alone).
 The window left for the stage, or nil."
   (let* ((project (agent-workspace--app-project app))
          (alone (eq (agent-workspace--app-view app) 'room))
-         (right (and (eq agent-workspace-room-side 'right)
-                     (>= (window-total-width (frame-root-window)) 200)))
-         (height (and (not alone) (not right) (agent-workspace--room-height-now app area)))
          (room (if alone
                    area
-                 (condition-case nil
-                     (cond (right (split-window area (- agent-workspace-room-width) 'right))
-                           ;; Too low for it: none (2 shows it alone).
-                           (height (split-window area (- height) 'below)))
-                   (error nil)))))
+                 ;; Too low for it: none (2 shows it alone).
+                 (when-let* ((height (agent-workspace--room-height-now app area)))
+                   (condition-case nil
+                       (split-window area (- height) 'below)
+                     (error nil))))))
     (when room
       (let* ((window-min-height 2)
              (compose (condition-case nil (split-window room -3 'below) (error nil))))

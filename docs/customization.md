@@ -5,7 +5,7 @@ The agent workspace's user options are in the `agent-workspace` customization gr
 
 ```elisp
 (setq agent-workspace-permission-mode "acceptEdits"
-      agent-workspace-room-side 'bottom
+      agent-workspace-room-height 12
       agent-workspace-inbox-quiet-hours '("22:00" . "08:00"))
 ```
 
@@ -97,9 +97,7 @@ The room is kept in `.agent-shell/agent-workspace/room.jsonl`.
 |---|---|---|
 | `agent-workspace-issues-width` | `50` | The issue list's width, in columns. Less in a narrow frame (24 at least): the stage keeps 60 for an agent's pane. |
 | `agent-workspace-issue-types` | Beads' `bug`, `feature`, `task`, `epic`, `chore`, `decision` | How an issue's type is drawn: `(TYPE ICON FACE)`, TYPE Beads' (`bd`'s `issue_type`), ICON a nerd icon's name (a codicon, `nf-cod-bug`; its first letter in a terminal), FACE its colour. A type not there: a dim dot. |
-| `agent-workspace-room-side` | `right` | Where the room goes: `right` (a column, in frames 200 columns wide or more; at the bottom in narrower ones), or `bottom`. |
-| `agent-workspace-room-width` | `78` | The room's width, as a column on the right. |
-| `agent-workspace-room-height` | `16` | The room's height, at the bottom: less in a frame too low for it and an agent's pane above it; none if not even its least fits (`2` shows it alone). |
+| `agent-workspace-room-height` | `16` | The room's height, at the bottom of the stage: less in a frame too low for it and an agent's pane above it; none if not even its least fits (`2` shows it alone). |
 | `agent-workspace-compose-lines` | `1` | The compose line's lines of text, at least: it grows as its text needs. |
 | `agent-workspace-compose-max-lines` | `5` | The most lines of text the compose line grows to (half the room at most): past them, it scrolls. |
 | `agent-workspace-room-kept` | `500` | How many of the room's entries are kept, per project. |

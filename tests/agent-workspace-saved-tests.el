@@ -140,7 +140,7 @@ role's, else auto); asleep said; the layout."
   {\"name\": \"ken\", \"role\": \"builder\", \"colour\": \"green\", \"mode\": \"acceptEdits\", \"asleep\": true},
   {\"name\": \"sam\", \"role\": \"investigator\", \"colour\": \"magenta\", \"model\": \"opus\"}
  ],
- \"layout\": {\"view\": \"stage\", \"room\": \"right\", \"selected\": null, \"open\": false, \"minimap\": true, \"talk\": \"on\", \"sources_off\": []}}
+ \"layout\": {\"view\": \"stage\", \"room\": \"bottom\", \"selected\": null, \"open\": false, \"minimap\": true, \"talk\": \"on\", \"sources_off\": []}}
 "))
       ;; JSON indeed, as jq and scripts read it.
       (should (equal (plist-get (json-parse-string (agent-workspace-crew-text project) :object-type 'plist) :version)
@@ -166,7 +166,7 @@ change; a write changing nothing leaves it as it is (doom-pbk.90)."
   {\"name\": \"ada\", \"role\": \"builder\", \"colour\": \"blue\", \"loop\": true, \"panels\": [\"logs\", \"tests\"]},
   {\"name\": \"ken\", \"role\": \"builder\", \"colour\": \"green\", \"asleep\": true}
  ],
- \"layout\": {\"view\": \"stage\", \"room\": \"right\", \"selected\": \"ken\", \"open\": false, \"minimap\": false, \"talk\": \"on\", \"sources_off\": [[\"ci\", \"#reviewer\"]]}}
+ \"layout\": {\"view\": \"stage\", \"room\": \"bottom\", \"selected\": \"ken\", \"open\": false, \"minimap\": false, \"talk\": \"on\", \"sources_off\": [[\"ci\", \"#reviewer\"]]}}
 ")
     (cl-letf (((symbol-function 'agent-workspace--loop-soon) #'ignore)
               ((symbol-function 'agent-workspace--loop-watch-update) #'ignore))
@@ -196,7 +196,7 @@ change; a write changing nothing leaves it as it is (doom-pbk.90)."
   ],
   \"layout\": {
     \"view\": \"stage\",
-    \"room\": \"right\",
+    \"room\": \"bottom\",
     \"selected\": \"ken\",
     \"open\": false,
     \"minimap\": false,
@@ -373,7 +373,7 @@ and read again (gR), it's an agent of the crew (doom-pbk.61)."
   {\"name\": \"ada\", \"role\": \"builder\", \"colour\": \"blue\"},
   {\"name\": \"ken\", \"role\": \"builder\", \"colour\": \"pink\", \"model\": \"opus\", \"loop\": true}
  ],
- \"layout\": {\"view\": \"stage\", \"room\": \"right\", \"selected\": \"ada\", \"open\": true}}
+ \"layout\": {\"view\": \"stage\", \"room\": \"bottom\", \"selected\": \"ada\", \"open\": true}}
 ")
     (let ((agent-workspace--crew-left-out (make-hash-table :test #'equal))
           (agent-workspace--crew-seen (make-hash-table :test #'equal))
@@ -489,7 +489,7 @@ one whose role is gone stuck, saying why; the selected one's pane open."
   {\"name\": \"sam\", \"role\": \"investigator\", \"colour\": \"magenta\", \"model\": \"opus\", \"mode\": \"plan\"},
   {\"name\": \"tim\", \"role\": \"wizard\", \"colour\": \"cyan\"}
  ],
- \"layout\": {\"view\": \"stage\", \"room\": \"right\", \"selected\": \"sam\", \"open\": true}}
+ \"layout\": {\"view\": \"stage\", \"room\": \"bottom\", \"selected\": \"sam\", \"open\": true}}
 ")
     (setq started nil)
     (let ((app (agent-workspace-open t)))
@@ -530,7 +530,7 @@ whole crew there), until T changes it (doom-pbk.137, doom-pbk.147)."
   {\"name\": \"ada\", \"role\": \"builder\", \"colour\": \"blue\"},
   {\"name\": \"ken\", \"role\": \"builder\", \"colour\": \"green\"}
  ],
- \"layout\": {\"view\": \"stage\", \"room\": \"right\", \"talk\": \"ask\"}}
+ \"layout\": {\"view\": \"stage\", \"room\": \"bottom\", \"talk\": \"ask\"}}
 ")
     (let ((told nil)
           (start (symbol-function 'agent-workspace--start)))
@@ -565,7 +565,7 @@ asleep ones asleep, its layout applied; crew.json then as the app has it
   {\"name\": \"ken\", \"role\": \"builder\", \"colour\": \"green\", \"model\": \"opus\", \"asleep\": true},
   {\"name\": \"tim\", \"role\": \"builder\", \"colour\": \"cyan\"}
  ],
- \"layout\": {\"view\": \"stage\", \"room\": \"right\", \"selected\": \"ken\", \"open\": false, \"minimap\": false, \"talk\": \"on\", \"sources_off\": [[\"ci\", \"#reviewer\"]]}}
+ \"layout\": {\"view\": \"stage\", \"room\": \"bottom\", \"selected\": \"ken\", \"open\": false, \"minimap\": false, \"talk\": \"on\", \"sources_off\": [[\"ci\", \"#reviewer\"]]}}
 ")
     (let ((sam (agent-workspace-create :role "investigator" :name "sam")))
       (should (equal started '("sam")))
@@ -576,7 +576,7 @@ asleep ones asleep, its layout applied; crew.json then as the app has it
   {\"name\": \"tim\", \"role\": \"builder\", \"colour\": \"cyan\"},
   {\"name\": \"sam\", \"role\": \"investigator\", \"colour\": \"magenta\"}
  ],
- \"layout\": {\"view\": \"stage\", \"room\": \"right\", \"selected\": \"ken\", \"open\": false, \"minimap\": false, \"talk\": \"on\", \"sources_off\": [[\"ci\", \"#reviewer\"]]}}
+ \"layout\": {\"view\": \"stage\", \"room\": \"bottom\", \"selected\": \"ken\", \"open\": false, \"minimap\": false, \"talk\": \"on\", \"sources_off\": [[\"ci\", \"#reviewer\"]]}}
 "))
       (agent-workspace-recolour sam "yellow")
       (should (string-search "{\"name\": \"ken\", \"role\": \"builder\", \"colour\": \"green\", \"model\": \"opus\", \"asleep\": true}"
@@ -818,7 +818,7 @@ asked first; a colour changed applied."
   {\"name\": \"ada\", \"role\": \"builder\", \"colour\": \"red\"},
   {\"name\": \"sam\", \"role\": \"scribe\", \"colour\": \"cyan\"}
  ],
- \"layout\": {\"view\": \"stage\", \"room\": \"right\", \"selected\": \"ada\", \"open\": true}}
+ \"layout\": {\"view\": \"stage\", \"room\": \"bottom\", \"selected\": \"ada\", \"open\": true}}
 ")
     (let ((asked nil))
       (cl-letf (((symbol-function 'y-or-n-p) (lambda (prompt) (push prompt asked) t)))
@@ -850,7 +850,7 @@ off, applied."
   {\"name\": \"ada\", \"role\": \"builder\", \"colour\": \"blue\", \"loop\": true},
   {\"name\": \"ken\", \"role\": \"builder\", \"colour\": \"green\"}
  ],
- \"layout\": {\"view\": \"stage\", \"room\": \"right\", \"selected\": \"ada\", \"open\": true}}
+ \"layout\": {\"view\": \"stage\", \"room\": \"bottom\", \"selected\": \"ada\", \"open\": true}}
 ")
         (let ((asked nil))
           (cl-letf (((symbol-function 'y-or-n-p) (lambda (prompt) (push prompt asked) t)))
@@ -1052,7 +1052,7 @@ Nothing written meanwhile."
   {\"name\": \"ada\", \"role\": \"builder\", \"colour\": \"blue\", \"panels\": [\"gone\", \"logs\", \"tests\"]},
   {\"name\": \"ken\", \"role\": \"builder\", \"colour\": \"green\", \"asleep\": true, \"panels\": [\"tests\"]}
  ],
- \"layout\": {\"view\": \"stage\", \"room\": \"right\", \"selected\": \"ada\", \"open\": true}}
+ \"layout\": {\"view\": \"stage\", \"room\": \"bottom\", \"selected\": \"ada\", \"open\": true}}
 ")
     (let ((warned nil))
       (cl-letf (((symbol-function 'display-warning) (lambda (_type message &rest _) (push message warned))))
@@ -1078,7 +1078,7 @@ open; woken, they open (doom-ukm.7)."
  \"agents\": [
   {\"name\": \"ken\", \"role\": \"builder\", \"colour\": \"green\", \"asleep\": true, \"panels\": [\"logs\", \"tests\"]}
  ],
- \"layout\": {\"view\": \"stage\", \"room\": \"right\", \"selected\": \"ken\", \"open\": true}}
+ \"layout\": {\"view\": \"stage\", \"room\": \"bottom\", \"selected\": \"ken\", \"open\": true}}
 ")
     (agent-workspace-open t)
     (let ((ken (agent-workspace-agent "ken" project)))
@@ -1108,7 +1108,7 @@ listed; an asleep one's kept for when it wakes (doom-ukm.7)."
   {\"name\": \"ada\", \"role\": \"builder\", \"colour\": \"blue\", \"panels\": [\"logs\"]},
   {\"name\": \"ken\", \"role\": \"builder\", \"colour\": \"magenta\", \"asleep\": true, \"panels\": [\"tests\"]}
  ],
- \"layout\": {\"view\": \"stage\", \"room\": \"right\", \"selected\": \"ada\", \"open\": true}}
+ \"layout\": {\"view\": \"stage\", \"room\": \"bottom\", \"selected\": \"ada\", \"open\": true}}
 ")
       (with-current-buffer (agent-workspace--issues-buffer project)
         (agent-workspace-crew-reload))
@@ -1188,7 +1188,7 @@ minimap); written again after, the same text."
                                       :panels ("logs" "tests"))
                                      (:name "ken" :role "builder" :colour "green" :asleep t :loop t)
                                      (:name "sam" :role "investigator" :colour "magenta" :kind robot))
-                            :layout (:view stage :room right :selected "sam" :open t :minimap nil :talk off
+                            :layout (:view stage :room bottom :selected "sam" :open t :minimap nil :talk off
                                      :sources-off (("ci" . "#all") ("cal" . "ada")))))))
           (with-current-buffer (agent-workspace--issues-buffer project)
             (agent-workspace-quit))

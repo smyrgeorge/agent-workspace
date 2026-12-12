@@ -311,14 +311,14 @@ reopening never starts work by itself, waking one does."
 ;; `agent-workspace-exit-timeout' seconds later is killed. Their worktrees stay.
 
 ;; THE ROOM
-;; One chat for the whole crew (agent-workspace-room.el), the app's
-;; right column (at the bottom, under the stage, in a frame under 200 columns,
-;; or with `agent-workspace-room-side' bottom); 2 the room alone, 1 the stage
-;; again. Its feed: each agent's turns (their answers' first lines; RET opens
-;; its pane), the issues it files, claims, labels, hands on and closes (as
-;; they change, fetched before and after: never yours, nor what was there as
-;; the app opened), the crew's changes (an agent joining, going home,
-;; started again, stuck), raised hands, your messages (the compose line's,
+;; One chat for the whole crew (agent-workspace-room.el), at the bottom of
+;; the stage (`agent-workspace-room-height'; less in a low frame, none if not
+;; even its least fits); 2 the room alone, 1 the stage again. Its feed: each
+;; agent's turns (their answers' first lines; RET opens its pane), the issues
+;; it files, claims, labels, hands on and closes (as they change, fetched
+;; before and after: never yours, nor what was there as the app opened), the
+;; crew's changes (an agent joining, going home, started again, stuck), raised
+;; hands, your messages (the compose line's,
 ;; and those typed in an agent's session or answered on its canvas: you →
 ;; ada; what the app sends an agent isn't yours); F filters it. Its compose
 ;; line: #ada to ada, #builders to the first free builder, #all to everyone,
@@ -419,7 +419,7 @@ reopening never starts work by itself, waking one does."
 ;; window you're in. A project that can't have a crew (not a git repository, no
 ;; commit yet) says why (`agent-workspace-no-crew-function' can offer
 ;; more). The first time, the stage is empty: c makes an agent, or a crew (see
-;; CREWS). Two columns (the room comes on the right): - the issues
+;; CREWS). Two columns (the room at the bottom of the second): - the issues
 ;; (agent-workspace-issues.el), on the left: in progress (each with its agent),
 ;; ready by the role they're for then by epic (its heading, its issues under
 ;; it, those of none last), blocked, done today, each its type before its id

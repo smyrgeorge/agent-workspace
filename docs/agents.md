@@ -281,7 +281,7 @@ It doesn't keep an agent's session, state, issue or branch. Started again, its w
   ],
   "layout": {
     "view": "stage",
-    "room": "right",
+    "room": "bottom",
     "selected": "ada",
     "open": true,
     "minimap": true,

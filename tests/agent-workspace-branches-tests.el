@@ -229,11 +229,13 @@ forgotten; its agent's state as its bar says it, drawn again as it changes.
 q: the stage back as it was."
   (agent-workspace-test-branches "view"
     (pcase-let ((`(,ken ,_ada) (agent-workspace-test-branches--crew)))
-      ;; A long branch kept from zed, forgotten.
-      (let ((default-directory project))
-        (agent-workspace-test-branches--git "branch" "feat/demo-12-a-branch-name-much-too-long-for-its-column-in-the-view"
-                        "feat/demo-1-strings-escapes")
-        (agent-workspace--branch-note project "feat/demo-12-a-branch-name-much-too-long-for-its-column-in-the-view" "zed"))
+      ;; A long branch kept from zed, forgotten: longer than the branch
+      ;; column of the stage's 170 columns.
+      (let ((default-directory project)
+            (long (concat "feat/demo-12-a-branch-name-" (string-join (make-list 16 "much") "-")
+                          "-too-long-for-its-column-in-the-view")))
+        (agent-workspace-test-branches--git "branch" long "feat/demo-1-strings-escapes")
+        (agent-workspace--branch-note project long "zed"))
       (agent-workspace-open t)
       (let ((laid-out (agent-workspace-test-branches--windows))
             (from (window-buffer (selected-window))))
@@ -247,9 +249,12 @@ q: the stage back as it was."
           (should-not (get-buffer-window (agent-workspace--bar-buffer ken)))
           (should (get-buffer-window (agent-workspace--issues-buffer project)))
           (should (get-buffer-window (agent-workspace--room-buffer project)))
-          (should (= (window-total-width window)
-                     (- 220 (window-total-width (get-buffer-window (agent-workspace--issues-buffer project)))
-                        (window-total-width (get-buffer-window (agent-workspace--room-buffer project))))))
+          ;; The stage's width, the room below it.
+          (let ((room (get-buffer-window (agent-workspace--room-buffer project))))
+            (should (= (window-total-width window)
+                       (- 220 (window-total-width (get-buffer-window (agent-workspace--issues-buffer project))))))
+            (should (= (window-total-width room) (window-total-width window)))
+            (should (> (window-top-line room) (window-top-line window))))
           (with-current-buffer view
             (with-selected-window window
               (let ((header (substring-no-properties (agent-workspace--branches-header))))

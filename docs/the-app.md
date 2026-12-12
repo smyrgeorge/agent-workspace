@@ -1,7 +1,7 @@
 # The app
 
 A crew runs from one app: the project's issues on the left, with the minimap under them, the stage where the agents
-work in the middle, and the room on the right.
+work beside them, and the room under the stage.
 
 ![The crew's app: the issues and the minimap on the left, the stage with an agent's pane open and two folded to bars, the room under them](images/app.png)
 
@@ -54,8 +54,8 @@ of each turn. A project whose issues Beads doesn't track says so there.
 
 ## The stage
 
-The stage is in the middle. Every agent has a pane there, in role order. The selected agent's pane is open, and the
-others are folded to a bar.
+The stage is beside the issues, above the room. Every agent has a pane there, in role order. The selected agent's pane
+is open, and the others are folded to a bar.
 
 - An open pane shows the agent's session. Below it is its
   [Agent UI](https://github.com/smyrgeorge/agent-ui/blob/main/docs/canvas.md#in-the-sessions-pane), as in any
@@ -258,9 +258,10 @@ treemacs, its lines cut to fit. Without treemacs, there's nothing there.
 
 ## The room
 
-The room is one chat for the whole crew: a feed of what matters, and below it a compose line that stays in view. It's on
-the right, 78 columns wide, or at the bottom in a frame under 200 columns. `2` shows the room alone, and `1` the stage
-again. Agents don't talk to each other there: only you to them, and them to you.
+The room is one chat for the whole crew: a feed of what matters, and below it a compose line that stays in view. It's at
+the bottom, under the stage, 16 lines high: less in a low frame, and none when not even 8 fit with an agent's pane
+above it. `2` shows the room alone, and `1` the stage again. Agents don't talk to each other there: only you to them,
+and them to you.
 
 ![The room alone: agents joining, an answer, a raised hand with its buttons, the room's offers to give an issue, the compose line](images/room.png)
 
@@ -307,9 +308,7 @@ The feed is kept per project on this machine, in `.agent-shell/agent-workspace/r
 
 | Option | Default | What it does |
 |---|---|---|
-| `agent-workspace-room-side` | `right` | `bottom` puts the room at the bottom in any frame |
-| `agent-workspace-room-width` | `78` | The room's width on the right |
-| `agent-workspace-room-height` | `16` | The room's height at the bottom (less in a low frame) |
+| `agent-workspace-room-height` | `16` | The room's height (less in a low frame) |
 | `agent-workspace-compose-lines` | `1` | The lines of text the compose line shows, at least |
 | `agent-workspace-compose-max-lines` | `5` | The most lines it grows to (half the room at most) |
 | `agent-workspace-room-kept` | `500` | How many of the room's entries are kept, per project |

@@ -412,7 +412,7 @@ crew.json has it again, for `agent-workspace--crew-json'."
   "PROJECT's layout as crew.json has it: its APP's;
 with no app, KEPT's (a kept crew's layout, as read) where it says."
   (let* ((selected (and app (agent-workspace--app-selected app)))
-         (layout (list :view "stage" :room "right"
+         (layout (list :view "stage" :room "bottom"
                        :selected (and selected (agent-workspace-agent-name selected))
                        :open (if (and app (agent-workspace--app-open app)) t :false)
                        :minimap (if (and (fboundp 'agent-workspace-minimap-shown-p)
