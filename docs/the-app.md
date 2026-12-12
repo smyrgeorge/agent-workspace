@@ -80,7 +80,8 @@ is open, and the others are folded to a bar.
 - An open pane shows the agent's session. Below it is its
   [Agent UI](https://github.com/smyrgeorge/agent-ui/blob/main/docs/canvas.md#in-the-sessions-pane), as in any
   session's pane: its canvas, its other canvases (`ask`, where it asks you things) and its
-  [panels](agents.md#its-panels). They're laid out to use the room, each with a bar naming it.
+  [panels](agents.md#its-panels). They're laid out to use the room, each with a bar naming it, and no mode line under
+  them, as the session has none. Shown elsewhere, they keep theirs.
 - `v` goes into them, and again to the next one. `V` lets Agent UI take the whole pane, the session keeping its last
   lines; `V` again goes back.
 - A question in Agent UI doesn't take your cursor: the agent raises its hand instead.

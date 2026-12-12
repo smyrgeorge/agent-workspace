@@ -1335,6 +1335,67 @@ selected, it's back too; a raised hand gone to: back."
             (agent-workspace-next-hand))
           (should (= (funcall session-height) shared)))))))
 
+(ert-deftest agent-workspace-app/its-agent-ui-without-a-mode-line ()
+  "Its Agent UI's views on the stage: no mode line nor tab line, as its pane,
+Agent UI's bar under them or their buffer's own (`agent-ui-pane-mode-line'):
+attached, laid out again by Agent UI (a window change), after v, V and a view
+new. The same views outside the app, its session in a window there: the mode
+line Agent UI gives them."
+  (dolist (own '(nil t))
+    (agent-workspace-test-app (if own "bare-own" "bare")
+      (let ((agent-ui-trust-file (agent-workspace-test-tmp-file "awa-bare-trust.eld"))
+            (agent-ui-pane-mode-line own))
+        (agent-workspace-test-app--panels project "logs" "tests")
+        (pcase-let ((`(,ada ,_ken) (agent-workspace-test-app--crew '("ada" "builder") '("ken" "builder"))))
+          (agent-workspace-open t)
+          (agent-workspace-select ada)
+          (let* ((canvas (agent-workspace-test-app--canvas-show ada '(:type "text" :id "hello" :text "Hello")))
+                 (logs (agent-workspace-test-app--open-panel ada "logs"))
+                 (session (agent-workspace-agent-buffer ada))
+                 (bare (lambda (windows)
+                         (and windows
+                              (seq-every-p (lambda (window)
+                                             (and (eq (window-parameter window 'mode-line-format) 'none)
+                                                  (eq (window-parameter window 'tab-line-format) 'none)))
+                                           windows))))
+                 (synced (lambda ()
+                           (agent-ui--pane-sync-h (selected-frame))
+                           (agent-workspace--views-windows ada))))
+            ;; Attached, then laid out again by Agent UI.
+            (should (seq-set-equal-p (agent-workspace-test-app--views) (list canvas logs)))
+            (should (funcall bare (agent-workspace--views-windows ada)))
+            (should (funcall bare (funcall synced)))
+            ;; v: in its first view, then the next.
+            (with-current-buffer (agent-workspace--issues-buffer project)
+              (agent-workspace-panels-here))
+            (should (funcall bare (funcall synced)))
+            (agent-workspace-test-app--in (selected-window) (agent-workspace-panels-here))
+            (should (funcall bare (funcall synced)))
+            ;; V: full size, and back.
+            (agent-workspace-test-app--in (selected-window) (agent-workspace-full-here))
+            (should (funcall bare (agent-workspace--views-windows ada)))
+            (should (funcall bare (funcall synced)))
+            (agent-workspace-test-app--in (selected-window) (agent-workspace-full-here))
+            (should (funcall bare (funcall synced)))
+            ;; A view new.
+            (let ((tests (agent-workspace-test-app--open-panel ada "tests")))
+              (should (memq tests (agent-workspace-test-app--views))))
+            (should (funcall bare (agent-workspace--views-windows ada)))
+            (should (funcall bare (funcall synced)))
+            ;; Outside the app: its session in a window, its views below it,
+            ;; those at the bottom with a mode line.
+            (agent-workspace-leave t)
+            (delete-other-windows)
+            (switch-to-buffer session)
+            (agent-ui--pane-sync-h (selected-frame))
+            (let ((cells (agent-ui-pane-cells (selected-frame) session)))
+              (should (memq canvas (mapcar #'window-buffer cells)))
+              (should (seq-some (lambda (window) (not (eq (window-parameter window 'mode-line-format) 'none)))
+                                cells)))
+            ;; The frame left plain, no view's window kept for the next app.
+            (agent-ui-pane-detach (selected-frame))
+            (delete-other-windows)))))))
+
 (ert-deftest agent-workspace-app/its-other-canvases ()
   "An agent's other canvases (--canvas NAME) showing something: views of its
 Agent UI after its canvas, before its panels, by name, each its name on its

@@ -65,6 +65,7 @@
 (declare-function agent-workspace--percent-escaped "agent-workspace-look")
 (declare-function agent-workspace--read-more "agent-workspace-new")
 (declare-function agent-workspace--stack "agent-workspace-stage")
+(declare-function agent-workspace--views-bare "agent-workspace-stage")
 (declare-function agent-workspace--views-window "agent-workspace-stage")
 (declare-function agent-workspace--views-windows "agent-workspace-stage")
 (declare-function agent-workspace-agent-tabs "agent-workspace-stage")
@@ -876,10 +877,13 @@ isn't (tried again every half second)."
 
 CHANGE, Agent UI's own change of FRAME's windows
 \(`agent-ui-pane-change-functions'): in an app's frame, the sizes it leaves
-taken as laid out, if they were before."
+taken as laid out, if they were before, and the agents' views it laid
+out again bare (`agent-workspace--views-bare')."
   (let* ((app (agent-workspace--app (frame-parameter frame 'agent-workspace)))
          (laid-out (and app (equal (agent-workspace--sizes-now frame) (agent-workspace--app-sizes app)))))
     (prog1 (funcall change)
+      (when (and app (frame-live-p frame))
+        (agent-workspace--views-bare (window-list frame 'nomini)))
       (when laid-out
         (setf (agent-workspace--app-sizes app) (agent-workspace--sizes-now frame))))))
 

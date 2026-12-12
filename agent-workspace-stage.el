@@ -42,8 +42,8 @@
 ;;
 ;; The stage never changes an agent's session buffer: its windows' own
 ;; parameters hide their mode line and tab line and give the open pane its
-;; header line.  A canvas or panel it shows gets `agent-workspace-side-mode'
-;; (the app's v and V in it).
+;; header line; its Agent UI's views' hide theirs too.  A canvas or panel it
+;; shows gets `agent-workspace-side-mode' (the app's v and V in it).
 
 ;;; Code:
 
@@ -65,6 +65,7 @@
 (declare-function agent-ui-pane-detach "agent-ui-pane")
 (declare-function agent-ui-pane-cells "agent-ui-pane")
 (declare-function agent-ui-pane-view-name "agent-ui-pane")
+(declare-function agent-ui-pane-window-session "agent-ui-pane")
 (declare-function agent-ui-session-name "agent-ui-agent")
 (declare-function agent-ui-session-canvases "agent-ui-agent")
 (declare-function evil-normalize-keymaps "ext:evil-core")
@@ -452,7 +453,22 @@ its views' windows, each with the stage's keys (v, V)."
         (with-current-buffer (window-buffer cell)
           (unless agent-workspace-side-mode
             (agent-workspace-side-mode 1))))
+      (agent-workspace--views-bare cells)
       cells)))
+
+(defun agent-workspace--views-bare (windows)
+  "Those of WINDOWS showing a crew's agent's Agent UI views, bare:
+no mode line nor tab line, as its pane.  Agent UI gives the views at
+its layout's bottom a mode line each time it lays them out (its bar, or
+their buffer's own: `agent-ui-pane-mode-line'), so taken off where the
+stage attaches them, and after each of Agent UI's own changes in an
+app's frame (`agent-workspace--agent-ui-change').  Their windows'
+parameters, not their buffers': shown elsewhere, they keep it."
+  (dolist (window windows)
+    (when-let* ((session (agent-ui-pane-window-session window))
+                ((agent-workspace-buffer-agent session)))
+      (dolist (parameter '(mode-line-format tab-line-format))
+        (set-window-parameter window parameter 'none)))))
 
 (defun agent-workspace--views-windows (agent)
   "The windows of AGENT's Agent UI views in its pane, in order.
