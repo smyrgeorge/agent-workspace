@@ -154,9 +154,11 @@ codex...)."
 ;; agent-workspace-copy-role copies a starter, or a project's role into your
 ;; local ones, to change it there). Its tools and permission mode are
 ;; enforced by Claude Code (its options), not only told. Its tools, deny and
-;; instructions may name {main} (the main checkout), {main-branch}, {name}
-;; and {project}, filled in as its session starts: the reviewer's rules name
-;; its two merges exactly, no * before merge. A file's problems
+;; instructions may name {main} (the main checkout), {main-branch}, {name},
+;; {project}, {command}, {agent-workflow} and what packages add
+;; (`agent-workspace-role-placeholders'), filled in as its session starts:
+;; the reviewer's rules name its two merges exactly, no * before merge. A
+;; file's problems
 ;; are warnings naming its file and line (an error leaves the role out: no
 ;; description, a name, mode, max, colour or tool that isn't one); M-x
 ;; agent-workspace-check-roles lists them all.

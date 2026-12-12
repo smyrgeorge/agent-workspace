@@ -67,9 +67,12 @@
 ;; Its tools, deny and instructions may name the agent's own paths: {main} (its
 ;; project's main checkout), {main-branch}, {name} (the agent's), {project}
 ;; (the main checkout's folder name), {command} (bin/agent-workspace's full
-;; path: lead.md's Bash({command}:*)), filled in as its session starts
-;; (session.el, ITS ROLE, FILLED IN): the reviewer's Bash(git -C {main} merge
-;; --no-ff *).
+;; path: lead.md's Bash({command}:*)), {agent-workflow} (agent-workflow's
+;; command, once it's loaded: lead.md's Bash({agent-workflow}:*)), and what
+;; other packages add (`agent-workspace-role-placeholders'), filled in as
+;; its session starts (session.el, ITS ROLE, FILLED IN): the reviewer's
+;; Bash(git -C {main} merge --no-ff *).  A tools or deny entry naming one
+;; with no value is left out.
 ;;
 ;; There's no worktree key: every agent has its own (worktree.el).  A
 ;; problem names the file and line: an error leaves the role out, a warning
@@ -207,7 +210,7 @@ that aren't placeholders (`agent-workspace-role-placeholders'), without
 their braces."
   (let ((start 0) words)
     (while (string-match "{\\([a-z-]+\\)}" entry start)
-      (unless (member (match-string 1 entry) agent-workspace-role-placeholders)
+      (unless (assoc (match-string 1 entry) agent-workspace-role-placeholders)
         (push (match-string 1 entry) words))
       (setq start (match-end 0)))
     (nreverse words)))
@@ -335,7 +338,7 @@ hands-to and returns-to: ((KEY (ITEM . LINE)...)...)."
                         (dolist (word (agent-workspace--unknown-placeholders (car item)))
                           (problem 'warning (cdr item) "%s %s: {%s} isn't one of %s: left as it is"
                                    key (car item) word
-                                   (mapconcat (lambda (one) (concat "{" one "}"))
+                                   (mapconcat (lambda (one) (concat "{" (car one) "}"))
                                               agent-workspace-role-placeholders ", "))))))
                   (when (member key '("talks-to" "hands-to" "returns-to"))
                     (push (cons key value) lines))

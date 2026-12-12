@@ -87,9 +87,14 @@ the front matter, are added to its agents' system prompt, after what every crew'
 | `{name}` | The agent's name |
 | `{project}` | The main checkout's folder name |
 | `{command}` | `bin/agent-workspace`, its full path (`agent-workspace-command`) |
+| `{agent-workflow}` | [agent-workflow](https://github.com/smyrgeorge/agent-workflow)'s `bin/agent-workflow`, once it's loaded: its path as every session is told it (`~/` for your home folder) |
 
 They're filled in shell-quoted, so a rule names the exact command, as the reviewer's do:
 `Bash(git -C {main} merge --no-ff *)`. The lead's `Bash({command}:*)` lets it run the crew's command without asking.
+
+A placeholder with no value, `{agent-workflow}` without agent-workflow, leaves out a `tools` or `deny` entry naming
+it; the instructions keep it as it is. A package adds its own to `agent-workspace-role-placeholders`: a name, and a
+function of the agent whose session starts returning its value, not quoted, or nil ([Lisp](lisp.md#roles-and-crews)).
 
 A `*` before a git command's subcommand (`Bash(git -C * merge *)`) would allow git's own options there too, and `-c`
 runs anything without a prompt. Any other `{word}` is left as it is, with a warning.

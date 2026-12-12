@@ -166,6 +166,16 @@ raised), `done`, `waiting` (on its background work), `nap` (napping), `stuck`, `
 | `(agent-workspace-crew-make PROJECT NAME)` | Makes what its crew lacks of the crew file NAME. Returns `(MADE FAILED TEXT)`: the agents made, those not made `((ROLE . WHY)...)`, and what the room was told. |
 | `(agent-workspace-check-roles &optional PROJECT)` | Reads every role and crew file again and lists their problems in a buffer. A command; returns the problems. |
 
+What a role may name in braces, filled in as its agent's session starts ([What it may name](roles.md#what-it-may-name)),
+is `agent-workspace-role-placeholders` *(variable)*: an alist of a name and a function of the agent, returning its value
+(a string, not quoted) or nil (a `tools` or `deny` entry naming it is then left out). Add your own, or a package's:
+
+```elisp
+(with-eval-after-load 'agent-workspace-session
+  (add-to-list 'agent-workspace-role-placeholders
+               (cons "my-tool" (lambda (_agent) (bound-and-true-p my-tool-command)))))
+```
+
 ## The room, messages and the inbox
 
 | Function | What it does |

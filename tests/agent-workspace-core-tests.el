@@ -730,6 +730,49 @@ role itself untouched; the main branch asked once."
         (should (string-suffix-p "git -C /tmp/my\\ project merge --no-ff BRANCH, into main (main); {NAME}."
                                  (let ((agent-workspace--starting agent)) (agent-workspace-agent-context))))))))
 
+;; agent-workflow's, not loaded in these tests: bound here for one.
+(defvar agent-workflow-command)
+
+(ert-deftest agent-workspace/a-package-s-placeholder ()
+  "{agent-workflow}: agent-workflow's command once it's loaded, abbreviated
+as its sessions are told it, its ~/ left for the shell, the rest quoted;
+not loaded, a tools or deny entry naming it left out, without a warning,
+its instructions keeping it.  A placeholder a package adds filled in, or
+its entries left out while it has no value."
+  (let* ((role (list :name "lead"
+                     :tools '("Read" "Bash({command}:*)" "Bash({agent-workflow}:*)")
+                     :deny '("Edit" "Bash({agent-workflow} done:*)")
+                     :instructions "Run {agent-workflow} status."))
+         (agent-workspace-role-function (lambda (_project _name) role))
+         (agent (agent-workspace-test-core--agent :name "max" :role "lead")))
+    (should-not (boundp 'agent-workflow-command))
+    (let ((filled (agent-workspace-role-filled agent)))
+      (should (equal (plist-get filled :tools) (list "Read" (format "Bash(%s:*)" agent-workspace-command))))
+      (should (equal (plist-get filled :deny) '("Edit")))
+      (should (equal (plist-get filled :instructions) "Run {agent-workflow} status.")))
+    (let ((agent-workflow-command (expand-file-name "my dev/agent-workflow/bin/agent-workflow" "~")))
+      (let ((filled (agent-workspace-role-filled agent)))
+        (should (equal (plist-get filled :tools)
+                       (list "Read" (format "Bash(%s:*)" agent-workspace-command)
+                             "Bash(~/my\\ dev/agent-workflow/bin/agent-workflow:*)")))
+        (should (equal (plist-get filled :deny) '("Edit" "Bash(~/my\\ dev/agent-workflow/bin/agent-workflow done:*)")))
+        (should (equal (plist-get filled :instructions) "Run ~/my\\ dev/agent-workflow/bin/agent-workflow status.")))
+      ;; Not under the home folder: its full path.
+      (let ((agent-workflow-command "/opt/agent-workflow/bin/agent-workflow"))
+        (should (member "Bash(/opt/agent-workflow/bin/agent-workflow:*)"
+                        (plist-get (agent-workspace-role-filled agent) :tools)))))
+    ;; One a package adds.
+    (setq role (list :name "lead" :tools '("Read" "Bash({my-tool} run:*)") :instructions "{my-tool} run"))
+    (let* ((value "/opt/my tool/bin/my-tool")
+           (agent-workspace-role-placeholders
+            (cons (cons "my-tool" (lambda (one) (should (eq one agent)) value))
+                  agent-workspace-role-placeholders)))
+      (should (equal (plist-get (agent-workspace-role-filled agent) :tools)
+                     '("Read" "Bash(/opt/my\\ tool/bin/my-tool run:*)")))
+      (setq value nil)
+      (should (equal (plist-get (agent-workspace-role-filled agent) :tools) '("Read")))
+      (should (equal (plist-get (agent-workspace-role-filled agent) :instructions) "{my-tool} run")))))
+
 (ert-deftest agent-workspace/what-a-lead-is-told ()
   "An agent whose role leads is told it runs the crew for the user, on their
 word, from its shell, never starting work by itself; that the issues are

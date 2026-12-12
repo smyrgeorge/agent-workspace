@@ -183,54 +183,83 @@ role's, else its kind's (`agent-workspace-kind-mode': Claude Code's
 ;; A role's tools, deny and instructions may name what's the agent's own,
 ;; in braces: {main} its project's main checkout, {main-branch} the branch
 ;; that's on, {name} the agent's name, {project} the main checkout's folder
-;; name, {command} bin/agent-workspace's full path (`agent-workspace-command').
-;; Each is filled in, shell-quoted, as its session starts. A rule then
-;; names the exact command, with no * where git's own options go (-c,
-;; --exec-path: they'd run anything without a prompt): the reviewer's
-;; Bash(git -C {main} merge --no-ff *). Its instructions say that command, so
-;; it runs one its rules allow. Any other {word} is left as it is.
-
-(defconst agent-workspace-role-placeholders '("main" "main-branch" "name" "project" "command")
-  "What a role's tools, deny and instructions may name in braces:
-see ITS ROLE, FILLED IN.")
+;; name, {command} bin/agent-workspace's full path (`agent-workspace-command'),
+;; {agent-workflow} agent-workflow's command (bin/agent-workflow), once that
+;; package is loaded; and what other packages add
+;; (`agent-workspace-role-placeholders'). Each is filled in, shell-quoted, as
+;; its session starts. A rule then names the exact command, with no * where
+;; git's own options go (-c, --exec-path: they'd run anything without a
+;; prompt): the reviewer's Bash(git -C {main} merge --no-ff *). Its
+;; instructions say that command, so it runs one its rules allow. A
+;; placeholder with no value ({agent-workflow} without agent-workflow): a
+;; tools or deny entry naming it is left out, its instructions keep it as it
+;; is. Any other {word} is left as it is.
 
 (declare-function agent-workspace-main-branch "agent-workspace-worktree")
 
-(defun agent-workspace--placeholder (agent word)
-  "AGENT's value of the placeholder WORD (\"main\"...), not quoted;
-nil if it has none."
-  (let ((project (directory-file-name (agent-workspace-agent-project agent))))
-    (pcase word
-      ("main" project)
-      ("main-branch" (agent-workspace-main-branch project))
-      ("name" (agent-workspace-agent-name agent))
-      ("project" (file-name-nondirectory project))
-      ("command" agent-workspace-command))))
+(defvar agent-workspace-role-placeholders
+  `(("main" . ,(lambda (agent) (directory-file-name (agent-workspace-agent-project agent))))
+    ("main-branch" . ,(lambda (agent)
+                        (agent-workspace-main-branch (directory-file-name (agent-workspace-agent-project agent)))))
+    ("name" . agent-workspace-agent-name)
+    ("project" . ,(lambda (agent)
+                    (file-name-nondirectory (directory-file-name (agent-workspace-agent-project agent)))))
+    ("command" . ,(lambda (_agent) agent-workspace-command))
+    ;; As every session is told it (agent-workflow's
+    ;; `agent-workflow-skill-context'), so a rule matches the command the
+    ;; agent runs.
+    ("agent-workflow" . ,(lambda (_agent)
+                           (when-let* ((command (bound-and-true-p agent-workflow-command)))
+                             (abbreviate-file-name command)))))
+  "What a role's tools, deny and instructions may name in braces.
+Each entry is (NAME . FUNCTION): {NAME} in a role is what FUNCTION
+returns, called with the agent whose session starts: a string, not
+quoted, or nil when it has none (a tools or deny entry naming it is
+then left out).  A package adds its own:
+
+  (add-to-list \\='agent-workspace-role-placeholders
+               (cons \"my-tool\" (lambda (_agent) my-tool-command)))
+
+See ITS ROLE, FILLED IN, in agent-workspace-session.el.")
+
+(defun agent-workspace--shell-quote (value)
+  "VALUE quoted for a shell, a home folder's ~/ before it kept.
+\"~/my dev/bin/x\" is \"~/my\\ dev/bin/x\": the shell reads the path
+the agent is told, abbreviated (`abbreviate-file-name'), and runs."
+  (if (string-prefix-p "~/" value)
+      (concat "~/" (shell-quote-argument (substring value 2)))
+    (shell-quote-argument value)))
 
 (defun agent-workspace-role-filled (agent)
   "AGENT's role (a copy), its tools.
 
 AGENT's role (a copy), its tools, deny and instructions with their
-placeholders filled in (see ITS ROLE, FILLED IN)."
+placeholders filled in (see ITS ROLE, FILLED IN): a tools or deny entry
+naming one with no value left out."
   (let* ((role (copy-sequence (agent-workspace-role agent)))
          (values nil)
-         (fill (lambda (text)
-                 (replace-regexp-in-string
-                  "{\\([a-z-]+\\)}"
-                  ;; replace-match runs on the match data REP leaves: a
-                  ;; value's lookup mustn't change it.
-                  (lambda (match)
-                    (let ((word (match-string 1 match)))
-                      (save-match-data
-                        (or (and (member word agent-workspace-role-placeholders)
-                                 (with-memoization (alist-get word values nil nil #'equal)
-                                   (when-let* ((value (agent-workspace--placeholder agent word)))
-                                     (shell-quote-argument value))))
+         (fill (lambda (text &optional entry)
+                 ;; An ENTRY of tools or deny naming a placeholder with no
+                 ;; value: nil, left out.
+                 (catch 'none
+                   (replace-regexp-in-string
+                    "{\\([a-z-]+\\)}"
+                    ;; replace-match runs on the match data REP leaves: a
+                    ;; value's lookup mustn't change it.
+                    (lambda (match)
+                      (let ((word (match-string 1 match)))
+                        (save-match-data
+                          (if-let* ((placeholder (assoc word agent-workspace-role-placeholders)))
+                              (or (with-memoization (alist-get word values nil nil #'equal)
+                                    (when-let* ((value (funcall (cdr placeholder) agent)))
+                                      (agent-workspace--shell-quote value)))
+                                  (if entry (throw 'none nil) match))
                             match))))
-                  text t t))))
+                    text t t)))))
     (dolist (key '(:tools :deny))
       (when (plist-get role key)
-        (setq role (plist-put role key (mapcar fill (plist-get role key))))))
+        (setq role (plist-put role key (delq nil (mapcar (lambda (entry) (funcall fill entry t))
+                                                         (plist-get role key)))))))
     (when (plist-get role :instructions)
       (setq role (plist-put role :instructions (funcall fill (plist-get role :instructions)))))
     role))

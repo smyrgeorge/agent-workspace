@@ -282,18 +282,18 @@ about, ignored; the role kept."
 
 (ert-deftest agent-workspace-roles/a-placeholder-that-isn-t-one ()
   "A tools or deny {word} that isn't a placeholder is warned about, the
-role kept with it as it is; a placeholder, or a {word} in its instructions,
-isn't."
+role kept with it as it is; a placeholder ({agent-workflow} too, without
+agent-workflow loaded), or a {word} in its instructions, isn't."
   (pcase-let ((`(,role . ,problems)
                (agent-workspace-test-roles--read (concat "---\ndescription: d\n"
-                                        "tools: Bash(git -C {main} merge *), Bash(ls {mian}:*)\n"
+                                        "tools: Bash(git -C {main} merge *), Bash(ls {mian}:*), Bash({agent-workflow}:*)\n"
                                         "deny: Bash(git -C {name}-{where} push)\n"
                                         "---\nDo {it}.\n"))))
     (should role)
     (should (member "Bash(ls {mian}:*)" (plist-get role :tools)))
     (should (equal (agent-workspace-test-roles--messages problems)
-                   '((warning "tester.md:3: tools Bash(ls {mian}:*): {mian} isn't one of {main}, {main-branch}, {name}, {project}, {command}: left as it is")
-                     (warning "tester.md:4: deny Bash(git -C {name}-{where} push): {where} isn't one of {main}, {main-branch}, {name}, {project}, {command}: left as it is"))))))
+                   '((warning "tester.md:3: tools Bash(ls {mian}:*): {mian} isn't one of {main}, {main-branch}, {name}, {project}, {command}, {agent-workflow}: left as it is")
+                     (warning "tester.md:4: deny Bash(git -C {name}-{where} push): {where} isn't one of {main}, {main-branch}, {name}, {project}, {command}, {agent-workflow}: left as it is"))))))
 
 ;; ====== THE STARTERS ======
 
