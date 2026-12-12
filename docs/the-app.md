@@ -48,6 +48,10 @@ The issues are on the left, grouped by where they stand. Moving onto an issue in
 - Each issue's type comes before its id: its icon in its colour (`agent-workspace-issue-types`). In a terminal, it's
   the type's first letter.
 - A long title goes on a second row.
+- A title that starts with its epic's lead (the epic's title up to its first `: `, 30 characters at most) is shown
+  without it, in every section: under the epic `Agent workspace: enhancements`, `Agent workspace: its issue list`
+  reads `its issue list`. With no epic of it open, its parent's title gives the lead (open, or closed today). A title
+  that would be empty without it stays whole.
 
 They're read with `bd`, in the background: when the app opens, on `gr`, after an agent's `bd` command, at the end of
 each turn, and when the project's `.beads` changes, whoever changed it (you in a shell, an agent of another session).

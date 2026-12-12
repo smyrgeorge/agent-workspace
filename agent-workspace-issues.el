@@ -31,7 +31,8 @@
 ;; role whose labels they have; a role nobody in the crew has, flagged; then
 ;; by epic, their nearest open ancestor of that type, under its heading),
 ;; blocked (by what), done today (who, when).  A title in full, on a second
-;; row when long.  Moving onto an issue in progress selects its agent.
+;; row when long, without the lead it shares with its epic's ("Agent
+;; workspace: ").  Moving onto an issue in progress selects its agent.
 ;; Fetched again when the app opens, gr, after an agent's bd command (that
 ;; agent noted with what's fetched: the room says what it did, room.el), at
 ;; the end of each of its turns, and when the project's .beads changes, by
@@ -283,30 +284,52 @@ parent... for a subtask) among OPEN (the open issues, as fetched), as
           (setq parent (plist-get up :parent)))))
     epic))
 
+(defun agent-workspace--issue-lead (issue epic issues)
+  "The lead ISSUE's title shares with its epic's, or nil.
+The title of EPIC (ISSUE's, `agent-workspace--issue-epic'), or with none
+open, of ISSUE's parent among ISSUES (those fetched), up to its first
+\": \" (30 characters at most), when ISSUE's title starts with it and
+goes on after it: \"Agent workspace: \" for \"Agent workspace: its
+issue list\", of the epic \"Agent workspace: enhancements\"."
+  (when-let* ((parent (plist-get issue :parent))
+              (of (or (plist-get epic :title)
+                      (plist-get (seq-find (lambda (other) (equal (plist-get other :id) parent)) issues) :title)))
+              ((string-match "\\`[^:\n]\\{1,30\\}: " of))
+              (lead (match-string 0 of))
+              ((string-prefix-p lead (plist-get issue :title)))
+              ((not (string-blank-p (substring (plist-get issue :title) (length lead))))))
+    lead))
+
 (defun agent-workspace--issues-parse (project answers)
   "ANSWERS (bd's: :all, :ready, :done) as PROJECT's list's sections.
-A ready issue knows its role (:role) and its epic (:epic, see
-`agent-workspace--issue-epic')."
+Each issue knows its epic (:epic, see `agent-workspace--issue-epic') and
+the lead its title shares with it (:lead, `agent-workspace--issue-lead'),
+a ready one its role (:role)."
   (if (seq-some (lambda (key) (eq (plist-get answers key) 'error)) '(:all :ready :done))
       (list :error "bd didn't answer: bd list, in the project, shows why.")
     (let* ((all (mapcar #'agent-workspace--issue (plist-get answers :all)))
+           (done (mapcar (lambda (alist) (agent-workspace--issue alist 'closed)) (plist-get answers :done)))
+           (fetched (append all done))
            (open-ids (mapcar (lambda (issue) (plist-get issue :id)) all))
            (ready-ids (mapcar (lambda (alist) (alist-get 'id alist)) (plist-get answers :ready)))
            (work (lambda (issue) (not (equal (plist-get issue :type) "epic"))))
-           (by-priority (lambda (issues) (seq-sort-by (lambda (issue) (or (plist-get issue :priority) 9)) #'< issues))))
+           (by-priority (lambda (issues) (seq-sort-by (lambda (issue) (or (plist-get issue :priority) 9)) #'< issues)))
+           (epic-and-lead (lambda (issue)
+                            (let ((epic (agent-workspace--issue-epic issue all)))
+                              (plist-put (plist-put issue :epic epic)
+                                         :lead (agent-workspace--issue-lead issue epic fetched))))))
       (list :issues (mapcar #'agent-workspace--issue (append (plist-get answers :all) (plist-get answers :done)))
-            :doing (seq-filter (lambda (issue) (eq (plist-get issue :status) 'in_progress)) all)
+            :doing (mapcar epic-and-lead (seq-filter (lambda (issue) (eq (plist-get issue :status) 'in_progress)) all))
             :ready (funcall by-priority
                             (mapcar (lambda (issue)
-                                      (plist-put (plist-put (plist-put issue :status 'ready)
-                                                            :role (agent-workspace--issue-role project (plist-get issue :labels)))
-                                                 :epic (agent-workspace--issue-epic issue all)))
+                                      (plist-put (plist-put (funcall epic-and-lead issue) :status 'ready)
+                                                 :role (agent-workspace--issue-role project (plist-get issue :labels))))
                                     (seq-filter (lambda (issue) (and (funcall work issue)
                                                                      (member (plist-get issue :id) ready-ids)
                                                                      (eq (plist-get issue :status) 'open)))
                                                 all)))
             :blocked (mapcar (lambda (issue)
-                               (plist-put (plist-put issue :status 'blocked)
+                               (plist-put (plist-put (funcall epic-and-lead issue) :status 'blocked)
                                           :blocked-by (seq-filter (lambda (id) (member id open-ids))
                                                                   (plist-get issue :blocks))))
                              ;; Open but not ready (blocked by another), or
@@ -318,8 +341,7 @@ A ready issue knows its role (:role) and its epic (:epic, see
                                                                        (not (member (plist-get issue :id) ready-ids))))))
                                          all))
             :done (seq-sort-by (lambda (issue) (or (plist-get issue :closed) "")) #'string>
-                               (mapcar (lambda (alist) (agent-workspace--issue alist 'closed))
-                                       (plist-get answers :done)))))))
+                               (mapcar epic-and-lead done))))))
 
 ;; ====== DRAWING ======
 
@@ -374,10 +396,11 @@ FIRST columns end."
 (defun agent-workspace--issue-lines (project issue width &optional deeper)
   "ISSUE's rows (one, or two when its title is long), WIDTH wide:
 its agent's avatar (PROJECT's agent on it), its type
-\(`agent-workspace-type-glyph', a column of its own), its id, its title;
-on the right its agent's state, what blocks it, its priority, or when it
-was done.  DEEPER: that many columns further in (under its epic's
-heading), its second row too."
+\(`agent-workspace-type-glyph', a column of its own), its id, its title
+without the lead it shares with its epic's (:lead); on the right its
+agent's state, what blocks it, its priority, or when it was done.
+DEEPER: that many columns further in (under its epic's heading), its
+second row too."
   (let* ((status (plist-get issue :status))
          (agent (and (memq status '(in_progress closed)) (agent-workspace--issue-agent project issue)))
          (avatar (if agent (agent-workspace-agent-avatar agent) "  "))
@@ -397,7 +420,7 @@ heading), its second row too."
          (end (if (agent-workspace--graphic-p) (list (string-pixel-width tail)) (+ 2 (string-width tail))))
          (lead (make-string (1+ (or deeper 0)) ?\s))
          (indent (+ (length lead) 2 1 1 1 (string-width (plist-get issue :id)) 1))
-         (titles (agent-workspace--wrap-title (plist-get issue :title)
+         (titles (agent-workspace--wrap-title (substring (plist-get issue :title) (length (plist-get issue :lead)))
                                               (max 8 (- width indent (string-width tail) 1))
                                               (max 8 (- width indent 1))))
          (first (concat lead avatar " " type " " id " " (propertize (car titles) 'face title-face)

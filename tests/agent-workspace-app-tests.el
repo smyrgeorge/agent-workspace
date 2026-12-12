@@ -1656,6 +1656,89 @@ epic's title with …."
         (should (member "    e e-1 Agent workspace: e… 3" narrow))
         (should (member "  ⚙ builders  6" narrow))))))
 
+(defconst agent-workspace-test-app--leads
+  (list :all (agent-workspace-test-app--bd-json
+              '(:id "e-1" :title "Agent workspace: enhancements" :status "open" :issue_type "epic")
+              '(:id "e-2" :title "Modules: each one used" :status "open" :issue_type "epic")
+              '(:id "e-3" :title "A lead of thirty-one characters: x" :status "open" :issue_type "epic")
+              '(:id "w-1" :title "Agent workspace: on it" :status "in_progress" :assignee "ada" :issue_type "task"
+                :parent "e-1" :labels ["build"])
+              '(:id "b-1" :title "Agent workspace: a bug, a title long enough to need two rows" :status "open"
+                :priority 2 :issue_type "bug" :parent "e-1" :labels ["build"])
+              '(:id "b-2" :title "Agent workspace: a subtask" :status "open" :priority 2 :issue_type "task"
+                :parent "w-1" :labels ["build"])
+              '(:id "b-3" :title "Agent workspace: " :status "open" :priority 2 :issue_type "task" :parent "e-1"
+                :labels ["build"])
+              '(:id "b-4" :title "Agent workspace: another epic's" :status "open" :priority 2 :issue_type "task"
+                :parent "e-2" :labels ["build"])
+              '(:id "b-5" :title "A lead of thirty-one characters: y" :status "open" :priority 2 :issue_type "task"
+                :parent "e-3" :labels ["build"])
+              '(:id "b-6" :title "Agent workspace: no epic" :status "open" :priority 2 :issue_type "task"
+                :labels ["build"])
+              '(:id "b-7" :title "Docs: its keys" :status "open" :priority 2 :issue_type "task" :parent "e-0"
+                :labels ["build"])
+              '(:id "b-8" :title "Lost: its epic not fetched" :status "open" :priority 2 :issue_type "task"
+                :parent "e-9" :labels ["build"])
+              '(:id "x-1" :title "Agent workspace: waits" :status "open" :issue_type "task" :parent "e-1"
+                :dependencies [((type . "blocks") (depends_on_id . "b-1"))]))
+        :ready (agent-workspace-test-app--bd-json '(:id "b-1") '(:id "b-2") '(:id "b-3") '(:id "b-4") '(:id "b-5")
+                                                  '(:id "b-6") '(:id "b-7") '(:id "b-8"))
+        :done (agent-workspace-test-app--bd-json
+               '(:id "d-1" :title "Agent workspace: set up" :status "closed" :issue_type "task" :parent "e-1"
+                 :assignee "ada" :closed_at "2026-01-01T10:00:00Z")
+               '(:id "e-0" :title "Docs: the app" :status "closed" :issue_type "epic" :assignee "ada"
+                 :closed_at "2026-01-01T09:00:00Z")))
+  "What bd answers, issues whose titles share their epic's lead or not: b-2
+a subtask (of w-1, of e-1), b-3 nothing after the lead, b-4 another epic's
+lead, b-5 a lead over 30 characters, b-6 of no epic, b-7's epic closed
+today, b-8's not fetched.")
+
+(ert-deftest agent-workspace-app/the-issues-without-their-epic-s-lead ()
+  "An issue's title drawn without the lead it shares with its epic's (its
+epic's title up to its first \": \", 30 characters at most), in every
+section: under its epic's heading, in progress, blocked, done today; a
+subtask's of its nearest epic; with its epic not open, its parent's when
+fetched. As it was: nothing left after the lead, another lead, one too
+long, no epic, its parent not fetched. Wrapped as before; the issue's own
+title whole (doom-pbk.200)."
+  (agent-workspace-test-app "leads"
+    (agent-workspace-test-app--crew '("ada" "builder"))
+    (agent-workspace-open t)
+    (let* ((data (agent-workspace--issues-parse project agent-workspace-test-app--leads))
+           (lines (agent-workspace--issues-lines project data 49))
+           (text (agent-workspace-test-app--text lines)))
+      (should (equal (seq-take (member " READY 8" text) 16)
+                     '(" READY 8"
+                       "  ⚙ builders  8"
+                       "    e e-1 Agent workspace: enhancements 3"
+                       "      b b-1 a bug, a title long enough to need"
+                       "            two rows"
+                       "      t b-2 a subtask"
+                       "      t b-3 Agent workspace:"
+                       "    e e-2 Modules: each one used 1"
+                       "      t b-4 Agent workspace: another epic's"
+                       "    e e-3 A lead of thirty-one characters: x 1"
+                       "      t b-5 A lead of thirty-one characters: y"
+                       "    no epic 3"
+                       "      t b-6 Agent workspace: no epic"
+                       "      t b-7 its keys"
+                       "      t b-8 Lost: its epic not fetched"
+                       "")))
+      (should (member " ▌A t w-1 on it ○" text))
+      (should (member "    t x-1 waits ⊘ b-1" text))
+      (let ((done (mapcar (lambda (line) (replace-regexp-in-string " [0-9]+h\\'" "" line)) text)))
+        (should (member " ▌A t d-1 set up ada" done))
+        (should (member " ▌A e e-0 Docs: the app ada" done)))
+      ;; Only drawn so: the issue keeps its title, given to an agent whole.
+      (let ((row (seq-find (lambda (line) (string-search "b-1 a bug" line)) lines)))
+        (should (equal (plist-get (get-text-property 0 'agent-workspace-issue row) :title)
+                       "Agent workspace: a bug, a title long enough to need two rows"))
+        (should (equal (plist-get (get-text-property 0 'agent-workspace-issue row) :lead) "Agent workspace: ")))
+      (should (equal (mapcar (lambda (issue) (plist-get issue :title)) (plist-get data :issues))
+                     (mapcar (lambda (alist) (alist-get 'title alist))
+                             (append (plist-get agent-workspace-test-app--leads :all)
+                                     (plist-get agent-workspace-test-app--leads :done))))))))
+
 (ert-deftest agent-workspace-app/an-epic-s-heading ()
   "On an epic's heading: j/k go from issue to issue over it, as over a
 role's; RET opens the epic; t says it's an epic, nothing given; drawn
