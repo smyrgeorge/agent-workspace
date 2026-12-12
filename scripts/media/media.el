@@ -160,17 +160,24 @@ function run(argv) {
              (and (= (length windows) 1) (car windows))))))
 
 (defun media--capture (frame file)
-  "Capture FRAME's window into FILE."
-  (let ((number (media--window-number frame)))
+  "Capture FRAME's window into FILE; non-nil if it was.
+Captured into the temp folder first, then moved: FILE as it was, left
+there when screencapture makes nothing (no Screen Recording permission),
+isn't taken for this capture."
+  (let ((number (media--window-number frame))
+        (new (expand-file-name (file-name-nondirectory file) media-tmp)))
     (pcase-let ((`(,left ,top ,right ,bottom) (frame-edges frame 'outer-edges)))
       (redisplay t)
+      (when (file-exists-p new) (delete-file new))
       (apply #'call-process "screencapture" nil nil nil
              (append '("-x" "-t" "png")
                      (if number
                          (list "-o" "-l" (number-to-string number))
                        (list "-R" (format "%d,%d,%d,%d" left top (- right left) (- bottom top))))
-                     (list file)))
-      (file-exists-p file))))
+                     (list new)))
+      (when (file-exists-p new)
+        (rename-file new file t)
+        t))))
 
 (defun media-still (name scene &optional size)
   "Play SCENE (it returns a predicate: ready), capture it into NAME.png.
