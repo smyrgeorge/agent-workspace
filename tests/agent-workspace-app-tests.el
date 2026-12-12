@@ -258,19 +258,43 @@ the hint's too (doom-pbk.161: the pane's, a plain space, won)."
               (should-not (window-display-table window))))
           (should (get-buffer-window (agent-workspace--bar-buffer ada))))))))
 
-(ert-deftest agent-workspace-app/help-names-each-view-s-keys ()
-  "? names the keys of the view it's pressed in first, each with what it
-does there, and none that view hasn't; then the app's it keeps: gr and q
-with their meaning there; what's off left out (doom-pbk.110)."
+(ert-deftest agent-workspace-app/help-groups-each-view-s-keys ()
+  "? groups the keys of the view it's pressed in: its own under Here, each
+with what it does there, and none that view hasn't; then the app's it
+keeps, under the agent, hands and the app: gr and q with their meaning
+there; what's off left out (doom-pbk.110, doom-pbk.206)."
   (let ((agent-workspace-outside-events nil)
         (agent-workspace-agents-talk nil)
         (case-fold-search nil))
-    (cl-flet ((help (map)
-                (let ((lines (split-string (agent-workspace-help-text map) "\n")))
-                  (should (= (length lines) 2))
-                  (should (string-prefix-p "Here: " (car lines)))
-                  (should (string-prefix-p "The app: " (cadr lines)))
-                  lines)))
+    (cl-flet* ((line (rows)
+                 (mapconcat (pcase-lambda (`(,keys ,label))
+                              (format "%s %s" (mapconcat #'car keys "/") label))
+                            rows " · "))
+               ;; Here's rows, then the others': a line each.
+               (help (map)
+                 (let ((groups (agent-workspace--help-groups map)))
+                   (should (seq-every-p (lambda (group) (member (car group) '("Here" "The agent" "Hands" "The app")))
+                                        groups))
+                   (list (line (cdr (assoc "Here" groups)))
+                         (line (mapcan (lambda (group) (copy-sequence (cdr group)))
+                                       (seq-remove (lambda (group) (equal (car group) "Here")) groups)))))))
+      ;; The groups, in order; a row's keys with what they run.
+      (let ((groups (agent-workspace--help-groups agent-workspace-issues-mode-map)))
+        (should (equal (mapcar #'car groups) '("Here" "The agent" "Hands" "The app")))
+        (should (member '((("j" . agent-workspace-issue-next) ("k" . agent-workspace-issue-previous))
+                          "next / previous issue")
+                        (cdr (assoc "Here" groups))))
+        (should (member '((("RET" . agent-workspace-issue-open) ("l" . agent-workspace-issue-open)
+                           ("o" . agent-workspace-issue-open))
+                          "its agent's pane, or the issue")
+                        (cdr (assoc "Here" groups))))
+        (should (equal (car (cdr (assoc "The agent" groups)))
+                       '((("i" . agent-workspace-interrupt-here)) "interrupt")))
+        (should (equal (line (cdr (assoc "Hands" groups))) "a next hand · A answer it"))
+        (should (string-prefix-p "c new agent or crew · b branches to merge · 1/2 the stage / the room"
+                                 (line (cdr (assoc "The app" groups)))))
+        ;; ? itself: the menu it opens.
+        (should-not (string-search "?" (line (mapcan (lambda (group) (copy-sequence (cdr group))) groups)))))
       ;; The minimap: its RET, o, d; no TAB.
       (pcase-let ((`(,here ,app) (help agent-workspace-minimap-mode-map)))
         (should (string-match-p "j/k next / previous agent" here))
@@ -279,7 +303,7 @@ with their meaning there; what's off left out (doom-pbk.110)."
         (should (string-match-p "d its changes (on a ⚠, both agents')" here))
         (should-not (string-match-p "TAB" (concat here app)))
         ;; d is the minimap's there, not the bar's.
-        (should-not (string-match-p "d its changes ·" app))
+        (should-not (string-match-p "d its changes" app))
         (should (string-match-p (regexp-quote "f + a letter: the agent with that initial") app))
         (should (string-match-p "gr lay the app out again" app)))
       ;; The bars: TAB.
@@ -326,6 +350,19 @@ with their meaning there; what's off left out (doom-pbk.110)."
       (let ((app (cadr (help agent-workspace-bar-mode-map))))
         (should (string-match-p "Z sleep / wake" app))
         (should-not (string-match-p "\\_<s sleep" app))))))
+
+(ert-deftest agent-workspace-app/help-groups-the-app-s-commands ()
+  "Each of the app's commands but ? (the menu itself) is named under the
+agent, hands or the app; under Here, the views' own only (doom-pbk.206)."
+  (cl-flet ((named (&rest titles)
+              (apply #'append
+                     (mapcar (lambda (title)
+                               (apply #'append (mapcar (lambda (entry) (ensure-list (car entry)))
+                                                       (cdr (assoc title agent-workspace--help-labels)))))
+                             titles))))
+    (should (seq-set-equal-p (named "The agent" "Hands" "The app")
+                             (remq 'agent-workspace-help (agent-workspace-app-commands))))
+    (should-not (seq-intersection (named "Here") (agent-workspace-app-commands)))))
 
 (ert-deftest agent-workspace-app/keys-on-a-bar ()
   "On an agent's bar, from the keyboard: the bar's keys (j/k between agents,
@@ -831,6 +868,44 @@ once."
       (should (equal (agent-workspace-test-app--windows) laid-out))
       (agent-workspace--resized-h (selected-frame))
       (should (= (agent-workspace-test-app--relayouts) 0)))))
+
+(ert-deftest agent-workspace-app/help-opens-its-menu-across-the-bottom ()
+  "? in the issue list, and in the minimap, opens the menu of its keys
+across the bottom of the app's frame, its full width, the groups side by
+side; its key runs there (the minimap's d, not the bar's); q closes it, its
+rows given back, the app laid out as it was, once (doom-pbk.206)."
+  (agent-workspace-test-app "menu"
+    (agent-workspace-test-app--crew '("ada" "builder") '("ken" "builder"))
+    (let ((agent-workspace-minimap t)
+          (transient-display-buffer-action '(display-buffer-below-selected))
+          (diffs 0))
+      (agent-workspace-open t)
+      (let ((laid-out (agent-workspace-test-app--windows)))
+        (dolist (buffer (list (agent-workspace--issues-buffer project) (agent-workspace--minimap-buffer project)))
+          (select-window (get-buffer-window buffer))
+          (execute-kbd-macro "?")
+          (let ((menu (get-buffer-window " *transient*")))
+            (should (window-live-p menu))
+            (should (= (window-total-width menu) (window-total-width (frame-root-window))))
+            (should (window-at-side-p menu 'bottom))
+            (should (string-match-p "\\`Here +The agent +Hands +The app"
+                                    (with-current-buffer " *transient*" (buffer-string))))
+            ;; A popup came: nothing laid out.
+            (agent-workspace--resized-h (selected-frame))
+            (should (= (agent-workspace-test-app--relayouts) 0)))
+          (execute-kbd-macro "q")
+          (should-not (get-buffer-window " *transient*"))
+          (should (eq (window-buffer (selected-window)) buffer))
+          ;; Gone: the app laid out as before, once.
+          (agent-workspace--resized-h (selected-frame))
+          (should (= (agent-workspace-test-app--relayouts) 1))
+          (should (equal (agent-workspace-test-app--windows) laid-out)))
+        ;; In the minimap, its d: its lane's changes.
+        (cl-letf (((symbol-function 'agent-workspace-minimap-diff) (lambda () (interactive) (cl-incf diffs)))
+                  ((symbol-function 'agent-workspace-review-here) (lambda () (interactive) (error "The bar's d"))))
+          (execute-kbd-macro "?d"))
+        (should (= diffs 1))
+        (should (eq (window-buffer (selected-window)) (agent-workspace--minimap-buffer project)))))))
 
 (ert-deftest agent-workspace-app/a-drag-or-a-resize-laid-out-once-at-its-end ()
   "A border dragged (20 moves) or the frame widened (8 steps): one layout,

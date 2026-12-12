@@ -64,7 +64,8 @@
   (require 'agent-workspace-sidebar)
   (require 'agent-workspace-loops)
   (require 'agent-workspace-saved)
-  (require 'agent-workspace-keys))
+  (require 'agent-workspace-keys)
+  (require 'agent-workspace-menu))
 
 (provide 'agent-workspace-parts)
 

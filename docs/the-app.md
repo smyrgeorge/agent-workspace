@@ -136,10 +136,27 @@ agent's canvas have keys of their own only.
 | `E` | anywhere | The events waiting, in the room's place: reorder, drop, send now, turn a source off |
 | `gr` / `gR` | anywhere | Lay the app out again / read `crew.json` again |
 | `q` / `Q` | anywhere | Leave / close |
-| `?` | anywhere | The keys of where you are (a bar, the issues, the minimap, the room, the branches, the inbox), then the app's |
+| `?` | anywhere | [A menu of the keys of where you are](#the-keys-menu), a key in it running its command |
 
 "Anywhere" is the issues, the bars, the minimap and the branches' view. The agent a key acts on is the one you're on:
 the issue's, the bar's, the lane's, the branch's, else the selected one.
+
+### The keys' menu
+
+`?` opens a menu of the keys of where you are (the issues, a bar, the minimap, the room, the branches, the events, an
+agent's session after your prefix), as magit's menus: across the bottom of the app's frame, its full width, in columns.
+
+| Column | Its keys |
+|---|---|
+| Here | The view's own: `j` / `k`, `RET`, `TAB`, `t`, `gr` in the issues; `j` / `k`, `RET`, `o`, `d` in the minimap |
+| The agent | `i`, `r`, `Z`, `K`, `X`, `e`, `d`, `M`, `I`, `L`, `v`, `V`, `#` |
+| Hands | `a`, `A` |
+| The app | `c`, `b`, `1` / `2`, `m`, `f`, `P`, `E`, `T`, `gr`, `gR`, `q`, `Q` |
+
+A key in it does what it does there, on the issue or agent you're on. `q`, `?` or `C-g` close it; `q` again then does
+what `q` does there (leave the app, the stage again in the branches). Its keys are read from the view's own: a key you
+bind there shows, one the view hasn't doesn't, nor one that's off (`P` and `E` without the inbox, `T` while agents
+don't talk). Other menus (magit's) open where `transient-display-buffer-action` puts them.
 
 ### In an agent's session
 

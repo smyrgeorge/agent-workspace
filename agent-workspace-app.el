@@ -1374,72 +1374,78 @@ its agent selected, the cursor on what it asks."
 
 
 ;; THE KEYS (?)
-;; ? lists the keys of the view it's pressed in first (the bars, the issues,
-;; the minimap, the room, the branches, the inbox: its own map's), then the
-;; app's keys that view has and doesn't bind to something else: two lines.
-;; The keys are read from the view's map, so a key bound elsewhere shows,
-;; and one a view lacks isn't listed; each command once, its keys joined
-;; (j/k), named as below. What's off stays out: P and E without the inbox,
-;; T while agents don't talk.
+;; ? opens a menu of the keys of the view it's pressed in (the bars, the
+;; issues, the minimap, the room, the branches, the inbox: its own map's),
+;; grouped: the view's own, then the app's it has and doesn't bind to
+;; something else (menu.el).  The keys are read from the view's map, so a
+;; key bound elsewhere shows, and one a view lacks isn't listed; each
+;; command once, its keys joined (j/k), named as below.  What's off stays
+;; out: P and E without the inbox, T while agents don't talk.
 (defconst agent-workspace--help-labels
-  '(((agent-workspace-next agent-workspace-previous) . "next / previous agent")
-    (agent-workspace-go . "its pane")
-    (agent-workspace-toggle . "open / fold")
-    ((agent-workspace-issue-next agent-workspace-issue-previous) . "next / previous issue")
-    (agent-workspace-issue-open . "its agent's pane, or the issue")
-    (agent-workspace-issue-fold . "fold / open a section")
-    (agent-workspace-issue-give . "give it to an agent")
-    (agent-workspace-issues-refresh . "refresh")
-    ((agent-workspace-minimap-next agent-workspace-minimap-previous) . "next / previous agent")
-    (agent-workspace-minimap-select . "select its agent")
-    (agent-workspace-minimap-open . "the file it's in")
-    (agent-workspace-minimap-diff . "its changes (on a ⚠, both agents')")
-    ((agent-workspace-branches-next agent-workspace-branches-previous) . "next / previous branch")
-    (agent-workspace-branches-commits . "its commits")
-    (agent-workspace-branches-review . "its changes")
-    (agent-workspace-branches-merge . "merge it")
-    (agent-workspace-branches-delete . "delete it")
-    (agent-workspace-branches-refresh . "refresh")
-    (agent-workspace-branches-quit . "the stage again")
-    (agent-workspace-room-open . "its agent's pane")
-    (agent-workspace-room-filter . "filter: hands, its agent, all")
-    (agent-workspace-room-compose . "write")
-    (agent-workspace-room-fold . "fold a thread")
-    (agent-workspace-room-stop . "stop a thread")
-    (agent-workspace-inbox-view-send-now . "send it now")
-    (agent-workspace-inbox-view-drop . "drop it")
-    (agent-workspace-inbox-view-source-off . "its source off")
-    ((agent-workspace-inbox-view-up agent-workspace-inbox-view-down) . "move it up / down")
-    (agent-workspace-inbox-view-quit . "the room again")
-    (agent-workspace-new-here . "new agent or crew")
-    (agent-workspace-interrupt-here . "interrupt")
-    (agent-workspace-kill-here . "kill (gone home)")
-    (agent-workspace-forget-here . "forget (out of the crew)")
-    (agent-workspace-restart-here . "restart")
-    (agent-workspace-sleep-here . "sleep / wake")
-    (agent-workspace-edit . "edit")
-    (agent-workspace-review-here . "its changes")
-    (agent-workspace-merge-here . "merge")
-    (agent-workspace-branches . "branches to merge")
-    (agent-workspace-panels-here . "canvas, panels")
-    (agent-workspace-full-here . "full size")
-    (agent-workspace-issue-here . "its issue")
-    (agent-workspace-loop-here . "loop")
-    (agent-workspace-next-hand . "next hand")
-    (agent-workspace-answer . "answer it")
-    (agent-workspace-jump . "+ a letter: the agent with that initial")
-    (agent-workspace-talk . "talk to it in the room")
-    ((agent-workspace-view-stage agent-workspace-view-room) . "the stage / the room")
-    (agent-workspace-minimap-toggle . "minimap")
-    (agent-workspace-inbox-pause . "pause events")
-    (agent-workspace-inbox-view . "the events waiting")
-    (agent-workspace-talk-cycle . "may agents talk")
-    (agent-workspace-layout . "lay the app out again")
-    (agent-workspace-crew-reload . "read crew.json again")
-    (agent-workspace-leave . "leave")
-    (agent-workspace-quit . "close")
-    (agent-workspace-help . "these keys"))
-  "(COMMANDS . LABEL): how ? names a command (or a pair: their keys joined).")
+  '(("Here"
+     ((agent-workspace-next agent-workspace-previous) . "next / previous agent")
+     (agent-workspace-go . "its pane")
+     (agent-workspace-toggle . "open / fold")
+     ((agent-workspace-issue-next agent-workspace-issue-previous) . "next / previous issue")
+     (agent-workspace-issue-open . "its agent's pane, or the issue")
+     (agent-workspace-issue-fold . "fold / open a section")
+     (agent-workspace-issue-give . "give it to an agent")
+     (agent-workspace-issues-refresh . "refresh")
+     ((agent-workspace-minimap-next agent-workspace-minimap-previous) . "next / previous agent")
+     (agent-workspace-minimap-select . "select its agent")
+     (agent-workspace-minimap-open . "the file it's in")
+     (agent-workspace-minimap-diff . "its changes (on a ⚠, both agents')")
+     ((agent-workspace-branches-next agent-workspace-branches-previous) . "next / previous branch")
+     (agent-workspace-branches-commits . "its commits")
+     (agent-workspace-branches-review . "its changes")
+     (agent-workspace-branches-merge . "merge it")
+     (agent-workspace-branches-delete . "delete it")
+     (agent-workspace-branches-refresh . "refresh")
+     (agent-workspace-branches-quit . "the stage again")
+     (agent-workspace-room-open . "its agent's pane")
+     (agent-workspace-room-filter . "filter: hands, its agent, all")
+     (agent-workspace-room-compose . "write")
+     (agent-workspace-room-fold . "fold a thread")
+     (agent-workspace-room-stop . "stop a thread")
+     (agent-workspace-inbox-view-send-now . "send it now")
+     (agent-workspace-inbox-view-drop . "drop it")
+     (agent-workspace-inbox-view-source-off . "its source off")
+     ((agent-workspace-inbox-view-up agent-workspace-inbox-view-down) . "move it up / down")
+     (agent-workspace-inbox-view-quit . "the room again"))
+    ("The agent"
+     (agent-workspace-interrupt-here . "interrupt")
+     (agent-workspace-restart-here . "restart")
+     (agent-workspace-sleep-here . "sleep / wake")
+     (agent-workspace-kill-here . "kill (gone home)")
+     (agent-workspace-forget-here . "forget (out of the crew)")
+     (agent-workspace-edit . "edit")
+     (agent-workspace-review-here . "its changes")
+     (agent-workspace-merge-here . "merge")
+     (agent-workspace-issue-here . "its issue")
+     (agent-workspace-loop-here . "loop")
+     (agent-workspace-panels-here . "canvas, panels")
+     (agent-workspace-full-here . "full size")
+     (agent-workspace-talk . "talk to it in the room"))
+    ("Hands"
+     (agent-workspace-next-hand . "next hand")
+     (agent-workspace-answer . "answer it"))
+    ("The app"
+     (agent-workspace-new-here . "new agent or crew")
+     (agent-workspace-branches . "branches to merge")
+     ((agent-workspace-view-stage agent-workspace-view-room) . "the stage / the room")
+     (agent-workspace-minimap-toggle . "minimap")
+     (agent-workspace-jump . "+ a letter: the agent with that initial")
+     (agent-workspace-inbox-pause . "pause events")
+     (agent-workspace-inbox-view . "the events waiting")
+     (agent-workspace-talk-cycle . "may agents talk")
+     (agent-workspace-layout . "lay the app out again")
+     (agent-workspace-crew-reload . "read crew.json again")
+     (agent-workspace-leave . "leave")
+     (agent-workspace-quit . "close")))
+  "?'s groups, in order: ((TITLE (COMMANDS . LABEL)...)...).
+How ? names a command (or a pair: their keys joined), under TITLE: Here
+the views' own commands, the others the app's (`agent-workspace-app-keys'),
+? itself left out.")
 
 (defun agent-workspace--help-off-p (command)
   "Non-nil if COMMAND is off here (see THE KEYS)."
@@ -1468,27 +1474,42 @@ the same (<down> for j, <return> for RET)."
              ;; In the order they were bound.
              (reverse (or plain keys))))))
 
-(defun agent-workspace--help-entries (map commands)
-  "MAP's keys for COMMANDS.
+(defun agent-workspace--help-row (map commands label)
+  "MAP's row for COMMANDS (a command, or a pair) and their LABEL:
+\(KEYS LABEL), KEYS ((KEY . COMMAND)...), one command's keys (RET/l/o) or
+a pair's first of each (j/k); nil if MAP lacks one, or it's off."
+  (let ((commands (ensure-list commands)))
+    (when-let* (((not (seq-some #'agent-workspace--help-off-p commands)))
+                (keys (if (cdr commands)
+                          (mapcar (lambda (command)
+                                    (when-let* ((key (car (agent-workspace--help-keys command map))))
+                                      (cons key command)))
+                                  commands)
+                        (mapcar (lambda (key) (cons key (car commands)))
+                                (agent-workspace--help-keys (car commands) map))))
+                ((seq-every-p #'identity keys)))
+      (list keys label))))
 
-MAP's keys for COMMANDS (a list; nil: those not in
-`agent-workspace-app-keys'), as \"KEYS LABEL\", in the labels' order."
+(defun agent-workspace--help-groups (map)
+  "MAP's keys, grouped as ? shows them: ((TITLE ROW...)...).
+A ROW is (KEYS LABEL) (see `agent-workspace--help-row'); a group without
+one left out.  In the issue list:
+  ((\"Here\" (((\"j\" . NEXT) (\"k\" . PREVIOUS)) \"next / previous issue\")
+           (((\"RET\" . OPEN) (\"l\" . OPEN) (\"o\" . OPEN))
+            \"its agent's pane, or the issue\")
+           ...)
+   (\"The agent\" (((\"i\" . INTERRUPT)) \"interrupt\") ...)
+   ...)
+NEXT `agent-workspace-issue-next', PREVIOUS
+`agent-workspace-issue-previous', OPEN `agent-workspace-issue-open',
+INTERRUPT `agent-workspace-interrupt-here'."
   (delq nil
-        (mapcar
-         (pcase-lambda (`(,which . ,label))
-           (let ((which (ensure-list which)))
-             (when (and (if commands
-                            (seq-some (lambda (command) (memq command commands)) which)
-                          (not (seq-some (lambda (command) (memq command (agent-workspace-app-commands))) which)))
-                        (not (seq-some #'agent-workspace--help-off-p which)))
-               ;; One command: all its keys (RET/l/o); a pair: the first
-               ;; of each (j/k).
-               (let ((keys (if (cdr which)
-                               (mapcar (lambda (command) (car (agent-workspace--help-keys command map))) which)
-                             (agent-workspace--help-keys (car which) map))))
-                 (when (and keys (seq-every-p #'identity keys))
-                   (format "%s %s" (string-join keys "/") label))))))
-         agent-workspace--help-labels)))
+        (mapcar (pcase-lambda (`(,title . ,labels))
+                  (when-let* ((rows (delq nil (mapcar (pcase-lambda (`(,commands . ,label))
+                                                        (agent-workspace--help-row map commands label))
+                                                      labels))))
+                    (cons title rows)))
+                agent-workspace--help-labels)))
 
 (defun agent-workspace--help-map ()
   "The keymap of the view ?
@@ -1496,22 +1517,6 @@ is pressed in: its major mode's, an agent's session's prefix map."
   (if (derived-mode-p 'agent-shell-mode)
       agent-workspace-session-map
     (current-local-map)))
-
-(defun agent-workspace-help-text (&optional map)
-  "The keys ?
-lists for MAP (default: the view's), two lines (see THE KEYS)."
-  (let* ((map (or map (agent-workspace--help-map)))
-         (own (agent-workspace--help-entries map nil))
-         (app (agent-workspace--help-entries map (agent-workspace-app-commands))))
-    (string-join (delq nil (list (and own (concat "Here: " (string-join own " · ")))
-                                 (and app (concat "The app: " (string-join app " · ")))))
-                 "\n")))
-
-(defun agent-workspace-help ()
-  "?: the keys of the view it's pressed in, then the app's (see THE KEYS)."
-  (interactive)
-  (let ((message-truncate-lines nil))
-    (message "%s" (agent-workspace-help-text))))
 
 (provide 'agent-workspace-app)
 
