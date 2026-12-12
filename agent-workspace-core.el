@@ -787,6 +787,33 @@ is still waiting on AGENT's canvas, unanswered."
        (member (cons (plist-get ask :canvas) (plist-get ask :id))
                (agent-ui-waiting (agent-workspace-agent-buffer agent)))))
 
+(defun agent-workspace--session-question (agent)
+  "AGENT's raised hand's question in its session, if it still waits.
+
+AGENT's raised hand's question in its session (agent-shell's form, an
+elicitation: Claude Code's AskUserQuestion's, an MCP server's), if it
+still waits unanswered: (STATE ELICITATION), STATE its session's
+variable `agent-shell--state', ELICITATION agent-shell's alist, as
+
+  ((:id . 4) (:message . \"Restore or rebuild?\")
+   (:fields ((:key . \"question_0\") (:type . single-select) ...) ...)
+   (:values ...) (:status . pending))
+
+Else nil: its hand down, raised for something else, or the form
+answered."
+  (when-let* (((eq (agent-workspace-agent-state agent) 'hand))
+              (ask (agent-workspace-agent-ask agent))
+              ((eq (plist-get ask :kind) 'question))
+              (id (plist-get ask :request-id))
+              (buffer (agent-workspace-agent-buffer agent))
+              ((buffer-live-p buffer))
+              ((local-variable-p 'agent-shell--state buffer)))
+    (let ((state (buffer-local-value 'agent-shell--state buffer)))
+      (when (fboundp 'agent-shell-elicitation--get)
+        (when-let* ((elicitation (agent-shell-elicitation--get state id))
+                    ((eq (alist-get :status elicitation) 'pending)))
+          (list state elicitation))))))
+
 ;; ====== EVENTS ======
 ;; agent-shell's events (session.el subscribes to them all) move an agent
 ;; from state to state.
@@ -821,7 +848,7 @@ AGENT's session emitted EVENT (agent-shell's: an alist with :event and
        ;; over at its turn-complete.
        (agent-workspace--self-turn-stop agent)
        (agent-workspace--set-state agent 'working))
-      ((or 'tool-call-update 'agent-message-chunk 'permission-response)
+      ((or 'tool-call-update 'agent-message-chunk 'permission-response 'elicitation-response)
        ;; A hand answered: back to work. Not one for a question on its
        ;; canvas: its answer is a prompt; these are a turn it started by
        ;; itself meanwhile.
@@ -852,7 +879,8 @@ AGENT's session emitted EVENT (agent-shell's: an alist with :event and
       ('elicitation-request
        (agent-workspace--self-turn-asked agent)
        (agent-workspace--raise-hand
-        agent (list :kind 'question :title (alist-get :message data))))
+        agent (list :kind 'question :title (alist-get :message data)
+                    :request-id (alist-get :request-id data))))
       ('turn-complete
        (agent-workspace--turn-over agent (equal (alist-get :stop-reason data) "cancelled")))
       ('error

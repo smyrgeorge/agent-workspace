@@ -7,7 +7,9 @@
 ;; a permission, the other a question on its Agent UI canvas; both answered
 ;; from the room's buttons (agent-shell's own pressed, the canvas's answer
 ;; given), and with A; their buttons on their bars; a hand answered elsewhere
-;; leaving the room.
+;; leaving the room. A question in a stand-in's session (agent-shell's form,
+;; as Claude Code's AskUserQuestion asks): its options the room's buttons,
+;; answered with your own words.
 
 ;;; Code:
 
@@ -280,6 +282,102 @@ too: each wraps under the room's text column, never at column 0
     (should-not (agent-workspace-hand-options ada))
     (with-current-buffer (agent-workspace--issues-buffer project)
       (should-error (agent-workspace-answer) :type 'user-error))))
+
+;; ====== A QUESTION IN ITS SESSION ======
+;; agent-shell's form (an elicitation), as Claude Code's AskUserQuestion asks
+;; through claude-agent-acp: the stand-in's "ask" (one select and its free
+;; answer), "ask two" (two). agent-shell's forms are experimental: on here.
+
+(defun agent-workspace-test-hands--answers (name)
+  "What the agent NAME's agent got for its forms: each one's result,
+\(:action ACTION :content CONTENT), in order."
+  (cl-loop for entry in (agent-workspace-test-json-lines agent-workspace-test-hands--log)
+           when (and (equal (plist-get entry :agent) name) (null (plist-get entry :method))
+                     (plist-get (plist-get entry :result) :action))
+           collect (plist-get entry :result)))
+
+(defmacro agent-workspace-test-hands--asking (name &rest body)
+  "BODY as `agent-workspace-test-hands' NAME's, agent-shell's forms on."
+  (declare (indent 1))
+  `(let ((agent-shell-elicitation--experimental-feature-enabled t))
+     (agent-workspace-test-hands ,name ,@body)))
+
+(ert-deftest agent-workspace-hands/a-question-in-its-session-from-the-room ()
+  "sam asks in its session (one select and its free answer): its options
+are its hand's, buttons in the room; Rebuild pressed, the form is
+answered with it alone, sam works at once, then goes on; the room says
+what you picked (doom-pbk.199: Go to it only)."
+  (agent-workspace-test-hands--asking "session-question"
+    (agent-workspace-send sam "ask" :submit t)
+    (should (agent-workspace-test-hands--wait (lambda () (eq (agent-workspace-agent-state sam) 'hand))))
+    (should (equal (mapcar #'car (agent-workspace-hand-options sam)) '("Restore" "Rebuild")))
+    (let ((feed (agent-workspace-test-hands--feed project)))
+      (should (string-search "asks: Restore or rebuild?" feed))
+      (should (string-search "[Restore] [Rebuild]" feed)))
+    (agent-workspace-test-hands--press project "Rebuild")
+    (should (eq (agent-workspace-agent-state sam) 'working))
+    (should (agent-workspace-test-hands--wait (lambda () (agent-workspace-test-hands--answers "sam"))))
+    (should (equal (agent-workspace-test-hands--answers "sam")
+                   '((:action "accept" :content (:question_0 "Rebuild")))))
+    (should (agent-workspace-test-hands--wait (lambda () (memq (agent-workspace-agent-state sam) '(done desk)))))
+    (let ((feed (agent-workspace-test-hands--feed project)))
+      (should (string-search "→ Rebuild (you)" feed))
+      (should-not (string-search "[Restore]" feed)))))
+
+(ert-deftest agent-workspace-hands/a-question-in-its-session-answered-with-text ()
+  "sam's question in its session answered with your words: its free answer
+alone (the select's pick, Restore at first, cleared), sam goes on, the
+room says it.  What can't be answered so is a user error, nothing
+answered: no hand, a permission, blank text, a hand no longer the one
+named, two questions (Go to it)."
+  (agent-workspace-test-hands--asking "session-text"
+    (should-error (agent-workspace-hand-answer-text sam "Rebase first") :type 'user-error)
+    (agent-workspace-send ada "permission please" :submit t)
+    (agent-workspace-send sam "ask" :submit t)
+    (should (agent-workspace-test-hands--wait (lambda () (and (eq (agent-workspace-agent-state ada) 'hand)
+                                                             (eq (agent-workspace-agent-state sam) 'hand)))))
+    (should (string-search "ada asks nothing a text answers"
+                           (cadr (should-error (agent-workspace-hand-answer-text ada "yes") :type 'user-error))))
+    (should (eq (agent-workspace-agent-state ada) 'hand))
+    (should-error (agent-workspace-hand-answer-text sam " \n ") :type 'user-error)
+    (should-error (agent-workspace-hand-answer-text sam "Rebase first" "another hand's") :type 'user-error)
+    (should (eq (agent-workspace-agent-state sam) 'hand))
+    (should-not (agent-workspace-test-hands--answers "sam"))
+    (agent-workspace-hand-answer-text sam "Neither: rebase it first"
+                                      (agent-workspace--ask-key (agent-workspace-agent-ask sam)))
+    (should (agent-workspace-test-hands--wait (lambda () (agent-workspace-test-hands--answers "sam"))))
+    (should (equal (agent-workspace-test-hands--answers "sam")
+                   '((:action "accept" :content (:question_0_custom "Neither: rebase it first")))))
+    (should (agent-workspace-test-hands--wait (lambda () (memq (agent-workspace-agent-state sam) '(done desk)))))
+    (should (string-search "→ Neither: rebase it first (you)" (agent-workspace-test-hands--feed project)))
+    ;; Two questions: Go to it, and no text.
+    (agent-workspace-send sam "ask two" :submit t)
+    (should (agent-workspace-test-hands--wait (lambda () (eq (agent-workspace-agent-state sam) 'hand))))
+    (should (equal (mapcar #'car (agent-workspace-hand-options sam)) '("Go to it")))
+    (should-error (agent-workspace-hand-answer-text sam "main") :type 'user-error)
+    (should (eq (agent-workspace-agent-state sam) 'hand))
+    (should (= (length (agent-workspace-test-hands--answers "sam")) 1))))
+
+(ert-deftest agent-workspace-hands/A-takes-your-own-answer ()
+  "A on a question in its session with a free answer: its options offered,
+your own taken too, as its free answer."
+  (agent-workspace-test-hands--asking "session-A"
+    (agent-workspace-send sam "ask" :submit t)
+    (should (agent-workspace-test-hands--wait (lambda () (eq (agent-workspace-agent-state sam) 'hand))))
+    (agent-workspace-select sam)
+    (let (offered)
+      (cl-letf (((symbol-function 'completing-read)
+                 (lambda (prompt options _predicate require &rest _)
+                   (setq offered (list prompt options require))
+                   "Restore, then rebuild")))
+        (with-current-buffer (agent-workspace--issues-buffer project)
+          (agent-workspace-answer)))
+      (should (string-search "(or your own answer)" (nth 0 offered)))
+      (should (equal (nth 1 offered) '("Restore" "Rebuild")))
+      (should-not (nth 2 offered)))
+    (should (agent-workspace-test-hands--wait (lambda () (agent-workspace-test-hands--answers "sam"))))
+    (should (equal (agent-workspace-test-hands--answers "sam")
+                   '((:action "accept" :content (:question_0_custom "Restore, then rebuild")))))))
 
 ;; ====== IN A TURN IT STARTS BY ITSELF ======
 

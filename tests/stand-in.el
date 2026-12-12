@@ -15,6 +15,11 @@
 ;;   "permission"  asks to run a tool (a permission request), runs it once
 ;;                 answered, ends its turn
 ;;   "Look into"   (at its start) the same: asks to run npm install
+;;   "ask"         (at its start) asks a question in its session, as Claude
+;;                 Code's AskUserQuestion does through claude-agent-acp (its
+;;                 tool call, then a form: one select, Restore or Rebuild, and
+;;                 its free answer); answered, says what it got
+;;                 ("answered: {...}"), ends its turn; "ask two": two questions
 ;;   "Work on ID: close..."  (an issue whose title starts with close, as a
 ;;                 loop gives one) closes ID with bd (as its BEADS_ACTOR, in
 ;;                 its BEADS_DIR), says so, ends its turn
@@ -57,6 +62,48 @@
 (defvar mock-acp--asking nil "Our permission request's id and the prompt's: (OURS . PROMPT).")
 (defvar mock-acp--next-id 1000 "The next id of a request of ours.")
 (defvar mock-acp--writing nil "Our file write request's id and the prompt's: (OURS . PROMPT).")
+(defvar mock-acp--eliciting nil "Our question's (a form's) request id and the prompt's: (OURS . PROMPT).")
+
+(defun mock-acp--questions (count)
+  "COUNT questions, as AskUserQuestion's input: (QUESTION...), each a plist."
+  (butlast (list '(:question "Restore or rebuild?" :header "Next" :multiSelect :false
+                   :options [(:label "Restore" :description "From the backup")
+                             (:label "Rebuild" :description "From scratch")])
+                 '(:question "Which branch?" :header "Branch" :multiSelect :false
+                   :options [(:label "main") (:label "next")]))
+           (- 2 count)))
+
+(defun mock-acp--ask (session id count)
+  "Ask COUNT questions in SESSION, prompt ID's turn waiting on the answer:
+as claude-agent-acp does, the tool call first (its input the questions),
+then a form, each question a select (question_N: its options' labels)
+and its free answer (question_N_custom), none required."
+  (let ((questions (mock-acp--questions count))
+        (ours (cl-incf mock-acp--next-id))
+        (properties nil))
+    (mock-acp--update session `(:sessionUpdate "tool_call" :toolCallId "q1" :title "AskUserQuestion"
+                                :kind "other" :status "pending"
+                                :rawInput (:questions ,(vconcat questions))))
+    (cl-loop for question in questions for index from 0
+             do (setq properties
+                      (append properties
+                              (list (intern (format ":question_%d" index))
+                                    `(:type "string" :title ,(plist-get question :header)
+                                      ,@(when (> count 1) (list :description (plist-get question :question)))
+                                      :oneOf ,(vconcat (mapcar (lambda (option)
+                                                                 `(:const ,(plist-get option :label)
+                                                                   :title ,(plist-get option :label)))
+                                                               (plist-get question :options))))
+                                    (intern (format ":question_%d_custom" index))
+                                    '(:type "string" :title "Other"
+                                      :description "Type your own answer, or add a note to the option you chose above (optional).")))))
+    (setq mock-acp--eliciting (cons ours id))
+    (mock-acp--send
+     `(:jsonrpc "2.0" :id ,ours :method "elicitation/create"
+       :params (:sessionId ,session :mode "form" :toolCallId "q1"
+                :message ,(if (= count 1) (plist-get (car questions) :question)
+                            "Please answer the following questions.")
+                :requestedSchema (:type "object" :properties ,properties))))))
 
 (defun mock-acp--send (object)
   "Write OBJECT as a JSON line."
@@ -144,6 +191,8 @@ batch (the stand-in would exit)."
                                       :kind "edit" :status "in_progress" :locations [(:path ,file :line 12)]))))
       (mock-acp--say session "On it: reading the code first, then the tests.")
       (setq mock-acp--holding id))
+     ((string-match-p "\\`ask two" text) (mock-acp--ask session id 2))
+     ((string-match-p "\\`ask" text) (mock-acp--ask session id 1))
      ((or (string-match-p "permission" text) (string-match-p "\\`Look into" text))
       (mock-acp--update session '(:sessionUpdate "tool_call" :toolCallId "t1"
                                   :title "npm install" :kind "execute" :status "pending"))
@@ -281,6 +330,18 @@ only), EFFORT its effort now."
            (mock-acp--update "mock-session" '(:sessionUpdate "tool_call_update" :toolCallId "e1"
                                               :status "completed"))
            (mock-acp--result prompt '(:stopReason "end_turn"))))
+       ;; A response to our question: what it got said, the turn ends
+       ;; (cancelled: interrupted).
+       (when (and mock-acp--eliciting (equal id (car mock-acp--eliciting)))
+         (let ((prompt (cdr mock-acp--eliciting))
+               (result (gethash "result" message)))
+           (setq mock-acp--eliciting nil)
+           (mock-acp--update "mock-session" '(:sessionUpdate "tool_call_update" :toolCallId "q1"
+                                              :status "completed"))
+           (mock-acp--say "mock-session" (format "answered: %s" (json-serialize result)))
+           (mock-acp--result prompt (list :stopReason (if (equal (gethash "action" result) "cancel")
+                                                          "cancelled"
+                                                        "end_turn")))))
        ;; A response to our permission request: the tool runs, the turn ends.
        (when (and mock-acp--asking (equal id (car mock-acp--asking)))
          (let ((prompt (cdr mock-acp--asking)))

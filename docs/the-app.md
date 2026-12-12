@@ -328,7 +328,12 @@ the room, on its agent's bar and on its pane's header line.
 
 - A permission's options are agent-shell's own: Allow, Always allow, Reject. They're pressed as they are.
 - A question on the agent's canvas (a choice) has its options, answered as its canvas's own Answer button does.
-- Anything else has "Go to it", which opens the agent's pane at the question: its view, with the cursor on it.
+- A question in the agent's session (agent-shell's form, as Claude Code's AskUserQuestion asks), one question with
+  one answer to pick, has its options. A button picks it and submits the form, as its own Submit does.
+- Such a question with a free answer (its "Other") takes your own words too: type them at `A`'s prompt, or call
+  `agent-workspace-hand-answer-text` ([Lisp](lisp.md#raised-hands)).
+- Anything else (several questions, a field to fill) has "Go to it", which opens the agent's pane at the question: its
+  view, with the cursor on it.
 - When you answer from the room, it says what you picked: "→ Allow (you)".
 - A hand answered in its session leaves the room.
 

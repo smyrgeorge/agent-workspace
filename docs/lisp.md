@@ -103,10 +103,14 @@ raised), `done`, `waiting` (on its background work), `nap` (napping), `stuck`, `
 |---|---|
 | `(agent-workspace-hand-options AGENT)` | Its raised hand's options: `((LABEL . PRESS)...)`, PRESS a function of no argument answering it so; nil if its hand isn't raised. |
 | `(agent-workspace-hand-answer AGENT LABEL &optional KEY)` | Answers its raised hand with its option LABEL, said in the room. KEY: only if it's still that hand, else a user error. |
+| `(agent-workspace-hand-answer-text AGENT TEXT &optional KEY)` | Answers its question in its session with TEXT, as its free answer (its "Other"), submitted and said in the room. A user error, nothing answered, if it takes none: a permission, a question on its canvas, several questions, a select with no free answer. |
 
 ```elisp
 ;; Allow what sam asks, from anywhere.
 (agent-workspace-hand-answer (agent-workspace-agent "sam") "Allow")
+
+;; Answer ada's question (Claude Code's AskUserQuestion) in your own words.
+(agent-workspace-hand-answer-text (agent-workspace-agent "ada") "Neither: rebase it first")
 ```
 
 ## Branches
