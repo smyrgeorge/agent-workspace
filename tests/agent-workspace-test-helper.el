@@ -8,7 +8,8 @@
 ;; user's Emacs directory, nor to their git config), and the tools the
 ;; tests share: one window on *scratch* before and after a test, waits
 ;; with timers and processes running, throwaway git and Beads projects (bd
-;; init, copied from a template made once a run), the four first starter
+;; init, copied from a template made once a run), a stand-in bd answering at
+;; once (tests/stand-in-bd.pl), the four first starter
 ;; roles and two crews of them (fixtures/: so a starter added doesn't
 ;; change what the tests of how roles are listed expect), and a stand-in
 ;; agent (tests/stand-in.el, agent-shell's mock agent kind running it).
@@ -264,6 +265,51 @@ made in a template folder, the first time this process asked for ARGS."
     (let ((default-directory dir))
       (agent-workspace-test--call "git" "config" "core.hooksPath"
                                   (expand-file-name ".beads/hooks" (file-truename dir))))))
+
+;; ====== A STAND-IN BD ======
+;; tests/stand-in-bd.pl: bd's commands the agent workspace runs, answered at
+;; once (Perl: started in a few milliseconds, where bd takes most of a
+;; second), from a JSON file in the project's .beads.  For the tests of what
+;; the agent workspace does with bd's answers; a few stay on the real bd,
+;; end to end.
+
+(defconst agent-workspace-test-stand-in-bd (expand-file-name "stand-in-bd.pl" agent-workspace-test-dir)
+  "The stand-in bd.")
+
+(defvar agent-workspace-test--stand-in-bd-bin nil
+  "A folder with the stand-in bd as bd, made once a run.")
+
+(defun agent-workspace-test-stand-in-bd-bin ()
+  "A folder whose bd is the stand-in bd: its folder's name."
+  (or agent-workspace-test--stand-in-bd-bin
+      (let* ((bin (file-name-as-directory (agent-workspace-test-tmp-file "stand-in-bd/")))
+             (bd (expand-file-name "bd" bin)))
+        (make-directory bin t)
+        (with-temp-file bd
+          (insert "#!/bin/sh\nexec perl " (shell-quote-argument agent-workspace-test-stand-in-bd) " \"$@\"\n"))
+        (set-file-modes bd #o755)
+        (setq agent-workspace-test--stand-in-bd-bin bin))))
+
+(defmacro agent-workspace-test-with-stand-in-bd (&rest body)
+  "BODY with the stand-in bd as bd, Emacs's and its processes'
+\(`exec-path' and PATH: a stand-in agent's bd too); skipped without perl."
+  (declare (indent 0))
+  `(progn
+     (skip-unless (executable-find "perl"))
+     (let ((exec-path (cons (agent-workspace-test-stand-in-bd-bin) exec-path))
+           (process-environment (cons (concat "PATH=" (agent-workspace-test-stand-in-bd-bin)
+                                              path-separator (getenv "PATH"))
+                                      process-environment)))
+       ,@body)))
+
+(defun agent-workspace-test-stand-in-bd-init ()
+  "`default-directory', a git repository, its issues the stand-in bd's:
+a .beads folder, out of git (so not in its worktrees: bd there finds
+this one, as the real bd does)."
+  (make-directory ".beads" t)
+  (let ((exclude (expand-file-name ".git/info/exclude")))
+    (make-directory (file-name-directory exclude) t)
+    (write-region ".beads/\n" nil exclude t 'silent)))
 
 ;; ====== THE FOUR FIRST STARTERS ======
 ;; The four first starters alone (builder, investigator, reviewer, scribe, as

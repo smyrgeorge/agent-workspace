@@ -208,7 +208,7 @@ ran a command by its processes, not by what its shell says. The crew is saved pe
 make deps        # clone the dependencies into .deps/
 make compile     # byte-compile, warnings as errors
 make lint        # package-lint and checkdoc
-make test        # the unit tests, in emacs -Q (git and bd on PATH; without bd, those that need it are skipped)
+make test        # the unit tests, in emacs -Q (git, bd and perl on PATH; without bd, those needing it are skipped)
 make AGENT_UI=~/dev/agent-ui test   # against a working copy of Agent UI
 make melpazoid   # the checks MELPA's reviewers run (scripts/melpazoid.sh: Docker; Agent UI installed first)
 scripts/release.sh   # a release: agent-workspace.el's version tagged (vX.Y.Z) and pushed, checked first

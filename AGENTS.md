@@ -26,10 +26,10 @@ and testing. Please adhere to these guidelines.
 In short, before a change is done:
 
 - `make deps` once, then `make compile` (each file in an Emacs of its own, warnings are errors, the tests' too),
-  `make lint` (package-lint and checkdoc) and `make test` all pass. The tests need `git` and Beads' `bd` on the `PATH`.
-  CI runs them on Emacs 29.1, 30.2, 31.1 and a snapshot, against Agent UI's and agent-shell's latest commits, so use
-  nothing newer than Emacs 29.1 without a fallback. `make AGENT_UI=~/dev/agent-ui test` runs them against a working
-  copy of Agent UI.
+  `make lint` (package-lint and checkdoc) and `make test` all pass. The tests need `git`, Beads' `bd` and `perl` on the
+  `PATH`. CI runs them on Emacs 29.1, 30.2, 31.1 and a snapshot, against Agent UI's and agent-shell's latest commits,
+  so use nothing newer than Emacs 29.1 without a fallback. `make AGENT_UI=~/dev/agent-ui test` runs them against a
+  working copy of Agent UI.
 - The change comes with tests (`tests/agent-workspace-FILE-tests.el`). A fix comes with a test that fails without it.
 - Tests run with `make test`, in `emacs -Q --batch`. Don't load the test files into a running Emacs: the test helper
   points `user-emacs-directory` at a temp folder, empties git's global config and turns file watches off.

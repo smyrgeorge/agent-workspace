@@ -12,9 +12,10 @@
 ;; changes, by the same watch. Stand-in agents
 ;; (tests/stand-in.el: "Work on ID: close..." closes it with
 ;; bd, "Work on ID: fail..." fails, else holds) on throwaway git repositories
-;; whose issues bd tracks (skipped without bd). Batch Emacs gets no file-notify
-;; events: a change to .beads is the watch's callback, called.
-;; run.sh: split 3 (~110 s alone: a stand-in session and bd for each issue taken).
+;; whose issues the stand-in bd keeps (tests/stand-in-bd.pl: answered at
+;; once); a few on the real bd, end to end (taking issues, two never taking
+;; the same one, a slow bd; skipped without bd). Batch Emacs gets no
+;; file-notify events: a change to .beads is the watch's callback, called.
 
 ;;; Code:
 
@@ -28,8 +29,9 @@
 (defvar agent-workspace-test-loops--log nil "The stand-in's log file, this test's.")
 
 (defvar agent-workspace-test-loops--template nil
-  "A git repository with a commit whose issues bd tracks (none yet), made
-once: each test's project is a copy (bd init takes seconds).")
+  "A git repository with a commit whose issues the real bd tracks (none
+yet), made once: each project on the real bd is a copy (bd init takes
+seconds).")
 
 (defun agent-workspace-test-loops--run (program &rest args)
   "PROGRAM run with ARGS in `default-directory': its output, an error if it
@@ -52,11 +54,12 @@ as a test user (`agent-workspace-test-git-user': bd init's own commit too)."
   (agent-workspace-test-loops--run "git" "add" "README")
   (agent-workspace-test-loops--run "git" "commit" "-q" "-m" "first"))
 
-(defun agent-workspace-test-loops--project (name &optional no-beads)
-  "A project NAME in the temp folder, a copy of the template: a git
-repository with a commit, its issues tracked by bd (NO-BEADS: not). Its
+(defun agent-workspace-test-loops--project (name &optional bd)
+  "A project NAME in the temp folder, a git repository with a commit, its
+issues the stand-in bd's (`agent-workspace-test-with-stand-in-bd'); BD
+`real': the real bd's (a copy of the template); `none': not Beads'. Its
 folder."
-  (unless (or no-beads agent-workspace-test-loops--template)
+  (when (and (eq bd 'real) (not agent-workspace-test-loops--template))
     (let ((dir (file-name-as-directory (expand-file-name "awl/template" agent-workspace-test-tmp))))
       (when (file-exists-p dir) (delete-directory dir t))
       (make-directory dir t)
@@ -68,10 +71,12 @@ folder."
   (let ((dir (file-name-as-directory (expand-file-name (concat "awl/" name) agent-workspace-test-tmp))))
     (when (file-exists-p dir) (delete-directory dir t))
     (make-directory (file-name-directory (directory-file-name dir)) t)
-    (if no-beads
-        (let ((default-directory (progn (make-directory dir t) dir)))
-          (agent-workspace-test-loops--repository))
-      (copy-directory agent-workspace-test-loops--template dir nil t t))
+    (if (eq bd 'real)
+        (copy-directory agent-workspace-test-loops--template dir nil t t)
+      (let ((default-directory (progn (make-directory dir t) dir)))
+        (agent-workspace-test-loops--repository)
+        (unless (eq bd 'none)
+          (agent-workspace-test-stand-in-bd-init))))
     (file-name-as-directory (file-truename dir))))
 
 (defun agent-workspace-test-loops--issue (project title label priority &optional type)
@@ -90,25 +95,28 @@ folder."
                                                :object-type 'alist :array-type 'list)))))
 
 (defmacro agent-workspace-test-loops--with-crew (name &rest body)
-  "BODY in a new project NAME whose issues bd tracks (`project'; skipped
-without bd), its crew closed after, the stand-in's log fresh; a failure tried
-again at once; no look every few minutes. A new agent doesn't loop: L (its
-`agent-workspace-loop-set') turns it on, as each test says; the default,
-looping from the start, has its own tests (`agent-workspace-loop' t)."
+  "BODY in a new project NAME (`project') whose issues the stand-in bd keeps
+\(BODY starting with :real-bd: the real bd's, end to end; skipped without
+it), its crew closed after, the stand-in's log fresh; a failure tried again
+at once; no look every few minutes; a look 0.2 s after .beads changed. A
+new agent doesn't loop: L (its `agent-workspace-loop-set') turns it on, as
+each test says; the default, looping from the start, has its own tests
+\(`agent-workspace-loop' t)."
   (declare (indent 1))
-  `(progn
-     (skip-unless (executable-find "bd"))
-     (agent-workspace-test-with-reset
-       (let* ((project (agent-workspace-test-loops--project ,name))
-              (default-directory project)
-              (agent-workspace-test-loops--log (expand-file-name (concat "awl/" ,name ".log") agent-workspace-test-tmp))
-              (process-environment (cons (concat "MOCK_ACP_LOG=" agent-workspace-test-loops--log) process-environment))
-              (agent-workspace-loop nil)
-              (agent-workspace-loop-retry 0.2)
-              (agent-workspace-loop-check nil))
-         (ignore-errors (delete-file agent-workspace-test-loops--log))
-         (unwind-protect (progn ,@body)
-           (agent-workspace-close-all))))))
+  (let ((real (eq (car body) :real-bd)))
+    `(,@(if real '(progn (skip-unless (executable-find "bd"))) '(agent-workspace-test-with-stand-in-bd))
+      (agent-workspace-test-with-reset
+        (let* ((project (agent-workspace-test-loops--project ,name ',(and real 'real)))
+               (default-directory project)
+               (agent-workspace-test-loops--log (expand-file-name (concat "awl/" ,name ".log") agent-workspace-test-tmp))
+               (process-environment (cons (concat "MOCK_ACP_LOG=" agent-workspace-test-loops--log) process-environment))
+               (agent-workspace-loop nil)
+               (agent-workspace-loop-retry 0.2)
+               (agent-workspace-loop-check nil)
+               (agent-workspace--loop-debounce 0.2))
+          (ignore-errors (delete-file agent-workspace-test-loops--log))
+          (unwind-protect (progn ,@(if real (cdr body) body))
+            (agent-workspace-close-all)))))))
 
 (defun agent-workspace-test-loops--wait (predicate &optional timeout)
   "Wait until PREDICATE returns non-nil, TIMEOUT seconds at most (default
@@ -123,6 +131,14 @@ looping from the start, has its own tests (`agent-workspace-loop' t)."
   "SECONDS of processes and timers running."
   (agent-workspace-test-loops--wait #'ignore seconds))
 
+(defun agent-workspace-test-loops--changed (project &rest agents)
+  "PROJECT's .beads changed (the watch's callback, called), and the look it
+brings over: its timer run, AGENTS' bd commands answered."
+  (agent-workspace--loop-changed project)
+  (let ((timer (plist-get (gethash project agent-workspace--loop-watches) :soon)))
+    (should (agent-workspace-test-loops--wait (lambda () (not (memq timer timer-list))) 20)))
+  (mapc #'agent-workspace-test-loops--quiet agents))
+
 (defun agent-workspace-test-loops--create (name)
   "A builder NAME (the stand-in), at the desk."
   (let ((agent (agent-workspace-create :role "builder" :name name :kind 'mock)))
@@ -132,6 +148,15 @@ looping from the start, has its own tests (`agent-workspace-loop' t)."
 (defun agent-workspace-test-loops--log-entries ()
   "What the stand-in logged: a plist each."
   (agent-workspace-test-json-lines agent-workspace-test-loops--log))
+
+(defun agent-workspace-test-loops--closed (project id)
+  "Wait for the stand-in agent given issue ID to say it closed it (its log,
+not bd asked again and again: the real bd, slow, would keep Emacs from
+the loop's work meanwhile), 60 seconds at most: ID's status in PROJECT."
+  (agent-workspace-test-loops--wait
+   (lambda () (seq-find (lambda (entry) (equal (plist-get entry :closed) id))
+                        (agent-workspace-test-loops--log-entries))))
+  (agent-workspace-test-loops--status project id))
 
 (defun agent-workspace-test-loops--prompts (name)
   "The prompts the agent NAME got, in order."
@@ -230,7 +255,7 @@ none either: its loop refused, saying why. Turned on and off, said in the
 room; off, a napping agent is at the desk."
   (agent-workspace-test-with-reset
     (let* ((agent-workspace--crews (make-hash-table :test #'equal))
-           (project (agent-workspace-test-loops--project "refused" t))
+           (project (agent-workspace-test-loops--project "refused" 'none))
            (scribe (agent-workspace--make-agent :name "sam" :role "scribe" :state 'desk :project project))
            (builder (agent-workspace--make-agent :name "ada" :role "builder" :state 'nap :project project)))
       (puthash project (list scribe builder) agent-workspace--crews)
@@ -256,7 +281,7 @@ first, each claimed as itself and given in a fresh session (the first in the
 one it had, no turn yet), closes them; none left, it naps, said once, and
 notified once. A look that finds nothing says nothing. A new issue: it
 wakes, takes it, and naps again."
-  (agent-workspace-test-loops--with-crew "three"
+  (agent-workspace-test-loops--with-crew "three" :real-bd
     (let* ((one (agent-workspace-test-loops--issue project "close: one" "build" 2))
            (two (agent-workspace-test-loops--issue project "close: two" "build" 1))
            (three (agent-workspace-test-loops--issue project "close: three" "build" 2))
@@ -298,7 +323,7 @@ wakes, takes it, and naps again."
       ;; A new one: its .beads changed, it wakes and takes it.
       (let ((four (agent-workspace-test-loops--issue project "close: four" "build" 2)))
         (agent-workspace--loop-changed root)
-        (should (agent-workspace-test-loops--wait (lambda () (equal (agent-workspace-test-loops--status project four) "closed")) 60))
+        (should (equal (agent-workspace-test-loops--closed project four) "closed"))
         (should (member (cons "issue" (format "woke up, took %s: close: four" four))
                         (agent-workspace-test-loops--room project "ada")))
         (agent-workspace-test-loops--all-in (list ada) 'nap)
@@ -310,7 +335,7 @@ wakes, takes it, and naps again."
   "Two looping builders on five ready issues: each issue claimed by one of
 them only, all closed; then one issue for both, napping: one takes it, the
 other naps on, saying nothing."
-  (agent-workspace-test-loops--with-crew "two"
+  (agent-workspace-test-loops--with-crew "two" :real-bd
     (let* ((ids (mapcar (lambda (n) (agent-workspace-test-loops--issue project (format "close: %d" n) "build" 2)) '(1 2 3 4 5)))
            (ada (agent-workspace-test-loops--create "ada"))
            (ken (agent-workspace-test-loops--create "ken"))
@@ -331,7 +356,7 @@ other naps on, saying nothing."
       (let ((six (agent-workspace-test-loops--issue project "close: 6" "build" 2))
             (before (+ (length (agent-workspace-test-loops--prompts "ada")) (length (agent-workspace-test-loops--prompts "ken")))))
         (agent-workspace--loop-changed root)
-        (should (agent-workspace-test-loops--wait (lambda () (equal (agent-workspace-test-loops--status project six) "closed"))))
+        (should (equal (agent-workspace-test-loops--closed project six) "closed"))
         (agent-workspace-test-loops--all-in (list ada ken) 'nap)
         (agent-workspace-test-loops--quiet ada)
         (agent-workspace-test-loops--quiet ken)
@@ -371,11 +396,11 @@ the next."
   "A napping builder wakes on its look every few minutes, or when another
 part wakes it (`agent-workspace-loop-wake'), for an issue that came."
   (agent-workspace-test-loops--with-crew "wakes"
-    (let* ((agent-workspace-loop-check 0.02)
+    (let* ((agent-workspace-loop-check 0.005)
            (ada (agent-workspace-test-loops--create "ada")))
       (agent-workspace-loop-set ada t)
       (agent-workspace-test-loops--all-in (list ada) 'nap)
-      ;; Its look, every 1.2 s here.
+      ;; Its look, every 0.3 s here.
       (let ((one (agent-workspace-test-loops--issue project "close: one" "build" 2)))
         (should (agent-workspace-test-loops--wait (lambda () (equal (agent-workspace-test-loops--status project one) "closed"))))
         (agent-workspace-test-loops--all-in (list ada) 'nap))
@@ -391,20 +416,20 @@ part wakes it (`agent-workspace-loop-wake'), for an issue that came."
         (should (agent-workspace-test-loops--wait (lambda () (equal (agent-workspace-test-loops--status project two) "closed"))))))))
 
 (ert-deftest agent-workspace-loops/its-looks-not-back-to-back ()
-  "bd slower than its looks come (one every 1.2 s here, bd's ready taking
-1.5 s, as a busy machine makes it): a look come while one runs isn't
+  "bd slower than its looks come (one every 0.3 s here, bd's ready taking
+0.6 s more, as a busy machine makes it): a look come while one runs isn't
 queued behind it (that one's answer is as new), so the loop is idle
 between them; a look asked for meanwhile by something else (.beads
 changed) still is (doom-pbk.142: each began as the last answered, never
 idle)."
   (agent-workspace-test-loops--with-crew "idle"
     (let* ((bin (file-name-as-directory (make-temp-file (agent-workspace-test-tmp-file "slow-bd-") t)))
-           (real (executable-find "bd"))
+           (bd (executable-find "bd"))
            (exec-path (cons bin exec-path))
            (process-environment (cons (concat "PATH=" bin path-separator (getenv "PATH")) process-environment))
-           (agent-workspace-loop-check 0.02))
+           (agent-workspace-loop-check 0.005))
       (with-temp-file (expand-file-name "bd" bin)
-        (insert "#!/bin/sh\n[ \"$1\" = ready ] && sleep 1.5\nexec " (shell-quote-argument real) " \"$@\"\n"))
+        (insert "#!/bin/sh\n[ \"$1\" = ready ] && sleep 0.6\nexec " (shell-quote-argument bd) " \"$@\"\n"))
       (set-file-modes (expand-file-name "bd" bin) #o755)
       (let ((ada (agent-workspace-test-loops--create "ada")))
         (agent-workspace-loop-set ada t)
@@ -422,23 +447,23 @@ idle)."
         (agent-workspace-test-loops--quiet ada)))))
 
 (ert-deftest agent-workspace-loops/a-slow-bd-still-gets-somewhere ()
-  "bd slower than its looks come (one every 1.2 s here, bd's list taking
-1.5 s): each look's answer is used, then the next look, not thrown away for
-it: it naps, then takes an issue that came (doom-pbk.23)."
-  (agent-workspace-test-loops--with-crew "slow"
+  "bd slower than its looks come (one every 0.3 s here, bd's list taking
+0.6 s more): each look's answer is used, then the next look, not thrown
+away for it: it naps, then takes an issue that came (doom-pbk.23)."
+  (agent-workspace-test-loops--with-crew "slow" :real-bd
     (let* ((bin (file-name-as-directory (make-temp-file (agent-workspace-test-tmp-file "slow-bd-") t)))
            (real (executable-find "bd"))
            (exec-path (cons bin exec-path))
            (process-environment (cons (concat "PATH=" bin path-separator (getenv "PATH")) process-environment))
-           (agent-workspace-loop-check 0.02))
+           (agent-workspace-loop-check 0.005))
       (with-temp-file (expand-file-name "bd" bin)
-        (insert "#!/bin/sh\n[ \"$1\" = list ] && sleep 1.5\nexec " (shell-quote-argument real) " \"$@\"\n"))
+        (insert "#!/bin/sh\n[ \"$1\" = list ] && sleep 0.6\nexec " (shell-quote-argument real) " \"$@\"\n"))
       (set-file-modes (expand-file-name "bd" bin) #o755)
       (let ((ada (agent-workspace-test-loops--create "ada")))
         (agent-workspace-loop-set ada t)
         (agent-workspace-test-loops--all-in (list ada) 'nap 60)
         (let ((one (agent-workspace-test-loops--issue project "close: one" "build" 2)))
-          (should (agent-workspace-test-loops--wait (lambda () (equal (agent-workspace-test-loops--status project one) "closed")) 60)))))))
+          (should (equal (agent-workspace-test-loops--closed project one) "closed")))))))
 
 (ert-deftest agent-workspace-loops/a-branch-for-each-issue ()
   "Each issue it takes gets its branch in its worktree (TYPE/ID, from the
@@ -544,9 +569,7 @@ text gone, it takes it (doom-pbk.63)."
         (goto-char (point-max))
         (insert "half a thought"))
       (let ((one (agent-workspace-test-loops--issue project "close: one" "build" 2)))
-        (agent-workspace--loop-changed root)
-        (agent-workspace-test-loops--sleep 1.5)
-        (agent-workspace-test-loops--quiet ada)
+        (agent-workspace-test-loops--changed root ada)
         (should (equal (agent-workspace-test-loops--status project one) "open"))
         (should (eq (agent-workspace-agent-buffer ada) buffer))
         (should (string-suffix-p "half a thought" (with-current-buffer buffer (buffer-string))))
@@ -647,9 +670,7 @@ on its branch (doom-pbk.59)."
         (should (agent-workspace-test-loops--wait (lambda () (member (cons "note" (format "waits for ada to finish with %s" issue))
                                                     (agent-workspace-test-loops--room project "rex")))))
         (agent-workspace-test-loops--quiet rex)
-        (agent-workspace--loop-changed (agent-workspace-agent-project rex))
-        (agent-workspace-test-loops--sleep 1.5)
-        (agent-workspace-test-loops--quiet rex)
+        (agent-workspace-test-loops--changed (agent-workspace-agent-project rex) rex)
         (should-not (agent-workspace--loop-get rex :failures))
         (should-not (agent-workspace--loop-get rex :stopped))
         (should-not (agent-workspace-test-loops--prompts "rex"))
@@ -730,9 +751,7 @@ issue noted (doom-pbk.55)."
       ;; A looping builder wakes: nothing for it.
       (agent-workspace-loop-set ada t)
       (agent-workspace-test-loops--all-in (list ada) 'nap)
-      (agent-workspace--loop-changed (agent-workspace-agent-project ada))
-      (agent-workspace-test-loops--sleep 1)
-      (agent-workspace-test-loops--quiet ada)
+      (agent-workspace-test-loops--changed (agent-workspace-agent-project ada) ada)
       (should (eq (agent-workspace-agent-state ada) 'nap))
       (should-not (agent-workspace-agent-issue ada))
       (should-not (agent-workspace-test-loops--prompts "ada"))
@@ -971,8 +990,7 @@ looping, its session not started, no issue taken; woken, it takes one."
       (let ((ada (agent-workspace-agent "ada" project)))
         (should (eq (agent-workspace-agent-state ada) 'asleep))
         (should (agent-workspace-agent-loop ada))
-        (agent-workspace--loop-changed (agent-workspace-agent-project ada))
-        (agent-workspace-test-loops--sleep 1.5)
+        (agent-workspace-test-loops--changed (agent-workspace-agent-project ada) ada)
         (should-not (agent-workspace-agent-buffer ada))
         (should (eq (agent-workspace-agent-state ada) 'asleep))
         (should (equal (agent-workspace-test-loops--status project one) "open"))
@@ -1055,7 +1073,7 @@ labels), nor an agent of a project without Beads; nil, none does
   (agent-workspace-test-with-reset
     (let* ((agent-workspace-loop t)
            (agent-workspace--crews (make-hash-table :test #'equal))
-           (project (agent-workspace-test-loops--project "from-the-start-no-beads" t))
+           (project (agent-workspace-test-loops--project "from-the-start-no-beads" 'none))
            (ada (agent-workspace--make-agent :name "ada" :role "builder" :state 'waking :project project)))
       (puthash project (list ada) agent-workspace--crews)
       (agent-workspace--loop-created-h ada 'created)
@@ -1117,6 +1135,8 @@ empty): not watched, its file watches removed."
   (agent-workspace-test-loops--with-crew "app-list"
     (agent-workspace-test-frame-size 220 40)
     (let* ((agent-workspace--apps (make-hash-table :test #'equal))
+           ;; Its debounce, as it is: what's tested.
+           (agent-workspace--loop-debounce 1.0)
            (agent-workspace-minimap nil)
            (root (agent-workspace--root project))
            (made nil)

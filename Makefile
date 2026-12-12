@@ -73,8 +73,9 @@ melpazoid:
 checkdoc:
 	$(BATCH) -l scripts/checkdoc-batch.el $(ELS)
 
-# Its tests make throwaway crews in git projects: git and bd (Beads, its
-# issues) on PATH; without bd, those that need it are skipped.
+# Its tests make throwaway crews in git projects: git, bd (Beads, its
+# issues) and perl (a stand-in bd) on PATH; without bd, those that need it
+# are skipped.
 test:
 	$(BATCH) -L tests $(addprefix -L ,$(wildcard $(TEST_DEPS))) \
 	  --eval '(setq ert-load-file-name "test-results")' \

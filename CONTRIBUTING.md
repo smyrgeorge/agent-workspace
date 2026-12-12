@@ -20,8 +20,8 @@ Found a bug? `M-x agent-workspace-check-roles` lists every problem of a project'
 
 ## Getting set up
 
-You need Emacs 29.1 or later, `git`, and [Beads](https://github.com/gastownhall/beads)' `bd`: the tests make
-throwaway git and Beads projects. `make melpazoid` also needs Docker and python3.
+You need Emacs 29.1 or later, `git`, [Beads](https://github.com/gastownhall/beads)' `bd` and `perl`: the tests make
+throwaway git and Beads projects, some on a stand-in bd. `make melpazoid` also needs Docker and python3.
 
 ```sh
 make deps      # clone the dependencies into .deps/ (Agent UI, agent-shell, acp, shell-maker, vui, ...)
@@ -288,6 +288,9 @@ ls tests/*-tests.el
 tests share:
 
 - throwaway git and Beads projects (`agent-workspace-test-bd-init`);
+- a stand-in bd (`tests/stand-in-bd.pl`, `agent-workspace-test-with-stand-in-bd`): bd's commands the agent workspace
+  runs, answered at once from a JSON file, for the tests of what it does with bd's answers (a loop's). A few tests
+  stay on the real bd, end to end: its answers are what the stand-in copies;
 - a stand-in agent (`tests/stand-in.el`, run through agent-shell's mock agent kind), so no real agent runs;
 - the four first starter roles and two crews (`tests/fixtures/`, `agent-workspace-test-with-four-starters`), so a
   starter added doesn't change what the tests of how roles are listed expect;
