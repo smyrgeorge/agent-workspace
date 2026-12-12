@@ -55,6 +55,8 @@
 ;; (file-notify, debounced), a look every `agent-workspace-loop-check' minutes
 ;; (none while one runs: its answer is as new), or another part calling
 ;; `agent-workspace-loop-wake'.  A look that finds nothing says nothing.
+;; The same watch, while the crew's app is open (an agent looping or not),
+;; fetches its issue list again as .beads changes (issues.el).
 ;; A napping agent is free: a message to it starts a turn, and it naps
 ;; again after, quietly, if nothing came.
 ;;
@@ -79,9 +81,11 @@
 
 ;; Defined in its other parts, loaded with it (agent-workspace-parts.el).
 (declare-function agent-shell--input "agent-shell")
+(declare-function agent-workspace--app "agent-workspace-app")
 (declare-function agent-workspace--bd-give-back "agent-workspace-issues")
 (declare-function agent-workspace--bd-now "agent-workspace-issues")
 (declare-function agent-workspace--current "agent-workspace-app")
+(declare-function agent-workspace--issues-refresh-soon "agent-workspace-issues")
 (declare-function agent-workspace--start "agent-workspace-session")
 (declare-function agent-workspace-issue-branch-busy "agent-workspace-worktree")
 (declare-function agent-workspace-room-post "agent-workspace-room")
@@ -133,9 +137,10 @@ claimed: it looks again once that agent's turn ends).")
   "An agent to its session that had a turn: its next issue needs a fresh one.")
 
 (defvar agent-workspace--loop-watches (make-hash-table :test #'equal)
-  "A project to its watch, while an agent of it loops:
+  "A project to its watch, while its app is open or an agent of it loops:
 a plist, :notify (file-notify's descriptors and their files), :timer
-\(its look every few minutes), :soon (a look to come, .beads changed).")
+\(its look every few minutes, while one loops), :soon (a look to come,
+.beads changed).")
 
 (defvar agent-workspace--loop-starting nil
   "Non-nil while a loop starts its agent's session:
@@ -542,10 +547,15 @@ finds nothing says nothing).  POLL: their look every few minutes
       (agent-workspace--loop-look agent poll))))
 
 (defun agent-workspace--loop-changed (project)
-  "PROJECT's .beads changed:
-its looping agents look in a moment (a burst of changes: once)."
+  "PROJECT's .beads changed, by anyone:
+its looping agents look in a moment, and its app's issue list is fetched
+again (a burst of changes: once each)."
   (when-let* ((watch (gethash project agent-workspace--loop-watches)))
     (agent-workspace--loop-notify project watch)
+    ;; The list's own timer: a crew agent's bd command, also in the burst,
+    ;; puts it sooner, its fetch noted as that agent's (the room says what
+    ;; it did), and fetches once.
+    (agent-workspace--issues-refresh-soon project nil agent-workspace--loop-debounce)
     (when-let* ((timer (plist-get watch :soon)))
       (cancel-timer timer))
     (puthash project (plist-put watch :soon (run-at-time agent-workspace--loop-debounce nil
@@ -569,23 +579,32 @@ there; its last-touched: what bd changes), added where missing or gone."
     (puthash project (plist-put watch :notify watches) agent-workspace--loop-watches)))
 
 (defun agent-workspace--loop-watch-update (project)
-  "PROJECT's .beads watched, and looked at every few minutes.
+  "PROJECT's .beads watched while needed, looked at every few minutes.
 
-PROJECT's .beads watched, and looked at every few minutes, while an agent
-of it loops (its session running); not otherwise."
+PROJECT's .beads watched while its app is open (its issue list fetched
+again as it changes) or an agent of it loops (its session running), one
+watch for both; looked at every few minutes while one loops.  Neither:
+not watched."
   (let* ((key (agent-workspace--root project))
-         (wanted (seq-some #'agent-workspace--loop-active-p (agent-workspace-agents key)))
-         (watch (gethash key agent-workspace--loop-watches)))
+         (looping (seq-some #'agent-workspace--loop-active-p (agent-workspace-agents key)))
+         (watch (gethash key agent-workspace--loop-watches))
+         (timer (plist-get watch :timer)))
     (cond
-     ((and wanted (not watch))
+     ((not (or looping (agent-workspace--app key)))
+      (agent-workspace--loop-unwatch key))
+     ((and looping (not timer))
       (let ((minutes agent-workspace-loop-check))
-        (puthash key (list :timer (and (numberp minutes) (> minutes 0)
-                                       (run-at-time (* 60 minutes) (* 60 minutes)
-                                                    #'agent-workspace--loop-look-all key 'poll)))
-                 agent-workspace--loop-watches)
-        (agent-workspace--loop-notify key (gethash key agent-workspace--loop-watches))))
-     ((and watch (not wanted))
-      (agent-workspace--loop-unwatch key)))))
+        (puthash key (plist-put watch :timer (and (numberp minutes) (> minutes 0)
+                                                  (run-at-time (* 60 minutes) (* 60 minutes)
+                                                               #'agent-workspace--loop-look-all key 'poll)))
+                 agent-workspace--loop-watches)))
+     ((and timer (not looping))
+      (cancel-timer timer)
+      (puthash key (plist-put watch :timer nil) agent-workspace--loop-watches))
+     ((not watch)
+      (puthash key (list :timer nil) agent-workspace--loop-watches)))
+    (when (and (not watch) (gethash key agent-workspace--loop-watches))
+      (agent-workspace--loop-notify key (gethash key agent-workspace--loop-watches)))))
 
 (defun agent-workspace--loop-unwatch (project)
   "PROJECT's .beads no longer watched."

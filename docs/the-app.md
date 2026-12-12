@@ -49,8 +49,9 @@ The issues are on the left, grouped by where they stand. Moving onto an issue in
   the type's first letter.
 - A long title goes on a second row.
 
-They're read with `bd`, in the background: when the app opens, on `gr`, after an agent's `bd` command, and at the end
-of each turn. A project whose issues Beads doesn't track says so there.
+They're read with `bd`, in the background: when the app opens, on `gr`, after an agent's `bd` command, at the end of
+each turn, and when the project's `.beads` changes, whoever changed it (you in a shell, an agent of another session).
+A burst of changes reads them once, a second after the last. A project whose issues Beads doesn't track says so there.
 
 ## The stage
 

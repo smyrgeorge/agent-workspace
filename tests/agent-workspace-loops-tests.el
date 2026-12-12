@@ -8,7 +8,8 @@
 ;; never take the same issue; one stops after failures in a row; a new agent
 ;; of a role with labels loops from the start, and a crew started again brings
 ;; a looping agent back awake (with `agent-workspace-loop' nil: neither, a
-;; looping one back asleep). Stand-in agents
+;; looping one back asleep); the app's issue list fetched again as .beads
+;; changes, by the same watch. Stand-in agents
 ;; (tests/stand-in.el: "Work on ID: close..." closes it with
 ;; bd, "Work on ID: fail..." fails, else holds) on throwaway git repositories
 ;; whose issues bd tracks (skipped without bd). Batch Emacs gets no file-notify
@@ -1059,6 +1060,117 @@ labels), nor an agent of a project without Beads; nil, none does
       (puthash project (list ada) agent-workspace--crews)
       (agent-workspace--loop-created-h ada 'created)
       (should-not (agent-workspace-agent-loop ada)))))
+
+;; ====== THE APP'S ISSUE LIST ======
+
+(ert-deftest agent-workspace-loops/one-watch-for-the-app-and-the-loops ()
+  "A project's .beads watched while its app is open or an agent of it loops,
+one watch for both; its look every few minutes only while one loops; not
+watched once neither, its look cancelled."
+  (let* ((agent-workspace--loop-watches (make-hash-table :test #'equal))
+         (agent-workspace-loop-check 5)
+         (root (agent-workspace--root agent-workspace-test-tmp))
+         (looping nil)
+         (open nil)
+         (notified 0)
+         (watch (lambda () (gethash root agent-workspace--loop-watches))))
+    (cl-letf (((symbol-function 'agent-workspace-agents) (lambda (_project) (list 'ada)))
+              ((symbol-function 'agent-workspace--loop-active-p) (lambda (_agent) looping))
+              ((symbol-function 'agent-workspace--app) (lambda (_project) open))
+              ((symbol-function 'agent-workspace--loop-notify) (lambda (&rest _) (cl-incf notified))))
+      (agent-workspace--loop-watch-update root)
+      (should-not (funcall watch))
+      ;; The app open: watched, no look.
+      (setq open t)
+      (agent-workspace--loop-watch-update root)
+      (should (funcall watch))
+      (should-not (plist-get (funcall watch) :timer))
+      (should (= notified 1))
+      ;; An agent looping too: the same watch, its look every few minutes.
+      (setq looping t)
+      (agent-workspace--loop-watch-update root)
+      (let ((timer (plist-get (funcall watch) :timer)))
+        (should (timerp timer))
+        (should (= notified 1))
+        ;; The app closed: still watched, for the loop.
+        (setq open nil)
+        (agent-workspace--loop-watch-update root)
+        (should (eq (plist-get (funcall watch) :timer) timer))
+        ;; Its loop off, the app open again: watched, no look.
+        (setq open t looping nil)
+        (agent-workspace--loop-watch-update root)
+        (should (funcall watch))
+        (should-not (plist-get (funcall watch) :timer))
+        (should-not (memq timer timer-list))
+        ;; Neither: not watched.
+        (setq open nil)
+        (agent-workspace--loop-watch-update root)
+        (should-not (funcall watch))
+        (should (= notified 1))))))
+
+(ert-deftest agent-workspace-loops/the-app-s-list-follows-beads ()
+  "The app open, no agent looping: its .beads watched; an issue filed from a
+shell (the watch's callback, called) in its issue list a moment later, no
+gr, no agent's turn; a burst of changes, one fetch; an agent's bd command
+in the burst, one fetch, noted as that agent's.  The app closed (its crew
+empty): not watched, its file watches removed."
+  (agent-workspace-test-loops--with-crew "app-list"
+    (agent-workspace-test-frame-size 220 40)
+    (let* ((agent-workspace--apps (make-hash-table :test #'equal))
+           (agent-workspace-minimap nil)
+           (root (agent-workspace--root project))
+           (made nil)
+           (removed nil)
+           (fetches nil)
+           (refresh (symbol-function 'agent-workspace--issues-refresh))
+           (data (lambda (key) (plist-get (buffer-local-value 'agent-workspace--issues-data
+                                                              (agent-workspace--issues-buffer project))
+                                          key)))
+           (ids (lambda () (mapcar (lambda (issue) (plist-get issue :id)) (funcall data :issues)))))
+      (cl-letf (((symbol-function 'file-notify-add-watch)
+                 (lambda (file &rest _) (push file made) (length made)))
+                ((symbol-function 'file-notify-valid-p) (lambda (descriptor) (not (memql descriptor removed))))
+                ((symbol-function 'file-notify-rm-watch) (lambda (descriptor) (push descriptor removed)))
+                ((symbol-function 'agent-workspace--issues-refresh)
+                 (lambda (project)
+                   (push (buffer-local-value 'agent-workspace--issues-actor (agent-workspace--issues-buffer project))
+                         fetches)
+                   (funcall refresh project))))
+        (unwind-protect
+            (progn
+              (agent-workspace-open t)
+              (should (gethash root agent-workspace--loop-watches))
+              (should (member ".beads" (mapcar #'file-name-nondirectory made)))
+              ;; Its first fetch, as it opened: no issue yet.
+              (should (agent-workspace-test-loops--wait
+                       (lambda () (let ((buffer (agent-workspace--issues-buffer project)))
+                                    (and (buffer-local-value 'agent-workspace--issues-data buffer)
+                                         (not (buffer-local-value 'agent-workspace--issues-pending buffer)))))
+                       20))
+              (should-not (funcall data :error))
+              (should-not (funcall ids))
+              ;; Filed from a shell, a burst of changes: fetched once, after
+              ;; the watch's debounce.
+              (setq fetches nil)
+              (let ((id (agent-workspace-test-loops--issue project "filed from a shell" "build" 2)))
+                (dotimes (_ 3) (agent-workspace--loop-changed root))
+                (agent-workspace-test-loops--sleep 0.5)
+                (should-not fetches)
+                (should (agent-workspace-test-loops--wait (lambda () (member id (funcall ids))) 20))
+                (agent-workspace-test-loops--sleep 1.5)
+                (should (equal fetches '(nil))))
+              ;; An agent's bd command in the burst: one fetch, its.
+              (setq fetches nil)
+              (agent-workspace--loop-changed root)
+              (agent-workspace--issues-refresh-soon project "ada")
+              (agent-workspace--loop-changed root)
+              (should (agent-workspace-test-loops--wait (lambda () fetches) 5))
+              (agent-workspace-test-loops--sleep 1.5)
+              (should (equal fetches '("ada"))))
+          (agent-workspace--close-app project))
+        (should-not (gethash root agent-workspace--loop-watches))
+        (should made)
+        (should (seq-set-equal-p removed (number-sequence 1 (length made))))))))
 
 (provide 'agent-workspace-loops-tests)
 

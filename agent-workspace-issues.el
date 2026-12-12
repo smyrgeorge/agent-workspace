@@ -33,8 +33,10 @@
 ;; blocked (by what), done today (who, when).  A title in full, on a second
 ;; row when long.  Moving onto an issue in progress selects its agent.
 ;; Fetched again when the app opens, gr, after an agent's bd command (that
-;; agent noted with what's fetched: the room says what it did, room.el) and
-;; at the end of each of its turns; asked while a fetch runs, once it's done.
+;; agent noted with what's fetched: the room says what it did, room.el), at
+;; the end of each of its turns, and when the project's .beads changes, by
+;; anyone (loops.el's watch, while the app is open); asked while a fetch
+;; runs, once it's done.
 
 ;;; Code:
 
@@ -230,16 +232,18 @@ stopped, the list says so; one asked for meanwhile, started."
         (setq agent-workspace--issues-again nil)
         (agent-workspace--issues-refresh project)))))
 
-(defun agent-workspace--issues-refresh-soon (project &optional actor)
+(defun agent-workspace--issues-refresh-soon (project &optional actor delay)
   "PROJECT's issues fetched again in a moment (a burst of bd commands: once).
-ACTOR: the agent whose bd command asks for it, its name (the last one's
-goes with what's fetched)."
+
+PROJECT's issues fetched again in a moment, DELAY seconds (default 0.5)
+after the last ask of a burst: once.  ACTOR: the agent whose bd command
+asks for it, its name (the last one's goes with what's fetched)."
   (when-let* ((buffer (and (agent-workspace--app project) (agent-workspace--issues-buffer project))))
     (with-current-buffer buffer
       (when actor (setq agent-workspace--issues-actor actor))
       (when (timerp agent-workspace--issues-timer) (cancel-timer agent-workspace--issues-timer))
       (setq agent-workspace--issues-timer
-            (run-at-time 0.5 nil #'agent-workspace--issues-refresh project)))))
+            (run-at-time (or delay 0.5) nil #'agent-workspace--issues-refresh project)))))
 
 (defun agent-workspace--issue (alist &optional status)
   "Bd's ALIST as an issue plist (STATUS: its section's)."

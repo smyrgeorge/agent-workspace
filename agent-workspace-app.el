@@ -327,7 +327,10 @@ its first agent, nothing asked."
           (agent-workspace--crew-lock-check project))
         (unless app
           (setq app (agent-workspace--app-make project))
-          (puthash (agent-workspace--root project) app agent-workspace--apps))
+          (puthash (agent-workspace--root project) app agent-workspace--apps)
+          ;; Its .beads watched: its issue list fetched again as it changes.
+          (when (fboundp 'agent-workspace--loop-watch-update)
+            (agent-workspace--loop-watch-update project)))
         ;; Where q goes back to: this frame's (another frame showing it is
         ;; given its own back as it's laid out here).
         (let ((from (agent-workspace--workspace)))
@@ -450,6 +453,10 @@ workspace is left to its caller."
       ;; after (an example's folder deleted with its buffers).
       (when (fboundp 'agent-workspace--issues-stop)
         (agent-workspace--issues-stop project))
+      ;; Its .beads no longer watched, unless an agent of it loops (a crew
+      ;; with no agent closed without saying so to loops.el).
+      (when (fboundp 'agent-workspace--loop-watch-update)
+        (agent-workspace--loop-watch-update project))
       (dolist (buffer buffers)
         (when (buffer-live-p buffer)
           (let ((kill-buffer-query-functions nil))
