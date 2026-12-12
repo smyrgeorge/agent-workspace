@@ -53,6 +53,11 @@ The issues are on the left, grouped by where they stand. Moving onto an issue in
   reads `its issue list`. With no epic of it open, its parent's title gives the lead (open, or closed today). A title
   that would be empty without it stays whole.
 
+The list takes 30% of the frame's width (`agent-workspace-issues-share`), 50 columns at least
+(`agent-workspace-issues-width`): 71 in a frame 237 columns wide, 50 in one under about 167. The minimap under it is
+as wide. In a narrow frame it takes less, so that the stage keeps 60 columns for an agent's pane. Resizing the frame
+lays the app out again.
+
 They're read with `bd`, in the background: when the app opens, on `gr`, after an agent's `bd` command, at the end of
 each turn, and when the project's `.beads` changes, whoever changed it (you in a shell, an agent of another session).
 A burst of changes reads them once, a second after the last. A project whose issues Beads doesn't track says so there.

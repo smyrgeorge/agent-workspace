@@ -872,6 +872,54 @@ once it closes (doom-pbk.68)."
       (should (= (agent-workspace-test-app--relayouts) 1))
       (should (= (window-total-width (agent-workspace-test-app--issues-window project)) 50)))))
 
+(ert-deftest agent-workspace-app/the-issue-list-a-share-of-its-frame ()
+  "The issue list as wide as `agent-workspace-issues-share' of its frame
+\(0.3 by default), `agent-workspace-issues-width' at least, the stage 60
+columns at least (the list 24 at least); another share, its width; nil,
+`agent-workspace-issues-width'. The frame resized: laid out again to its
+share (doom-pbk.202)."
+  (agent-workspace-test-app "share"
+    (agent-workspace-test-app--crew '("ada" "builder"))
+    (let* ((agent-workspace-issues-share (eval (car (get 'agent-workspace-issues-share 'standard-value)) t))
+           (app (agent-workspace-open t))
+           (widths (lambda (frame-width)
+                     (agent-workspace-test-frame-size frame-width 40)
+                     (agent-workspace-layout app)
+                     (let ((stage (get-buffer-window (agent-workspace-agent-buffer
+                                                      (agent-workspace-agent "ada" project)))))
+                       (list (window-total-width (agent-workspace-test-app--issues-window project))
+                             (window-total-width stage))))))
+      (should (= agent-workspace-issues-share 0.3))
+      ;; 30% of a wide frame; 50 in one under about 167 columns; the stage 60
+      ;; in a narrow one, the list 24 at least.
+      (should (equal (funcall widths 237) '(71 166)))
+      (should (equal (funcall widths 220) '(66 154)))
+      (should (equal (funcall widths 167) '(50 117)))
+      (should (equal (funcall widths 160) '(50 110)))
+      (should (equal (funcall widths 100) '(40 60)))
+      (should (equal (funcall widths 80) '(24 56)))
+      ;; Its least width wider: that, in a frame whose share is less.
+      (let ((agent-workspace-issues-width 60))
+        (should (equal (funcall widths 160) '(60 100)))
+        (should (equal (funcall widths 237) '(71 166))))
+      ;; Another share; none.
+      (let ((agent-workspace-issues-share 0.4))
+        (should (equal (funcall widths 237) '(95 142)))
+        (should (equal (funcall widths 120) '(50 70))))
+      (let ((agent-workspace-issues-share nil))
+        (should (equal (funcall widths 237) '(50 187)))
+        (should (equal (funcall widths 100) '(40 60))))
+      ;; The frame resized: laid out again, the list its share of the new width.
+      (funcall widths 160)
+      (agent-workspace-test-frame-size 237 40)
+      (agent-workspace--resized-h (selected-frame))
+      (should (= (agent-workspace-test-app--relayouts) 1))
+      (should (= (window-total-width (agent-workspace-test-app--issues-window project)) 71))
+      (agent-workspace-test-frame-size 160 40)
+      (agent-workspace--resized-h (selected-frame))
+      (should (= (agent-workspace-test-app--relayouts) 1))
+      (should (= (window-total-width (agent-workspace-test-app--issues-window project)) 50)))))
+
 (declare-function +popup/quit-window "ui/popup/+hacks")
 
 (ert-deftest agent-workspace-app/an-empty-crew-s-stage ()

@@ -101,19 +101,36 @@
 ;; ====== VARIABLES ======
 
 (defcustom agent-workspace-issues-width 50
-  "The issue list's width, in columns.
+  "The issue list's least width, in columns.
 
-The issue list's width, in columns (less in a narrow frame, 24 at
-least: the stage keeps 60 for an agent's pane)."
+The issue list's least width, in columns: wider in a wide frame (see
+`agent-workspace-issues-share'), less in a narrow one (24 at least: the
+stage keeps 60 for an agent's pane)."
   :type 'natnum
   :group 'agent-workspace)
 
+(defcustom agent-workspace-issues-share 0.3
+  "The issue list's share of its frame's width, a fraction, or nil.
+
+The issue list's share of its frame's width, a fraction: 0.3, 71 columns
+in a frame 237 wide.  Never less than `agent-workspace-issues-width' (50
+in a frame under about 167 columns), nor so wide that the stage keeps
+fewer than 60.  nil: `agent-workspace-issues-width' whatever the frame."
+  :type '(choice (const :tag "Its least width" nil)
+                 (number :tag "A share"))
+  :group 'agent-workspace)
+
 (defun agent-workspace--issues-width-now (frame)
-  "The issue list's width in FRAME:
-`agent-workspace-issues-width', less if the stage would keep fewer than
-60 columns (a terminal's 80), 24 at least."
-  (min agent-workspace-issues-width
-       (max 24 (- (window-total-width (frame-root-window frame)) 60))))
+  "The issue list's width in FRAME, in columns.
+
+The issue list's width in FRAME, in columns: `agent-workspace-issues-share'
+of its width, `agent-workspace-issues-width' at least, less if the stage
+would keep fewer than 60 columns (a terminal's 80), 24 at least.  A frame
+237 wide: 71; 160 wide: 50; 100 wide: 40; 80 wide: 24."
+  (let ((columns (window-total-width (frame-root-window frame))))
+    (min (max agent-workspace-issues-width
+              (if agent-workspace-issues-share (round (* agent-workspace-issues-share columns)) 0))
+         (max 24 (- columns 60)))))
 
 (defvar agent-workspace-no-crew-function nil
   "Called with a folder whose project can have no crew, and why (a sentence):

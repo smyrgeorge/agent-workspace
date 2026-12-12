@@ -98,6 +98,11 @@
 (require 'agent-workspace-parts)
 (agent-workspace-mode 1)
 
+;; The issue list as wide as `agent-workspace-issues-width' in a test's
+;; frame (most are 220 columns): the layouts' tests expect it so. The
+;; share's own tests set it.
+(setq agent-workspace-issues-share nil)
+
 ;; The stand-in agent, as agent-shell's mock agent kind runs it.
 (defconst agent-workspace-test-stand-in (expand-file-name "stand-in.el" agent-workspace-test-dir)
   "The stand-in agent.")

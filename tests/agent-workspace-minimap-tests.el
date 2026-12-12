@@ -184,6 +184,24 @@ it."
     (should (agent-workspace-agent "ada" project))
     (should-not (seq-find (lambda (window) (string-prefix-p "*minimap" (car window))) (agent-workspace-test-minimap--windows)))))
 
+(ert-deftest agent-workspace-minimap/as-wide-as-the-issues ()
+  "The minimap in the issue list's column, as wide as it: a share of the
+frame (`agent-workspace-issues-share'), 71 columns in a frame 237 wide,
+50 in one 160 wide (doom-pbk.202)."
+  (agent-workspace-test-minimap "share"
+    (agent-workspace-create :role "builder" :name "ada")
+    (let ((agent-workspace-issues-share 0.3))
+      (agent-workspace-test-frame-size 237 40)
+      (agent-workspace-open t)
+      (let ((windows (agent-workspace-test-minimap--windows)))
+        (should (equal (nth 0 windows) '("*issues · share*" 71 36)))
+        (should (equal (nth 1 windows) '("*minimap · share*" 71 3))))
+      (agent-workspace-test-frame-size 160 40)
+      (agent-workspace-layout (agent-workspace--app project))
+      (let ((windows (agent-workspace-test-minimap--windows)))
+        (should (equal (nth 0 windows) '("*issues · share*" 50 36)))
+        (should (equal (nth 1 windows) '("*minimap · share*" 50 3)))))))
+
 (ert-deftest agent-workspace-minimap/no-room-for-it ()
   "m in a frame too low for the minimap (a terminal's 24 rows, twelve
 agents, none at work: its 10 lanes, header line and padding): refused,
