@@ -171,24 +171,17 @@ The app's keys work in an agent's own session too, after a prefix you bind to `a
 ### With evil
 
 The package binds no Vim states. To have the app's keys in evil's normal and motion states, over evil's own (`c`, `q`,
-`j`, `k`), bind each view's keys there once they're bound, and type in the compose line in insert state:
+`j`, `k`), bind each view's keys there once they're bound (`agent-workspace-keymap-bindings`), and type in the
+compose line in insert state:
 
 ```elisp
-(require 'subr-x)                       ; named-let
-
 (defun my/agent-workspace-evil-keys ()
   "The app's keys in evil's normal and motion states too."
   (dolist (variable agent-workspace-keymaps)
     (unless (eq variable 'agent-workspace-compose-mode-map)
       (let ((map (symbol-value variable)))
-        (named-let walk ((keymap map) (prefix []))
-          (map-keymap-internal
-           (lambda (event binding)
-             (let ((keys (vconcat prefix (vector event))))
-               (cond ((keymapp binding) (walk binding keys))
-                     ((and binding (symbolp binding))
-                      (evil-define-key* '(normal motion) map keys binding)))))
-           keymap)))))
+        (pcase-dolist (`(,keys . ,command) (agent-workspace-keymap-bindings map))
+          (evil-define-key* '(normal motion) map keys command)))))
   (evil-set-initial-state 'agent-workspace-compose-mode 'insert)
   (evil-define-key* '(normal insert) agent-workspace-compose-mode-map
     (kbd "RET") #'agent-workspace-compose-send))
@@ -197,6 +190,10 @@ The package binds no Vim states. To have the app's keys in evil's normal and mot
   (with-eval-after-load 'agent-workspace-keys
     (my/agent-workspace-evil-keys)))
 ```
+
+It runs again each time the keys are bound (the package reinstalled or reloaded). `agent-workspace-keymap-bindings` is
+a map's own keys without evil's: evil keeps a state's keys in the map itself, under `<normal-state>`, and a walk of the
+map that bound those again would nest them a state deeper each time, till `?` and binding a key took minutes.
 
 ## The minimap
 

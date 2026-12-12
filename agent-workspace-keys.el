@@ -28,7 +28,8 @@
 ;; each view's own on top (j/k, RET...): a view's wins where both have one
 ;; (gr refreshes the issues, d in the minimap).  Plain Emacs bindings in
 ;; the views' maps (`agent-workspace-keymaps'); Vim's states, yours to add
-;; from them (evil: `evil-define-key*' over each map's bindings).  In an
+;; from them (evil: `evil-define-key*' over each map's
+;; `agent-workspace-keymap-bindings', evil's own maps in it left out).  In an
 ;; agent's own session, the same after a prefix of yours:
 ;; `agent-workspace-session-map' (bind it in `agent-shell-mode-map').
 
@@ -146,7 +147,30 @@ APP non-nil: the app's keys (`agent-workspace-app-keys') under its own.")
 
 (defconst agent-workspace-keymaps (mapcar #'car agent-workspace--view-keys)
   "The app's views' maps (variables), each its keys bound:
-to add Vim's states from.")
+to add Vim's states from (`agent-workspace-keymap-bindings').")
+
+;; Evil binds a map's keys in a state in a map of its own, in the map under
+;; an event named for the state (<normal-state>): walked into, its keys would
+;; be bound in the state again under that event, one state deeper each time
+;; the keys are bound (each time this file loads: a reinstall, a reload),
+;; till looking a key up (? listing them, `define-key') takes minutes.
+(defun agent-workspace-keymap-bindings (map)
+  "MAP's own bindings, a prefix's keys too: ((KEYS . COMMAND)...).
+KEYS is a vector, as `define-key' takes it: in the branches' view, q is
+\[113], bound to `agent-workspace-branches-quit', and gr [103 114], to
+`agent-workspace-branches-refresh'.  Not its parent's (`special-mode-map's),
+nor those of evil's states, which evil keeps in MAP (under
+<normal-state>...): to bind in them, the same each time."
+  (let (bindings)
+    (named-let walk ((keymap map) (prefix []))
+      (map-keymap-internal
+       (lambda (event binding)
+         (let ((keys (vconcat prefix (vector event))))
+           (cond ((and (symbolp event) (string-suffix-p "-state" (symbol-name event))))
+                 ((keymapp binding) (walk binding keys))
+                 (binding (push (cons keys binding) bindings)))))
+       keymap))
+    (nreverse bindings)))
 
 ;; In an agent's session, after a prefix of yours (agent-workspace.el's
 ;; `agent-workspace-session-map', made with Emacs: bound before the rest
