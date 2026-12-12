@@ -15,7 +15,8 @@ agent-workspace-autoloads.el
 
 # This package's development: dependencies (make deps), test output
 /.deps/
-/test-results.xml
+/test-results*.xml
+/.test-times*
 
 # Claude Code
 .claude/worktrees/

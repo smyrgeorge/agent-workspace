@@ -75,16 +75,14 @@ checkdoc:
 
 # Its tests make throwaway crews in git projects: git, bd (Beads, its
 # issues) and perl (a stand-in bd) on PATH; without bd, those that need it
-# are skipped.
+# are skipped. Each test file in an Emacs of its own (a slow one in parts),
+# JOBS at a time (scripts/test.sh); JOBS=1, all in one Emacs.
 test:
-	$(BATCH) -L tests $(addprefix -L ,$(wildcard $(TEST_DEPS))) \
-	  --eval '(setq ert-load-file-name "test-results")' \
-	  $(addprefix --load ,$(TEST_FILES)) \
-	  -f ert-run-tests-batch-and-exit
+	@scripts/test.sh $(BATCH) -L tests $(addprefix -L ,$(wildcard $(TEST_DEPS))) -- $(TEST_FILES)
 
 # The README's screenshots, made again (macOS; see scripts/media.sh).
 media:
 	scripts/media.sh
 
 clean:
-	rm -f *.elc tests/*.elc test-results.xml
+	rm -f *.elc tests/*.elc test-results*.xml

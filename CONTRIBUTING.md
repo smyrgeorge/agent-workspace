@@ -296,12 +296,22 @@ tests share:
   starter added doesn't change what the tests of how roles are listed expect;
 - no file watches: a test that changes what one watches calls its callback itself.
 
+Test files run side by side (below): a test waits for what it's waiting for (a state, an event:
+`agent-workspace-test-wait-for`), not a fixed time, and makes its timers short where their time isn't what it tests.
+
 ## Running tests
 
 ```sh
-make test   # every test, in emacs -Q --batch
+make test          # every test, in emacs -Q --batch: a test file in an Emacs of its own, as many at once as CPUs
+make test JOBS=1   # all in one Emacs, one file after the other
 make test TEST_FILES="tests/agent-workspace-test-helper.el tests/agent-workspace-roles-tests.el"   # one file's
 ```
+
+`make test` runs `scripts/test.sh`: `JOBS` Emacs at a time (default: the number of CPUs), a test file each, with a
+temp folder of its own, the slowest first (their times, and their tests', kept from the last run in `.test-times`). A
+file slower than its share of the run (all the files' times over `JOBS`) runs in parts, its tests shared out by their
+times. It says each file's result as it ends, then one summary of all: each unexpected result named with its file,
+after that file's log.
 
 Run the tests in batch, not in your own Emacs: the test helper points `user-emacs-directory` and
 `temporary-file-directory` at a temp folder, sets git's global config to none, and turns file watches off, which you
