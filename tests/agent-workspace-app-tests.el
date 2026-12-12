@@ -2050,6 +2050,50 @@ epic's title with …."
         (should (member "    e e-1 Agent workspace: e… 3" narrow))
         (should (member "  ⚙ builders  6" narrow))))))
 
+(ert-deftest agent-workspace-app/nothing-after-the-edge-in-the-gui ()
+  "In the GUI a line's right part ends at the window's edge, nothing after
+it: its blank at its end the line's last glyph, a stretch to the edge.  A
+glyph after one that reaches the edge, a stretch of no width too, makes
+Emacs show its truncation arrow in the right fringe: the issue list's
+headings had it, nothing cut (doom-pbk.201)."
+  (agent-workspace-test-app "edge-gui"
+    (pcase-let ((`(,ada) (agent-workspace-test-app--crew '("ada" "builder"))))
+      (cl-letf (((symbol-function 'agent-workspace--graphic-p) #'always))
+        (cl-flet ((ends-at-the-edge (line)
+                    ;; Its last glyph a stretch to the edge; before it a
+                    ;; glyph, or the stretch placing the right part (a
+                    ;; right part all blank), never a blank of its own.
+                    (let ((last (1- (length line))))
+                      (should (equal (get-text-property last 'display line) '(space :align-to right)))
+                      (should (or (get-text-property (1- last) 'display line)
+                                  (not (memq (aref line (1- last)) '(?\s ?\t))))))))
+          ;; Its right part placed as before, its width short of the edge.
+          (let* ((line (agent-workspace--at-right " ▾ READY" "4 " 47))
+                 (at (next-single-property-change 0 'display line)))
+            (should (equal (get-text-property at 'display line)
+                           `(space :align-to (- right (,(string-pixel-width "4 "))))))
+            (should (equal (substring-no-properties line (1+ at)) "4 "))
+            (ends-at-the-edge line))
+          ;; No blank at its end: nothing after it.
+          (let ((line (agent-workspace--at-right "CREW" "where now" 47)))
+            (should (string-suffix-p "where now" line))
+            (should-not (get-text-property (1- (length line)) 'display line)))
+          ;; The issue list's headings, a section's and an epic's.
+          (let ((headings (seq-filter (lambda (line)
+                                        (or (get-text-property 0 'agent-workspace-section line)
+                                            (get-text-property 0 'agent-workspace-epic line)))
+                                      (agent-workspace--issues-lines
+                                       project (agent-workspace--issues-parse project agent-workspace-test-app--epics)
+                                       49))))
+            (should (length> headings 4))
+            (mapc #'ends-at-the-edge headings))
+          ;; An agent's bar and its pane's header line: to the edge in its tint.
+          (dolist (line (list (agent-workspace-line ada 80 nil t) (agent-workspace-line ada 80 t nil)))
+            (ends-at-the-edge line)
+            (should (seq-some (lambda (face) (and (consp face) (plist-get face :background)))
+                              (let ((face (get-text-property (1- (length line)) 'face line)))
+                                (if (and (consp face) (keywordp (car face))) (list face) (ensure-list face)))))))))))
+
 (defconst agent-workspace-test-app--leads
   (list :all (agent-workspace-test-app--bd-json
               '(:id "e-1" :title "Agent workspace: enhancements" :status "open" :issue_type "epic")

@@ -398,18 +398,31 @@ each % doubled as itself, its colour, hover and keys kept
 LEFT, then RIGHT at the window's right edge (to the pixel in the GUI, its
 glyphs evened), LEFT cut to WIDTH's columns left; the line to the edge in
 the GUI, and in a terminal too with FILL (an agent's line, tinted to its
-window's last column: a bar's $ there is a space in its tint)."
+window's last column: a bar's $ there is a space in its tint).
+
+In the GUI nothing follows the glyph at the edge: RIGHT's blanks at its
+end (the space of \"4 \") are the line's last glyph, a stretch to the
+edge.  A glyph after one that reaches the edge, a stretch of no width
+too, makes the line a cut one to Emacs, its arrow in the right fringe."
   (let* ((right (agent-ui-even-glyphs right))
          (gui (agent-workspace--graphic-p))
          ;; In a terminal `right' is past the window's border column, and the
          ;; last column is kept for a $: two short of it; LEFT a column
          ;; shorter still, a gap between them (the two columns aren't one).
          (end (if gui (list (string-pixel-width right)) (+ 2 (string-width right))))
-         (left (agent-workspace--fit left (max 10 (- width (string-width right) (if gui 2 3))))))
+         (left (agent-workspace--fit left (max 10 (- width (string-width right) (if gui 2 3)))))
+         ;; Where RIGHT's blanks at its end start, in the GUI: from there a
+         ;; stretch, to the edge however RIGHT's width was measured (a
+         ;; bar's icons drawn a few pixels narrower: its tint still to the
+         ;; edge).
+         (blanks (if gui (length (string-trim-right right " +")) (length right))))
     (concat left
             (propertize " " 'display `(space :align-to (- right ,end)))
-            right
-            (if (or gui fill) (propertize " " 'display '(space :align-to right)) ""))))
+            (substring right 0 blanks)
+            (cond ((< blanks (length right))
+                   (propertize (substring right blanks) 'display '(space :align-to right)))
+                  ((and fill (not gui)) (propertize " " 'display '(space :align-to right)))
+                  (t "")))))
 
 (defun agent-workspace-badge (agent)
   "AGENT's panels counted, \"◫2\" (their names its help), or nil if it has none."
