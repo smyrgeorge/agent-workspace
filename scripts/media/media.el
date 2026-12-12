@@ -33,6 +33,13 @@
 (setenv "GIT_CONFIG_GLOBAL" "/dev/null")
 (setenv "GIT_CONFIG_NOSYSTEM" "1")
 
+;; Run from a crew's agent, none of its environment: the scenes' bd on their
+;; own project's issues (BEADS_DIR: bd init refused there), and the scenes'
+;; agents not taken for it (AGENT_WORKSPACE_AGENT).
+(setenv "BEADS_DIR")
+(setenv "BEADS_DB")
+(setenv "AGENT_WORKSPACE_AGENT")
+
 (defvar media-root (expand-file-name "../../" (file-name-directory (or load-file-name buffer-file-name)))
   "The repository's folder.")
 
