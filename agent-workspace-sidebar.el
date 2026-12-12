@@ -31,10 +31,9 @@
 ;; open in this Emacs (the app left with q), a side window under treemacs's
 ;; shows the minimap as the app does (minimap.el's lanes' window): a lane an
 ;; agent (its avatar and role's icon, its last minutes, │, its state's glyph,
-;; where it is now), a conflict's line, the axis and legend while there's
-;; an agent, padded; as wide as treemacs (one column of side windows), cut to
-;; it; as tall as they are, at most `agent-workspace-minimap-lines' lanes
-;; (then they scroll with the wheel, the axis and legend under them),
+;; where it is now), a conflict's line, padded; as wide as treemacs (one
+;; column of side windows), cut to it; as tall as they are, at most
+;; `agent-workspace-minimap-lines' lanes (then they scroll with the wheel),
 ;; whatever made it otherwise (treemacs shown again on a workspace switch,
 ;; split from it; a border dragged): sized again as its frame's windows
 ;; change, against treemacs's window (treemacs gives what it gains and takes
@@ -62,11 +61,11 @@
 ;; Defined in its other parts, loaded with it (agent-workspace-parts.el).
 (declare-function agent-workspace--app "agent-workspace-app")
 (declare-function agent-workspace--at-right "agent-workspace-look")
+(declare-function agent-workspace--lanes "agent-workspace-minimap")
 (declare-function agent-workspace--lanes-draw "agent-workspace-minimap")
 (declare-function agent-workspace--lanes-size "agent-workspace-minimap")
 (declare-function agent-workspace--minimap-busy-p "agent-workspace-minimap")
 (declare-function agent-workspace--minimap-height "agent-workspace-minimap")
-(declare-function agent-workspace--minimap-lines "agent-workspace-minimap")
 (declare-function agent-workspace--percent-escaped "agent-workspace-look")
 (declare-function agent-workspace-tally "agent-workspace-look")
 (defvar agent-workspace--apps)
@@ -191,7 +190,7 @@ each), a workspace's windows put back, a border dragged.  Against
 treemacs's window: treemacs gives what it gains and takes what it frees,
 another's window under treemacs (a workflow's runs) keeping its height."
   (condition-case nil
-      (agent-workspace--lanes-size window (agent-workspace--minimap-lines project)
+      (agent-workspace--lanes-size window (agent-workspace--lanes project)
                                    (and (fboundp 'treemacs-get-local-window) (treemacs-get-local-window)))
     (error nil)))
 

@@ -109,8 +109,8 @@ after; agents' sessions plain buffers, at the desk; treemacs stood in for
 (ert-deftest agent-workspace-sidebar/the-minimap-s-lines ()
   "Under treemacs, the minimap's lines as the app shows them (doom-pbk.127):
 a lane each (its minutes, │, its state's glyph, where it is now; a quiet
-agent's all ·, no name), the axis and legend, cut to treemacs's width, never
-past it; the lane's agent for RET and a click (doom-pbk.130). Now one
+agent's all ·, no name), nothing under them, cut to treemacs's width,
+never past it; the lane's agent for RET and a click (doom-pbk.130). Now one
 minute throughout: a minute turning between ada's edit and the drawing put
 its ✎ a slot early, rightly (\" ▌A ⚙ ···✎· │\", now and then in a full run:
 doom-pbk.165)."
@@ -137,8 +137,8 @@ doom-pbk.165)."
 						   (make-string agent-workspace-activity-minutes ?·))
 					   text))
 		   (should-not (string-search "ken" text))
-		   (should (string-search "-15m" text))
-		   (should (string-search "⌕ read" text))
+		   ;; Its two lanes, then its padding, a terminal's: a blank line.
+		   (should (= (length (split-string text "\n")) 3))
 		   (dolist (line (split-string text "\n"))
 		     (should (< (string-width line) (window-body-width window))))
 		   (should (eq (get-text-property 1 'agent-workspace-minimap-agent text) ada)))))))
@@ -169,9 +169,9 @@ while the crew isn't open, nor in the crew's own frame."
         (should window)
         (should (eq (window-in-direction 'below treemacs t) window))
         (should (= (window-total-width window) (window-total-width treemacs)))
-        ;; Its header line, a lane each, the axis and legend, its padding (a
-        ;; terminal's: a line under them).
-        (should (= (window-total-height window) 6))
+        ;; Its header line, a lane each, its padding (a terminal's: a line
+        ;; under them).
+        (should (= (window-total-height window) 4))
         (should (string-search "▌K" (with-current-buffer (window-buffer window) (buffer-string))))
         (with-selected-window window
           (should (string-match-p "CREW · under" (substring-no-properties (agent-workspace--sidebar-header)))))
@@ -201,11 +201,11 @@ minute (a lane of dots doesn't change)."
     (agent-workspace-leave)
     (agent-workspace-test-sidebar--treemacs-show project)
     (let ((window (agent-workspace--sidebar-window (selected-frame))))
-      (should (= (window-total-height window) 5))
+      (should (= (window-total-height window) 3))
       (agent-workspace-create :role "builder" :name "ken")
       (should (gethash project agent-workspace--sidebar-timers))
       (agent-workspace--sidebar-draw project)
-      (should (= (window-total-height window) 6))
+      (should (= (window-total-height window) 4))
       (should (string-search "▌K" (with-current-buffer (window-buffer window) (buffer-string))))
       (should-not (gethash project agent-workspace--sidebar-timers)))))
 
@@ -242,10 +242,10 @@ the lanes said done until something else changed."
 
 (ert-deftest agent-workspace-sidebar/as-tall-as-the-minimap-s-lanes ()
   "Under treemacs as tall as the minimap: its header line, a line an agent,
-the axis and legend under them (quiet agents' too), its padding (a
-terminal's: a blank line under them), the cursor on a lane; twelve agents,
-10 lanes (`agent-workspace-minimap-lines'), the axis and legend under them,
-the wheel scrolling the lanes (doom-pbk.139). Whatever made
+nothing under them (quiet agents' too), its padding (a terminal's: a blank
+line under them), the cursor on a lane; twelve agents, 10 lanes
+\(`agent-workspace-minimap-lines'), nothing under them, the wheel scrolling
+the lanes (doom-pbk.139). Whatever made
 it otherwise, back to that as its frame's windows change: treemacs quit and shown again at once (a workspace switch: its new
 window split from the crew's, half each), a border dragged (doom-pbk.127)."
   (agent-workspace-test-sidebar "tall"
@@ -254,10 +254,9 @@ window split from the crew's, half each), a border dragged (doom-pbk.127)."
     (agent-workspace-leave)
     (agent-workspace-test-sidebar--treemacs-show project)
     (let ((window (agent-workspace--sidebar-window (selected-frame))))
-      (should (= (window-total-height window) 5))
+      (should (= (window-total-height window) 3))
       (with-current-buffer (window-buffer window)
-        (should (string-search "│ ○  at th…\n" (buffer-string)))
-        (should (string-search "-15m" (buffer-string)))
+        (should (string-suffix-p "│ ○  at th…\n" (buffer-string)))
         (should (get-text-property (window-point window) 'agent-workspace-minimap-agent)))
       ;; treemacs quit and shown again, nothing in between (treemacs--change-
       ;; buffer-on-scope-change): the crew's window the whole column, then
@@ -269,38 +268,38 @@ window split from the crew's, half each), a border dragged (doom-pbk.127)."
       (should (> (window-total-height window) 10))
       (agent-workspace--sidebar-sync)
       (should (eq (agent-workspace--sidebar-window (selected-frame)) window))
-      (should (= (window-total-height window) 5))
+      (should (= (window-total-height window) 3))
       ;; A border dragged: back.
       (window-resize window 6 nil t)
-      (should (= (window-total-height window) 11))
+      (should (= (window-total-height window) 9))
       (agent-workspace--sidebar-sync)
-      (should (= (window-total-height window) 5))
+      (should (= (window-total-height window) 3))
       ;; Twelve agents: 10 lanes, then it scrolls.
       (pcase-dolist (`(,name ,role) '(("bo" "builder") ("cy" "builder") ("di" "builder") ("ed" "investigator")
                                       ("sam" "investigator") ("kim" "reviewer") ("fay" "reviewer")
                                       ("gus" "tester") ("hal" "tester") ("ivy" "designer") ("jo" "planner")))
         (agent-workspace-create :role role :name name))
       (agent-workspace--sidebar-draw project)
-      (should (= (window-total-height window) 14))
+      (should (= (window-total-height window) 12))
       (should (= (agent-workspace--lanes project) 10))
       (cl-flet ((first-lane ()
                   (with-current-buffer (window-buffer window)
                     (agent-workspace-agent-name (get-text-property (point-min) 'agent-workspace-minimap-agent)))))
         (with-current-buffer (window-buffer window)
-          (should (= (count-lines (point-min) (point-max)) 12))
-          (should (string-prefix-p "⌕ read" (string-trim (car (last (split-string (buffer-string) "\n" t)))))))
+          (should (= (count-lines (point-min) (point-max)) 10))
+          (should (string-suffix-p "at th…\n" (buffer-string))))
         (should (equal (first-lane) "ada"))
-        ;; The wheel: the lanes from the second, the axis and legend under them.
+        ;; The wheel: the lanes from the second, nothing under them.
         (agent-workspace-lanes-wheel `(wheel-down (,window ,(window-point window) (0 . 0) 0)))
         (should (equal (first-lane) "bo"))
         (with-current-buffer (window-buffer window)
-          (should (= (count-lines (point-min) (point-max)) 12))
-          (should (string-search "-15m" (buffer-string)))
+          (should (= (count-lines (point-min) (point-max)) 10))
+          (should (string-suffix-p "at th…\n" (buffer-string)))
           (should (get-text-property (window-point window) 'agent-workspace-minimap-agent))))
-      ;; ada edits: as tall (the axis and legend there already).
+      ;; ada edits: as tall.
       (agent-workspace-test-sidebar--tool (agent-workspace-agent "ada" project) "edit")
       (agent-workspace--sidebar-draw project)
-      (should (= (window-total-height window) 14)))))
+      (should (= (window-total-height window) 12)))))
 
 (ert-deftest agent-workspace-sidebar/treemacs-gives-and-takes ()
   "An agent more, taller; one forgotten, shorter: treemacs's window giving
@@ -322,15 +321,15 @@ keeping its height."
             (column (+ (window-pixel-height treemacs) (window-pixel-height window))))
         (should (equal (mapcar (lambda (w) (nth 1 (window-pixel-edges w))) (list treemacs window runs))
                        (sort (mapcar (lambda (w) (nth 1 (window-pixel-edges w))) (list treemacs window runs)) #'<)))
-        (should (= (window-total-height window) 5))
+        (should (= (window-total-height window) 3))
         (let ((bo (agent-workspace-create :role "builder" :name "bo")))
           (agent-workspace--sidebar-draw project)
-          (should (= (window-total-height window) 6))
+          (should (= (window-total-height window) 4))
           (should (= (window-pixel-height runs) runs-height))
           (should (= (+ (window-pixel-height treemacs) (window-pixel-height window)) column))
           (agent-workspace-forget bo 'remove)
           (agent-workspace--sidebar-draw project)
-          (should (= (window-total-height window) 5))
+          (should (= (window-total-height window) 3))
           (should (= (window-pixel-height runs) runs-height))
           (should (= (+ (window-pixel-height treemacs) (window-pixel-height window)) column)))))))
 

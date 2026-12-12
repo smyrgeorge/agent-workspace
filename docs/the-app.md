@@ -189,8 +189,6 @@ order.
  ▌K ⚙ ··············· │ ○  at the desk
  ▌S ⌕ ··⌕⌕⌕✎✎✎▶!!!!!! │ !  wants to use npm ins…
  ⚠ ada + sam: src/lexer.el
-      -15m    -5m now
-      ⌕ read  ✎ edit  ▶ run  ! asks you
 ```
 
 | Key | Action |
@@ -204,8 +202,8 @@ order.
 
 - Each lane starts with the agent's avatar and its role's icon (`▶` for a role without one). The icon is dimmed with the
   avatar: waking, asleep, gone home. Hover either for the agent's name and role, `ada · builder`.
-- A cell is a minute. It shows what the agent did most then: asked you, edited, ran a command, or read and searched. `·`
-  means nothing.
+- A cell is a minute. It shows what the agent did most then: `!` asked you, `✎` edited, `▶` ran a command, `⌕` read and
+  searched. `·` means nothing.
 - After the bar comes the agent's state. While it works, the file and line it's in this turn follow. While its hand is
   raised, what it asks you follows. Otherwise (before its turn touches a file, done, at the desk), its state is in
   words, dimmed; waiting, what on: `⧖ 2 commands`.
@@ -215,11 +213,11 @@ order.
 - An agent's changed files are checked again when its turn ends and when its branch changes. A branch it leaves no
   longer counts as its.
 - Every cell is one column, so the bars line up from lane to lane. A glyph your font lacks gives way to one it has:
-  JetBrains Mono has no `✎`, so an edit is `±`, and the legend says so.
+  JetBrains Mono has no `✎`, so an edit is `±`.
 - A line too long for the window ends in `…`.
-- The minimap is as tall as its lines, with the axis and legend under them, and half a line of space above and below (a
-  blank line below, in a terminal). With no agents, it's one line: `No agents yet.`
-- Past 10 lanes, the lanes scroll (`j`, `k` or the wheel), and the axis and legend stay under them.
+- The minimap is as tall as its lines, with half a line of space above and below (a blank line below, in a terminal).
+  With no agents, it's one line: `No agents yet.`
+- Past 10 lanes, the lanes scroll (`j`, `k` or the wheel).
 - It's drawn again as the agents do things, and once a minute while a lane has something, only while it's shown.
 
 | Option | Default | What it does |
@@ -237,8 +235,6 @@ treemacs, its lines cut to fit. Without treemacs, there's nothing there.
  CREW · demo          ▶1 !1
  ▌A ⚙ ⌕⌕⌕✎✎▶✎✎✎✎▶✎✎✎▶ │ ⚙  …el:214
  ▌S ⌕ ··⌕⌕⌕✎✎✎▶!!!!!! │ !  wants…
-      -15m    -5m now
-      ⌕ read  ✎ edit  ▶ run  ! as…
 ```
 
 | Key | Action |
@@ -247,8 +243,7 @@ treemacs, its lines cut to fit. Without treemacs, there's nothing there.
 | A click on its header | Open the app |
 | A click on the mode line's tally | Open the app |
 
-- It's as tall as the minimap, and padded alike. It shows at most 10 lanes, then they scroll with the wheel, the axis
-  and legend under them.
+- It's as tall as the minimap, and padded alike. It shows at most 10 lanes, then they scroll with the wheel.
 - It goes when treemacs closes or shows another project. It isn't shown in the crew's own frame, where the minimap shows
   it all.
 - Meanwhile, the mode line of the frames not showing the crew says what needs you: hands raised, done, stuck (`!1 ✓1`).

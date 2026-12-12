@@ -42,10 +42,9 @@
 ;; and cut to its window's pixels, never past its edge.  Faces only.  As tall
 ;; as its lines: a lane each, growing as agents come, at most
 ;; `agent-workspace-minimap-lines' (then the lanes scroll, j/k or the wheel:
-;; only the lanes shown are drawn, the window never scrolls), the axis and
-;; legend under them while there's an agent; half a line of padding above
-;; them and half a line under them (in a terminal, where a line can't be
-;; halved, a blank line under them).
+;; only the lanes shown are drawn, the window never scrolls); half a line of
+;; padding above them and half a line under them (in a terminal, where a
+;; line can't be halved, a blank line under them).
 ;;
 ;; Drawn again as the agents do things, a few times a second at most, and once
 ;; a minute (its cells move on) while a lane has something (a lane of dots
@@ -89,9 +88,9 @@ crew.json keeps what you chose."
   "The most lanes the minimap, and the crew under treemacs, show at once.
 
 The most lanes the minimap, and the crew under treemacs, show at once (an
-agent's, a file two agents change): past them the lanes scroll, the axis
-and legend staying under them.  Their header line, padding, axis and legend
-not counted.  Fewer lanes, they're as tall as they are."
+agent's, a file two agents change): past them the lanes scroll.  Their
+header line and padding not counted.  Fewer lanes, they're as tall as they
+are."
   :type 'natnum
   :group 'agent-workspace)
 
@@ -105,11 +104,6 @@ another font, wider, ±.")
 (defvar agent-workspace--minimap-measured (make-hash-table :test #'eq :weakness 'key)
   "A frame's cells' glyphs, measured there:
 \(FONT (KIND . GLYPH)...), FONT what they were measured with.")
-
-(defconst agent-workspace--minimap-indent "      "
-  "Before a lane's cells:
-a space, its avatar, a space, its role's icon (two columns each); the
-axis and the legend start there too.")
 
 (defconst agent-workspace--minimap-order '(asked edit run read)
   "What a minute's cell shows when the agent did several things: the first.")
@@ -141,8 +135,8 @@ the first lane it shows (0: the crew's first).  Past
       (define-key map (vector event) #'agent-workspace-lanes-wheel))
     map)
   "Keys on a lanes' window's lines, the wheel's:
-before smooth scrolling's, which scrolled the window, the axis and
-legend off it.")
+before smooth scrolling's, which scrolled the window rather than its
+lanes.")
 
 (define-derived-mode agent-workspace-minimap-mode special-mode "Minimap"
   "A crew's minimap: what each agent did, minute by minute."
@@ -272,12 +266,11 @@ as it (a column short: none on its edge), its glyphs measured in its
 frame; padded, half a line above them and half a line under them, each
 an empty line that tall (a terminal's line under them the empty one
 after their last newline).  Past `agent-workspace-minimap-lines' lanes,
-only that many, from `agent-workspace--lanes-top', the axis and legend
-under them: the lanes scroll, never the window (it scrolled them all,
-the axis and legend past its bottom).  The cursor on LANE (from 0: the
-crew's first) if given, else on the lane of the agent or conflict it was
-on, else on the line it was on, off the padding; its lane drawn: where
-it is, returned.  The wheel on them scrolls them
+only that many, from `agent-workspace--lanes-top': the lanes scroll,
+never the window (it scrolled its padding off with them).  The cursor on
+LANE (from 0: the crew's first) if given, else on the lane of the agent
+or conflict it was on, else on the line it was on, off the padding; its
+lane drawn: where it is, returned.  The wheel on them scrolls them
 \(`agent-workspace-lanes-wheel')."
   (let* ((pos (window-point window))
          (key (agent-workspace--lanes-key nil pos))
@@ -322,8 +315,8 @@ it is, returned.  The wheel on them scrolls them
 
 (defun agent-workspace--lanes-at ()
   "In a lanes' window's buffer:
-the lane the cursor is on (from 0: the crew's first), or nil (the axis,
-the legend)."
+the lane the cursor is on (from 0: the crew's first), or nil (no agents
+yet, the padding)."
   (when (agent-workspace--lanes-key nil)
     (save-excursion
       (beginning-of-line)
@@ -358,9 +351,7 @@ the minimap's or the crew's under treemacs."
               (set-window-start shown (point-min) t))))))))
 
 (defun agent-workspace-lanes-wheel (event)
-  "The wheel on a lanes' window (EVENT):
-its lanes scrolled, a lane a notch, the axis and legend staying under
-them."
+  "The wheel on a lanes' window (EVENT): its lanes scrolled, a lane a notch."
   (interactive "e")
   (let* ((window (posn-window (event-start event)))
          (down (memq (event-basic-type event) '(wheel-down mouse-5))))
@@ -413,16 +404,9 @@ them."
                                 (agent-workspace--app-buffers project))))
     (get-buffer-window buffer (agent-workspace--app-frame app))))
 
-(defun agent-workspace--minimap-lines (project)
-  "The lines PROJECT's minimap shows at once:
-its lanes (`agent-workspace--lanes'), the axis and legend under them
-while there's an agent."
-  (+ (agent-workspace--lanes project)
-     (if (agent-workspace-agents project) 2 0)))
-
 (defun agent-workspace--minimap-height (project)
   "PROJECT's minimap's rows (`agent-workspace--lanes-rows')."
-  (agent-workspace--lanes-rows (agent-workspace--minimap-lines project)))
+  (agent-workspace--lanes-rows (agent-workspace--lanes project)))
 
 (defun agent-workspace--minimap-size (window project)
   "WINDOW, PROJECT's minimap's, as tall as its lines.
@@ -430,7 +414,7 @@ while there's an agent."
 WINDOW, PROJECT's minimap's, as tall as its lines
 \(`agent-workspace--lanes-size'): what the issue list above it can give at
 most."
-  (agent-workspace--lanes-size window (agent-workspace--minimap-lines project)))
+  (agent-workspace--lanes-size window (agent-workspace--lanes project)))
 
 (defun agent-workspace--minimap-place (app)
   "APP's minimap under its issue list, if it's shown and there's room for it.
@@ -589,30 +573,6 @@ WIDTH wide."
     width)
    'agent-workspace-minimap-conflict conflict))
 
-(defun agent-workspace--minimap-axis ()
-  "The line under the lanes:
-how long ago its cells are (-15m, -5m, now), a mark left out where it
-would touch the one before."
-  (let* ((n agent-workspace-activity-minutes)
-         (cells (make-string n ?\s))
-         (free 0))
-    (pcase-dolist (`(,at . ,text) `((0 . ,(format "-%dm" n)) (,(- n 7) . "-5m") (,(- n 3) . "now")))
-      (when (and (>= at free) (<= (+ at (length text)) n))
-        (setq cells (concat (substring cells 0 at) text (substring cells (+ at (length text))))
-              free (+ at (length text) 1))))
-    (propertize (concat agent-workspace--minimap-indent cells) 'face 'shadow)))
-
-(defun agent-workspace--minimap-legend (width)
-  "What its glyphs say (the ones its cells use), WIDTH columns at most."
-  (agent-workspace--minimap-fit
-   (concat agent-workspace--minimap-indent
-           (mapconcat (lambda (entry)
-                        (propertize (format "%s %s" (agent-workspace--minimap-glyph (car entry)) (cdr entry))
-                                    'face 'shadow))
-                      '((read . "read") (edit . "edit") (run . "run") (asked . "asks you"))
-                      "  "))
-   width))
-
 (defun agent-workspace--minimap-header ()
   "The minimap's header line."
   (when agent-workspace--minimap-project
@@ -626,15 +586,14 @@ would touch the one before."
 (defun agent-workspace--minimap-parts (project width &optional now)
   "PROJECT's minimap, WIDTH columns, up to NOW:
 \(LANES . UNDER), its lanes (an agent's, a conflict's) and the lines
-under them (the axis and legend; no agents, a line saying so)."
+under them: none, a line saying so with no agents."
   (let ((agents (agent-workspace--ordered project))
         (conflicts (agent-workspace-conflicts project)))
     ;; Every agent a lane, in the crew's order, its cells (a quiet one's all
-    ;; ·); the axis and legend under them.
+    ;; ·).
     (cons (append (mapcar (lambda (agent) (agent-workspace--minimap-lane agent width now)) agents)
                   (mapcar (lambda (conflict) (agent-workspace--minimap-conflict conflict width)) conflicts))
-          (if agents
-              (list (agent-workspace--minimap-axis) (agent-workspace--minimap-legend width))
+          (unless agents
             (list (propertize "  No agents yet." 'face 'shadow))))))
 
 (defun agent-workspace-minimap-text (project width &optional now)
@@ -655,9 +614,9 @@ lane has something."
       (agent-workspace--in-drawing-frame
         (set-window-point window (agent-workspace--lanes-draw window project))
         (set-window-start window (point-min) t)))
-    ;; As tall as its lines: an agent come or gone (the first: the axis and
-    ;; legend). The app's own change, not a border dragged; while it's being
-    ;; laid out (its sizes not taken yet), placing it did it.
+    ;; As tall as its lines: an agent come or gone. The app's own change, not
+    ;; a border dragged; while it's being laid out (its sizes not taken yet),
+    ;; placing it did it.
     (agent-workspace--resize-own (window-frame window)
                                  (lambda () (agent-workspace--minimap-size window project)))
     (when (agent-workspace--minimap-busy-p project)
@@ -729,8 +688,8 @@ in a frame too low for it, not shown, saying so."
   "The next line with an agent or a conflict (N: that many; back if negative).
 
 The next line with an agent or a conflict (N: that many; back if
-negative), its lanes scrolled to it (past `agent-workspace-minimap-lines',
-the axis and legend staying under them)."
+negative), its lanes scrolled to it (past
+`agent-workspace-minimap-lines')."
   (interactive "p")
   (let* ((n (or n 1))
          (at (agent-workspace--lanes-at))
@@ -739,7 +698,7 @@ the axis and legend staying under them)."
          (from (cond (at)
                      ;; On the padding above them: on to the first.
                      ((save-excursion (beginning-of-line) (bobp)) (and (> n 0) (1- top)))
-                     ;; Under them (the axis, the legend): back to the last.
+                     ;; Under them (the padding): back to the last.
                      ((< n 0) (+ top shown))))
          (to (and from (> shown 0) (max 0 (min (1- agent-workspace--lanes-count) (+ from n))))))
     (cond
