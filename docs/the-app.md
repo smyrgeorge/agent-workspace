@@ -66,8 +66,9 @@ is open, and the others are folded to a bar.
 - A question in Agent UI doesn't take your cursor: the agent raises its hand instead.
 - `q` in a view closes it. A view also goes when the agent clears it, or once you've answered the question on `ask`.
   With no view left, the session takes the whole pane again.
-- A folded agent's bar shows its avatar, name, role, state and how long it's been working. It shows `↻` while it
-  loops, `✉2` while two events wait for it, and `◫2` when it has two panels open.
+- A folded agent's bar shows its avatar, name, role, state and how long it's been working. While it works, its state
+  is its role's icon, then its issue: `⚙ demo-1` (the icon alone on no issue). It shows `↻` while it loops, `✉2`
+  while two events wait for it, and `◫2` when it has two panels open.
 - A bar and an open pane's header line show, first on their right, how full the agent's context is: `20%`. It's green,
   yellow from 60% and red from 85%, as agent-shell colours it. Hover it for the tokens and cost. It's updated as the
   agent reports its usage, and shows nothing until it has. Then come its permission mode, its model and its branch.
@@ -341,7 +342,7 @@ stay. `q` gives the stage back.
   Agent   Branch                        Ahead Behind  Merges     Now
 ▸ ▌K ken  feat/demo-6-tokens-numbers        3      0  cleanly    done, have a look
   ▌K ken  fix/demo-2-parser-recover         1      4  conflicts  done, have a look
-  ▌A ada  feat/demo-1-strings-escapes       2      0  cleanly    building demo-1
+  ▌A ada  feat/demo-1-strings-escapes       2      0  cleanly    demo-1
   ▌M mia  feat/demo-9-comments              1      2  cleanly    forgotten
 ```
 

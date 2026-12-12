@@ -221,7 +221,8 @@ the project, its main branch, how many branches wait."
     (and (memq agent (agent-workspace-agents (agent-workspace-agent-project agent))) agent)))
 
 (defun agent-workspace--branches-now (row)
-  "ROW's Now: its agent's state as its bar says it, or forgotten."
+  "ROW's Now: its agent's state in its bar's words, or forgotten.
+Working, its issue alone: \"demo-1\"."
   (if-let* ((agent (agent-workspace--branches-agent row)))
       (agent-workspace-state-words agent)
     (propertize "forgotten" 'face 'shadow)))

@@ -101,7 +101,7 @@ Each agent has its own session, permission mode, worktree, colour and name.
 |---|---|
 | waking up | its session is starting |
 | at the desk | it waits for you |
-| working | its turn runs, timed from its start |
+| working | its turn runs, timed from its start; its bar shows its role's icon and its issue, `⚙ demo-a1b` |
 | hand raised | it waits for a permission or an answer: "wants to run npm install" |
 | done, have a look | its turn ended; once you show its session, it's at the desk |
 | napping | it [loops](working-together.md#loops) and no issue is ready for it: "napping: nothing to build" |

@@ -210,7 +210,7 @@ talk setting. From an agent's shell too, any role's."
                                    :loop :false :issue :null :issue_title :null :branch "agent/sam"
                                    :worktree (expand-file-name ".agent-shell/worktrees/builder-sam" project)
                                    :changed nil :asking :null :events 0)
-                             (list :name "ada" :role "builder" :state "working" :words "building demo-1"
+                             (list :name "ada" :role "builder" :state "working" :words "demo-1"
                                    :time "5m" :loop t :issue "demo-1" :issue_title "the lexer"
                                    :branch "task/demo-1-the-lexer"
                                    :worktree (expand-file-name ".agent-shell/worktrees/builder-ada" project)
@@ -235,7 +235,11 @@ talk setting. From an agent's shell too, any role's."
       (setf (agent-workspace-agent-state sam) 'stuck
             (agent-workspace-agent-error sam) "its session: No agent here\nmore"))
     (should (equal (plist-get (car (plist-get (agent-workspace-test-request--request "status" "{}") :agents)) :words)
-                   "stuck: its session: No agent here")))
+                   "stuck: its session: No agent here"))
+    ;; Working on no issue: no words, as its bar has its role's icon alone.
+    (setf (agent-workspace-agent-issue ada) nil)
+    (should (equal (plist-get (cadr (plist-get (agent-workspace-test-request--request "status" "{}") :agents)) :words)
+                   "")))
   ;; No crew there.
   (let ((default-directory (file-name-as-directory (make-temp-file (agent-workspace-test-tmp-file "awq-nogit-") t))))
     (should (string-prefix-p "No crew here: not a git repository" (agent-workspace-test-request--error "status" "{}")))))

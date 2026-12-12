@@ -209,7 +209,7 @@ changes, a tick, a redraw (doom-pbk.70)."
               (let ((again (agent-workspace--pane-header)))
                 (should (> reads 0))
                 (should-not (eq again first))
-                (should (string-search "building" (substring-no-properties again)))))))))))
+                (should (string-search "· ⚙" (substring-no-properties again)))))))))))
 
 (ert-deftest agent-workspace-app/a-gap-between-a-line-s-parts ()
   "In a terminal a line's left part ends a column or more before its right
@@ -431,7 +431,7 @@ high; its frame marked (tiling leaves it alone)."
 state's words' face: the text's while it works or is at the desk, readable on
 its colour's tint (shadow wasn't); its state's own (a raised hand's, done's);
 dimmed while it isn't there to work."
-  (let ((agent (agent-workspace--make-agent :name "ada" :role "builder" :colour "cyan"
+  (let ((agent (agent-workspace--make-agent :name "ada" :role "builder" :colour "cyan" :issue "demo-1"
                                             :project "/tmp/awa-time/" :since (- (float-time) 250)))
         (agent-workspace-role-function (lambda (_project name) (list :name name :verb "building")))
         ;; A text's faces but its tint's background (and gone home's strike).
@@ -446,9 +446,32 @@ dimmed while it isn't there to work."
       (dolist (how '((t) (nil t)))
         (let* ((line (apply #'agent-workspace-line agent 120 how))
                (time (+ 3 (string-search " · 4m" line)))
-               (words (string-search (agent-workspace-state-text agent) line)))
+               (words (string-search (substring-no-properties (agent-workspace-state-words agent)) line)))
           (should (equal (funcall faces line time) (funcall faces line words)))
           (should (equal (funcall faces line time) (ensure-list face))))))))
+
+(ert-deftest agent-workspace-app/working-its-icon-and-issue ()
+  "A working agent's line (its pane's header line, its bar): its role's icon,
+then its issue, without its role's verb (the icon says what it does); on no
+issue, its icon alone, its time's dot right after it.  Its sentences keep the
+verb."
+  (let ((agent (agent-workspace--make-agent :name "ada" :role "builder" :colour "cyan" :state 'working
+                                            :issue "demo-1" :project "/tmp/awa-working/"
+                                            :since (- (float-time) 250)))
+        (agent-workspace-role-function
+         (lambda (_project name) (list :name name :verb "building" :icon "md-cog" :glyph "⚙"))))
+    (should-not (agent-workspace--graphic-p))
+    (dolist (how '((t) (nil t)))
+      (let ((line (substring-no-properties (apply #'agent-workspace-line agent 120 how))))
+        (should (string-search "ada · builder · ⚙ demo-1 · 4m" line))
+        (should-not (string-search "building" line))))
+    (should (equal (agent-workspace-state-text agent) "building demo-1"))
+    (setf (agent-workspace-agent-issue agent) nil)
+    (dolist (how '((t) (nil t)))
+      (let ((line (substring-no-properties (apply #'agent-workspace-line agent 120 how))))
+        (should (string-search "ada · builder · ⚙ · 4m" line))
+        (should-not (string-search "building" line))))
+    (should (equal (agent-workspace-state-text agent) "building"))))
 
 (ert-deftest agent-workspace-app/its-context-used ()
   "An agent's context used on its line, first on its right side (before its
@@ -570,7 +593,7 @@ a state changed: its bar drawn again."
         (setf (agent-workspace-agent-state ada) 'working
               (agent-workspace-agent-since ada) (- (float-time) 125))
         (agent-workspace--changed ada 'state)
-        (should (string-search "⚙ building · 2m" (with-current-buffer (agent-workspace--bar-buffer ada) (buffer-string))))
+        (should (string-search "⚙ · 2m" (with-current-buffer (agent-workspace--bar-buffer ada) (buffer-string))))
         ;; Its time ticking, while the app's shown.
         (agent-workspace--tick)
         (should (timerp agent-workspace--timer))

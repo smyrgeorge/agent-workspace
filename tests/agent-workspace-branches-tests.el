@@ -225,7 +225,8 @@ merge-tree --write-tree: nothing said in that column."
   "b: the view in the stage's place (the issue list and the room stay), the
 cursor in it; its header (the project → main, how many); a row a branch, its
 columns lined up, a long name cut with …; a forgotten agent's dimmed,
-forgotten; its agent's state as its bar says it, drawn again as it changes.
+forgotten; its agent's state as its bar says it (working, its issue alone),
+drawn again as it changes.
 q: the stage back as it was."
   (agent-workspace-test-branches "view"
     (pcase-let ((`(,ken ,_ada) (agent-workspace-test-branches--crew)))
@@ -287,6 +288,11 @@ q: the stage back as it was."
             (cl-letf (((symbol-function 'agent-workspace-branches-to-merge) (lambda (&rest _) (error "Worked out"))))
               (agent-workspace--set-state ken 'done))
             (should (string-search "done, have a look" (buffer-string)))
+            ;; Working: its issue alone, as on its bar, not its role's verb.
+            (setf (agent-workspace-agent-issue ken) "demo-6")
+            (agent-workspace--set-state ken 'working)
+            (should (string-match-p "^  ▌K ken  feat/demo-6-tokens-numbers +3 +0  cleanly +demo-6$" (buffer-string)))
+            (should-not (string-search "building" (buffer-string)))
             ;; The cursor on the first branch, ▸ before it.
             (should (equal (plist-get (get-text-property (window-point window) 'agent-workspace-branch-row) :branch)
                            "feat/demo-6-tokens-numbers"))

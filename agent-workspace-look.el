@@ -245,8 +245,17 @@ it isn't there to work (waking, asleep, gone home)."
       (agent-workspace-glyph (agent-workspace-agent-state agent) face))))
 
 (defun agent-workspace-state-words (agent)
-  "AGENT's state in words, in its face (gone home struck through)."
-  (let ((text (agent-workspace-state-text agent))
+  "AGENT's state in words, as its bar says them after its glyph.
+
+AGENT's state in words, as its bar says them after its glyph, in its
+state's face: \"at the desk\", \"wants to run npm install\", gone home
+struck through.  Working, its issue alone, \"proj-a1b\", or \"\" on
+none: the sentences say \"building proj-a1b\"
+\(`agent-workspace-state-text')."
+  (let ((text (if (eq (agent-workspace-agent-state agent) 'working)
+                  ;; Its role's icon before them says what it does.
+                  (or (agent-workspace-agent-issue agent) "")
+                (agent-workspace-state-text agent)))
         (face (agent-workspace-state-face agent)))
     (pcase (agent-workspace-agent-state agent)
       ('home (propertize text 'face '(shadow (:strike-through t))))
@@ -423,8 +432,11 @@ size in its pane) at its right, for its mode, model and branch."
                          "")
                        (if narrow "" (concat sep (propertize (agent-workspace-agent-role agent) 'face 'agent-workspace-label)))
                        sep
-                       (agent-workspace-state-glyph agent)
-                       (agent-workspace-state-words agent)
+                       (let ((words (agent-workspace-state-words agent)))
+                         (if (string-empty-p words)
+                             ;; Working on no issue: its role's icon alone, the time's dot right after it.
+                             (string-trim-right (agent-workspace-state-glyph agent))
+                           (concat (agent-workspace-state-glyph agent) words)))
                        (if time (concat sep (agent-workspace-time-text agent time)) "")
                        ;; Its events waiting (inbox.el).
                        (if-let* ((mail (and (fboundp 'agent-workspace-inbox-badge)

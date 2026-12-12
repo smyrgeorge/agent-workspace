@@ -249,8 +249,8 @@ then its first message."
 ;; ====== THE STATES ======
 
 (ert-deftest agent-workspace/state-words ()
-  "Each state in words: working says its role's verb and issue; a raised
-hand what it wants."
+  "Each state in words: working says its role's verb and issue (its bar's
+words, after its role's icon, its issue alone); a raised hand what it wants."
   (let ((agent (agent-workspace-test-core--agent :role "tester"))
         (agent-workspace-role-function #'agent-workspace--bare-role))
     (dolist (case '((waking . "waking up") (desk . "at the desk") (working . "working")
@@ -262,7 +262,12 @@ hand what it wants."
     (setf (agent-workspace-agent-state agent) 'working)
     (should (equal (agent-workspace-state-text agent) "working proj-a1b"))
     (let ((agent-workspace-role-function (lambda (_project name) (list :name name :verb "building"))))
-      (should (equal (agent-workspace-state-text agent) "building proj-a1b")))
+      (should (equal (agent-workspace-state-text agent) "building proj-a1b"))
+      (should (equal (agent-workspace-state-words agent) "proj-a1b"))
+      (setf (agent-workspace-agent-issue agent) nil)
+      (should (equal (agent-workspace-state-text agent) "building"))
+      (should (equal (agent-workspace-state-words agent) ""))
+      (setf (agent-workspace-agent-issue agent) "proj-a1b"))
     (setf (agent-workspace-agent-state agent) 'stuck)
     (should (equal (agent-workspace-state-text agent) "stuck on proj-a1b"))
     (setf (agent-workspace-agent-state agent) 'hand)
