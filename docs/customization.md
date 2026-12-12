@@ -146,6 +146,7 @@ For example, an issue shown with `bd show` in a buffer:
 | Variable | What it is |
 |---|---|
 | `agent-workspace-session-map` *(variable, always)* | The app's keys in an agent's session, after a prefix of yours: bind it in `agent-shell-mode-map` ([In an agent's session](the-app.md#in-an-agents-session)). |
+| `agent-workspace-mode-map` *(variable, always)* | The app's keys everywhere in it, an agent's session too: `M-]`, `M-[`, `` M-` `` ([Keys](the-app.md#keys)). Each bound only in the app's own windows, in its frame. |
 | `agent-workspace-app-keys` *(constant)* | The keys every buffer of the app has: `((KEY . COMMAND)...)`. |
 | `agent-workspace-keymaps` *(constant)* | The app's views' maps (variables), each with its keys bound: to add Vim's states from, with `agent-workspace-keymap-bindings` ([With evil](the-app.md#with-evil)). |
 

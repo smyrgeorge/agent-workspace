@@ -32,6 +32,9 @@
 ;; `agent-workspace-keymap-bindings', evil's own maps in it left out).  In an
 ;; agent's own session, the same after a prefix of yours:
 ;; `agent-workspace-session-map' (bind it in `agent-shell-mode-map').
+;; Everywhere in the app, a session too, no prefix: M-] and M-[ between
+;; the agents on the stage, M-` the one selected before
+;; (`agent-workspace-mode-map').
 
 ;;; Code:
 
@@ -67,9 +70,25 @@
     ("b" . agent-workspace-branches))
   "The keys every buffer of the app has: ((KEY . COMMAND)...), `kbd' syntax.")
 
+;; Everywhere in the app, an agent's session (insert state too) and its
+;; canvas with the views, no prefix: the mode's map, on in every buffer
+;; (agent-workspace.el's `agent-workspace-mode-map'), each key a filter's,
+;; bound only in the app's own windows, in its frame; elsewhere a key is
+;; what it was (yours: `next-buffer'...).  M-] and M-[ only in a graphical
+;; frame: in a terminal they're ESC ] and ESC [, which start its escape
+;; sequences (a mouse click, focus, OSC), bound read as keys.
+(defconst agent-workspace--stage-keys
+  '(("M-]" agent-workspace-stage-next graphic) ("M-[" agent-workspace-stage-previous graphic)
+    ("M-`" agent-workspace-last))
+  "The app's keys everywhere in it: ((KEY COMMAND GRAPHIC)...).
+GRAPHIC non-nil: in a graphical frame only.")
+
 (defun agent-workspace-app-commands ()
-  "The commands every buffer of the app has keys for: ? tells them apart."
-  (mapcar #'cdr agent-workspace-app-keys))
+  "The commands every buffer of the app has keys for: ? tells them apart.
+Its views' (`agent-workspace-app-keys'), then those of everywhere in it,
+an agent's session too (M-], M-[, M-\\=`)."
+  (append (mapcar #'cdr agent-workspace-app-keys)
+          (mapcar #'cadr agent-workspace--stage-keys)))
 
 (defconst agent-workspace--view-keys
   '((agent-workspace-issues-mode-map
@@ -179,6 +198,25 @@ nor those of evil's states, which evil keeps in MAP (under
                        (append '(("]" . agent-workspace-next) ("[" . agent-workspace-previous)
                                  ("TAB" . agent-workspace-toggle) ("<tab>" . agent-workspace-toggle))
                                agent-workspace-app-keys))
+
+;; Everywhere in the app (`agent-workspace--stage-keys' above).
+(defun agent-workspace--in-app (command)
+  "COMMAND if the selected window is one of its app's own, in its frame.
+Else nil: a filter of `agent-workspace-mode-map's keys, unbound outside
+the app (in another frame, a popup in its frame, the minibuffer)."
+  (when-let* ((app (agent-workspace--app (frame-parameter nil 'agent-workspace)))
+              ((agent-workspace--own-window-p (selected-window) app)))
+    command))
+
+(defun agent-workspace--in-app-graphic (command)
+  "COMMAND in a graphical frame, if it's in the app (`agent-workspace--in-app').
+Else nil."
+  (and (display-graphic-p) (agent-workspace--in-app command)))
+
+(pcase-dolist (`(,key ,command ,graphic) agent-workspace--stage-keys)
+  (define-key agent-workspace-mode-map (kbd key)
+              `(menu-item "" ,command
+                          :filter ,(if graphic #'agent-workspace--in-app-graphic #'agent-workspace--in-app))))
 
 (provide 'agent-workspace-keys)
 

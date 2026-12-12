@@ -475,6 +475,12 @@ reopening never starts work by itself, waking one does."
 ;;                bar selects it, mouse-3 its actions
 ;;   its canvas,  v / V as above; a click on a tab shows it
 ;;   its panels
+;;   everywhere   M-] / M-[ the next / previous agent on the stage (from the
+;;                selected one, in its bars' order), M-` the one selected
+;;                before it (again: back), the cursor in its pane: in each of
+;;                the above, an agent's session too (`agent-workspace-mode-map');
+;;                M-] / M-[ not in a terminal, where they start its escape
+;;                sequences
 
 ;; WHAT AN AGENT IS TOLD
 (defcustom agent-workspace-system-prompt t
@@ -502,6 +508,12 @@ requests asked of you."
 Bind it in `agent-shell-mode-map': (define-key agent-shell-mode-map
 \(kbd \"C-c w\") agent-workspace-session-map).  Its keys are bound once
 the rest of the agent workspace is loaded; ? lists them there.")
+
+(defvar agent-workspace-mode-map (make-sparse-keymap)
+  "The app's keys everywhere in it, an agent's session too: M-], M-[, M-\\=`.
+On in every buffer while `agent-workspace-mode' is, each key bound only
+in the app's own windows, in its frame.  Its keys are bound once the rest
+of the agent workspace is loaded (agent-workspace-keys.el).")
 
 ;; ====== WHERE IT IS ======
 
@@ -681,6 +693,7 @@ Its parts are loaded the first time it's used: not with Emacs.  What they
 tie to Emacs is tied once they are."
   :global t
   :group 'agent-workspace
+  :keymap agent-workspace-mode-map
   (if agent-workspace-mode
       (progn
         (advice-add 'agent-shell--initiate-new-session :before #'agent-workspace--new-session-a)

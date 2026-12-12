@@ -162,7 +162,7 @@ an agent selected, a pane opened or folded.")
   selected           ; the selected agent
   open               ; the agent whose pane is open, or nil: every pane folded
   (view 'stage)      ; the stage (and the room below it), the room alone, or the branches (b) in the stage's place
-  came-from          ; unused: where q goes back to is each frame's (agent-workspace--came-from)
+  last               ; the agent selected before the selected one: M-` goes back to it
   own                ; its own buffers: the issue list, the bars, the hint
   windows            ; the stage's windows, as last laid out
   frame              ; the frame it's laid out in
@@ -909,12 +909,13 @@ its session new); not for what it did (the minimap's).  In
               (app (agent-workspace--app (agent-workspace-agent-project agent))))
     (pcase what
       ('created
-       (setf (agent-workspace--app-selected app) agent
-             (agent-workspace--app-open app) agent)
+       (agent-workspace--set-selected app agent)
        (agent-workspace--run-hook agent-workspace--layout-handlers 'agent-workspace-layout-functions (agent-workspace--app-project app)))
       ((or 'forgotten 'closed)
        (when (eq (agent-workspace--app-selected app) agent)
          (setf (agent-workspace--app-selected app) nil))
+       (when (eq (agent-workspace--app-last app) agent)
+         (setf (agent-workspace--app-last app) nil))
        (when (eq (agent-workspace--app-open app) agent)
          (setf (agent-workspace--app-open app) nil))))
     (when (and (not agent-workspace--closing) (agent-workspace--shown-p app))
@@ -1037,13 +1038,21 @@ the one current, another crew's session, would say its own."
 
 ;; ====== SELECTING ======
 
+(defun agent-workspace--set-selected (app agent)
+  "AGENT selected in APP, its pane the open one.
+The agent selected before it, another, APP's last: M-\\=` goes back to it."
+  (when-let* ((before (agent-workspace--app-selected app))
+              ((not (eq before agent))))
+    (setf (agent-workspace--app-last app) before))
+  (setf (agent-workspace--app-selected app) agent
+        (agent-workspace--app-open app) agent))
+
 (defun agent-workspace-select (agent &optional go)
   "Select AGENT in its app:
 its pane opens, the others fold, the issue list's cursor on its issue;
 done, it's seen.  GO: the cursor in its pane."
   (when-let* ((app (agent-workspace--app (agent-workspace-agent-project agent))))
-    (setf (agent-workspace--app-selected app) agent
-          (agent-workspace--app-open app) agent)
+    (agent-workspace--set-selected app agent)
     (agent-workspace--run-hook agent-workspace--layout-handlers 'agent-workspace-layout-functions (agent-workspace--app-project app))
     (agent-workspace-seen agent)
     (agent-workspace--issues-goto-agent agent)
@@ -1109,6 +1118,36 @@ at point, the canvas's or panel's, else the selected one."
   "The previous agent (N: that many back) selected, the cursor in its pane."
   (interactive "p")
   (agent-workspace-next (- (or n 1))))
+
+(defun agent-workspace-stage-next (&optional n)
+  "The agent after the selected one on the stage selected (N: that many).
+In its bars' order, wrapping, the cursor in its pane: M-] anywhere in the
+app, an agent's session too.  None selected: the first."
+  (interactive "p")
+  (let* ((n (or n 1))
+         (app (agent-workspace--here-or-error))
+         (agents (or (agent-workspace--ordered (agent-workspace--app-project app))
+                     (user-error "No agent on the stage: c makes one")))
+         (i (or (cl-position (agent-workspace--app-selected app) agents)
+                (if (< n 0) 0 -1))))
+    (agent-workspace-select (nth (mod (+ i n) (length agents)) agents) t)))
+
+(defun agent-workspace-stage-previous (&optional n)
+  "The agent before the selected one on the stage selected (N: that many back).
+See `agent-workspace-stage-next': M-[.  None selected: the last."
+  (interactive "p")
+  (agent-workspace-stage-next (- (or n 1))))
+
+(defun agent-workspace-last ()
+  "The agent selected before the selected one, selected again.
+The cursor in its pane; again, back: the two looked at last, in turn.
+M-\\=` anywhere in the app, an agent's session too."
+  (interactive)
+  (let ((app (agent-workspace--here-or-error)))
+    (if-let* ((last (agent-workspace--app-last app))
+              ((memq last (agent-workspace-agents (agent-workspace--app-project app)))))
+        (agent-workspace-select last t)
+      (message "No agent selected before this one"))))
 
 (defun agent-workspace-go ()
   "The agent here selected, the cursor in its pane."
@@ -1377,7 +1416,8 @@ its agent selected, the cursor on what it asks."
 ;; ? opens a menu of the keys of the view it's pressed in (the bars, the
 ;; issues, the minimap, the room, the branches, the inbox: its own map's),
 ;; grouped: the view's own, then the app's it has and doesn't bind to
-;; something else (menu.el).  The keys are read from the view's map, so a
+;; something else (menu.el), those of everywhere in the app with them
+;; (M-], M-[, M-`).  The keys are read from the view's map, so a
 ;; key bound elsewhere shows, and one a view lacks isn't listed; each
 ;; command once, its keys joined (j/k), named as below.  What's off stays
 ;; out: P and E without the inbox, T while agents don't talk.
@@ -1434,6 +1474,8 @@ its agent selected, the cursor on what it asks."
      (agent-workspace-branches . "branches to merge")
      ((agent-workspace-view-stage agent-workspace-view-room) . "the stage / the room")
      (agent-workspace-minimap-toggle . "minimap")
+     ((agent-workspace-stage-next agent-workspace-stage-previous) . "next / previous agent on the stage")
+     (agent-workspace-last . "the agent selected before")
      (agent-workspace-jump . "+ a letter: the agent with that initial")
      (agent-workspace-inbox-pause . "pause events")
      (agent-workspace-inbox-view . "the events waiting")
@@ -1512,11 +1554,13 @@ INTERRUPT `agent-workspace-interrupt-here'."
                 agent-workspace--help-labels)))
 
 (defun agent-workspace--help-map ()
-  "The keymap of the view ?
-is pressed in: its major mode's, an agent's session's prefix map."
-  (if (derived-mode-p 'agent-shell-mode)
-      agent-workspace-session-map
-    (current-local-map)))
+  "The keymap of the view ? is pressed in, the app's everywhere keys with it.
+Its major mode's, or an agent's session's prefix map; then
+`agent-workspace-mode-map's (M-], M-[, M-\\=`: in a terminal, M-\\=` alone)."
+  (make-composed-keymap (delq nil (list (if (derived-mode-p 'agent-shell-mode)
+                                            agent-workspace-session-map
+                                          (current-local-map))
+                                        agent-workspace-mode-map))))
 
 (provide 'agent-workspace-app)
 

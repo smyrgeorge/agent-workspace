@@ -618,6 +618,108 @@ kept; TAB folds it: every pane a bar, the hint below them."
       (should (string-search "Every pane is folded" (with-current-buffer "*stage · select*" (buffer-string))))
       (should (eq (window-buffer) (agent-workspace--bar-buffer ken))))))
 
+(defun agent-workspace-test-app--key (key &optional graphic)
+  "KEY's command (`kbd' syntax) as typed in the selected window, its buffer
+current; GRAPHIC: in a graphical frame (batch's is a terminal's)."
+  (cl-letf (((symbol-function 'display-graphic-p) (lambda (&optional _) graphic)))
+    (key-binding (kbd key))))
+
+(defun agent-workspace-test-app--press (key window)
+  "KEY typed in WINDOW (selected, its buffer current), in a graphical
+frame: its command run there."
+  (select-window window)
+  (with-current-buffer (window-buffer window)
+    (let ((command (agent-workspace-test-app--key key t)))
+      (should command)
+      (call-interactively command))))
+
+(ert-deftest agent-workspace-app/m-brackets-and-m-backquote-anywhere ()
+  "M-] and M-[ select the next and previous agent on the stage, from the
+selected one, in its bars' order, wrapping, the cursor in its session: from
+the issue list, a bar, a session.  M-` the one selected before, and again
+back (doom-pbk.210)."
+  (agent-workspace-test-app "stage-keys"
+    (pcase-let ((`(,ada ,ken ,lin) (agent-workspace-test-app--crew '("ada" "builder") '("ken" "builder")
+                                                                   '("lin" "builder"))))
+      (cl-flet ((session (agent) (agent-workspace-agent-buffer agent)))
+        (agent-workspace-open t)
+        (agent-workspace-select ada)
+        ;; From the issue list: ada's next, ken.
+        (agent-workspace-test-app--press "M-]" (get-buffer-window (agent-workspace--issues-buffer project)))
+        (should (eq (window-buffer) (session ken)))
+        ;; From ken's session: lin, then ada (wrapping).
+        (agent-workspace-test-app--press "M-]" (selected-window))
+        (should (eq (window-buffer) (session lin)))
+        (agent-workspace-test-app--press "M-]" (selected-window))
+        (should (eq (window-buffer) (session ada)))
+        ;; M-[: lin (wrapping back).
+        (agent-workspace-test-app--press "M-[" (selected-window))
+        (should (eq (window-buffer) (session lin)))
+        ;; From ada's bar, lin selected: lin's next, ada, not ada's (as j
+        ;; there).
+        (agent-workspace-test-app--press "M-]" (get-buffer-window (agent-workspace--bar-buffer ada)))
+        (should (eq (window-buffer) (session ada)))
+        ;; M-`: the one selected before, lin; again: ada.
+        (agent-workspace-test-app--press "M-`" (selected-window))
+        (should (eq (window-buffer) (session lin)))
+        (should (eq (agent-workspace--app-selected (agent-workspace--app project)) lin))
+        (agent-workspace-test-app--press "M-`" (selected-window))
+        (should (eq (window-buffer) (session ada)))
+        ;; From ken's bar too.
+        (agent-workspace-test-app--press "M-`" (get-buffer-window (agent-workspace--bar-buffer ken)))
+        (should (eq (window-buffer) (session lin)))
+        ;; The one before forgotten: M-` goes nowhere, lin still selected.
+        (agent-workspace-forget ada 'keep)
+        (agent-workspace-test-app--press "M-`" (get-buffer-window (session lin)))
+        (should (eq (window-buffer) (session lin)))
+        (should (eq (agent-workspace--app-selected (agent-workspace--app project)) lin))))))
+
+(ert-deftest agent-workspace-app/m-brackets-only-in-the-app-in-a-graphical-frame ()
+  "In a terminal, M-] and M-[ aren't the app's (they start its escape
+sequences), the session prefix's ] and [ are; M-` is.  Outside the app (a
+popup in its frame, the app left, a session shown elsewhere) none of them
+is; ? lists them where they are (doom-pbk.210)."
+  (agent-workspace-test-app "stage-keys-where"
+    (pcase-let ((`(,ada ,_ken) (agent-workspace-test-app--crew '("ada" "builder") '("ken" "builder"))))
+      (switch-to-buffer (get-buffer-create "mine"))
+      (agent-workspace-open t)
+      (agent-workspace-select ada t)
+      (cl-flet ((app-rows (graphic)
+                  (cl-letf (((symbol-function 'display-graphic-p) (lambda (&optional _) graphic)))
+                    (cdr (assoc "The app" (agent-workspace--help-groups (agent-workspace--help-map)))))))
+        ;; In ada's session, graphical: all three, ? listing them.
+        (should (eq (agent-workspace-test-app--key "M-]" t) #'agent-workspace-stage-next))
+        (should (eq (agent-workspace-test-app--key "M-[" t) #'agent-workspace-stage-previous))
+        (should (eq (agent-workspace-test-app--key "M-`" t) #'agent-workspace-last))
+        (should (member '((("M-]" . agent-workspace-stage-next) ("M-[" . agent-workspace-stage-previous))
+                          "next / previous agent on the stage")
+                        (app-rows t)))
+        (should (member '((("M-`" . agent-workspace-last)) "the agent selected before") (app-rows t)))
+        ;; In a terminal: M-` alone, the prefix's ] and [ still.
+        (should-not (agent-workspace-test-app--key "M-]"))
+        (should-not (agent-workspace-test-app--key "M-["))
+        (should (eq (agent-workspace-test-app--key "M-`") #'agent-workspace-last))
+        (should (eq (lookup-key agent-workspace-session-map "]") #'agent-workspace-next))
+        (should (eq (lookup-key agent-workspace-session-map "[") #'agent-workspace-previous))
+        (should-not (seq-find (lambda (row) (assoc "M-]" (car row))) (app-rows nil)))
+        (should (member '((("M-`" . agent-workspace-last)) "the agent selected before") (app-rows nil)))
+        ;; The issue list's ? too.
+        (with-selected-window (get-buffer-window (agent-workspace--issues-buffer project))
+          (should (member '((("M-`" . agent-workspace-last)) "the agent selected before") (app-rows t)))))
+      ;; A popup in the app's frame: not the app's.
+      (let ((popup (display-buffer-in-side-window (get-buffer "mine") '((side . bottom)))))
+        (with-selected-window popup
+          (should-not (agent-workspace-test-app--key "M-]" t))
+          (should-not (eq (agent-workspace-test-app--key "M-`" t) #'agent-workspace-last)))
+        (delete-window popup))
+      ;; The app left: an agent's session shown there isn't in it.
+      (agent-workspace-leave)
+      (should (eq (window-buffer) (get-buffer "mine")))
+      (should-not (agent-workspace-test-app--key "M-]" t))
+      (switch-to-buffer (agent-workspace-agent-buffer ada))
+      (should-not (agent-workspace-test-app--key "M-]" t))
+      (should-not (eq (agent-workspace-test-app--key "M-`" t) #'agent-workspace-last)))))
+
 (ert-deftest agent-workspace-app/the-crew-changing ()
   "A new agent: its pane opens, selected; one forgotten: gone from the stage;
 a state changed: its bar drawn again."

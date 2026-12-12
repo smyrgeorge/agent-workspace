@@ -128,6 +128,8 @@ agent's canvas have keys of their own only.
 | `L` | anywhere | Its [loop](working-together.md#loops) on or off: once free, it takes the next ready issue by itself |
 | `a` / `A` | anywhere | The next [raised hand](#raised-hands) / answer it |
 | `f` + a letter | anywhere | The agent whose name starts with it |
+| `M-]` / `M-[` | everywhere | The next / previous agent on the stage, from the selected one, in its bars' order, the cursor in its session |
+| `` M-` `` | everywhere | The agent selected before this one; again: back |
 | `#` | anywhere | Talk to it in the room |
 | `1` / `2` | anywhere | The stage / the room alone |
 | `m` | anywhere | Show or hide the minimap |
@@ -141,6 +143,13 @@ agent's canvas have keys of their own only.
 "Anywhere" is the issues, the bars, the minimap and the branches' view. The agent a key acts on is the one you're on:
 the issue's, the bar's, the lane's, the branch's, else the selected one.
 
+"Everywhere" is every window of the app, in its frame: anywhere's, the room and its compose line, the events, an
+agent's session (no prefix, in insert state too) and its canvas and panels. Elsewhere, a popup in the app's frame
+included, these keys are what they were (yours, Emacs's). They're in `agent-workspace-mode-map`. In a terminal, `M-]`
+and `M-[` are `ESC ]` and `ESC [`, which start the terminal's escape sequences (a mouse click, focus, a colour's
+answer): the app leaves them unbound there, `` M-` `` still its own; in a session, your prefix's `]` and `[` do the
+same.
+
 ### The keys' menu
 
 `?` opens a menu of the keys of where you are (the issues, a bar, the minimap, the room, the branches, the events, an
@@ -151,7 +160,7 @@ agent's session after your prefix), as magit's menus: across the bottom of the a
 | Here | The view's own: `j` / `k`, `RET`, `TAB`, `t`, `gr` in the issues; `j` / `k`, `RET`, `o`, `d` in the minimap |
 | The agent | `i`, `r`, `Z`, `K`, `X`, `e`, `d`, `M`, `I`, `L`, `v`, `V`, `#` |
 | Hands | `a`, `A` |
-| The app | `c`, `b`, `1` / `2`, `m`, `f`, `P`, `E`, `T`, `gr`, `gR`, `q`, `Q` |
+| The app | `c`, `b`, `1` / `2`, `m`, `M-]` / `M-[`, `` M-` ``, `f`, `P`, `E`, `T`, `gr`, `gR`, `q`, `Q` |
 
 A key in it does what it does there, on the issue or agent you're on. `q`, `?` or `C-g` close it; `q` again then does
 what `q` does there (leave the app, the stage again in the branches). Its keys are read from the view's own: a key you
@@ -171,6 +180,7 @@ The app's keys work in an agent's own session too, after a prefix you bind to `a
 |---|---|
 | `C-c w` + a key | The app's key, for this agent |
 | `C-c w ]` / `C-c w [` | The next / previous agent |
+| `M-]` / `M-[` / `` M-` `` | As in the app, without the prefix: the next / previous agent on the stage / the one selected before |
 | `C-c w TAB` | Open or fold its pane |
 | `v` / `V` (in its canvas or panels, on the stage) | As in the app |
 | A click on a tab (its canvas or a panel full size) | Show it |
@@ -187,8 +197,9 @@ The app's keys work in an agent's own session too, after a prefix you bind to `a
 
 ### With evil
 
-The package binds no Vim states. To have the app's keys in evil's normal and motion states, over evil's own (`c`, `q`,
-`j`, `k`), bind each view's keys there once they're bound (`agent-workspace-keymap-bindings`), and type in the
+The package binds no Vim states. `M-]`, `M-[` and `` M-` `` need none: evil's states don't bind them, so they work
+in every state, insert state too. To have the app's keys in evil's normal and motion states, over evil's own (`c`,
+`q`, `j`, `k`), bind each view's keys there once they're bound (`agent-workspace-keymap-bindings`), and type in the
 compose line in insert state:
 
 ```elisp
