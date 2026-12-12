@@ -164,14 +164,18 @@ The lead answers your questions about the crew, and runs it when you tell it to.
 - Its messages go as `T` says, as any agent's: at once, or each waiting for your OK while the crew asks.
 - It acts only on your word. It never starts work by itself, doesn't watch the room, and doesn't loop. It has no labels,
   so `L` is refused.
-- It does what you give it itself, as any agent: it edits and runs commands, in its worktree, on its branch. Commands
-  its role doesn't allow are checked before they run, as anyone's.
+- It can't edit. A change you give it (the code, tests, docs) goes, on that word of yours, to an agent of the crew whose
+  role makes it: a builder for the code, a tester for tests, a documenter for docs. Its issue first, yours or one it
+  files labelled for that role, then given to one of that role who's free (`agent-workspace give`); none free, one
+  added (`agent-workspace new`) if the crew may have one more of that role. It tells you who has it.
+- It gets no branch, and stays on `agent/max` ([Its branches](agents.md#its-branches)).
 - It keeps the project's issues as you ask, with all of `bd`: it opens them, changes them (title, description,
   priority, type, status, assignee, labels, notes, dependencies, comments), closes, reopens or deletes them. It deletes
   one only when you say delete, since that can't be undone. An issue another agent holds is that agent's work: the lead
   closes, deletes or reassigns it only when you say so, and tells you whose it was.
 - It never hands work to another agent by itself: an issue given, a message, a wake, a loop, a new agent's first
-  prompt, or an issue written for another role (whose looping agents would take it) only on your word.
+  prompt, or an issue written for another role (whose looping agents would take it) only on your word. A change you
+  give it is that word.
 - When you ask, it moves an issue on or back, changing its labels from one role's to another's.
 - It can't put itself to sleep.
 

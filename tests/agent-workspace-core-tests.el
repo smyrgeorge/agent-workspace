@@ -694,10 +694,11 @@ role itself untouched; the main branch asked once."
 
 (ert-deftest agent-workspace/what-a-lead-is-told ()
   "An agent whose role leads is told it runs the crew for the user, on their
-word, from its shell, never starting work by itself; that it may do what
-they give it itself (the code, and the issues: all of bd), but never hand
-work to another agent by itself; not the others' line, that it doesn't
-hand work to other agents."
+word, from its shell, never starting work by itself; that the issues are
+its to keep (all of bd), but never to hand work to another agent by
+itself; not that it does the code itself (its role says what it does with
+a change), nor the others' line, that it doesn't hand work to other
+agents."
   (let* ((agent (agent-workspace-test-core--agent :name "max" :role "lead"))
          (agent-workspace-role-function
           (lambda (_project name) (list :name name :leads t :instructions "Run the crew.")))
@@ -705,10 +706,11 @@ hand work to other agents."
     (dolist (part '("You are max, the lead" "You run the crew for the user, on their word"
                     "bin/agent-workspace status" "only when they ask you to"
                     "Never start work by yourself." "your own git worktree"
-                    "the project's issues, all of bd (open, change, close, reopen, delete)"
+                    "The project's issues are yours to keep as they ask, all of bd (open, change, close, reopen, delete)"
                     "never hand work to another agent by yourself" "add an agent or a crew's agents: new, crew"))
       (should (string-search part text)))
     (should-not (string-search "Don't hand work to other agents" text))
+    (should-not (string-search "you may do yourself" text))
     (should (string-suffix-p "\n\nRun the crew." text))))
 
 (ert-deftest agent-workspace/a-session-s-config ()

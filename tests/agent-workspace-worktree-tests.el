@@ -500,6 +500,20 @@ issue with none: back on agent/NAME. A builder's as before (doom-pbk.112)."
       (agent-workspace-test-worktree--turn ken "Build the parser")
       (should (equal (agent-workspace-test-worktree--head his) "build-the-parser")))))
 
+(ert-deftest agent-workspace-worktree/the-lead-gets-no-branch ()
+  "The starter lead can't edit (a change you give it goes to an agent of the
+crew): a prompt to it at rest makes no branch, it stays on agent/NAME."
+  (let* ((project (agent-workspace-test-worktree--project "lead"))
+         (lead (agent-workspace--make-agent :name "max" :role "lead" :colour "white" :project project))
+         (his (agent-workspace-worktree-ensure lead)))
+    (agent-workspace-test-worktree--with-crew project (list lead)
+      (should-not (agent-workspace-edits-p lead))
+      (agent-workspace-test-worktree--turn lead "Hola, como estas?")
+      (should (equal (agent-workspace-test-worktree--head his) "agent/max"))
+      (agent-workspace-test-worktree--turn lead "Fix the lexer's escapes")
+      (should (equal (agent-workspace-test-worktree--head his) "agent/max"))
+      (should (equal (agent-workspace-test-worktree--branches project) '("agent/max" "main"))))))
+
 (ert-deftest agent-workspace-worktree/a-prompt-named-as-a-folder ()
   "A prompt's branch never a folder of branches, nor one the app makes:
 \"Fix\" gets fix-2 (a bug still gets its fix/ID-... after), \"agent\"

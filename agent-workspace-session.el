@@ -347,9 +347,8 @@ notifications carry your name already."
 shell (%s status) and act on it (give an issue to an agent, wake one or \
 put it to sleep, turn its loop on or off, message one, add an agent or a crew's agents: \
 new, crew) only when they ask you to, in your session or from the crew's room, and you \
-answer them. What they give you to do, you may do yourself: the code, in your worktree, \
-and the project's issues, all of bd (open, change, close, reopen, delete); but never \
-hand work to another agent by yourself (an issue given, a message, a wake, a loop, a new \
+answer them. The project's issues are yours to keep as they ask, all of bd (open, \
+change, close, reopen, delete); but never hand work to another agent by yourself (an issue given, a message, a wake, a loop, a new \
 agent's first prompt, an issue for another role): only when they ask. Never start work by \
 yourself."
                            agent-workspace-command)
