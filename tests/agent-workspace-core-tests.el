@@ -52,6 +52,7 @@ canvas raises its hand; quitting Emacs closes the crews.  Off: none of it."
   (should (advice-member-p #'agent-workspace--new-session-a 'agent-shell--initiate-new-session))
   (should (advice-member-p #'agent-workspace--content-blocks-a 'agent-shell--prompt-content-blocks))
   (should (memq #'agent-workspace--question-waiting agent-ui-question-waiting-functions))
+  (should (memq #'agent-workspace--display-canvas-h agent-ui-display-functions))
   (should (memq #'agent-workspace--kill-emacs-h kill-emacs-hook))
   (should (member agent-workspace--display-rule display-buffer-alist))
   (unwind-protect
@@ -60,9 +61,35 @@ canvas raises its hand; quitting Emacs closes the crews.  Off: none of it."
         (should-not (advice-member-p #'agent-workspace--new-session-a 'agent-shell--initiate-new-session))
         (should-not (advice-member-p #'agent-workspace--content-blocks-a 'agent-shell--prompt-content-blocks))
         (should-not (memq #'agent-workspace--question-waiting agent-ui-question-waiting-functions))
+        (should-not (memq #'agent-workspace--display-canvas-h agent-ui-display-functions))
         (should-not (memq #'agent-workspace--kill-emacs-h kill-emacs-hook))
         (should-not (member agent-workspace--display-rule display-buffer-alist)))
     (agent-workspace-mode 1)))
+
+(ert-deftest agent-workspace/canvases-taken-beside-another-package-s ()
+  "Another package wrapping Agent UI's display function (as agent-workflow
+did), it and the stage's file loaded again (a library reloaded): a canvas
+of no crew's agent opens, once.  The stage wrapped it too, as its file
+loaded: each wrapped the other's, and no canvas opened (Lisp nesting
+exceeds `max-lisp-eval-depth')."
+  (let* ((opened nil)
+         (canvas (generate-new-buffer " a canvas of no crew's"))
+         (agent-ui-display-function (lambda (canvas) (push canvas opened)))
+         (before nil)
+         (theirs (lambda (canvas) (funcall before canvas)))
+         (take (lambda ()
+                 (unless (eq agent-ui-display-function theirs)
+                   (setq before agent-ui-display-function
+                         agent-ui-display-function theirs)))))
+    (unwind-protect
+        (progn
+          (funcall take)
+          (load "agent-workspace-stage" nil t)
+          (funcall take)
+          (load "agent-workspace-stage" nil t)
+          (agent-ui-display canvas)
+          (should (equal opened (list canvas))))
+      (kill-buffer canvas))))
 
 (ert-deftest agent-workspace/told-first-in-its-first-message ()
   "A new session whose agent takes no system prompt, a crew's agent's (what

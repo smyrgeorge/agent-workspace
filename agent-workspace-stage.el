@@ -69,17 +69,12 @@
 (declare-function agent-ui-session-canvases "agent-ui-agent")
 (declare-function evil-normalize-keymaps "ext:evil-core")
 (declare-function agent-workspace-agent-panels "agent-workspace-panels")
-(defvar agent-ui-display-function)
 (defvar agent-ui-focus-questions)
 
 ;; ====== VARIABLES ======
 
 (defconst agent-workspace--folded-rows 1 "A folded pane: its bar, one row.")
 (defconst agent-workspace--open-rows 6 "An open pane, at least: its header line and 5 lines.")
-
-(defvar agent-workspace--canvas-fallback nil
-  "Agent UI's display function before the stage's:
-for canvases not an agent's of a crew.")
 
 (defvar agent-workspace-bar-mode-map (make-sparse-keymap)
   "Keys on a folded pane's bar (set in agent-workspace-keys.el).")
@@ -499,24 +494,15 @@ In `agent-ui-canvas-hook', after Agent UI ties it to its session."
   (when (agent-workspace--canvas-agent (current-buffer))
     (agent-workspace--no-focus (current-buffer))))
 
-(defun agent-workspace--display-canvas (canvas)
-  "Agent UI's display function:
-a crew's agent's CANVAS goes in its open pane, its tab shown (the stage
-laid out again); any other as Agent UI shows it."
-  (if-let* ((agent (agent-workspace--canvas-agent canvas)))
-      (progn
-        (agent-workspace--no-focus canvas)
-        (agent-workspace--canvas-changed agent canvas))
-    (funcall (or agent-workspace--canvas-fallback #'ignore) canvas)))
-
-(defun agent-workspace--take-canvases ()
-  "Agent UI's canvases of crews' agents shown by the stage (see above)."
-  (when (and (boundp 'agent-ui-display-function)
-             (not (eq agent-ui-display-function #'agent-workspace--display-canvas)))
-    (setq agent-workspace--canvas-fallback agent-ui-display-function
-          agent-ui-display-function #'agent-workspace--display-canvas)))
-
-(agent-workspace--take-canvases)
+(defun agent-workspace--display-canvas-h (canvas)
+  "CANVAS, Agent UI about to show it: by the stage, a crew's agent's.
+In its agent's open pane, its tab shown (the stage laid out again):
+non-nil.  Any other: nil, Agent UI shows it.  In
+`agent-ui-display-functions' (`agent-workspace--mode-hooks')."
+  (when-let* ((agent (agent-workspace--canvas-agent canvas)))
+    (agent-workspace--no-focus canvas)
+    (agent-workspace--canvas-changed agent canvas)
+    t))
 
 ;; An agent's panels are its Agent UI's views too.
 (defun agent-workspace--pane-views (session)
