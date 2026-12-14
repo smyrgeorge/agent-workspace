@@ -5,7 +5,8 @@
 ;; agent-workspace-background.el: an agent waiting on its background work.
 ;; A stand-in agent's process (its ACP client's), a stand-in claude under
 ;; it running a shell as Claude Code's Bash tool starts one (its shell
-;; snapshot sourced) and an MCP server; a sub-agent's updates after its
+;; snapshot sourced) and an MCP server; another kind's stand-in adapter,
+;; its MCP server and a command under it; a sub-agent's updates after its
 ;; agent's turn's end.  No agent runs.
 
 ;;; Code:
@@ -50,12 +51,22 @@ folder's file run is there.  Return (PROCESS . FOLDER)."
                         :connection-type 'pipe :noquery t)
           dir)))
 
-(defun agent-workspace-test-background--children (process)
-  "PROCESS's grandchildren's pids: its claude's children."
-  (with-temp-buffer
-    (call-process "sh" nil t nil "-c" agent-workspace--background-script "sh"
-                  (number-to-string (process-id process)))
-    (split-string (buffer-string))))
+(defun agent-workspace-test-background--shells (process)
+  "The shells running a command under PROCESS, at any depth: their pids."
+  (let ((children (agent-workspace--background-children
+                   (with-temp-buffer
+                     (apply #'call-process (car agent-workspace--background-ps) nil t nil
+                            (cdr agent-workspace--background-ps))
+                     (buffer-string))))
+        (queue (list (process-id process)))
+        (found nil))
+    (while queue
+      (dolist (child (gethash (pop queue) children))
+        (push child queue)
+        (when (agent-workspace--background-shell-command-p
+               (or (alist-get 'args (process-attributes child)) ""))
+          (push child found))))
+    found))
 
 (defmacro agent-workspace-test-background--with-tree (shell &rest body)
   "BODY with `process' and `dir', a stand-in agent's process tree (SHELL:
@@ -67,7 +78,7 @@ process; ended after."
      (unwind-protect
          (cl-letf (((symbol-function 'agent-workspace--session-process) (lambda (_buffer) process)))
            (should (agent-workspace-test-wait-for
-                    (lambda () (= (length (agent-workspace-test-background--children process))
+                    (lambda () (= (length (agent-workspace-test-background--shells process))
                                   (if ,shell 2 1)))))
            ,@body)
        (delete-file (expand-file-name "run" dir))
@@ -147,6 +158,10 @@ ends (you didn't look)."
       (agent-workspace-test-background--with-tree t
         (unwind-protect
             (progn
+              ;; Its session's first prompt, before its command: your
+              ;; prompt below doesn't make it its adapter's.
+              (with-current-buffer buffer
+                (setq agent-workspace--background-since (- (float-time) 60)))
               (agent-workspace-test-background--emit agent 'turn-complete '((:stop-reason . "end_turn")))
               (should (agent-workspace-test-wait-for (lambda () (eq (agent-workspace-agent-state agent) 'waiting))))
               ;; Its task notification: a turn of its own.
@@ -187,19 +202,84 @@ waiting; its loop looks for its next issue once that's known."
           (should (eq (agent-workspace-agent-state agent) 'done))
           (should (equal changes '((working . done)))))))))
 
-(ert-deftest agent-workspace-background/another-agent-s-not-followed ()
-  "Another agent than Claude Code: at the desk as its turn ends, whatever
-runs under it (ACP says nothing of its background work); a subagent's
-update not its at work either way."
+(defun agent-workspace-test-background--adapter ()
+  "Another kind's stand-in adapter (its ACP client's process), started.
+
+Another kind's stand-in adapter (its ACP client's process), started: an
+MCP server under it at once (a shell running a command), and a script's
+shell; once its folder's file go is there, a command (a shell running
+one, with a shell of its own under it).  All stay while the folder's file
+run is there.  Return (PROCESS . FOLDER)."
+  (let* ((dir (make-temp-file "background-" t))
+         (run (expand-file-name "run" dir))
+         (adapter (expand-file-name "adapter.sh" dir))
+         (helper (expand-file-name "helper.sh" dir))
+         (wait (format "while [ -e %s ]; do sleep 0.1; done" run)))
+    (write-region "" nil run)
+    (write-region (concat wait "\n") nil helper)
+    (write-region
+     (concat (format "sh -c '%s; true mcp-server' &\n" wait)
+             (format "sh %s &\n" helper)
+             (format "while [ ! -e %s/go ]; do sleep 0.05; done\n" dir)
+             (format "sh -c '(%s) & wait' &\n" wait)
+             "wait\n")
+     nil adapter)
+    (cons (make-process :name "stand-in adapter" :command (list "sh" adapter)
+                        :connection-type 'pipe :noquery t)
+          dir)))
+
+(ert-deftest agent-workspace-background/another-kind-s-commands ()
+  "Another kind's agent (no :command-regexp) whose turn ends with a
+command running under its process: waiting on it, a shell running a
+command, its own shell under it not counted; its MCP server (a shell too,
+but there before its session's first prompt) and a script's shell not
+counted.  Once it ends, done."
   (agent-workspace-test-with-reset
-    (let* ((buffer (get-buffer-create "ada · builder"))
-           (agent (agent-workspace-test-background--agent :buffer buffer :kind 'another)))
-      (agent-workspace-test-background--with-tree t
-        (agent-workspace-test-background--emit agent 'turn-complete '((:stop-reason . "cancelled")))
-        (should (eq (agent-workspace-agent-state agent) 'desk))
-        (should-not (agent-workspace--background-p agent))
-        (agent-workspace-test-sleep 0.3)
-        (should (eq (agent-workspace-agent-state agent) 'desk))))))
+    (pcase-let* ((buffer (get-buffer-create "ada · builder"))
+                 (agent (agent-workspace-test-background--agent :buffer buffer :kind 'mock))
+                 (agent-workspace--background-every 0.2)
+                 (`(,process . ,dir) (agent-workspace-test-background--adapter)))
+      (unwind-protect
+          (cl-letf (((symbol-function 'agent-workspace--session-process) (lambda (_buffer) process)))
+            ;; Its MCP server up, then its first prompt.
+            (should (agent-workspace-test-wait-for
+                     (lambda () (= (length (agent-workspace-test-background--shells process)) 1))))
+            (agent-workspace-test-sleep 0.3)
+            (agent-workspace-test-background--emit agent 'input-submitted '((:prompt . "Run the suite")))
+            (should (buffer-local-value 'agent-workspace--background-since buffer))
+            (agent-workspace-test-sleep 0.3)
+            ;; A turn without a command: done, never waiting.
+            (agent-workspace-test-background--emit agent 'turn-complete '((:stop-reason . "end_turn")))
+            (should (agent-workspace-test-wait-for (lambda () (not (agent-workspace--background-p agent)))))
+            (should (eq (agent-workspace-agent-state agent) 'done))
+            ;; Its command, left running.
+            (agent-workspace-test-background--emit agent 'input-submitted '((:prompt . "In the background")))
+            (write-region "" nil (expand-file-name "go" dir))
+            (should (agent-workspace-test-wait-for
+                     (lambda () (>= (length (agent-workspace-test-background--shells process)) 3))))
+            (agent-workspace-test-background--emit agent 'turn-complete '((:stop-reason . "end_turn")))
+            (should (agent-workspace-test-wait-for (lambda () (eq (agent-workspace-agent-state agent) 'waiting))))
+            (should (equal (agent-workspace-state-text agent) "waiting on 1 command"))
+            (agent-workspace-test-sleep 0.5)
+            (should (equal (agent-workspace-state-text agent) "waiting on 1 command"))
+            (delete-file (expand-file-name "run" dir))
+            (should (agent-workspace-test-wait-for (lambda () (eq (agent-workspace-agent-state agent) 'done))))
+            (should-not (agent-workspace--background-p agent)))
+        (agent-workspace--background-forget agent)
+        (when (file-exists-p (expand-file-name "run" dir))
+          (delete-file (expand-file-name "run" dir)))
+        (delete-process process)
+        (kill-buffer buffer)))))
+
+(ert-deftest agent-workspace-background/a-shell-running-a-command ()
+  "A shell running a command (a command of another kind's agent): one of
+the shells with -c among its options, whatever its path, a login shell's
+too; not a script's shell, nor another program's -c."
+  (dolist (args '("zsh -lc make test" "/bin/bash -c sleep 300" "-zsh -c -l source x" "sh -ec true"
+                  "/usr/local/bin/fish -c ls"))
+    (should (agent-workspace--background-shell-command-p args)))
+  (dolist (args '("sh run.sh" "bash" "zsh -l" "python3 -c print(1)" "node server.js -c" "sh -C x" ""))
+    (should-not (agent-workspace--background-shell-command-p args))))
 
 ;; ====== ITS SUB-AGENTS ======
 
@@ -244,6 +324,38 @@ end) not one."
             (should-not (agent-workspace--background-p agent)))
         (agent-workspace--self-turn-stop agent)
         (agent-workspace--background-forget agent)))))
+
+(ert-deftest agent-workspace-background/another-kind-s-sub-agents ()
+  "Another kind's sub-agents: followed where its adapter says whose (its
+:subagent-meta, its own key), not by Claude Code's; a kind with none
+can't tell them from its agent at work (a turn it starts by itself)."
+  (agent-workspace-test-with-reset
+    (let* ((agent-workspace-kinds (append '((own :config ignore :subagent-meta (_x/sub parent)))
+                                          agent-workspace-kinds))
+           (own (agent-workspace-test-background--agent :state 'desk :kind 'own))
+           (other (agent-workspace-test-background--agent :state 'desk :kind 'mock :name "ken")))
+      (unwind-protect
+          (progn
+            (puthash own (- (float-time) 60) agent-workspace--turn-ends)
+            (puthash other (- (float-time) 60) agent-workspace--turn-ends)
+            (agent-workspace-test-background--emit
+             own 'tool-call-update '((:tool-call-id . "s1") (:tool-call . ((:status . "in_progress")))
+                                     (:meta . ((_x/sub . ((parent . "t1"))))))))
+            (should (eq (agent-workspace-agent-state own) 'waiting))
+            (should (equal (agent-workspace-state-text own) "waiting on 1 sub-agent"))
+            (agent-workspace-test-background--emit
+             own 'tool-call-update '((:tool-call-id . "t1") (:tool-call . ((:status . "completed")))))
+            (should (eq (agent-workspace-agent-state own) 'desk))
+            ;; Claude Code's key isn't its.
+            (agent-workspace-test-background--subagent own "toolu_A" "toolu_A1" "in_progress")
+            (should (eq (agent-workspace-agent-state own) 'working))
+            (agent-workspace-test-background--subagent other "toolu_A" "toolu_A1" "in_progress")
+            (should (eq (agent-workspace-agent-state other) 'working))
+            (should-not (agent-workspace--background-p other)))
+        (agent-workspace--self-turn-stop own)
+        (agent-workspace--self-turn-stop other)
+        (agent-workspace--background-forget own)
+        (agent-workspace--background-forget other))))
 
 (ert-deftest agent-workspace-background/a-quiet-sub-agent ()
   "A sub-agent quiet `agent-workspace-quiet-turn' seconds: no longer at

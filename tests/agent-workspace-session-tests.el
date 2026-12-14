@@ -485,9 +485,10 @@ to work, its time not reset; its turn then over."
 (ert-deftest agent-workspace-session/a-turn-it-starts-by-itself ()
   "Woken by a background task after its turn, with no prompt and no
 turn-complete (the stand-in's \"background\"): working while it works, timed
-from then; done at its model's result."
+from then; done at its model's result (a Claude Code agent's: its adapter
+names it)."
   (agent-workspace-test-session--with-crew "woken"
-    (let* ((agent (agent-workspace-test-session--create "ada"))
+    (let* ((agent (agent-workspace-test-session--create "ada" :kind 'mock-claude))
            (states nil)
            (agent-workspace-state-change-functions
             (cons (lambda (a _old new) (when (eq a agent) (push new states)))
@@ -1060,6 +1061,71 @@ with it). A stopped session's processes are looked at once, later."
                    (string-prefix-p "agent-workspace" (symbol-name (timer--function timer))))
           (should (memq (timer--function timer) '(agent-workspace--reap agent-workspace-crew-save)))
           (should-not (timer--repeat-delay timer)))))))
+
+;; ====== ANOTHER KIND ======
+;; The stand-in as another kind than Claude Code: mock (no :claude-code,
+;; nothing of its adapter's said), or a kind saying what its adapter does.
+
+(ert-deftest agent-workspace-session/another-kind-waits-on-its-command ()
+  "Another kind's agent leaving a command running as its turn ends (a
+shell running one, its agent's child): waiting on it, said; done once it
+ends."
+  (agent-workspace-test-session--with-crew "command"
+    (let ((agent-workspace--background-every 0.2)
+          (file (expand-file-name "aws/command-run" agent-workspace-test-tmp))
+          (ada (agent-workspace-test-session--create "ada")))
+      (write-region "" nil file)
+      (unwind-protect
+          (progn
+            (agent-workspace-send ada (concat "command " file) :submit t)
+            (should (agent-workspace-test-session--state ada 'waiting))
+            (should (equal (agent-workspace-state-text ada) "waiting on 1 command"))
+            (delete-file file)
+            (should (agent-workspace-test-session--wait
+                     (lambda () (memq (agent-workspace-agent-state ada) '(done desk))))))
+        (when (file-exists-p file)
+          (delete-file file))))))
+
+(ert-deftest agent-workspace-session/another-kind-s-turn-of-its-own-ends-once-quiet ()
+  "Another kind's agent woken by its background task (the stand-in's
+\"background\"): a turn of its own, its usage update naming
+claude-agent-acp's origin not its end (its kind has no :turn-end-meta),
+over once its session is quiet."
+  (agent-workspace-test-session--with-crew "quiet"
+    (let ((agent-workspace-quiet-turn 2)
+          (ada (agent-workspace-test-session--create "ada")))
+      (agent-workspace-send ada "background" :submit t)
+      (should (agent-workspace-test-session--wait (lambda () (memq (agent-workspace-agent-state ada) '(done desk)))))
+      (should (agent-workspace-test-session--state ada 'working 10))
+      (should (agent-workspace-test-session--wait
+               (lambda () (with-current-buffer (agent-workspace-agent-buffer ada)
+                            (save-excursion
+                              (goto-char (point-min))
+                              (search-forward "the suite passed" nil t))))))
+      (agent-workspace-test-sleep 1)
+      (should (eq (agent-workspace-agent-state ada) 'working))
+      (should (agent-workspace-test-session--wait (lambda () (memq (agent-workspace-agent-state ada) '(done desk))) 10)))))
+
+(ert-deftest agent-workspace-session/sub-agents-by-their-kind ()
+  "The stand-in's sub-agent working after its turn (its updates naming it as
+claude-agent-acp does): an agent whose kind says so (its :subagent-meta)
+waits on it, then rests once its Task is over; another kind's (none)
+takes its updates for a turn of its own."
+  (let ((agent-workspace-kinds (cons '(mock-sub :config agent-shell-mock-agent-make-agent-config
+                                                :subagent-meta (claudeCode parentToolUseId))
+                                     agent-workspace-kinds))
+        (agent-workspace-quiet-turn 60))
+    (agent-workspace-test-session--with-crew "sub-agents"
+      (let ((ada (agent-workspace-test-session--create "ada" :kind 'mock-sub))
+            (ken (agent-workspace-test-session--create "ken")))
+        (agent-workspace-send ada "sub-agent" :submit t)
+        (agent-workspace-send ken "sub-agent" :submit t)
+        (should (agent-workspace-test-session--state ada 'waiting 10))
+        (should (equal (agent-workspace-state-text ada) "waiting on 1 sub-agent"))
+        (should (agent-workspace-test-session--state ken 'working 10))
+        (should (agent-workspace-test-session--wait
+                 (lambda () (memq (agent-workspace-agent-state ada) '(done desk))) 10))
+        (should (eq (agent-workspace-agent-state ken) 'working))))))
 
 (provide 'agent-workspace-session-tests)
 

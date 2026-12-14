@@ -425,15 +425,71 @@ Its model's result (a usage update naming its origin) ends one at once."
             (should-not (gethash agent agent-workspace--self-turns))))
       (agent-workspace--self-turn-stop agent))))
 
-(ert-deftest agent-workspace/a-subagent-s-update-claude-code-s-only ()
-  "A subagent's update told apart by claude-agent-acp's parentToolUseId
-only: another agent's (ACP saying nothing of subagents) is its agent at
-work; a background command's end, aside whoever's."
-  (should (agent-workspace--update-aside-p
-           '((:data . ((:meta . ((claudeCode . ((parentToolUseId . "toolu_1"))))))))))
-  (should-not (agent-workspace--update-aside-p '((:data . ((:meta . ((parentToolUseId . "x"))))))))
-  (should-not (agent-workspace--update-aside-p '((:data . ((:meta . nil))))))
-  (should (agent-workspace--update-aside-p '((:data . ((:meta . ((terminal_exit . ((exitCode . 0)))))))))))
+(ert-deftest agent-workspace/a-subagent-s-update-by-its-kind ()
+  "A subagent's update told apart where its kind's adapter says whose (its
+:subagent-meta): Claude Code's by claude-agent-acp's parentToolUseId, a
+kind's own by its own key; a kind with none (ACP saying nothing of
+subagents) is its agent at work.  A background command's end, aside
+whoever's."
+  (let ((agent-workspace-kinds (append '((own :config ignore :subagent-meta (_x/sub parent)))
+                                       agent-workspace-kinds))
+        (claude (agent-workspace-test-core--agent))
+        (own (agent-workspace-test-core--agent :kind 'own))
+        (other (agent-workspace-test-core--agent :kind 'mock))
+        (claude-meta '((:data . ((:meta . ((claudeCode . ((parentToolUseId . "toolu_1"))))))))))
+    (should (agent-workspace--update-aside-p claude claude-meta))
+    (should-not (agent-workspace--update-aside-p claude '((:data . ((:meta . ((parentToolUseId . "x"))))))))
+    (should-not (agent-workspace--update-aside-p claude '((:data . ((:meta . nil))))))
+    (should (agent-workspace--update-aside-p own '((:data . ((:meta . ((_x/sub . ((parent . "t9"))))))))))
+    (should-not (agent-workspace--update-aside-p own claude-meta))
+    (should-not (agent-workspace--update-aside-p other claude-meta))
+    (dolist (agent (list claude own other))
+      (should (agent-workspace--update-aside-p
+               agent '((:data . ((:meta . ((terminal_exit . ((exitCode . 0)))))))))))))
+
+(ert-deftest agent-workspace/a-turn-it-started-ends-by-its-kind ()
+  "Its model's result ends a turn it started by itself only where its
+kind's adapter names it (its :turn-end-meta): a kind's own key ends it at
+once, claude-agent-acp's doesn't; a kind with none ends it once quiet."
+  (let ((agent-workspace-kinds (append '((own :config ignore :turn-end-meta _x/result)) agent-workspace-kinds))
+        (own (agent-workspace-test-core--agent :kind 'own :state 'desk))
+        (other (agent-workspace-test-core--agent :kind 'mock :state 'desk))
+        (claude '((:meta . ((_claude/origin . ((kind . "task-notification"))))))))
+    (unwind-protect
+        (progn
+          (let ((agent-workspace-quiet-turn 60))
+            (agent-workspace-test-core--emit own 'agent-message-chunk '((:text-chunk . "The suite passed.")))
+            (should (eq (agent-workspace-agent-state own) 'working))
+            (agent-workspace-test-core--emit own 'usage-update claude)
+            (should (eq (agent-workspace-agent-state own) 'working))
+            (agent-workspace-test-core--emit own 'usage-update '((:meta . ((_x/result . t)))))
+            (should (eq (agent-workspace-agent-state own) 'done)))
+          (let ((agent-workspace-quiet-turn 0.2))
+            (agent-workspace-test-core--emit other 'agent-message-chunk '((:text-chunk . "The suite passed.")))
+            (should (eq (agent-workspace-agent-state other) 'working))
+            (agent-workspace-test-core--emit other 'usage-update claude)
+            (should (eq (agent-workspace-agent-state other) 'working))
+            (should (agent-workspace-test-wait-for (lambda () (eq (agent-workspace-agent-state other) 'done)) 5))))
+      (agent-workspace--self-turn-stop own)
+      (agent-workspace--self-turn-stop other))))
+
+(ert-deftest agent-workspace/a-kind-s-own-or-claude-code-s ()
+  "A kind's key in `agent-workspace-kinds': its own, else Claude Code's for
+one that is (:claude-code), even one saying nothing more (a kind set
+before these keys were), else nil; its own nil kept."
+  (let ((agent-workspace-kinds '((claude-code :config ignore :claude-code t)
+                                 (claudish :config ignore :claude-code t :turn-end-meta nil)
+                                 (other :config ignore :command-regexp "x"))))
+    (should (eq (agent-workspace--kind-get 'claude-code :turn-end-meta) '_claude/origin))
+    (should (equal (agent-workspace--kind-get 'claude-code :subagent-meta) '(claudeCode parentToolUseId)))
+    (should-not (agent-workspace--kind-get 'claudish :turn-end-meta))
+    (should (equal (agent-workspace--kind-get 'claudish :command-regexp) "shell-snapshots/snapshot-"))
+    (should (equal (agent-workspace--kind-get 'other :command-regexp) "x"))
+    (should-not (agent-workspace--kind-get 'other :turn-end-meta))
+    (should-not (agent-workspace--kind-get 'none :turn-end-meta))
+    (should (equal (agent-workspace--meta-get '((a . ((b . 1)))) '(a b)) 1))
+    (should-not (agent-workspace--meta-get '((a . "x")) '(a b)))
+    (should-not (agent-workspace--meta-get '((a . 1)) nil))))
 
 (ert-deftest agent-workspace/a-hand-raised-in-a-turn-it-started ()
   "Its hand raised in a turn it started by itself, then answered: working

@@ -33,6 +33,14 @@
 ;;                 Code is (a task notification), works with no prompt: a
 ;;                 tool call for a second, its answer, its model's result (a
 ;;                 usage update naming its origin), as claude-agent-acp sends
+;;   "command FILE"  (at its start) starts a command it doesn't wait for (a
+;;                 shell running one, its child, while FILE is there), ends
+;;                 its turn
+;;   "sub-agent"   (at its start) starts a sub-agent (its Task tool call),
+;;                 ends its turn; 2.5 seconds later the sub-agent works, its
+;;                 tool call's updates naming it as claude-agent-acp does
+;;                 (_meta's claudeCode.parentToolUseId), for a second, then
+;;                 its Task tool call completes
 ;;   "slow"        says so, works a second and a half, ends its turn
 ;;   "read FILE"   reads FILE (a tool call of kind read, at its line 3), ends
 ;;   "edit FILE"   edits FILE (a tool call of kind edit; agent-shell writes it,
@@ -220,6 +228,28 @@ batch (the stand-in would exit)."
       (mock-acp--update session '(:sessionUpdate "usage_update" :used 1000 :size 200000
                                   :cost (:amount 0.01 :currency "USD")
                                   :_meta (:_claude/origin (:kind "task-notification")))))
+     ((string-match "\\`command \\(.+\\)" text)
+      (let ((file (expand-file-name (string-trim (match-string 1 text)))))
+        (make-process :name "command" :connection-type 'pipe :noquery t
+                      :command (list "sh" "-c" (format "while [ -e %s ]; do sleep 0.1; done"
+                                                       (shell-quote-argument file))))
+        (mock-acp--say session "running it in the background")
+        (mock-acp--result id '(:stopReason "end_turn"))))
+     ((string-match-p "\\`sub-agent" text)
+      (mock-acp--update session '(:sessionUpdate "tool_call" :toolCallId "task1" :title "Task"
+                                  :kind "think" :status "in_progress"))
+      (mock-acp--say session "a sub-agent is on it")
+      (mock-acp--result id '(:stopReason "end_turn"))
+      (send-string-to-terminal "")
+      (sleep-for 2.5)
+      (mock-acp--update session '(:sessionUpdate "tool_call" :toolCallId "s1" :title "Read README"
+                                  :kind "read" :status "in_progress"
+                                  :_meta (:claudeCode (:parentToolUseId "task1"))))
+      (send-string-to-terminal "")
+      (sleep-for 1)
+      (mock-acp--update session '(:sessionUpdate "tool_call_update" :toolCallId "s1" :status "completed"
+                                  :_meta (:claudeCode (:parentToolUseId "task1"))))
+      (mock-acp--update session '(:sessionUpdate "tool_call_update" :toolCallId "task1" :status "completed")))
      ((string-match-p "slow" text)
       (mock-acp--say session "slowly")
       (sleep-for 1.5)

@@ -116,26 +116,33 @@ its glyph and words, never by colour alone.
 - A command or a monitor an agent left running in the background can wake it after its turn, with no prompt of yours.
   It's working then too, and its [loop](working-together.md#loops) and [the inbox](working-together.md#the-inbox)'s
   events wait for it. Once it stops, it's done (napping again if it loops).
-- Such a turn is over when Claude Code says it ended. Otherwise, it's over once the session has been quiet for 2 minutes
-  with no tool running. That's always the case with another agent, since ACP gives it no way to say so.
-- A subagent's work (Claude Code's) doesn't wake it. Another agent's subagents can't be told apart from it.
+- Such a turn is over when its agent says it ended: Claude Code does, and a kind whose adapter has a way to say it
+  (its `:turn-end-meta` in `agent-workspace-kinds`). Otherwise, it's over once the session has been quiet for 2 minutes
+  with no tool running: ACP itself gives an agent no way to say so.
+- A subagent's work doesn't wake it, where its adapter says which tool calls are a subagent's: Claude Code's does (a
+  kind's `:subagent-meta`). Another agent's subagents can't be told apart from it.
 - That turn ends as one of yours does: its reply in the room, and a question it left on its canvas raising its hand. A
   hand already raised for a question on its canvas stays raised through it.
 
 ### Waiting on its background work
 
-A Claude Code agent whose turn ends with work of its own still running in the background is waiting, not at the desk:
-`⧖ 2 commands`, `⧖ 1 sub-agent`, `⧖ 1 command, 1 sub-agent`.
+An agent whose turn ends with work of its own still running in the background is waiting, not at the desk:
+`⧖ 2 commands`, `⧖ 1 sub-agent`, `⧖ 1 command, 1 sub-agent`. Any kind's agent: ACP says nothing of background
+work, so its processes say it.
 
-- Its commands are what Claude Code runs in the background: a command it left running, a monitor's. They're looked
-  for as its turn ends, then every 3 seconds while it waits. Its MCP servers don't count.
+- Its commands are the ones it left running: a command run in the background, a monitor's, a terminal it kept open.
+  Each is a process under its agent's: a shell running a command (`zsh -lc "make test"`), or, for Claude Code, a shell
+  its Bash tool started (a kind's `:command-regexp` says what its commands' command lines hold). They're looked for as
+  its turn ends, then every 3 seconds while it waits.
+- What ran under its agent before its first prompt doesn't count: its adapter's own processes, its MCP servers. Nor
+  does what a command runs, nor a command that left it (it detached itself, and its parent is no longer its agent).
 - A sub-agent it left running counts from its first update after the turn, until it ends, or the agent's next turn
-  starts, or it's been quiet for 2 minutes (`agent-workspace-quiet-turn`).
+  starts, or it's been quiet for 2 minutes (`agent-workspace-quiet-turn`). That's only where its adapter says which
+  tool calls are a sub-agent's (Claude Code's).
 - Once none is left, it's at the desk again, or done if you haven't looked at it since its turn ended. Its next turn
   (your prompt, or the one its background work wakes it for) makes it working, and that turn's end looks again.
 - While it waits, its [loop](working-together.md#loops) takes no issue, but a message or an event reaches it, as one
   at the desk.
-- Another agent than Claude Code is at the desk as its turn ends: ACP says nothing of its background work.
 
 | Option | Default | What it does |
 |---|---|---|

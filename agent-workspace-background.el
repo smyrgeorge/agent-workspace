@@ -30,22 +30,29 @@
 ;; when it finishes") isn't at the desk: it waits on it, saying on what
 ;; ("2 commands").  It's at the desk again (or done) once none is left, and
 ;; working once its next turn starts: your prompt, or the task notification
-;; that work sends (core.el, TURNS IT STARTS BY ITSELF).  Claude Code's
-;; agents only: ACP says nothing of another's background work.
+;; that work sends (core.el, TURNS IT STARTS BY ITSELF).  Any kind's agent:
+;; ACP says nothing of background work, so its processes say it.
 ;;
-;; - Its commands (Bash's run_in_background, a Monitor's script) are
-;;   processes: each a shell Claude Code's Bash tool starts with its shell
-;;   snapshot (zsh -c source ~/.claude/shell-snapshots/snapshot-zsh-...), a
-;;   child of its claude, itself a child of the agent's process (its ACP
-;;   client's).  Its MCP servers are claude's children too, and aren't
-;;   counted.  Looked for as its turn ends, then every few seconds while it
-;;   waits, by pgrep, in a process of its own: a call takes 40 ms on macOS,
-;;   which Emacs doesn't wait for.
-;; - Its sub-agents have no process: they run inside Claude Code.  Their
-;;   updates come while it rests, claude-agent-acp naming whose
-;;   (parentToolUseId).  One is at work from its first update after its
+;; - Its commands (Bash's run_in_background, a Monitor's script, Codex's
+;;   unified exec, a command left running) are processes under the agent's
+;;   process (its ACP client's): each a shell running a command (zsh -lc
+;;   "make test"), or, where its kind says what its commands' command lines
+;;   hold (its :command-regexp in `agent-workspace-kinds'), one that holds
+;;   it: Claude Code's Bash tool's shells source its shell snapshot (zsh -c
+;;   source ~/.claude/shell-snapshots/snapshot-zsh-...), under its claude.
+;;   What was under it before its session's first prompt (its adapter's
+;;   own, its MCP servers) isn't counted, nor is what a command runs (its
+;;   own children), nor a command that left it (reparented away).  Looked
+;;   for as its turn ends, then every few seconds while it waits: the
+;;   system's processes by ps, in a process of its own (40 ms on macOS,
+;;   which Emacs doesn't wait for), then those under its agent's.
+;; - Its sub-agents have no process: they run inside its agent.  Where its
+;;   kind's adapter says whose a tool call is (its :subagent-meta:
+;;   claude-agent-acp's parentToolUseId), their updates come while it
+;;   rests, naming it.  One is at work from its first update after its
 ;;   agent's turn's end until its tool call's last update, its agent's next
 ;;   turn, or `agent-workspace-quiet-turn' seconds without an update.
+;;   Another kind's sub-agents can't be told from its agent at work.
 ;;
 ;; Waiting, it isn't free for an issue (its loop takes none: loops.el), but
 ;; a message or an event reaches it as one at the desk (a prompt starts its
@@ -67,15 +74,16 @@
 (defconst agent-workspace--background-every 3
   "Seconds between two looks at a waiting agent's commands.")
 
-(defconst agent-workspace--background-shell "shell-snapshots/snapshot-"
-  "What the command line of a shell Claude Code's Bash tool starts holds:
-the shell snapshot it sources first,
-~/.claude/shell-snapshots/snapshot-zsh-1797064719417-sv0h8f.sh.")
+(defconst agent-workspace--background-ps '("ps" "-A" "-o" "pid=" "-o" "ppid=")
+  "The command listing the system's processes: a pid and its parent's a line.")
 
-(defconst agent-workspace--background-script
-  "for p in $(pgrep -P \"$1\"); do pgrep -P \"$p\"; done"
-  "A shell script printing the pids of its argument's grandchildren:
-an agent's process's (its ACP client's), its claude's children.")
+(defconst agent-workspace--background-shells '("sh" "bash" "zsh" "dash" "ksh" "mksh" "fish")
+  "The shells an agent's commands run in: zsh -lc \"make test\".")
+
+(defvar-local agent-workspace--background-since nil
+  "In an agent's session: when its first prompt came, a `float-time'.
+What runs under its agent's process since before then is its adapter's
+own or an MCP server's, never a command of its.  nil: none yet.")
 
 (defvar agent-workspace--background (make-hash-table :test #'eq :weakness 'key)
   "The agents whose background work is followed, to a plist.
@@ -113,31 +121,95 @@ it waits on it, or its look at its turn's end runs (not free yet)."
               ((process-live-p process)))
     (process-id process)))
 
-(defun agent-workspace--background-shell-p (pid)
-  "Non-nil if PID (a string, pgrep's) is a shell of Claude Code's Bash.
-It runs (not a zombie), and its command line holds its shell snapshot:
-not an MCP server's."
-  (when-let* (((string-match-p "\\`[0-9]+\\'" pid))
-              (attributes (process-attributes (string-to-number pid))))
+(defun agent-workspace--background-shell-command-p (args)
+  "Non-nil if ARGS, a process's command line, is a shell running a command.
+\"zsh -lc make test\", \"/bin/bash -c ...\", \"-zsh -c -l ...\", \"bash
+-O extglob -c ...\", \"zsh +o nomatch -c ...\": one of
+`agent-workspace--background-shells' with -c among its options (an
+option's argument, -o's, -O's, passed over); not a script's shell (\"sh
+run.sh\"), nor an interactive one."
+  (pcase-let ((`(,program . ,words) (split-string args))
+              (case-fold-search nil)
+              (found nil))
+    (when (and program
+               (member (string-remove-prefix "-" (file-name-nondirectory program))
+                       agent-workspace--background-shells))
+      (while (and words (not found) (string-match-p "\\`[-+]" (car words)))
+        (let ((word (pop words)))
+          (cond ((string-match-p "\\`-[a-zA-Z]*c[a-zA-Z]*\\'" word) (setq found t))
+                ((member word '("-o" "+o" "-O" "+O")) (pop words))))))
+    found))
+
+(defun agent-workspace--background-command-p (agent attributes)
+  "Non-nil if the process of ATTRIBUTES is a command of AGENT's.
+ATTRIBUTES is its `process-attributes'.  It runs (not a zombie), started
+since its session's first prompt (`agent-workspace--background-since',
+when known), and its command line holds its kind's :command-regexp
+\(Claude Code's shell snapshot), else is a shell running a command
+\(`agent-workspace--background-shell-command-p')."
+  (let ((args (or (alist-get 'args attributes) ""))
+        (start (alist-get 'start attributes))
+        (since (when-let* ((buffer (agent-workspace-agent-buffer agent))
+                           ((buffer-live-p buffer)))
+                 (buffer-local-value 'agent-workspace--background-since buffer))))
     (and (not (member (alist-get 'state attributes) '("Z" "X")))
-         (string-search agent-workspace--background-shell (or (alist-get 'args attributes) "")))))
+         (not (and since start (time-less-p start since)))
+         (if-let* ((regexp (agent-workspace--kind-get (agent-workspace-agent-kind agent) :command-regexp)))
+             (string-match-p regexp args)
+           (agent-workspace--background-shell-command-p args)))))
+
+(defun agent-workspace--background-children (text)
+  "TEXT, ps's lines (a pid, then its parent's): each pid's children's.
+A hash table of a pid to its children's pids."
+  (let ((children (make-hash-table)))
+    (dolist (line (split-string text "\n" t))
+      (pcase (split-string line)
+        ((and `(,pid ,parent . ,_)
+              (guard (string-match-p "\\`[0-9]+\\'" pid))
+              (guard (string-match-p "\\`[0-9]+\\'" parent)))
+         (push (string-to-number pid) (gethash (string-to-number parent) children)))))
+    children))
+
+(defun agent-workspace--background-count (agent pid children)
+  "How many of AGENT's commands run under PID, its agent's process.
+CHILDREN: each pid's children's (`agent-workspace--background-children').
+A command found isn't looked into: what runs under it is its own."
+  (let ((count 0)
+        (queue (gethash pid children))
+        (seen nil))
+    (while queue
+      (let ((child (pop queue)))
+        (unless (memq child seen)
+          (push child seen)
+          (when-let* ((attributes (process-attributes child)))
+            (if (agent-workspace--background-command-p agent attributes)
+                (cl-incf count)
+              (setq queue (append (gethash child children) queue)))))))
+    count))
+
+(defun agent-workspace--background-prompted (agent)
+  "AGENT's session got a prompt: when, noted if it's its first.
+Called by core.el at input-submitted."
+  (when-let* ((buffer (agent-workspace-agent-buffer agent))
+              ((buffer-live-p buffer))
+              ((not (buffer-local-value 'agent-workspace--background-since buffer))))
+    (with-current-buffer buffer
+      (setq agent-workspace--background-since (float-time)))))
 
 ;; ====== FOLLOWED ======
 
 (defun agent-workspace--background-turn-end (agent)
   "AGENT's turn is over, it rests (at the desk, done):
 its commands still running looked for, in the background; any, it waits
-on them.  Claude Code's agents only.  Called by
-`agent-workspace--turn-over'."
+on them.  Called by `agent-workspace--turn-over'."
   (when (and (memq (agent-workspace-agent-state agent) '(desk done))
-             (agent-workspace-kind-claude-code-p (agent-workspace-agent-kind agent))
-             (executable-find "pgrep"))
+             (executable-find (car agent-workspace--background-ps)))
     (agent-workspace--background-forget agent)
     (puthash agent (list :commands 0 :subagents nil) agent-workspace--background)
     (agent-workspace--background-look agent)))
 
 (defun agent-workspace--background-look (agent)
-  "AGENT's commands looked for: pgrep, in a process of its own.
+  "AGENT's commands looked for: ps, in a process of its own.
 Its process gone: none."
   (when-let* ((entry (gethash agent agent-workspace--background)))
     (plist-put entry :timer nil)
@@ -147,24 +219,26 @@ Its process gone: none."
                      (make-process
                       :name "agent-workspace-background"
                       :buffer (generate-new-buffer " *agent-workspace-background*")
-                      :command (list "sh" "-c" agent-workspace--background-script "sh" (number-to-string pid))
+                      :command agent-workspace--background-ps
                       :connection-type 'pipe
                       :noquery t
                       :sentinel (lambda (process _event)
                                   (unless (process-live-p process)
-                                    (agent-workspace--background-looked agent process))))))
+                                    (agent-workspace--background-looked agent process pid))))))
       (agent-workspace--background-counted agent 0))))
 
-(defun agent-workspace--background-looked (agent process)
-  "AGENT's look, PROCESS, ended: its commands counted in what it printed."
+(defun agent-workspace--background-looked (agent process pid)
+  "AGENT's look, PROCESS, ended: its commands under PID counted in its output."
   (let ((buffer (process-buffer process)))
     (when-let* ((entry (gethash agent agent-workspace--background))
                 ((eq (plist-get entry :look) process)))
       (plist-put entry :look nil)
       (agent-workspace--background-counted
-       agent (seq-count #'agent-workspace--background-shell-p
-                        (and (buffer-live-p buffer)
-                             (with-current-buffer buffer (split-string (buffer-string)))))))
+       agent (if (buffer-live-p buffer)
+                 (agent-workspace--background-count
+                  agent pid (agent-workspace--background-children
+                             (with-current-buffer buffer (buffer-string))))
+               0)))
     (when (buffer-live-p buffer)
       (kill-buffer buffer))))
 
@@ -179,10 +253,12 @@ It waits while any of them or of its sub-agents is at work."
   "The id of AGENT's sub-agent EVENT, an update of its session, is of.
 
 The id of AGENT's sub-agent EVENT, an update of its session, is of (its
-tool call's: claude-agent-acp's parentToolUseId), or nil.  An update of
-a followed sub-agent's tool call itself (its end) needn't name it."
+tool call's, at its kind's :subagent-meta: claude-agent-acp's
+parentToolUseId), or nil.  An update of a followed sub-agent's tool call
+itself (its end) needn't name it."
   (let ((data (alist-get :data event)))
-    (or (alist-get 'parentToolUseId (alist-get 'claudeCode (alist-get :meta data)))
+    (or (agent-workspace--meta-get (alist-get :meta data)
+                                   (agent-workspace--kind-get (agent-workspace-agent-kind agent) :subagent-meta))
         (when-let* ((id (alist-get :tool-call-id data))
                     ((assoc id (plist-get (gethash agent agent-workspace--background) :subagents))))
           id))))
@@ -194,8 +270,9 @@ AGENT's session sent EVENT (an update), as it rests (at the desk, done,
 napping, waiting), not late after its turn's end: one of its sub-agents'
 \(`agent-workspace--background-subagent'), it waits on it, until its
 tool call's last update (completed, failed).  Non-nil if EVENT is a
-sub-agent's: not its agent at work.  Claude Code's agents only."
-  (when-let* (((agent-workspace-kind-claude-code-p (agent-workspace-agent-kind agent)))
+sub-agent's: not its agent at work.  Only for a kind whose adapter says
+whose (its :subagent-meta)."
+  (when-let* (((agent-workspace--kind-get (agent-workspace-agent-kind agent) :subagent-meta))
               ((memq (agent-workspace-agent-state agent) '(desk done nap waiting)))
               ((>= (- (float-time) (gethash agent agent-workspace--turn-ends 0))
                    agent-workspace--turn-late))

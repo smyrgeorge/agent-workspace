@@ -409,43 +409,54 @@ raised, its options there; answered from the room, it works, then goes on
 
 ;; ====== IN A TURN IT STARTS BY ITSELF ======
 
+(defmacro agent-workspace-test-hands--model-results (&rest body)
+  "BODY with the stand-in's kind (mock) knowing its model's result.
+As claude-agent-acp names it (its :turn-end-meta): a turn it starts by
+itself over at it, not once quiet."
+  (declare (indent 0))
+  `(let ((agent-workspace-kinds (cons (append (assq 'mock agent-workspace-kinds) '(:turn-end-meta _claude/origin))
+                                      agent-workspace-kinds)))
+     ,@body))
+
 (ert-deftest agent-workspace-hands/a-question-asked-in-a-turn-it-started ()
   "Woken by a background task (the stand-in's \"background\"), it asks a
 question on its canvas in that turn: at the turn's end (its model's
 result) its hand is raised for it, as at a prompt's answer; its reply in
 the room (doom-pbk.143: done, nothing said)."
-  (agent-workspace-test-hands "self-asked"
-    (agent-workspace-send ada "background" :submit t)
-    (should (agent-workspace-test-hands--wait (lambda () (memq (agent-workspace-agent-state ada) '(done desk)))))
-    (should (agent-workspace-test-hands--wait (lambda () (eq (agent-workspace-agent-state ada) 'working)) 10))
-    (let ((agent-ui-display-function #'ignore))
-      (agent-ui-show '(:id "q1" :type "choice" :question "Merge it?" :options ("Merge" "Wait"))
-                     :canvas (agent-ui-session-name (agent-workspace-agent-buffer ada))))
-    (should (agent-workspace-test-hands--wait (lambda () (eq (agent-workspace-agent-state ada) 'hand)) 10))
-    (should (equal (plist-get (agent-workspace-agent-ask ada) :id) "q1"))
-    (should (equal (mapcar #'car (agent-workspace-hand-options ada)) '("Merge" "Wait")))
-    (should-not (gethash ada agent-workspace--self-turns))
-    (should (agent-workspace-test-hands--wait (lambda () (string-search "the suite passed" (agent-workspace-test-hands--feed project))) 5))))
+  (agent-workspace-test-hands--model-results
+    (agent-workspace-test-hands "self-asked"
+      (agent-workspace-send ada "background" :submit t)
+      (should (agent-workspace-test-hands--wait (lambda () (memq (agent-workspace-agent-state ada) '(done desk)))))
+      (should (agent-workspace-test-hands--wait (lambda () (eq (agent-workspace-agent-state ada) 'working)) 10))
+      (let ((agent-ui-display-function #'ignore))
+        (agent-ui-show '(:id "q1" :type "choice" :question "Merge it?" :options ("Merge" "Wait"))
+                       :canvas (agent-ui-session-name (agent-workspace-agent-buffer ada))))
+      (should (agent-workspace-test-hands--wait (lambda () (eq (agent-workspace-agent-state ada) 'hand)) 10))
+      (should (equal (plist-get (agent-workspace-agent-ask ada) :id) "q1"))
+      (should (equal (mapcar #'car (agent-workspace-hand-options ada)) '("Merge" "Wait")))
+      (should-not (gethash ada agent-workspace--self-turns))
+      (should (agent-workspace-test-hands--wait (lambda () (string-search "the suite passed" (agent-workspace-test-hands--feed project))) 5)))))
 
 (ert-deftest agent-workspace-hands/its-canvas-question-through-a-turn-it-started ()
   "Its hand raised for a question on its canvas, then woken by a background
 task: the hand stays raised through that turn and after it (its answer is
 a prompt), its options still there; answered, it works."
-  (agent-workspace-test-hands "self-hand"
-    (agent-workspace-send ada "background" :submit t)
-    (should (agent-workspace-test-hands--wait (lambda () (memq (agent-workspace-agent-state ada) '(done desk)))))
-    (agent-workspace-test-hands--canvas-question ada)
-    (should (eq (agent-workspace-agent-state ada) 'hand))
-    (should (agent-workspace-test-hands--wait (lambda () (gethash ada agent-workspace--self-turns)) 10))
-    (should (eq (agent-workspace-agent-state ada) 'hand))
-    (should (agent-workspace-test-hands--wait (lambda () (not (gethash ada agent-workspace--self-turns))) 10))
-    (should (eq (agent-workspace-agent-state ada) 'hand))
-    (should (equal (plist-get (agent-workspace-agent-ask ada) :id) "q1"))
-    (should (equal (mapcar #'car (agent-workspace-hand-options ada)) '("Restore" "Rebuild")))
-    (agent-workspace-test-hands--press project "Rebuild")
-    (should (agent-workspace-test-hands--wait (lambda () (member "Answer to choice q1 (Restore or rebuild?): Rebuild"
-                                                (agent-workspace-test-hands--prompts "ada")))))
-    (should (agent-workspace-test-hands--wait (lambda () (memq (agent-workspace-agent-state ada) '(done desk)))))))
+  (agent-workspace-test-hands--model-results
+    (agent-workspace-test-hands "self-hand"
+      (agent-workspace-send ada "background" :submit t)
+      (should (agent-workspace-test-hands--wait (lambda () (memq (agent-workspace-agent-state ada) '(done desk)))))
+      (agent-workspace-test-hands--canvas-question ada)
+      (should (eq (agent-workspace-agent-state ada) 'hand))
+      (should (agent-workspace-test-hands--wait (lambda () (gethash ada agent-workspace--self-turns)) 10))
+      (should (eq (agent-workspace-agent-state ada) 'hand))
+      (should (agent-workspace-test-hands--wait (lambda () (not (gethash ada agent-workspace--self-turns))) 10))
+      (should (eq (agent-workspace-agent-state ada) 'hand))
+      (should (equal (plist-get (agent-workspace-agent-ask ada) :id) "q1"))
+      (should (equal (mapcar #'car (agent-workspace-hand-options ada)) '("Restore" "Rebuild")))
+      (agent-workspace-test-hands--press project "Rebuild")
+      (should (agent-workspace-test-hands--wait (lambda () (member "Answer to choice q1 (Restore or rebuild?): Rebuild"
+                                                                   (agent-workspace-test-hands--prompts "ada")))))
+      (should (agent-workspace-test-hands--wait (lambda () (memq (agent-workspace-agent-state ada) '(done desk))))))))
 
 (provide 'agent-workspace-hands-tests)
 

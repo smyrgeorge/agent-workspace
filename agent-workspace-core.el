@@ -71,6 +71,7 @@
 (declare-function agent-workspace--background-heard "agent-workspace-background")
 (declare-function agent-workspace--background-turn-end "agent-workspace-background")
 (declare-function agent-workspace--background-seen "agent-workspace-background")
+(declare-function agent-workspace--background-prompted "agent-workspace-background")
 
 ;; ====== VARIABLES ======
 
@@ -337,6 +338,34 @@ its lock gone, if it's this Emacs's."
   "Non-nil if KIND (of `agent-workspace-kinds') is Claude Code."
   (plist-get (alist-get kind agent-workspace-kinds) :claude-code))
 
+(defconst agent-workspace--claude-code-kind
+  '(:command-regexp "shell-snapshots/snapshot-"
+    :subagent-meta (claudeCode parentToolUseId)
+    :turn-end-meta _claude/origin
+    :rules agent-workspace--claude-code-rules)
+  "What a kind that's Claude Code has, unless its entry says otherwise.
+A kind of `agent-workspace-kinds' with :claude-code: its Bash tool's
+shells source its shell snapshot, claude-agent-acp names a sub-agent's
+tool calls and a turn's model result, and its role's tools and deny go
+to Claude Code's options.")
+
+(defun agent-workspace--kind-get (kind key)
+  "KIND's KEY in `agent-workspace-kinds'.
+Its own, else Claude Code's for a kind that is (:claude-code: see
+`agent-workspace--claude-code-kind'), else nil.  claude-code's
+:turn-end-meta is _claude/origin; a kind saying :turn-end-meta nil has
+none."
+  (let ((plist (alist-get kind agent-workspace-kinds)))
+    (if (plist-member plist key)
+        (plist-get plist key)
+      (and (plist-get plist :claude-code) (plist-get agent-workspace--claude-code-kind key)))))
+
+(defun agent-workspace--meta-get (meta path)
+  "The value at PATH, a list of keys, in META (an update's _meta, an alist).
+\((claudeCode . ((parentToolUseId . \"toolu_1\")))) at (claudeCode
+parentToolUseId) is \"toolu_1\"; nil if PATH is nil or isn't there."
+  (and path (seq-reduce (lambda (alist key) (and (listp alist) (alist-get key alist))) path meta)))
+
 (defun agent-workspace-kind-models (kind)
   "The models KIND's agents are offered (and a role's checked against):
 Claude Code's, `agent-workspace-models'; another's, its :models (none:
@@ -571,16 +600,19 @@ nil if it isn't a word ending in -ing."
 ;; (turn-complete). An agent woken by a background task it left running (a
 ;; command, a monitor: Claude Code's task notification) has neither: its
 ;; updates come while it rests. The first starts its turn (working, timed
-;; from then); the turn is over at its model's result (claude-agent-acp's
-;; usage update naming its origin: Claude Code's only, ACP saying nothing of
-;; it), or once its session has been quiet for `agent-workspace-quiet-turn'
-;; seconds, no tool of it running (another agent's always so). Over, it's
+;; from then); the turn is over at its model's result, where its kind's
+;; adapter says it (its :turn-end-meta in `agent-workspace-kinds', a key of a
+;; usage update's _meta: claude-agent-acp's _claude/origin; ACP itself says
+;; nothing of it), or once its session has been quiet for
+;; `agent-workspace-quiet-turn' seconds, no tool of it running (a kind
+;; without one always so). Over, it's
 ;; said as a prompt's answer is: agent-shell's turn-complete, emitted in its
 ;; session, for all that follows its turns (its state here, the room's
 ;; reply line, its notification, Agent UI's questions waiting: one asked
 ;; raises its hand). Updates just after a turn's end are its late ones; a
-;; subagent's (Claude Code's: its adapter says whose; another agent's can't
-;; be told, ACP saying nothing of subagents: they're its own), or a
+;; subagent's (where its kind's adapter says whose, its :subagent-meta:
+;; Claude Code's; another agent's can't be told, ACP saying nothing of
+;; subagents: they're its own), or a
 ;; background command's end (its terminal's exit), aren't the agent at work:
 ;; none starts a turn. (A second turn of its own that
 ;; follows at once, a task notification queued, starts at its first update
@@ -665,14 +697,16 @@ kept.  Return its plist (`agent-workspace--self-turns')."
                        :ask (and (agent-workspace--canvas-hand-p agent) (agent-workspace-agent-ask agent)))
            agent-workspace--self-turns))
 
-(defun agent-workspace--update-aside-p (event)
-  "Non-nil if EVENT, an update of an agent's session, isn't its agent at work:
-a subagent's (claude-agent-acp's parentToolUseId: another agent's can't
-be told), or a background command's terminal exiting (its tool call over
-long before)."
+(defun agent-workspace--update-aside-p (agent event)
+  "Non-nil if EVENT, an update of AGENT's session, isn't its agent at work.
+A sub-agent's, where its kind's adapter says whose (its :subagent-meta
+in `agent-workspace-kinds': claude-agent-acp's parentToolUseId; another
+agent's can't be told), or a background command's terminal exiting (its
+tool call over long before)."
   (let ((meta (alist-get :meta (alist-get :data event))))
     (or (alist-get 'terminal_exit meta)
-        (alist-get 'parentToolUseId (alist-get 'claudeCode meta)))))
+        (agent-workspace--meta-get
+         meta (agent-workspace--kind-get (agent-workspace-agent-kind agent) :subagent-meta)))))
 
 (defun agent-workspace--self-turn-update (agent event)
   "AGENT's session sent EVENT.
@@ -691,7 +725,7 @@ on its canvas kept raised."
                (agent-workspace--self-turn-can-start-p agent)
                (>= (- (float-time) (gethash agent agent-workspace--turn-ends 0))
                    agent-workspace--turn-late)
-               (not (agent-workspace--update-aside-p event)))
+               (not (agent-workspace--update-aside-p agent event)))
       (setq self (agent-workspace--self-turn-start agent))
       (unless (eq (agent-workspace-agent-state agent) 'hand)
         (setf (agent-workspace-agent-since agent) (float-time))
@@ -699,7 +733,7 @@ on its canvas kept raised."
     (when self
       (plist-put self :heard (float-time))
       (when-let* (((eq what 'tool-call-update))
-                  ((not (agent-workspace--update-aside-p event)))
+                  ((not (agent-workspace--update-aside-p agent event)))
                   (data (alist-get :data event))
                   (id (alist-get :tool-call-id data)))
         (plist-put self :open
@@ -847,6 +881,8 @@ AGENT's session emitted EVENT (agent-shell's: an alist with :event and
        ;; Into a turn it started by itself: that turn is now your prompt's,
        ;; over at its turn-complete.
        (agent-workspace--self-turn-stop agent)
+       ;; Its session's first: what runs under it already isn't its work.
+       (agent-workspace--background-prompted agent)
        ;; Its question in its session still waits (a prompt steered into
        ;; the turn asking it): its hand stays raised, it still asks you.
        (unless (agent-workspace--session-question agent)
@@ -867,11 +903,13 @@ AGENT's session emitted EVENT (agent-shell's: an alist with :event and
        (unless (agent-workspace--background-heard agent event)
          (agent-workspace--self-turn-update agent event)))
       ('usage-update
-       ;; Its model's result (claude-agent-acp names its origin; another
-       ;; agent's turn ends once quiet): a turn it started by itself is over.
-       (when (and (or (eq state 'working) (agent-workspace--canvas-hand-p agent))
-                  (gethash agent agent-workspace--self-turns)
-                  (alist-get '_claude/origin (alist-get :meta data)))
+       ;; Its model's result, where its kind's adapter names it (its
+       ;; :turn-end-meta: claude-agent-acp's origin; another's turn ends
+       ;; once quiet): a turn it started by itself is over.
+       (when-let* (((or (eq state 'working) (agent-workspace--canvas-hand-p agent)))
+                   ((gethash agent agent-workspace--self-turns))
+                   (key (agent-workspace--kind-get (agent-workspace-agent-kind agent) :turn-end-meta))
+                   ((alist-get key (alist-get :meta data))))
          (agent-workspace--self-turn-end agent)))
       ('permission-request
        (agent-workspace--self-turn-asked agent)
