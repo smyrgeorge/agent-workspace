@@ -40,12 +40,14 @@
 ;;   hold (its :command-regexp in `agent-workspace-kinds'), one that holds
 ;;   it: Claude Code's Bash tool's shells source its shell snapshot (zsh -c
 ;;   source ~/.claude/shell-snapshots/snapshot-zsh-...), under its claude.
-;;   What was under it before its session's first prompt (its adapter's
-;;   own, its MCP servers) isn't counted, nor is what a command runs (its
-;;   own children), nor a command that left it (reparented away).  Looked
-;;   for as its turn ends, then every few seconds while it waits: the
-;;   system's processes by ps, in a process of its own (40 ms on macOS,
-;;   which Emacs doesn't wait for), then those under its agent's.
+;;   What ran under it at its session's first prompt (its adapter's own,
+;;   its MCP servers: noted then, by their pids) isn't counted, nor is what
+;;   a command runs (its own children), nor a command that left it
+;;   (reparented away).  Looked for as its turn ends, then every few
+;;   seconds while it waits: the system's processes by ps, in a process of
+;;   its own (40 ms on macOS, which Emacs doesn't wait for), then those
+;;   under its agent's.  Not by their start times: Linux's, worked out from
+;;   its uptime, can come before a process really started.
 ;; - Its sub-agents have no process: they run inside its agent.  Where its
 ;;   kind's adapter says whose a tool call is (its :subagent-meta:
 ;;   claude-agent-acp's parentToolUseId), their updates come while it
@@ -80,10 +82,17 @@
 (defconst agent-workspace--background-shells '("sh" "bash" "zsh" "dash" "ksh" "mksh" "fish")
   "The shells an agent's commands run in: zsh -lc \"make test\".")
 
-(defvar-local agent-workspace--background-since nil
-  "In an agent's session: when its first prompt came, a `float-time'.
-What runs under its agent's process since before then is its adapter's
-own or an MCP server's, never a command of its.  nil: none yet.")
+(defvar-local agent-workspace--background-own nil
+  "In an agent's session: what ran under its agent at its first prompt.
+Under its agent's process: its adapter's own processes and its MCP
+servers, never a command of its.  (:pids ((PID . START)...)), START a
+process's start time (nil if not known); (:pending t) while they're
+looked for; nil before its first prompt.")
+
+(defconst agent-workspace--background-same-start 2
+  "Seconds a pid's start times may differ by and be one process's.
+Linux's are worked out from its uptime, a little off from one look to
+the next; another process given the pid again started later.")
 
 (defvar agent-workspace--background (make-hash-table :test #'eq :weakness 'key)
   "The agents whose background work is followed, to a plist.
@@ -140,20 +149,29 @@ run.sh\"), nor an interactive one."
                 ((member word '("-o" "+o" "-O" "+O")) (pop words))))))
     found))
 
-(defun agent-workspace--background-command-p (agent attributes)
-  "Non-nil if the process of ATTRIBUTES is a command of AGENT's.
-ATTRIBUTES is its `process-attributes'.  It runs (not a zombie), started
-since its session's first prompt (`agent-workspace--background-since',
-when known), and its command line holds its kind's :command-regexp
-\(Claude Code's shell snapshot), else is a shell running a command
+(defun agent-workspace--background-own-p (agent pid attributes)
+  "Non-nil if the process PID ran under AGENT's at its first prompt.
+ATTRIBUTES is its `process-attributes'.  The same pid, its start time
+within `agent-workspace--background-same-start' seconds of the one noted
+then (`agent-workspace--background-own'): not another process given it
+again."
+  (when-let* ((buffer (agent-workspace-agent-buffer agent))
+              ((buffer-live-p buffer))
+              (known (assq pid (plist-get (buffer-local-value 'agent-workspace--background-own buffer) :pids))))
+    (let ((start (alist-get 'start attributes)))
+      (or (null start) (null (cdr known))
+          (< (abs (float-time (time-subtract start (cdr known)))) agent-workspace--background-same-start)))))
+
+(defun agent-workspace--background-command-p (agent pid attributes)
+  "Non-nil if the process PID is a command of AGENT's.
+ATTRIBUTES is its `process-attributes'.  It runs (not a zombie), didn't
+run under AGENT's at its first prompt (`agent-workspace--background-own-p'),
+and its command line holds its kind's :command-regexp (Claude Code's
+shell snapshot), else is a shell running a command
 \(`agent-workspace--background-shell-command-p')."
-  (let ((args (or (alist-get 'args attributes) ""))
-        (start (alist-get 'start attributes))
-        (since (when-let* ((buffer (agent-workspace-agent-buffer agent))
-                           ((buffer-live-p buffer)))
-                 (buffer-local-value 'agent-workspace--background-since buffer))))
+  (let ((args (or (alist-get 'args attributes) "")))
     (and (not (member (alist-get 'state attributes) '("Z" "X")))
-         (not (and since start (time-less-p start since)))
+         (not (agent-workspace--background-own-p agent pid attributes))
          (if-let* ((regexp (agent-workspace--kind-get (agent-workspace-agent-kind agent) :command-regexp)))
              (string-match-p regexp args)
            (agent-workspace--background-shell-command-p args)))))
@@ -182,19 +200,76 @@ A command found isn't looked into: what runs under it is its own."
         (unless (memq child seen)
           (push child seen)
           (when-let* ((attributes (process-attributes child)))
-            (if (agent-workspace--background-command-p agent attributes)
+            (if (agent-workspace--background-command-p agent child attributes)
                 (cl-incf count)
               (setq queue (append (gethash child children) queue)))))))
     count))
 
+(defun agent-workspace--background-under (pid children)
+  "What runs under PID, at any depth: ((PID . START)...).
+START its start time, nil if not known.  CHILDREN: each pid's
+children's (`agent-workspace--background-children')."
+  (let ((queue (gethash pid children))
+        (seen nil)
+        (under nil))
+    (while queue
+      (let ((child (pop queue)))
+        (unless (memq child seen)
+          (push child seen)
+          (push (cons child (alist-get 'start (process-attributes child))) under)
+          (setq queue (append (gethash child children) queue)))))
+    under))
+
+(defun agent-workspace--background-list (callback)
+  "The system's processes listed by ps, in a process of its own.
+CALLBACK called with that process and each pid's children's
+\(`agent-workspace--background-children'; nil if it printed nothing)
+once it ended.  Return the process."
+  (let ((default-directory temporary-file-directory))
+    (make-process
+     :name "agent-workspace-background"
+     :buffer (generate-new-buffer " *agent-workspace-background*")
+     :command agent-workspace--background-ps
+     :connection-type 'pipe
+     :noquery t
+     :sentinel (lambda (process _event)
+                 (unless (process-live-p process)
+                   (let ((buffer (process-buffer process)))
+                     (unwind-protect
+                         (funcall callback process
+                                  (and (buffer-live-p buffer)
+                                       (agent-workspace--background-children
+                                        (with-current-buffer buffer (buffer-string)))))
+                       (when (buffer-live-p buffer)
+                         (kill-buffer buffer)))))))))
+
 (defun agent-workspace--background-prompted (agent)
-  "AGENT's session got a prompt: when, noted if it's its first.
-Called by core.el at input-submitted."
+  "AGENT's session got a prompt: if its first, what runs under its agent noted.
+Its agent's process's, at any depth, by ps in the background
+\(`agent-workspace--background-own'): never a command of its.  Called
+by core.el at input-submitted."
   (when-let* ((buffer (agent-workspace-agent-buffer agent))
               ((buffer-live-p buffer))
-              ((not (buffer-local-value 'agent-workspace--background-since buffer))))
-    (with-current-buffer buffer
-      (setq agent-workspace--background-since (float-time)))))
+              ((not (buffer-local-value 'agent-workspace--background-own buffer))))
+    (let ((pid (agent-workspace--background-pid agent)))
+      (with-current-buffer buffer
+        (setq agent-workspace--background-own
+              (if (and pid (executable-find (car agent-workspace--background-ps)))
+                  (list :pending t)
+                (list :pids nil))))
+      (when (plist-get (buffer-local-value 'agent-workspace--background-own buffer) :pending)
+        (agent-workspace--background-list
+         (lambda (_process children)
+           (when (buffer-live-p buffer)
+             (with-current-buffer buffer
+               (setq agent-workspace--background-own
+                     (list :pids (and children (agent-workspace--background-under pid children))))))))))))
+
+(defun agent-workspace--background-own-pending-p (agent)
+  "Non-nil while what ran under AGENT's process at its first prompt is sought."
+  (when-let* ((buffer (agent-workspace-agent-buffer agent))
+              ((buffer-live-p buffer)))
+    (plist-get (buffer-local-value 'agent-workspace--background-own buffer) :pending)))
 
 ;; ====== FOLLOWED ======
 
@@ -210,37 +285,27 @@ on them.  Called by `agent-workspace--turn-over'."
 
 (defun agent-workspace--background-look (agent)
   "AGENT's commands looked for: ps, in a process of its own.
-Its process gone: none."
+Its process gone: none.  What ran under it at its first prompt still
+looked for: looked again in a tenth of a second."
   (when-let* ((entry (gethash agent agent-workspace--background)))
     (plist-put entry :timer nil)
     (if-let* ((pid (agent-workspace--background-pid agent)))
-        (let ((default-directory temporary-file-directory))
+        (if (agent-workspace--background-own-pending-p agent)
+            (plist-put entry :timer (run-at-time 0.1 nil #'agent-workspace--background-look agent))
           (plist-put entry :look
-                     (make-process
-                      :name "agent-workspace-background"
-                      :buffer (generate-new-buffer " *agent-workspace-background*")
-                      :command agent-workspace--background-ps
-                      :connection-type 'pipe
-                      :noquery t
-                      :sentinel (lambda (process _event)
-                                  (unless (process-live-p process)
-                                    (agent-workspace--background-looked agent process pid))))))
+                     (agent-workspace--background-list
+                      (lambda (process children)
+                        (agent-workspace--background-looked agent process pid children)))))
       (agent-workspace--background-counted agent 0))))
 
-(defun agent-workspace--background-looked (agent process pid)
-  "AGENT's look, PROCESS, ended: its commands under PID counted in its output."
-  (let ((buffer (process-buffer process)))
-    (when-let* ((entry (gethash agent agent-workspace--background))
-                ((eq (plist-get entry :look) process)))
-      (plist-put entry :look nil)
-      (agent-workspace--background-counted
-       agent (if (buffer-live-p buffer)
-                 (agent-workspace--background-count
-                  agent pid (agent-workspace--background-children
-                             (with-current-buffer buffer (buffer-string))))
-               0)))
-    (when (buffer-live-p buffer)
-      (kill-buffer buffer))))
+(defun agent-workspace--background-looked (agent process pid children)
+  "AGENT's look, PROCESS, ended: its commands under PID counted.
+CHILDREN: each pid's children's, as ps listed them (nil: none)."
+  (when-let* ((entry (gethash agent agent-workspace--background))
+              ((eq (plist-get entry :look) process)))
+    (plist-put entry :look nil)
+    (agent-workspace--background-counted
+     agent (if children (agent-workspace--background-count agent pid children) 0))))
 
 (defun agent-workspace--background-counted (agent commands)
   "AGENT's COMMANDS counted (how many of them run).

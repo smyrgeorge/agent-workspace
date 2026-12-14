@@ -161,7 +161,7 @@ ends (you didn't look)."
               ;; Its session's first prompt, before its command: your
               ;; prompt below doesn't make it its adapter's.
               (with-current-buffer buffer
-                (setq agent-workspace--background-since (- (float-time) 60)))
+                (setq agent-workspace--background-own (list :pids nil)))
               (agent-workspace-test-background--emit agent 'turn-complete '((:stop-reason . "end_turn")))
               (should (agent-workspace-test-wait-for (lambda () (eq (agent-workspace-agent-state agent) 'waiting))))
               ;; Its task notification: a turn of its own.
@@ -232,22 +232,30 @@ run is there.  Return (PROCESS . FOLDER)."
   "Another kind's agent (no :command-regexp) whose turn ends with a
 command running under its process: waiting on it, a shell running a
 command, its own shell under it not counted; its MCP server (a shell too,
-but there before its session's first prompt) and a script's shell not
-counted.  Once it ends, done."
+but under it at its session's first prompt) and a script's shell not
+counted.  Once it ends, done.  The system's start times a second early
+\(Linux's, from its uptime) change nothing: its command started at once
+after its first prompt is counted."
   (agent-workspace-test-with-reset
     (pcase-let* ((buffer (get-buffer-create "ada · builder"))
                  (agent (agent-workspace-test-background--agent :buffer buffer :kind 'mock))
                  (agent-workspace--background-every 0.2)
-                 (`(,process . ,dir) (agent-workspace-test-background--adapter)))
+                 (`(,process . ,dir) (agent-workspace-test-background--adapter))
+                 (attributes (symbol-function 'process-attributes)))
       (unwind-protect
-          (cl-letf (((symbol-function 'agent-workspace--session-process) (lambda (_buffer) process)))
-            ;; Its MCP server up, then its first prompt.
+          (cl-letf (((symbol-function 'agent-workspace--session-process) (lambda (_buffer) process))
+                    ((symbol-function 'process-attributes)
+                     (lambda (pid)
+                       (let ((found (funcall attributes pid)))
+                         (when-let* ((start (alist-get 'start found)))
+                           (setf (alist-get 'start found) (time-subtract start 1)))
+                         found))))
+            ;; Its MCP server up, then its first prompt: what's under it noted.
             (should (agent-workspace-test-wait-for
                      (lambda () (= (length (agent-workspace-test-background--shells process)) 1))))
-            (agent-workspace-test-sleep 0.3)
             (agent-workspace-test-background--emit agent 'input-submitted '((:prompt . "Run the suite")))
-            (should (buffer-local-value 'agent-workspace--background-since buffer))
-            (agent-workspace-test-sleep 0.3)
+            (should (agent-workspace-test-wait-for
+                     (lambda () (plist-get (buffer-local-value 'agent-workspace--background-own buffer) :pids))))
             ;; A turn without a command: done, never waiting.
             (agent-workspace-test-background--emit agent 'turn-complete '((:stop-reason . "end_turn")))
             (should (agent-workspace-test-wait-for (lambda () (not (agent-workspace--background-p agent)))))
@@ -269,6 +277,41 @@ counted.  Once it ends, done."
         (when (file-exists-p (expand-file-name "run" dir))
           (delete-file (expand-file-name "run" dir)))
         (delete-process process)
+        (kill-buffer buffer)))))
+
+(ert-deftest agent-workspace-background/what-ran-at-its-first-prompt ()
+  "What ran under an agent at its first prompt: its pid, its start time
+within a second or two of the one noted (Linux's drift); not that pid
+given another process later.  Its turn ending while that's still looked
+for: its look waits for it."
+  (agent-workspace-test-with-reset
+    (let* ((buffer (get-buffer-create "ada · builder"))
+           (agent (agent-workspace-test-background--agent :buffer buffer :kind 'mock))
+           (start (current-time)))
+      (unwind-protect
+          (progn
+            (with-current-buffer buffer
+              (setq agent-workspace--background-own (list :pids (list (cons 4242 start) (cons 4243 nil)))))
+            (should (agent-workspace--background-own-p agent 4242 `((start . ,start))))
+            (should (agent-workspace--background-own-p agent 4242 `((start . ,(time-add start 1)))))
+            (should-not (agent-workspace--background-own-p agent 4242 `((start . ,(time-add start 600)))))
+            (should (agent-workspace--background-own-p agent 4243 `((start . ,start))))
+            (should-not (agent-workspace--background-own-p agent 4244 `((start . ,start))))
+            (should-not (agent-workspace--background-command-p agent 4242 `((start . ,start) (args . "zsh -lc make"))))
+            (should (agent-workspace--background-command-p agent 4244 `((start . ,start) (args . "zsh -lc make"))))
+            ;; Still looked for: its turn's look waits.
+            (with-current-buffer buffer
+              (setq agent-workspace--background-own (list :pending t)))
+            (cl-letf (((symbol-function 'agent-workspace--background-pid) (lambda (_agent) (emacs-pid))))
+              (agent-workspace-test-background--emit agent 'turn-complete '((:stop-reason . "end_turn")))
+              (should (agent-workspace--background-p agent))
+              (agent-workspace-test-sleep 0.3)
+              (should (agent-workspace--background-p agent))
+              (should-not (plist-get (gethash agent agent-workspace--background) :look))
+              (with-current-buffer buffer
+                (setq agent-workspace--background-own (list :pids nil)))
+              (should (agent-workspace-test-wait-for (lambda () (not (agent-workspace--background-p agent)))))))
+        (agent-workspace--background-forget agent)
         (kill-buffer buffer)))))
 
 (ert-deftest agent-workspace-background/a-shell-running-a-command ()

@@ -1069,7 +1069,7 @@ with it). A stopped session's processes are looked at once, later."
 (ert-deftest agent-workspace-session/another-kind-waits-on-its-command ()
   "Another kind's agent leaving a command running as its turn ends (a
 shell running one, its agent's child): waiting on it, said; done once it
-ends."
+ends.  (Its first prompt before: what runs under it then is its own.)"
   (agent-workspace-test-session--with-crew "command"
     (let ((agent-workspace--background-every 0.2)
           (file (expand-file-name "aws/command-run" agent-workspace-test-tmp))
@@ -1077,6 +1077,12 @@ ends."
       (write-region "" nil file)
       (unwind-protect
           (progn
+            (agent-workspace-send ada "hello" :submit t)
+            (should (agent-workspace-test-session--wait (lambda () (memq (agent-workspace-agent-state ada) '(done desk)))))
+            (should (agent-workspace-test-session--wait
+                     (lambda () (plist-member (buffer-local-value 'agent-workspace--background-own
+                                                                  (agent-workspace-agent-buffer ada))
+                                              :pids))))
             (agent-workspace-send ada (concat "command " file) :submit t)
             (should (agent-workspace-test-session--state ada 'waiting))
             (should (equal (agent-workspace-state-text ada) "waiting on 1 command"))
