@@ -217,22 +217,6 @@ else fail, saying where each is."
 
 ;; ====== ITS WORDS, ITS LOOK ======
 
-(ert-deftest agent-workspace-loops/napping-in-its-role-s-verb ()
-  "Napping says what there's nothing to do, in its role's verb: its base
-form, roughly as English has it."
-  (dolist (case '(("building" . "build") ("investigating" . "investigate") ("reviewing" . "review")
-                  ("writing" . "write") ("testing" . "test") ("planning" . "plan") ("fixing" . "fix")
-                  ("triaging" . "triage") ("making" . "make") ("adding" . "add") ("telling" . "tell")
-                  ("debugging" . "debug") ("documenting" . "document") ("editing" . "edit")))
-    (should (equal (agent-workspace--verb-base (car case)) (cdr case))))
-  (should-not (agent-workspace--verb-base "build"))
-  (should-not (agent-workspace--verb-base nil))
-  (let ((agent (agent-workspace--make-agent :name "ada" :role "builder" :state 'nap)))
-    (let ((agent-workspace-role-function (lambda (_project name) (list :name name :verb "building"))))
-      (should (equal (agent-workspace-state-text agent) "napping: nothing to build")))
-    (let ((agent-workspace-role-function #'agent-workspace--bare-role))
-      (should (equal (agent-workspace-state-text agent) "napping: nothing to do")))))
-
 (ert-deftest agent-workspace-loops/its-bar-and-its-key ()
   "↻ on its line while it loops, ☾ napping; L in the app's keys, in its
 session's after SPC m w too."
@@ -243,7 +227,7 @@ session's after SPC m w too."
     (should (string-search "ada ↻" (agent-workspace-line agent 120)))
     (should (string-search "ada ↻" (agent-workspace-line agent 80 nil t)))
     (setf (agent-workspace-agent-state agent) 'nap)
-    (should (string-search "☾ napping: nothing to build" (agent-workspace-line agent 120))))
+    (should (string-search "☾ napping: nothing to do" (agent-workspace-line agent 120))))
   (should (equal (assoc "L" agent-workspace-app-keys) '("L" . agent-workspace-loop-here)))
   (dolist (map (list agent-workspace-bar-mode-map agent-workspace-issues-mode-map agent-workspace-session-map))
     (should (eq (lookup-key map "L") #'agent-workspace-loop-here)))
@@ -313,7 +297,7 @@ wakes, takes it, and naps again."
       (should (= (agent-workspace-test-loops--naps project "ada") 1))
       (should (equal naps (list ada)))
       (should-not (agent-workspace-agent-issue ada))
-      (should (equal (agent-workspace-state-text ada) "napping: nothing to build"))
+      (should (equal (agent-workspace-state-text ada) "napping: nothing to do"))
       ;; A look finding nothing: nothing said.
       (agent-workspace--loop-look-all root)
       (agent-workspace-test-loops--quiet ada)

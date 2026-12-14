@@ -47,7 +47,6 @@ mode: acceptEdits
 labels: test
 max: 2
 icon: md-flask ⚗
-verb: testing
 colour: yellow
 ---
 Write the tests first, then run them.
@@ -69,7 +68,6 @@ Write the tests first, then run them.
 | `returns-to` | Where work goes back (changes asked, a test failing), to the one who made it | The same |
 | `leads` | `true`: its agents run the crew from their shell ([The lead](working-together.md#the-lead)). Default `false` | Neither `true` nor `false`: an error |
 | `icon` | A nerd icon (`md-NAME` or `cod-NAME`) for the GUI, then a glyph for a terminal | Not a nerd icon: a warning |
-| `verb` | What's said of its agents while they work: `testing` ("ken is testing demo-a1b", in messages, errors and the room; "napping: nothing to test"). Their bar shows its icon and their issue instead: "⚗ demo-a1b" | |
 | `colour` (or `color`) | Its agents' colour, while no other agent has it: `blue`, `magenta`, `green`, `yellow`, `cyan`, `red`, `white` or `black` | Another: an error |
 
 Claude Code enforces `tools`, `deny` and `mode`: they're its options, not only told. Other kinds: [What holds, kind by

@@ -5,7 +5,6 @@ tools: Read, Grep, Glob, Bash(bd:*), Bash(git log:*), Bash(git show:*), Bash(git
 deny: Edit, Write, NotebookEdit
 max: 1
 icon: md-feather ✎
-verb: writing
 colour: cyan
 ---
 You're the scribe: you write the project's issues with the user. You don't change the code or any file: you can't edit.

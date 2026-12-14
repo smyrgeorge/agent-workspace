@@ -66,7 +66,6 @@ labels: test, qa
 max: 3
 leads: true
 icon: md-flask ⚗
-verb: testing
 # a comment
 colour: yellow
 ---
@@ -87,7 +86,6 @@ Then run them.
     (should (eq (plist-get role :leads) t))
     (should (equal (plist-get role :icon) "md-flask"))
     (should (equal (plist-get role :glyph) "⚗"))
-    (should (equal (plist-get role :verb) "testing"))
     (should (equal (plist-get role :colour) "yellow"))
     (should (equal (plist-get role :instructions) "Write the tests first.\n\nThen run them."))
     (should (string-suffix-p "tester.md" (plist-get role :file)))))
@@ -311,16 +309,16 @@ no problem."
 icon, a key given twice (the last used), a tool both allowed and denied
 \(denied), no instructions."
   (pcase-let ((`(,role . ,problems)
-               (agent-workspace-test-roles--read "---\ndescription: x\nmodel: gpt-4\nicon: md-no_such_icon_here ⚗\nverb: a\nverb: b\ntools: Read, Edit\ndeny: Edit\n---\n")))
+               (agent-workspace-test-roles--read "---\ndescription: x\nmodel: gpt-4\nicon: md-no_such_icon_here ⚗\nmax: 1\nmax: 2\ntools: Read, Edit\ndeny: Edit\n---\n")))
     (should role)
-    (should (equal (plist-get role :verb) "b"))
+    (should (equal (plist-get role :max) 2))
     (should (equal (plist-get role :glyph) "⚗"))
     (should (equal (agent-workspace-test-roles--messages problems)
                    (append
                     '((warning "tester.md:3: model gpt-4: not inherit, one of fable, opus, sonnet, haiku, nor a model's id (claude-...)"))
                     (and (require 'nerd-icons nil t)
                          '((warning "tester.md:4: icon md-no_such_icon_here: not a nerd icon (md-NAME or cod-NAME): ⚗ is shown")))
-                    '((warning "tester.md:6: verb given twice (line 5 too): the last is used")
+                    '((warning "tester.md:6: max given twice (line 5 too): the last is used")
                       (warning "tester.md:8: Edit both allowed (tools) and denied (deny): denied")
                       (warning "tester.md:9: no instructions after its front matter"))))))
   ;; A model's id, inherit, one of the models; color for colour, twice.
@@ -354,13 +352,15 @@ kept. hands-to any: every role, no warning."
 
 (ert-deftest agent-workspace-roles/warnings-keep-the-role ()
   "An unknown key, or a worktree key (every agent has its own): warned
-about, ignored; the role kept."
+about, ignored; the role kept.  verb, a key no more, is one like any."
   (pcase-let ((`(,role . ,problems)
                (agent-workspace-test-roles--read "---\nloop: true\nworktree: false\nverb: testing\ndescription: x\n---\nDo.\n")))
-    (should (equal (plist-get role :verb) "testing"))
+    (should (equal (plist-get role :description) "x"))
+    (should-not (plist-member role :verb))
     (should (equal (agent-workspace-test-roles--messages problems)
                    '((warning "tester.md:2: unknown key loop: ignored")
-                     (warning "tester.md:3: worktree: ignored (every agent has its own worktree)"))))))
+                     (warning "tester.md:3: worktree: ignored (every agent has its own worktree)")
+                     (warning "tester.md:4: unknown key verb: ignored"))))))
 
 (ert-deftest agent-workspace-roles/a-placeholder-that-isn-t-one ()
   "A tools or deny {word} that isn't a placeholder is warned about, the
@@ -430,7 +430,7 @@ handing nothing on."
       (pcase-let ((`(,role . ,problems) (agent-workspace-role-read file))
                   (`(,_ ,denied ,allowed ,not-allowed) (assoc (file-name-base file) agent-workspace-test-roles--starters)))
         (should-not problems)
-        (dolist (key '(:description :verb :icon :glyph :colour :max :instructions :tools))
+        (dolist (key '(:description :icon :glyph :colour :max :instructions :tools))
           (should (plist-get role key)))
         ;; None has a mode: each agent starts in agent-workspace-permission-mode's (auto).
         (should-not (plist-get role :mode))
@@ -460,7 +460,7 @@ handing nothing on."
   (let ((project (agent-workspace-test-roles--dir "none")))
     (should (equal (mapcar #'car (agent-workspace-roles project))
                    (mapcar #'file-name-base (directory-files agent-workspace-starter-roles-directory nil "\\.md\\'"))))
-    (should (equal (plist-get (agent-workspace--project-role project "builder") :verb) "building"))
+    (should (equal (plist-get (agent-workspace--project-role project "builder") :labels) '("build")))
     ;; A role gone (its file deleted): its agents have one with nothing of its own.
     (should (equal (agent-workspace--project-role project "gone") '(:name "gone")))))
 
@@ -470,8 +470,8 @@ name; one with errors is left out, warned about once."
   (agent-workspace-test-with-four-starters
     (let* ((project (agent-workspace-test-roles--dir "own"))
            (dir (expand-file-name ".agent-workspace/roles/" project)))
-      (agent-workspace-test-roles--file dir "tester.md" "---\ndescription: tests\nverb: testing\n---\nTest it.\n")
-      (agent-workspace-test-roles--file dir "builder.md" "---\ndescription: makes\nverb: making\nmodel: haiku\n---\nMake.\n")
+      (agent-workspace-test-roles--file dir "tester.md" "---\ndescription: testing\n---\nTest it.\n")
+      (agent-workspace-test-roles--file dir "builder.md" "---\ndescription: making\nmodel: haiku\n---\nMake.\n")
       (agent-workspace-test-roles--file dir "broken.md" "---\nmax: lots\ndescription: broken\n---\nBreak.\n")
       ;; A dangling link, a folder named *.md: no role, none broken
       ;; (doom-pbk.176).
@@ -480,7 +480,7 @@ name; one with errors is left out, warned about once."
       (agent-workspace-test-roles--quietly
         (let ((roles (agent-workspace-roles project)))
           (should (equal (mapcar #'car roles) '("builder" "investigator" "reviewer" "scribe" "tester")))
-          (should (equal (plist-get (alist-get "builder" roles nil nil #'equal) :verb) "making"))
+          (should (equal (plist-get (alist-get "builder" roles nil nil #'equal) :description) "making"))
           (should (equal (plist-get (alist-get "builder" roles nil nil #'equal) :model) "haiku")))
         (should (equal (agent-workspace-test-roles--messages (agent-workspace-role-problems project))
                        '((error "broken.md:2: max lots: not a number above 0"))))
@@ -504,32 +504,32 @@ of Emacs)."
   (agent-workspace-test-with-four-starters
     (let* ((project (agent-workspace-test-roles--dir "checked"))
            (file (agent-workspace-test-roles--file (expand-file-name ".agent-workspace/roles/" project)
-                                                   "tester.md" "---\ndescription: tests\nverb: testing\n---\nTest it.\n"))
+                                                   "tester.md" "---\ndescription: testing\n---\nTest it.\n"))
            (agent-workspace--roles-timers (make-hash-table :test #'equal))
            (listed 0) (stale 0)
-           (verb (lambda () (plist-get (alist-get "tester" (agent-workspace-roles project) nil nil #'equal) :verb)))
-           (edit (lambda (verb seconds)
-                   (with-temp-file file (insert (format "---\ndescription: tests\nverb: %s\n---\nTest it.\n" verb)))
+           (description (lambda () (plist-get (alist-get "tester" (agent-workspace-roles project) nil nil #'equal) :description)))
+           (edit (lambda (description seconds)
+                   (with-temp-file file (insert (format "---\ndescription: %s\n---\nTest it.\n" description)))
                    (set-file-times file (time-add nil seconds))))
            (aged (lambda () (setf (nth 3 (gethash project agent-workspace--roles-cache)) (- (float-time) 2)))))
       (cl-letf* ((role-files (symbol-function 'agent-workspace--role-files))
                  ((symbol-function 'agent-workspace--role-files)
                   (lambda (&rest args) (cl-incf listed) (apply role-files args)))
                  ((symbol-function 'agent-workspace--headers-stale) (lambda (&rest _) (cl-incf stale))))
-        (should (equal (funcall verb) "testing"))
+        (should (equal (funcall description) "testing"))
         ;; Not drawing: checked each time.
         (setq listed 0)
-        (funcall verb)
+        (funcall description)
         (should (> listed 0))
         ;; Drawing, checked just now: not checked, a change not seen yet.
         (funcall edit "probing" 5)
         (let ((agent-workspace--roles-checked t))
           (setq listed 0)
-          (dotimes (_ 10) (should (equal (funcall verb) "testing")))
+          (dotimes (_ 10) (should (equal (funcall description) "testing")))
           (should (= listed 0))
           ;; A second on: checked, once.
           (funcall aged)
-          (dotimes (_ 10) (should (equal (funcall verb) "probing")))
+          (dotimes (_ 10) (should (equal (funcall description) "probing")))
           (should (= listed 1)))
         ;; In redisplay: never checked there; a timer checks them, the header
         ;; lines made again.
@@ -537,24 +537,24 @@ of Emacs)."
         (funcall aged)
         (let ((agent-workspace--roles-checked 'later))
           (setq listed 0)
-          (dotimes (_ 10) (should (equal (funcall verb) "probing")))
+          (dotimes (_ 10) (should (equal (funcall description) "probing")))
           (should (= listed 0)))
         (should (timerp (gethash project agent-workspace--roles-timers)))
         (should (agent-workspace-test-wait-for (lambda () (not (gethash project agent-workspace--roles-timers))) 2))
         (should (= stale 1))
         (let ((agent-workspace--roles-checked 'later))
-          (should (equal (funcall verb) "poking")))
+          (should (equal (funcall description) "poking")))
         ;; Nothing changed: checked, the header lines kept.
         (funcall aged)
         (let ((agent-workspace--roles-checked 'later))
-          (funcall verb))
+          (funcall description))
         (should (agent-workspace-test-wait-for (lambda () (not (gethash project agent-workspace--roles-timers))) 2))
         (should (= stale 1))
         ;; Its roles forgotten before the timer (a test's cache gone): not
         ;; read again.
         (funcall aged)
         (let ((agent-workspace--roles-checked 'later))
-          (funcall verb))
+          (funcall description))
         (remhash project agent-workspace--roles-cache)
         (setq listed 0)
         (should (agent-workspace-test-wait-for (lambda () (not (gethash project agent-workspace--roles-timers))) 2))
@@ -570,29 +570,29 @@ again."
     (let* ((project (agent-workspace-test-roles--dir "local"))
            (own (expand-file-name ".agent-workspace/roles/" project))
            (local (expand-file-name ".agent-shell/agent-workspace/roles/" project)))
-      (agent-workspace-test-roles--file own "builder.md" "---\ndescription: d\nverb: making\n---\nDo.\n")
-      (agent-workspace-test-roles--file own "tester.md" "---\ndescription: d\nverb: testing\n---\nDo.\n")
-      (agent-workspace-test-roles--file local "builder.md" "---\ndescription: d\nverb: crafting\nmode: plan\ntools: Read\n---\nMine.\n")
-      (agent-workspace-test-roles--file local "tester.md" "---\ndescription: d\nverb: checking\n---\nDo.\n")
-      (agent-workspace-test-roles--file local "reviewer.md" "---\ndescription: d\nverb: reading\n---\nDo.\n")
-      (agent-workspace-test-roles--file local "mine.md" "---\ndescription: d\nverb: helping\n---\nDo.\n")
+      (agent-workspace-test-roles--file own "builder.md" "---\ndescription: making\n---\nDo.\n")
+      (agent-workspace-test-roles--file own "tester.md" "---\ndescription: testing\n---\nDo.\n")
+      (agent-workspace-test-roles--file local "builder.md" "---\ndescription: crafting\nmode: plan\ntools: Read\n---\nMine.\n")
+      (agent-workspace-test-roles--file local "tester.md" "---\ndescription: checking\n---\nDo.\n")
+      (agent-workspace-test-roles--file local "reviewer.md" "---\ndescription: reading\n---\nDo.\n")
+      (agent-workspace-test-roles--file local "mine.md" "---\ndescription: helping\n---\nDo.\n")
       (agent-workspace-test-roles--quietly
         (let ((roles (agent-workspace-roles project)))
           (cl-flet ((role (name) (alist-get name roles nil nil #'equal)))
             (should (equal (mapcar #'car roles)
                            '("builder" "investigator" "reviewer" "scribe" "tester" "mine")))
             ;; Local replaces project replaces starter.
-            (should (equal (plist-get (role "builder") :verb) "crafting"))
+            (should (equal (plist-get (role "builder") :description) "crafting"))
             (should (equal (plist-get (role "builder") :mode) "plan"))
             (should (equal (plist-get (role "builder") :tools) '("Read")))
             (should (equal (plist-get (role "builder") :instructions) "Mine."))
             (should (equal (plist-get (role "builder") :origin) 'local))
             (should (equal (plist-get (role "builder") :replaces) 'project))
             ;; Local replaces project.
-            (should (equal (plist-get (role "tester") :verb) "checking"))
+            (should (equal (plist-get (role "tester") :description) "checking"))
             (should (equal (plist-get (role "tester") :replaces) 'project))
             ;; Local replaces starter.
-            (should (equal (plist-get (role "reviewer") :verb) "reading"))
+            (should (equal (plist-get (role "reviewer") :description) "reading"))
             (should (equal (plist-get (role "reviewer") :origin) 'local))
             (should (equal (plist-get (role "reviewer") :replaces) 'starter))
             ;; Its own, and a starter untouched.
@@ -601,15 +601,15 @@ again."
             (should (equal (plist-get (role "scribe") :origin) 'starter))
             (should-not (plist-get (role "scribe") :replaces))))
         ;; Its agents get it.
-        (should (equal (plist-get (agent-workspace--project-role project "builder") :verb) "crafting"))
+        (should (equal (plist-get (agent-workspace--project-role project "builder") :description) "crafting"))
         ;; Project replaces starter, without a local one.
         (delete-file (expand-file-name "builder.md" local))
         (let ((builder (alist-get "builder" (agent-workspace-roles project) nil nil #'equal)))
-          (should (equal (plist-get builder :verb) "making"))
+          (should (equal (plist-get builder :description) "making"))
           (should (equal (plist-get builder :origin) 'project))
           (should (equal (plist-get builder :replaces) 'starter)))
         ;; Added: read again.
-        (agent-workspace-test-roles--file local "extra.md" "---\ndescription: d\nverb: extra\n---\nDo.\n")
+        (agent-workspace-test-roles--file local "extra.md" "---\ndescription: extra\n---\nDo.\n")
         (should (member "extra" (mapcar #'car (agent-workspace-roles project))))
         ;; Changed: read again, its problem naming its file and line.
         (agent-workspace-test-roles--file local "extra.md" "---\ndescription: d\nmax: none\n---\nDo.\n")
@@ -634,10 +634,10 @@ roles: they're not in the worktree's checkout."
                       ("worktree" "add" "-q" "-b" "agent/ada" ".agent-shell/worktrees/builder-ada")))
         (should (eql 0 (apply #'call-process "git" nil nil nil args)))))
     (agent-workspace-test-roles--file (expand-file-name ".agent-shell/agent-workspace/roles/" project)
-                     "mine.md" "---\ndescription: d\nverb: helping\n---\nDo.\n")
+                     "mine.md" "---\ndescription: helping\n---\nDo.\n")
     (let ((default-directory worktree))
       (should (equal (agent-workspace-project) project))
-      (should (equal (plist-get (alist-get "mine" (agent-workspace-roles) nil nil #'equal) :verb)
+      (should (equal (plist-get (alist-get "mine" (agent-workspace-roles) nil nil #'equal) :description)
                      "helping")))))
 
 ;; ====== MAKING AN AGENT OF IT ======
@@ -709,7 +709,7 @@ it has."
       (should-error (agent-workspace-copy-role "builder" project) :type 'user-error)
       (should-error (agent-workspace-copy-role "nope" project) :type 'user-error)
       ;; Into the project's: only a starter.
-      (agent-workspace-test-roles--file (expand-file-name ".agent-workspace/roles/" project) "tester.md" "---\ndescription: d\nverb: testing\n---\nDo.\n")
+      (agent-workspace-test-roles--file (expand-file-name ".agent-workspace/roles/" project) "tester.md" "---\ndescription: testing\n---\nDo.\n")
       (should-error (agent-workspace-copy-role "tester" project 'project) :type 'user-error))))
 
 (ert-deftest agent-workspace-roles/copied-into-your-local-ones ()
@@ -719,8 +719,8 @@ into your local roles; not over one there already."
     (let* ((project (agent-workspace-test-roles--dir "copy-local"))
            (own (expand-file-name ".agent-workspace/roles/" project))
            (local (expand-file-name ".agent-shell/agent-workspace/roles/" project)))
-      (agent-workspace-test-roles--file own "tester.md" "---\nverb: testing\n---\nTest.\n")
-      (agent-workspace-test-roles--file own "builder.md" "---\ndescription: d\nverb: making\n---\nDo.\n")
+      (agent-workspace-test-roles--file own "tester.md" "---\nmax: 3\n---\nTest.\n")
+      (agent-workspace-test-roles--file own "builder.md" "---\ndescription: making\n---\nDo.\n")
       (should (equal (mapcar #'car (agent-workspace--copy-role-sources project 'local))
                      '("builder" "investigator" "reviewer" "scribe" "tester")))
       (should (equal (mapcar #'car (agent-workspace--copy-role-sources project 'project))
@@ -728,11 +728,11 @@ into your local roles; not over one there already."
       (let ((file (agent-workspace-copy-role "tester" project 'local)))
         (should (equal file (expand-file-name "tester.md" local)))
         (should (equal (with-temp-buffer (insert-file-contents file) (buffer-string))
-                       "---\nverb: testing\n---\nTest.\n")))
+                       "---\nmax: 3\n---\nTest.\n")))
       ;; The project's own builder, not the starter.
       (should (equal (with-temp-buffer (insert-file-contents (agent-workspace-copy-role "builder" project 'local))
                                        (buffer-string))
-                     "---\ndescription: d\nverb: making\n---\nDo.\n"))
+                     "---\ndescription: making\n---\nDo.\n"))
       (should (file-exists-p (agent-workspace-copy-role "scribe" project 'local)))
       (should (string-match-p "a local tester already"
                               (cadr (should-error (agent-workspace-copy-role "tester" project 'local)))))

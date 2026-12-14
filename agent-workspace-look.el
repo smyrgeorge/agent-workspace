@@ -252,7 +252,7 @@ it isn't there to work (waking, asleep, gone home)."
 AGENT's state in words, as its bar says them after its glyph, in its
 state's face: \"at the desk\", \"wants to run npm install\", gone home
 struck through.  Working, its issue alone, \"proj-a1b\", or \"\" on
-none: the sentences say \"building proj-a1b\"
+none: the sentences say \"working on proj-a1b\"
 \(`agent-workspace-state-text').  Waiting, what on: \"2 commands\"
 \(\"waiting on 2 commands\")."
   (let ((text (pcase (agent-workspace-agent-state agent)

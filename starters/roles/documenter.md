@@ -7,7 +7,6 @@ labels: docs
 hands-to: reviewer
 max: 1
 icon: md-book_open_page_variant ¶
-verb: documenting
 colour: white
 ---
 You're a documenter: you write the docs of what was built (an issue labelled docs), in your worktree, on its branch. You edit the docs (docs/, and Markdown files) without asking; anything else, you ask the user first.

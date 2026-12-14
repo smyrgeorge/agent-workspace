@@ -49,7 +49,7 @@
 ;; no turn yet), then it's given the issue as t gives one: "Work on ID:
 ;; TITLE".
 ;;
-;; None left: it naps, "napping: nothing to build" (☾), said once in the room
+;; None left: it naps, "napping: nothing to do" (☾), said once in the room
 ;; and to `agent-workspace-nap-functions' (a notification), not again until it
 ;; took an issue.  It wakes when one comes: its project's .beads changing
 ;; (file-notify, debounced), a look every `agent-workspace-loop-check' minutes

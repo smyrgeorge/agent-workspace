@@ -102,11 +102,11 @@ Each agent has its own session, permission mode, worktree, colour and name.
 |---|---|
 | waking up | its session is starting |
 | at the desk | it waits for you |
-| working | its turn runs, timed from its start; its bar shows its role's icon and its issue, `⚙ demo-a1b` |
+| working | its turn runs, timed from its start; its bar shows its role's icon and its issue, `⚙ demo-a1b`; messages, errors and the room say "working on demo-a1b" |
 | hand raised | it waits for a permission or an answer: "wants to run npm install" |
 | done, have a look | its turn ended; once you show its session, it's at the desk |
 | waiting | its turn ended, and work it left running in the background goes on: its bar says on what, `⧖ 2 commands` |
-| napping | it [loops](working-together.md#loops) and no issue is ready for it: "napping: nothing to build" |
+| napping | it [loops](working-together.md#loops) and no issue is ready for it: "napping: nothing to do" |
 | stuck | an error stopped it |
 | asleep | you stopped it; it stays in the crew |
 | gone home | killed, or its process ended |

@@ -59,7 +59,6 @@
 ;;                                   (bin/agent-workspace give, wake, sleep,
 ;;                                   loop): true or false (default)
 ;;   icon: md-hammer ⚙               a nerd icon (GUI), a glyph (terminal)
-;;   verb: building                  what it does, working: "building proj-a1b"
 ;;   colour: blue                    its agents' colour, while it's free
 ;;   ---
 ;;   Its instructions.
@@ -118,7 +117,7 @@ They replace the project's and the starters of the same name."
 
 (defconst agent-workspace--role-keys
   '("name" "description" "kind" "tools" "deny" "model" "mode" "labels" "talks-to" "hands-to" "returns-to"
-    "max" "leads" "icon" "verb" "colour" "color")
+    "max" "leads" "icon" "colour" "color")
   "A role file's keys (color as Claude Code's agents spell it).")
 
 (defvar agent-workspace--roles-quiet nil
@@ -369,7 +368,6 @@ hands-to and returns-to: ((KEY (ITEM . LINE)...)...)."
                   (if (string-empty-p value)
                       (problem 'error n "description: empty: say what it does")
                     (setq role (plist-put role :description value))))
-                 ("verb" (setq role (plist-put role :verb value)))
                  ("kind"
                   (cond
                    ;; Empty: none (the default kind), as an empty model.

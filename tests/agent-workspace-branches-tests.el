@@ -288,11 +288,11 @@ q: the stage back as it was."
             (cl-letf (((symbol-function 'agent-workspace-branches-to-merge) (lambda (&rest _) (error "Worked out"))))
               (agent-workspace--set-state ken 'done))
             (should (string-search "done, have a look" (buffer-string)))
-            ;; Working: its issue alone, as on its bar, not its role's verb.
+            ;; Working: its issue alone, as on its bar, not "working on".
             (setf (agent-workspace-agent-issue ken) "demo-6")
             (agent-workspace--set-state ken 'working)
             (should (string-match-p "^  ▌K ken  feat/demo-6-tokens-numbers +3 +0  cleanly +demo-6$" (buffer-string)))
-            (should-not (string-search "building" (buffer-string)))
+            (should-not (string-search "working on" (buffer-string)))
             ;; The cursor on the first branch, ▸ before it.
             (should (equal (plist-get (get-text-property (window-point window) 'agent-workspace-branch-row) :branch)
                            "feat/demo-6-tokens-numbers"))

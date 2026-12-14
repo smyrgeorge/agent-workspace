@@ -499,7 +499,7 @@ its colour's tint (shadow wasn't); its state's own (a raised hand's, done's);
 dimmed while it isn't there to work."
   (let ((agent (agent-workspace--make-agent :name "ada" :role "builder" :colour "cyan" :issue "demo-1"
                                             :project "/tmp/awa-time/" :since (- (float-time) 250)))
-        (agent-workspace-role-function (lambda (_project name) (list :name name :verb "building")))
+        (agent-workspace-role-function #'agent-workspace--bare-role)
         ;; A text's faces but its tint's background (and gone home's strike).
         (faces (lambda (line at)
                  (let ((face (get-text-property at 'face line)))
@@ -518,26 +518,26 @@ dimmed while it isn't there to work."
 
 (ert-deftest agent-workspace-app/working-its-icon-and-issue ()
   "A working agent's line (its pane's header line, its bar): its role's icon,
-then its issue, without its role's verb (the icon says what it does); on no
-issue, its icon alone, its time's dot right after it.  Its sentences keep the
-verb."
+then its issue, without \"working on\" (the icon says it works); on no
+issue, its icon alone, its time's dot right after it.  Its sentences say
+\"working on demo-1\", whatever its role."
   (let ((agent (agent-workspace--make-agent :name "ada" :role "builder" :colour "cyan" :state 'working
-                                            :issue "demo-1" :project "/tmp/awa-working/"
+                                            :issue "demo-1" :project "/tmp/awa-its-icon/"
                                             :since (- (float-time) 250)))
         (agent-workspace-role-function
-         (lambda (_project name) (list :name name :verb "building" :icon "md-cog" :glyph "⚙"))))
+         (lambda (_project name) (list :name name :icon "md-cog" :glyph "⚙"))))
     (should-not (agent-workspace--graphic-p))
     (dolist (how '((t) (nil t)))
       (let ((line (substring-no-properties (apply #'agent-workspace-line agent 120 how))))
         (should (string-search "ada · builder · ⚙ demo-1 · 4m" line))
-        (should-not (string-search "building" line))))
-    (should (equal (agent-workspace-state-text agent) "building demo-1"))
+        (should-not (string-search "working" line))))
+    (should (equal (agent-workspace-state-text agent) "working on demo-1"))
     (setf (agent-workspace-agent-issue agent) nil)
     (dolist (how '((t) (nil t)))
       (let ((line (substring-no-properties (apply #'agent-workspace-line agent 120 how))))
         (should (string-search "ada · builder · ⚙ · 4m" line))
-        (should-not (string-search "building" line))))
-    (should (equal (agent-workspace-state-text agent) "building"))))
+        (should-not (string-search "working" line))))
+    (should (equal (agent-workspace-state-text agent) "working"))))
 
 (ert-deftest agent-workspace-app/its-context-used ()
   "An agent's context used on its line, first on its right side (before its

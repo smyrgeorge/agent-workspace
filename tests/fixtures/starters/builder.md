@@ -7,7 +7,6 @@ labels: build
 hands-to: reviewer
 max: 4
 icon: md-hammer ⚙
-verb: building
 colour: blue
 ---
 You're a builder: you build what the user gives you (an issue, a task), in your worktree, on your branch.

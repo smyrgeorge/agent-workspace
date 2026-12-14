@@ -24,7 +24,7 @@ loops from the start, in a project whose issues Beads tracks. An agent whose rol
   [waiting](agents.md#waiting-on-its-background-work) meanwhile), and its issue is closed or handed over. A turn that
   ends with its issue still in progress is done, for you to look at, and the agent waits. Close the issue (or tell it
   to) and it takes the next. A raised hand waits for you too.
-- When no issue is left, it naps: `☾ napping: nothing to build`. The room says so once (and
+- When no issue is left, it naps: `☾ napping: nothing to do`. The room says so once (and
   `agent-workspace-nap-functions` are called). It wakes when an issue for it comes: it looks when the project's
   `.beads` changes, and every 5 minutes. A look that finds nothing says nothing. A message to a napping agent starts a
   turn, and it naps again after, quietly, if nothing came.

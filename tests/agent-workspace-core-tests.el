@@ -249,24 +249,30 @@ then its first message."
 ;; ====== THE STATES ======
 
 (ert-deftest agent-workspace/state-words ()
-  "Each state in words: working says its role's verb and issue (its bar's
-words, after its role's icon, its issue alone); a raised hand what it wants."
+  "Each state in words, the same for every role: working on its issue (its
+bar's words, after its role's icon, its issue alone), napping with nothing
+to do; a raised hand what it wants.  A role with words of its own (a
+:verb, as roles had) changes none of them."
   (let ((agent (agent-workspace-test-core--agent :role "tester"))
         (agent-workspace-role-function #'agent-workspace--bare-role))
     (dolist (case '((waking . "waking up") (desk . "at the desk") (working . "working")
-                    (done . "done, have a look") (stuck . "stuck") (asleep . "asleep")
-                    (home . "gone home") (hand . "asks you something")))
+                    (done . "done, have a look") (nap . "napping: nothing to do") (stuck . "stuck")
+                    (asleep . "asleep") (home . "gone home") (hand . "asks you something")))
       (setf (agent-workspace-agent-state agent) (car case))
       (should (equal (agent-workspace-state-text agent) (cdr case))))
     (setf (agent-workspace-agent-issue agent) "proj-a1b")
     (setf (agent-workspace-agent-state agent) 'working)
-    (should (equal (agent-workspace-state-text agent) "working proj-a1b"))
+    (should (equal (agent-workspace-state-text agent) "working on proj-a1b"))
+    (should (equal (agent-workspace-state-words agent) "proj-a1b"))
     (let ((agent-workspace-role-function (lambda (_project name) (list :name name :verb "building"))))
-      (should (equal (agent-workspace-state-text agent) "building proj-a1b"))
+      (should (equal (agent-workspace-state-text agent) "working on proj-a1b"))
       (should (equal (agent-workspace-state-words agent) "proj-a1b"))
       (setf (agent-workspace-agent-issue agent) nil)
-      (should (equal (agent-workspace-state-text agent) "building"))
+      (should (equal (agent-workspace-state-text agent) "working"))
       (should (equal (agent-workspace-state-words agent) ""))
+      (setf (agent-workspace-agent-state agent) 'nap)
+      (should (equal (agent-workspace-state-text agent) "napping: nothing to do"))
+      (setf (agent-workspace-agent-state agent) 'working)
       (setf (agent-workspace-agent-issue agent) "proj-a1b"))
     (setf (agent-workspace-agent-state agent) 'stuck)
     (should (equal (agent-workspace-state-text agent) "stuck on proj-a1b"))

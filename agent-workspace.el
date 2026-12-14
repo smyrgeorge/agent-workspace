@@ -144,7 +144,7 @@ codex...)."
 ;; What each kind of agent does and may do (agent-workspace-roles.el):
 ;; a Markdown file each, NAME.md, as Claude Code's own agents are: a front
 ;; matter (its tools allowed without asking, its tools denied, its model,
-;; permission mode, labels, how many may run, whether it leads, icon, verb,
+;; permission mode, labels, how many may run, whether it leads, icon,
 ;; colour), then its instructions. The starters ship in starters/roles/ (scribe,
 ;; investigator, builder, reviewer, tester, documenter, triager, planner,
 ;; designer, security, profiler, lead); a project's own, in its
@@ -218,7 +218,7 @@ the starters of the same name."
 ;; takes the next issue by itself: one you gave it first, else the next ready
 ;; one its role's labels say, claimed as itself (bd ready --claim: two never
 ;; get the same one), on its branch (see ITS BRANCHES), its session fresh for
-;; it. None left: it naps (☾ "napping: nothing to build"), said once in the
+;; it. None left: it naps (☾ "napping: nothing to do"), said once in the
 ;; room and notified, and wakes when one comes (.beads changing; a look every
 ;; `agent-workspace-loop-check' minutes). A failure (its turn's error, its
 ;; session not started, bd failing, changes not committed in its worktree:

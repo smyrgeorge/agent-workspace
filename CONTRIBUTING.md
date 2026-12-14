@@ -332,8 +332,8 @@ The README's screenshots are made by `make media` (macOS; see `scripts/media.sh`
 
 ## Adding a starter role or crew
 
-1. `starters/roles/NAME.md`: its front matter, with `description`, `tools` (including `Bash(bd:*)`), `verb`, `icon` (a
-   nerd icon, then a glyph for a terminal), `colour` and `max`, and no `mode`; then its instructions.
+1. `starters/roles/NAME.md`: its front matter, with `description`, `tools` (including `Bash(bd:*)`), `icon` (a nerd
+   icon, then a glyph for a terminal), `colour` and `max`, and no `mode`; then its instructions.
 2. `tests/agent-workspace-roles-tests.el`: its entry in `agent-workspace-test-roles--starters` (its name, what it's
    denied, what it must and mustn't be allowed). `agent-workspace-roles/the-starters` checks that the folder has exactly
    these, each read without a problem, with what every starter needs.

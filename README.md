@@ -59,7 +59,6 @@ hands-to: documenter, reviewer
 returns-to: builder
 max: 2
 icon: md-flask ⚗
-verb: testing
 colour: yellow
 ---
 Test what the builder built against its issue, then run the whole suite.

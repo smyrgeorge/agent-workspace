@@ -227,9 +227,9 @@ called first where `agent-workspace-context-functions' runs.")
 
 (defvar agent-workspace-role-function #'agent-workspace--project-role
   "Called with a project and a role's name: the role, a plist.  Its keys:
-:name, :description, :verb (\"building\"), :instructions (added to the
-agent's system prompt), :model, :mode (Claude Code's permission mode),
-:tools (allowed), :deny (disallowed), :mcp-servers. Roles set it.")
+:name, :description, :instructions (added to the agent's system prompt),
+:model, :mode (Claude Code's permission mode), :tools (allowed), :deny
+\(disallowed), :mcp-servers.  Roles set it.")
 
 (defvar agent-workspace--crews (make-hash-table :test #'equal)
   "The crews:
@@ -574,46 +574,23 @@ said before its process ended)."
 
 (defun agent-workspace-state-text (agent)
   "What AGENT's state says, in words:
-\"building proj-a1b\", \"wants to run npm install\", \"at the desk\"..."
+\"working on proj-a1b\", \"wants to run npm install\", \"at the desk\",
+\"napping: nothing to do\"...  The same words for every role."
   (pcase (agent-workspace-agent-state agent)
     ('waking "waking up")
     ('desk "at the desk")
-    ('working (let ((verb (or (plist-get (agent-workspace-role agent) :verb) "working")))
-                (if-let* ((issue (agent-workspace-agent-issue agent)))
-                    (format "%s %s" verb issue)
-                  verb)))
+    ('working (if-let* ((issue (agent-workspace-agent-issue agent)))
+                  (format "working on %s" issue)
+                "working"))
     ('hand (agent-workspace--ask-text (agent-workspace-agent-ask agent)))
     ('done "done, have a look")
     ('waiting (format "waiting on %s" (agent-workspace--background-words agent)))
-    ('nap (format "napping: nothing to %s"
-                  (or (agent-workspace--verb-base (plist-get (agent-workspace-role agent) :verb)) "do")))
+    ('nap "napping: nothing to do")
     ('stuck (if-let* ((issue (agent-workspace-agent-issue agent)))
                 (format "stuck on %s" issue)
               "stuck"))
     ('asleep "asleep")
     ('home "gone home")))
-
-(defun agent-workspace--verb-base (verb)
-  "VERB, a role's (\"building\"), as its base form (\"build\").
-
-VERB, a role's (\"building\"), as its base form (\"build\"), roughly as
-English has it: running, run; writing, write; investigating, investigate.
-nil if it isn't a word ending in -ing."
-  (when (and (stringp verb) (string-match-p "\\`[a-z]\\{2,\\}ing\\'" verb))
-    (let ((stem (substring verb 0 -3)))
-      (cond
-       ;; A consonant doubled (not adding, telling, passing).
-       ((and (> (length stem) 3) (string-match-p "\\([bdgmnprt]\\)\\1\\'" stem))
-        (substring stem 0 -1))
-       ;; An e dropped.
-       ((or (string-match-p "\\`[^aeiou]?[^aeiou][aeiouy][^aeiouwxy]\\'" stem)
-            (string-match-p (concat "\\(?:[^aeiou]at\\|[iy]z\\|ag\\|uc\\|[lr]v\\|ov\\|[^aeiou]ar\\|[^aeiou]ir"
-                                    "\\|quir\\|[^aeiou]in\\|ib\\|[^aeiou]id\\|[^aeiou]ud\\|um\\|[^aeiou]ut"
-                                    "\\|os\\|iv\\|[^aeiou]ok\\|[^aeiou]ak\\|[^aeiou]ul\\|[^aeiou]il\\|[^aeiou]al"
-                                    "\\|ur\\|rg\\|dg\\|[^aeiou]eas\\)\\'")
-                            stem))
-        (concat stem "e"))
-       (t stem)))))
 
 (defun agent-workspace--ask-text (ask)
   "What a raised hand, ASK, wants, in words."

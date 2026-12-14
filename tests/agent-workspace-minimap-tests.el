@@ -421,10 +421,10 @@ changed, ⚠, the last line: nothing under it (doom-pbk.91, doom-pbk.130)."
 (ert-deftest agent-workspace-minimap/where-it-is-this-turn ()
   "After the bar, the file and line only while the agent works, and only
 its turn's: each tool call's; its hand raised, what it asks. Done, then at
-the desk: its state in words, dimmed, no file, its cells as they were; o
-opens the file it was last in, at its line. A new turn before its first
-file: its verb, not the turn before's file; its first file then
-\(doom-pbk.129)."
+the desk: its state in words, dimmed, no file, its cells as they were;
+napping, nothing to do, in no role's words; o opens the file it was last
+in, at its line. A new turn before its first file: working, not the turn
+before's file; its first file then \(doom-pbk.129)."
   (agent-workspace-test-minimap "where"
     (let* ((ada (agent-workspace-create :role "builder" :name "ada"))
            ;; A minute's start: its cells don't move on as the seconds go.
@@ -440,10 +440,10 @@ file: its verb, not the turn before's file; its first file then
                        (should (string-suffix-p text lane))
                        (should-not (string-search "src/a.el" lane))
                        (should (eq (get-text-property (1- (length lane)) 'face lane) 'shadow)))))
-          ;; Its turn: its verb until its first file, then each tool call's.
+          ;; Its turn: working until its first file, then each tool call's.
           (agent-workspace-test-minimap--event ada 'input-submitted '((:prompt . "Build the lexer")))
           (should (eq (agent-workspace-agent-state ada) 'working))
-          (dimmed "│ ⚙  building")
+          (dimmed "│ ⚙  working")
           (later)
           (agent-workspace-test-minimap--tool ada "read" "README" 1)
           (should (string-suffix-p "README:1" (lane)))
@@ -464,7 +464,11 @@ file: its verb, not the turn before's file; its first file then
             (agent-workspace-seen ada)
             (should (eq (agent-workspace-agent-state ada) 'desk))
             (dimmed "at the desk")
-            (should (equal (cells) before)))
+            (should (equal (cells) before))
+            ;; Napping: the same words whatever its role.
+            (agent-workspace--set-state ada 'nap)
+            (dimmed "napping: nothing to do")
+            (agent-workspace--set-state ada 'desk))
           ;; o at rest: the file it was last in, at its line.
           (with-temp-buffer
             (insert (lane))
@@ -475,12 +479,12 @@ file: its verb, not the turn before's file; its first file then
                              (expand-file-name "src/a.el" (agent-workspace-agent-worktree ada))))
               (should (= (line-number-at-pos) 2))
               (kill-buffer)))
-          ;; A new turn, commands only: its verb, not the last turn's file.
+          ;; A new turn, commands only: working, not the last turn's file.
           (later)
           (agent-workspace-test-minimap--event ada 'input-submitted '((:prompt . "Go on")))
           (later)
           (agent-workspace-test-minimap--tool ada "execute")
-          (dimmed "building")
+          (dimmed "working")
           ;; Its first file.
           (later)
           (agent-workspace-test-minimap--tool ada "read" "README" 3)
