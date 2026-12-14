@@ -426,6 +426,23 @@ out again after each. The app's other keys act on the branch's agent."
       (should-not agent-workspace-test-branches--told)
       (should (equal (agent-workspace-test-branches--shown project) '("feat/demo-1-strings-escapes"))))))
 
+(ert-deftest agent-workspace-branches/drawn-for-what-its-rows-show ()
+  "The view drawn again as an agent's state changes, not as it does
+something nor as its context's usage changes (each of its tool calls)."
+  (agent-workspace-test-branches "drawn"
+    (pcase-let ((`(,ken ,_ada) (agent-workspace-test-branches--crew)))
+      (agent-workspace-open t)
+      (agent-workspace-branches)
+      (let ((draws 0))
+        (cl-letf* ((draw (symbol-function 'agent-workspace--branches-draw))
+                   ((symbol-function 'agent-workspace--branches-draw)
+                    (lambda (project) (cl-incf draws) (funcall draw project))))
+          (agent-workspace--did ken 'read '("a.el" . 1))
+          (agent-workspace--changed ken 'usage)
+          (should (= draws 0))
+          (agent-workspace--set-state ken 'working)
+          (should (> draws 0)))))))
+
 (ert-deftest agent-workspace-branches/when-it-s-worked-out ()
   "Worked out as the view opens, on gr, and at an agent's turn's end while
 it's shown; not as an agent starts working, nor while it isn't shown;

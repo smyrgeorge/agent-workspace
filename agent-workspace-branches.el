@@ -559,12 +559,15 @@ after a turn's end)."
       (agent-workspace--branches-work-out project))))
 
 
-(defun agent-workspace--branches-changed-h (agent _what)
-  "AGENT changed (its state, name, colour...):
-its crew's branches' view, shown, drawn again (nothing worked out).  In
+(defun agent-workspace--branches-changed-h (agent what)
+  "AGENT's WHAT changed, one its row shows (its state, issue, name, colour):
+its crew's branches' view, shown, drawn again (nothing worked out).  Not
+as it does something, nor as its context's usage changes (`activity',
+`usage': at each of its tool calls).  In
 `agent-workspace-change-functions'."
   (let ((project (agent-workspace-agent-project agent)))
-    (when (agent-workspace--branches-shown project)
+    (when (and (memq what '(state issue renamed unmoved colour forgotten))
+               (agent-workspace--branches-shown project))
       (agent-workspace--branches-draw project))))
 
 
