@@ -43,8 +43,8 @@
 ;;   "sub-agent"   (at its start) starts a sub-agent (its Task tool call),
 ;;                 ends its turn; 2.5 seconds later the sub-agent works, its
 ;;                 tool call's updates naming it as claude-agent-acp does
-;;                 (_meta's claudeCode.parentToolUseId), for a second, then
-;;                 its Task tool call completes
+;;                 (_meta's claudeCode.parentToolUseId), its step a second
+;;                 long, then a second later its Task tool call completes
 ;;   "slow"        says so, works a second and a half, ends its turn
 ;;   "read FILE"   reads FILE (a tool call of kind read, at its line 3), ends
 ;;   "edit FILE"   edits FILE (a tool call of kind edit; agent-shell writes it,
@@ -264,6 +264,8 @@ batch (the stand-in would exit)."
       (sleep-for 1)
       (mock-acp--update session '(:sessionUpdate "tool_call_update" :toolCallId "s1" :status "completed"
                                   :_meta (:claudeCode (:parentToolUseId "task1"))))
+      (send-string-to-terminal "")
+      (sleep-for 1)
       (mock-acp--update session '(:sessionUpdate "tool_call_update" :toolCallId "task1" :status "completed")))
      ((string-match-p "slow" text)
       (mock-acp--say session "slowly")
