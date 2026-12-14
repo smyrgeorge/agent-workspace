@@ -186,16 +186,24 @@ one)."
 
 (defvar agent-workspace--headers (make-hash-table :test #'equal)
   "The header lines made:
-\(KIND AGENT WIDTH SIDE BUFFER FRAME) to its text, until an agent changes
+\(KIND AGENT WIDTH BUFFER FRAME) to its text, until its agent changes
 \(`agent-workspace--headers-stale'): a header line is made again at every
 redisplay of its window (a streamed chunk, a cursor move), its agent's
-line costly to make.")
+line costly to make (its avatar an SVG).")
 
-(defun agent-workspace--headers-stale (&rest _)
-  "The header lines kept made again when next shown:
-an agent changed, a turn's time ticked, the app drawn again.  In
-`agent-workspace-change-functions', first."
-  (clrhash agent-workspace--headers))
+(defun agent-workspace--headers-stale (&optional agent what)
+  "The header lines kept made again when next shown.
+
+The header lines kept made again when next shown: AGENT's, as its WHAT
+changed (its context's usage, its state...); every agent's without
+AGENT (a turn's time ticked, the app drawn again).  Not as it did
+something (WHAT `activity', every tool call): its line doesn't show it.
+In `agent-workspace-change-functions', first."
+  (cond ((not agent) (clrhash agent-workspace--headers))
+        ((not (eq what 'activity))
+         (dolist (key (hash-table-keys agent-workspace--headers))
+           (when (eq (nth 1 key) agent)
+             (remhash key agent-workspace--headers))))))
 
 
 (defmacro agent-workspace--header-kept (kind agent &rest body)

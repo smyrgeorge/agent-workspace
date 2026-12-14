@@ -211,6 +211,39 @@ changes, a tick, a redraw (doom-pbk.70)."
                 (should-not (eq again first))
                 (should (string-search "· ⚙" (substring-no-properties again)))))))))))
 
+(ert-deftest agent-workspace-app/lines-kept-as-agents-work ()
+  "An open pane's header line kept as agents do something (their activity,
+at each tool call), however many: made again as its own agent's context's
+usage changes (at each tool call too), never another's; a bar drawn again
+for its own agent's usage alone."
+  (agent-workspace-test-app "lines-work"
+    (pcase-let ((`(,ada ,ken) (agent-workspace-test-app--crew '("ada" "builder") '("ken" "builder"))))
+      (agent-workspace-open t)
+      (let* ((open (agent-workspace--app-open (agent-workspace--app project)))
+             (other (car (remq open (list ada ken))))
+             (pane (get-buffer-window (agent-workspace-agent-buffer open)))
+             (drawn nil))
+        (should pane)
+        (should (get-buffer-window (agent-workspace--bar-buffer other)))
+        (cl-letf* ((draw (symbol-function 'agent-workspace--bar-draw))
+                   ((symbol-function 'agent-workspace--bar-draw)
+                    (lambda (window) (push (agent-workspace--window-agent window) drawn) (funcall draw window))))
+          (with-selected-window pane
+            (let ((first (agent-workspace--pane-header)))
+              (agent-workspace--did open 'read '("a.el" . 1))
+              (agent-workspace--did other 'edit '("b.el" . 2))
+              (should (eq (agent-workspace--pane-header) first))
+              (should-not drawn)
+              ;; The other's usage: its bar alone.
+              (agent-workspace--changed other 'usage)
+              (should (equal drawn (list other)))
+              (should (eq (agent-workspace--pane-header) first))
+              ;; Its own agent's: its header alone.
+              (setq drawn nil)
+              (agent-workspace--changed open 'usage)
+              (should-not drawn)
+              (should-not (eq (agent-workspace--pane-header) first)))))))))
+
 (ert-deftest agent-workspace-app/a-pane-s-header-reads-no-file ()
   "An open pane's header line, made in redisplay: no role file read there,
 however old the roles read; a timer checks them after, once (doom-t52e:

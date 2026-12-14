@@ -815,21 +815,24 @@ Its role files checked once a second at most
     (agent-workspace--issues-redraw (agent-workspace--app-project app))
     (force-mode-line-update t)))
 
-(defun agent-workspace--redraw-lines (app)
-  "APP's agents' lines drawn again:
-its bars, and its panes' header lines (their own windows' only): a
-turn's time, its context's usage.  Not the issue list, nor any other
-mode line.  Its role files checked once a second at most
+(defun agent-workspace--redraw-lines (app &optional agent)
+  "APP's agents' lines drawn again.
+
+APP's agents' lines drawn again: its bars, and its panes' header lines
+\(their own windows' only): a turn's time; AGENT's alone, with AGENT (its
+context's usage, at each of its tool calls).  Not the issue list, nor
+any other mode line.  Its role files checked once a second at most
 \(`agent-workspace--roles-checked')."
-  (agent-workspace--headers-stale)
+  (agent-workspace--headers-stale agent)
   (when (agent-workspace--shown-p app)
     (let ((agent-workspace--roles-checked (or agent-workspace--roles-checked t)))
       (dolist (window (window-list (agent-workspace--app-frame app) 'nomini))
-        (let ((buffer (window-buffer window)))
-          (cond ((buffer-local-value 'agent-workspace--bar-of buffer)
-                 (agent-workspace--bar-draw window))
-                ((consp (window-parameter window 'header-line-format))
-                 (with-current-buffer buffer (force-mode-line-update)))))))))
+        (with-current-buffer (window-buffer window)
+          (when (or (not agent)
+                    (eq agent (or (agent-workspace-buffer-agent) (window-parameter window 'agent-workspace-pane))))
+            (cond (agent-workspace--bar-of (agent-workspace--bar-draw window))
+                  ((consp (window-parameter window 'header-line-format))
+                   (force-mode-line-update)))))))))
 
 (defun agent-workspace--canvas-changed (agent &optional canvas)
   "AGENT's CANVAS (its own, by default) shows something new:
@@ -1027,8 +1030,8 @@ its session new); not for what it did (the minimap's).  In
                ;; are for: "nobody in the crew takes these").
                (when (eq what 'role)
                  (agent-workspace--issues-redraw (agent-workspace--app-project app))))
-              ;; Its context's usage: on its lines only.
-              ((eq what 'usage) (agent-workspace--redraw-lines app))
+              ;; Its context's usage: on its own lines only.
+              ((eq what 'usage) (agent-workspace--redraw-lines app agent))
               (t (agent-workspace--redraw app)))))
     ;; Its time's ticks (drawn just now: not again).
     (when (memq what '(state created forgotten issue))
