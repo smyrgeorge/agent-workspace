@@ -46,7 +46,7 @@ workspace to Emacs, agent-shell and Agent UI once its parts are loaded, however 
 | `(agent-workspace-model-of AGENT)` | The model it runs: its own, else its role's; nil, its agent's default. |
 | `(agent-workspace-mode-of AGENT)` | The permission mode its session starts in: its own, else `agent-workspace-role-mode`'s for its role and kind; nil, its agent's own default. |
 | `(agent-workspace-role-mode ROLE KIND)` | The mode a role's agents of a kind start in, none chosen of their own: its `mode`, else the kind's `:asking-mode` if the role has `deny` the kind doesn't hold itself, else the kind's (`agent-workspace-permission-mode` for Claude Code); nil, its agent's own default. |
-| `(agent-workspace-kind-holds KIND)` | How a kind holds a role's tools and deny: `own` (itself: its `:rules`), `asked` (its agents start in its `:asking-mode`, and its permission requests are answered by them), or nil. |
+| `(agent-workspace-kind-holds KIND &optional DENY)` | How a kind holds a role's tools and deny: `own` (itself: its `:rules`), `asked` (its agents start in its `:asking-mode`, and its permission requests are answered by them: a kind without `:rules`, or a rule of `DENY` they don't hold, its `:holds`), or nil. |
 | `(agent-workspace-buffer-name AGENT)` | Its session's buffer's name: `"ada · builder"`. |
 
 An agent's fields are read with `agent-workspace-agent-` and the field's name: `name`, `role` (its role's name),

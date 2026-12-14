@@ -423,7 +423,7 @@ hands-to and returns-to: ((KEY (ITEM . LINE)...)...)."
             ;; held only through what it asks
             ;; (`agent-workspace-session-rules-function').
             (when (and (plist-get role :deny) (plist-get role :kind))
-              (pcase (agent-workspace-kind-holds kind)
+              (pcase (agent-workspace-kind-holds kind (plist-get role :deny))
                 ('nil
                  (problem 'warning (or (cdr (assoc "deny" seen)) 1)
                           "deny: %s doesn't hold it: what it asks is refused, but it isn't kept from it (one that asks nothing, refused nothing)"
@@ -431,9 +431,14 @@ hands-to and returns-to: ((KEY (ITEM . LINE)...)...)."
                 ('asked
                  (when-let* ((asking (agent-workspace--kind-get kind :asking-mode))
                              ((and mode (not (equal mode asking)))))
+                   ;; A kind holding the rest itself: the rules it doesn't.
                    (problem 'warning (cdr (assoc "mode" seen))
-                            "mode %s: %s holds deny only in %s, where it asks before each tool"
-                            mode kind asking))))))
+                            "mode %s: %s holds %s only in %s, where it asks before each tool"
+                            mode kind
+                            (if (agent-workspace--kind-get kind :rules)
+                                (string-join (agent-workspace--kind-unheld kind (plist-get role :deny)) ", ")
+                              "deny")
+                            asking))))))
           (if (string-empty-p instructions)
               (problem 'warning closed "no instructions after its front matter")
             (setq role (plist-put role :instructions instructions))))))

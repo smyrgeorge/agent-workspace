@@ -389,15 +389,29 @@ Claude Code's, `agent-workspace-permission-mode' (auto); another's, its
       agent-workspace-permission-mode
     (plist-get (alist-get kind agent-workspace-kinds) :mode)))
 
-(defun agent-workspace-kind-holds (kind)
-  "How KIND holds a role's tools and deny, a symbol.
+(defun agent-workspace--kind-unheld (kind deny)
+  "The rules of DENY KIND's :rules don't hold in any mode (its :holds).
+All of DENY for a kind without :rules, none for one without :holds.
+Gemini CLI's of (\"Bash(git push:*)\" \"Edit(docs/**)\") are
+\(\"Edit(docs/**)\")."
+  (let ((holds (agent-workspace--kind-get kind :holds)))
+    (cond ((not (agent-workspace--kind-get kind :rules)) deny)
+          (holds (seq-remove holds deny)))))
+
+(defun agent-workspace-kind-holds (kind &optional deny)
+  "How KIND holds a role's tools and DENY, a symbol.
 `own': itself (its :rules in `agent-workspace-kinds': Claude Code's
 options, another's own settings); `asked': its agents start in a mode
 that asks before each tool (its :asking-mode), each request answered by
-them (`agent-workspace-session-rules-function', else by you); nil:
-neither, only what it asks of itself answered by them."
-  (cond ((agent-workspace--kind-get kind :rules) 'own)
-        ((agent-workspace--kind-get kind :asking-mode) 'asked)))
+them (`agent-workspace-session-rules-function', else by you), for a
+kind without :rules or a rule of DENY they don't hold (its :holds:
+Gemini CLI's, an edit's path); nil: neither, only what it asks of
+itself answered by them."
+  (let ((asking (agent-workspace--kind-get kind :asking-mode)))
+    (cond ((and (agent-workspace--kind-get kind :rules)
+                (not (and asking (agent-workspace--kind-unheld kind deny))))
+           'own)
+          (asking 'asked))))
 
 (defun agent-workspace-role-mode (role kind)
   "The mode ROLE's agents of KIND start in, none chosen of their own.
@@ -405,7 +419,7 @@ ROLE's mode:, else KIND's :asking-mode if ROLE has deny KIND doesn't
 hold itself (`agent-workspace-kind-holds'), else KIND's
 \(`agent-workspace-kind-mode'); nil: its agent's own default."
   (or (plist-get role :mode)
-      (and (plist-get role :deny) (eq (agent-workspace-kind-holds kind) 'asked)
+      (and (plist-get role :deny) (eq (agent-workspace-kind-holds kind (plist-get role :deny)) 'asked)
            (agent-workspace--kind-get kind :asking-mode))
       (agent-workspace-kind-mode kind)))
 

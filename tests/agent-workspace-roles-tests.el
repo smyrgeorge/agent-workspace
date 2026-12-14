@@ -176,6 +176,30 @@ weaker there."
     (should-not (agent-workspace-role-mode '(:deny ("Edit")) 'holds))
     (should (equal (agent-workspace-role-mode '(:deny ("Edit")) 'claude-code) "auto"))))
 
+(ert-deftest agent-workspace-roles/deny-a-kind-holds-in-part ()
+  "A kind holding some of a role's deny itself (its :rules and :holds:
+Gemini CLI's policy, not an edit's path): itself for a deny it holds all
+of, else asked (its :asking-mode), and the check names what it holds
+only there; without an asking mode, itself."
+  (should (eq (agent-workspace-kind-holds 'gemini-cli '("Bash(git push:*)" "Bash(git -C * push)" "Edit")) 'own))
+  (should (eq (agent-workspace-kind-holds 'gemini-cli '("Bash(git push:*)" "Edit(docs/**)")) 'asked))
+  (should (equal (agent-workspace--kind-unheld 'gemini-cli '("Bash(git push:*)" "Edit(docs/**)" "Task"))
+                 '("Edit(docs/**)" "Task")))
+  (should-not (agent-workspace--kind-unheld 'qwen-code '("Edit(docs/**)")))
+  (should-not (agent-workspace-role-mode '(:deny ("Bash(git push:*)")) 'gemini-cli))
+  (should (equal (agent-workspace-role-mode '(:deny ("Bash(git push:*)" "Edit(docs/**)")) 'gemini-cli) "default"))
+  (pcase-let ((`(,_ . ,problems)
+               (agent-workspace-test-roles--read
+                "---\ndescription: builds\nkind: gemini-cli\nmode: yolo\ndeny: Bash(git push:*)\n---\nBuild.\n")))
+    (should-not problems))
+  (pcase-let ((`(,_ . ,problems)
+               (agent-workspace-test-roles--read
+                "---\ndescription: builds\nkind: gemini-cli\nmode: yolo\ndeny: Bash(git push:*), Edit(README.md)\n---\nBuild.\n")))
+    (should (equal (agent-workspace-test-roles--messages problems)
+                   '((warning "tester.md:4: mode yolo: gemini-cli holds Edit(README.md) only in default, where it asks before each tool")))))
+  (let ((agent-workspace-kinds (cons '(no-asking :config ignore :rules ignore :holds ignore) agent-workspace-kinds)))
+    (should (eq (agent-workspace-kind-holds 'no-asking '("Edit(docs/**)")) 'own))))
+
 (ert-deftest agent-workspace-roles/model-and-mode-by-kind ()
   "A role's model and mode checked by its kind: Claude Code's against its
 names and modes (accept-edits as acceptEdits); another agent's against
@@ -220,7 +244,7 @@ they are."
   ;; Each kind as its adapter is: how it holds a role's deny.
   (should (equal (mapcar (lambda (kind) (cons (car kind) (agent-workspace-kind-holds (car kind))))
                          (seq-take agent-workspace-kinds 8))
-                 '((claude-code . own) (codex . asked) (gemini-cli . asked) (opencode . own) (qwen-code . own)
+                 '((claude-code . own) (codex . asked) (gemini-cli . own) (opencode . own) (qwen-code . own)
                    (copilot . own) (goose . asked) (cursor . asked))))
   (should (equal (agent-workspace-role-mode '(:deny ("Edit")) 'codex) "read-only"))
   (should (equal (agent-workspace-mode-label "https://agentclientprotocol.com/protocol/session-modes#plan") "plan"))

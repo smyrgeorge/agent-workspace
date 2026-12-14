@@ -66,6 +66,8 @@
            :asking-mode "read-only")
     (gemini-cli :config agent-shell-google-make-gemini-config
                 :modes ("default" "autoEdit" "yolo" "plan")
+                :rules agent-workspace--gemini-cli-rules
+                :holds agent-workspace--gemini-cli-rule
                 :asking-mode "default")
     (opencode :config agent-shell-opencode-make-agent-config
               :modes ("build" "plan")
@@ -102,9 +104,12 @@ how its session starts and what its adapter does.  A role says which
                 called with agent-shell's config and (:tools RULES
                 :deny RULES) in Claude Code's syntax: the config
                 returned, its own settings given them
+:holds          a function of a deny rule, Claude Code's syntax:
+                non-nil if its :rules hold it in any mode (none: they
+                hold every one)
 :asking-mode    the mode that asks before each tool: a role's agents
-                with deny start in it, so their permission requests
-                are answered by its rules
+                with deny it doesn't hold itself start in it, so their
+                permission requests are answered by its rules
                 \(`agent-workspace-session-rules-function')
 :turn-end-meta  the key of a usage update's _meta naming its model's
                 result: a turn it started by itself over at it
@@ -376,8 +381,10 @@ as it is.  Return CONFIG."
 ;; another kind in its own settings (its :rules in `agent-workspace-kinds'),
 ;; where it takes them from outside without your config changed: Qwen Code's
 ;; flags (its syntax Claude Code's), Copilot's flags, OpenCode's config from
-;; its environment. What its syntax can't say is left out: the role's
-;; rules still answer what it asks (`agent-workspace-session-rules-function').
+;; its environment, Gemini CLI's policy file. What its syntax can't say is
+;; left out: the role's rules still answer what it asks
+;; (`agent-workspace-session-rules-function'), and a kind with :holds starts
+;; a role's agents in its :asking-mode for a deny it can't hold.
 
 (defun agent-workspace--rule-parse (rule)
   "RULE, Tool or Tool(pattern), as (TOOL . PATTERN), PATTERN nil for none.
@@ -386,11 +393,17 @@ as it is.  Return CONFIG."
       (cons (match-string 1 rule) (match-string 2 rule))
     (cons rule nil)))
 
+(defun agent-workspace--command-stem (pattern)
+  "PATTERN, a Bash rule's, without its trailing :* or \" *\".
+\"git push:*\" and \"git push *\" are \"git push\", \"git -C * push\" as
+it is."
+  (replace-regexp-in-string "\\(?::\\*\\| \\*\\)\\'" "" pattern))
+
 (defun agent-workspace--command-prefix (pattern)
   "PATTERN, a Bash rule's, as the command it starts with, or nil.
 \"git push:*\" and \"git push *\" are \"git push\", \"make\" is \"make\";
 nil for one with a * elsewhere (\"git -C * push\")."
-  (let ((prefix (replace-regexp-in-string "\\(?::\\*\\| \\*\\)\\'" "" pattern)))
+  (let ((prefix (agent-workspace--command-stem pattern)))
     (unless (string-search "*" prefix)
       prefix)))
 
@@ -477,6 +490,103 @@ asks nothing in its modes (build allows all)."
       (agent-workspace--client-with
        config :environment-variables
        (list (concat "OPENCODE_CONFIG_CONTENT=" (json-serialize (list (cons 'permission permission))))))
+    config))
+
+(defconst agent-workspace--gemini-cli-tools
+  '(("Edit" "replace" "write_file") ("Write" "replace" "write_file")
+    ("MultiEdit" "replace" "write_file") ("NotebookEdit" "replace" "write_file")
+    ("Read" "read_file" "read_many_files") ("Grep" "grep_search") ("Glob" "glob")
+    ("WebFetch" "web_fetch") ("WebSearch" "google_web_search"))
+  "Claude Code's tools, each with Gemini CLI's doing what it does.")
+
+(defun agent-workspace--json-text (string)
+  "STRING as a JSON string's text between its quotes, a TOML one's too.
+A \" is \\\" and a \\ is \\\\: echo \"hi\" is echo \\\"hi\\\"."
+  (replace-regexp-in-string "[\"\\\\]" "\\\\\\&" string t))
+
+(defun agent-workspace--toml-value (value)
+  "VALUE, a string, a number or a list of strings, as TOML.
+\"git push\", 999, [\"replace\", \"write_file\"]."
+  (cond ((stringp value) (concat "\"" (agent-workspace--json-text value) "\""))
+        ((numberp value) (number-to-string value))
+        (t (concat "[" (mapconcat #'agent-workspace--toml-value value ", ") "]"))))
+
+(defun agent-workspace--gemini-cli-regexp (stem)
+  "STEM, a Bash rule's command with a * in it, as Gemini CLI's commandRegex.
+RE2, matched from the start of the command as its JSON string's text
+\(a \" in it is \\\"): each * any of that text, the rest as it is, then
+the end of a word, as its commandPrefix.  \"git -C * push\" is
+git -C (?:[^\"\\\\]|\\\\.)* push(?:[\\s\"]|\\\\\")."
+  (concat (mapconcat (lambda (part)
+                       (replace-regexp-in-string "[][\\\\.+*?(){}|^$]" "\\\\\\&" (agent-workspace--json-text part)))
+                     (split-string stem "\\*")
+                     "(?:[^\"\\\\]|\\\\.)*")
+          "(?:[\\s\"]|\\\\\")"))
+
+(defun agent-workspace--gemini-cli-rule (rule)
+  "RULE, a deny in Claude Code's syntax, as a Gemini CLI policy rule, or nil.
+A TOML [[rule]] denying it: Bash(git push:*) the shell's commands
+starting with git push (commandPrefix), Bash(git -C * push) a regular
+expression (`agent-workspace--gemini-cli-regexp'), Edit and the other
+edits replace and write_file, mcp__github__get_issue github's get_issue,
+mcp__github its every tool.  A command is denied as a prefix: Bash(git
+push) is git push and what follows it.  Each holds in any mode: a tool
+denied without arguments isn't offered to the model.  nil for one it
+can't hold so (an edit's path: autoEdit edits without asking its policy)
+or say (Task).  Gemini CLI's :holds and its :rules' rules."
+  (pcase-let ((`(,tool . ,pattern) (agent-workspace--rule-parse rule)))
+    (when-let* ((fields
+                 (cond
+                  ((equal tool "Bash")
+                   (cons '("toolName" . "run_shell_command")
+                         (when pattern
+                           (if-let* ((prefix (agent-workspace--command-prefix pattern)))
+                               `(("commandPrefix" . ,prefix))
+                             `(("commandRegex"
+                                . ,(agent-workspace--gemini-cli-regexp (agent-workspace--command-stem pattern))))))))
+                  (pattern nil)
+                  ((assoc tool agent-workspace--gemini-cli-tools)
+                   `(("toolName" . ,(cdr (assoc tool agent-workspace--gemini-cli-tools)))))
+                  ((string-match "\\`mcp__\\([^_]+\\(?:_[^_]+\\)*\\)\\(?:__\\(.+\\)\\)?\\'" tool)
+                   `(("mcpName" . ,(match-string 1 tool)) ("toolName" . ,(or (match-string 2 tool) "*")))))))
+      (concat "[[rule]]\n"
+              (mapconcat (lambda (field)
+                           (format "%s = %s\n" (car field) (agent-workspace--toml-value (cdr field))))
+                         (append fields '(("decision" . "deny") ("priority" . 999)))
+                         "")))))
+
+(defun agent-workspace--gemini-cli-policy (deny)
+  "DENY, rules in Claude Code's syntax, as a Gemini CLI policy file's text.
+Its [[rule]]s (`agent-workspace--gemini-cli-rule'), each once; nil if
+it can say none."
+  (when-let* ((rules (delete-dups (delq nil (mapcar #'agent-workspace--gemini-cli-rule deny)))))
+    (concat "# The agent workspace's: its role's deny, written as its session starts.\n\n"
+            (string-join rules "\n"))))
+
+(defun agent-workspace--gemini-cli-policy-file (agent)
+  "Where AGENT's Gemini CLI policy is written as its session starts.
+Its project's .agent-shell/agent-workspace/gemini-cli/NAME.toml, read
+by its session for its life."
+  (expand-file-name (concat ".agent-shell/agent-workspace/gemini-cli/" (agent-workspace-agent-name agent) ".toml")
+                    (agent-workspace-agent-project agent)))
+
+(defun agent-workspace--gemini-cli-rules (config rules)
+  "CONFIG, agent-shell's for a Gemini CLI agent, holding RULES' deny itself.
+Its policy (`agent-workspace--gemini-cli-policy'), written to the
+starting agent's file (`agent-workspace--gemini-cli-policy-file'; none:
+a temporary one), --admin-policy FILE on its command line: its policy
+engine's highest tier, above yours, held in any mode.  Gemini CLI
+ignores it when your system's admin policies folder has one
+\(/Library/Application Support/GeminiCli/policies on macOS).  Its tools
+aren't given: in a mode that asks, its requests are answered by them."
+  (if-let* ((policy (agent-workspace--gemini-cli-policy (plist-get rules :deny))))
+      (let ((file (if agent-workspace--starting
+                      (agent-workspace--gemini-cli-policy-file agent-workspace--starting)
+                    (make-temp-file "agent-workspace-gemini-cli-" nil ".toml"))))
+        (make-directory (file-name-directory file) t)
+        (let ((coding-system-for-write 'utf-8-unix))
+          (write-region policy nil file nil 'silent))
+        (agent-workspace--client-with config :command-params (list "--admin-policy" file) t))
     config))
 
 (defun agent-workspace--claude-code-rules (config rules)

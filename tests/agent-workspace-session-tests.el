@@ -1215,6 +1215,96 @@ neither tools nor deny, none.  Claude Code's still in its options."
         (should (equal (agent-workspace-test-session--mode-set "ada") '("auto")))
         (should (equal (agent-workspace-test-session--mode-set "sam") '("auto")))))))
 
+(ert-deftest agent-workspace-session/a-role-s-deny-as-gemini-cli-s-policy ()
+  "A role's deny, Claude Code's syntax, as Gemini CLI's policy rules: a
+command as its prefix, one with a * inside as a regular expression on
+its JSON text, the edits, reads and MCP tools by their names; what it
+can't hold in every mode (an edit's path) or say (Task) left out, each
+rule once."
+  (should (equal (agent-workspace--gemini-cli-rule "Bash(git push:*)")
+                 "[[rule]]\ntoolName = \"run_shell_command\"\ncommandPrefix = \"git push\"\ndecision = \"deny\"\npriority = 999\n"))
+  (should (equal (agent-workspace--gemini-cli-rule "Bash")
+                 "[[rule]]\ntoolName = \"run_shell_command\"\ndecision = \"deny\"\npriority = 999\n"))
+  (should (string-search "commandPrefix = \"git branch -D\"\n" (agent-workspace--gemini-cli-rule "Bash(git branch -D:*)")))
+  (should (string-search "commandPrefix = \"git push\"\n" (agent-workspace--gemini-cli-rule "Bash(git push)")))
+  ;; A * inside: RE2, each * a JSON string's text, then a word's end, in
+  ;; TOML's quotes.
+  (should (equal (agent-workspace--gemini-cli-regexp "git -C * push")
+                 "git -C (?:[^\"\\\\]|\\\\.)* push(?:[\\s\"]|\\\\\")"))
+  (should (equal (agent-workspace--gemini-cli-regexp "echo \"a.b\" * (x)")
+                 "echo \\\\\"a\\.b\\\\\" (?:[^\"\\\\]|\\\\.)* \\(x\\)(?:[\\s\"]|\\\\\")"))
+  (should (string-search
+           "commandRegex = \"git -C (?:[^\\\"\\\\\\\\]|\\\\\\\\.)* push(?:[\\\\s\\\"]|\\\\\\\\\\\")\"\n"
+           (agent-workspace--gemini-cli-rule "Bash(git -C * push *)")))
+  (should (equal (agent-workspace--gemini-cli-rule "Edit")
+                 "[[rule]]\ntoolName = [\"replace\", \"write_file\"]\ndecision = \"deny\"\npriority = 999\n"))
+  (should (string-search "toolName = [\"read_file\", \"read_many_files\"]\n" (agent-workspace--gemini-cli-rule "Read")))
+  (should (string-search "toolName = [\"web_fetch\"]\n" (agent-workspace--gemini-cli-rule "WebFetch")))
+  (should (string-search "mcpName = \"agent-ui\"\ntoolName = \"show\"\n"
+                         (agent-workspace--gemini-cli-rule "mcp__agent-ui__show")))
+  (should (string-search "mcpName = \"github\"\ntoolName = \"*\"\n" (agent-workspace--gemini-cli-rule "mcp__github")))
+  (dolist (rule '("Edit(docs/**)" "Write(src/a.el)" "Read(~/.ssh/**)" "WebFetch(domain:example.com)" "Task"))
+    (should-not (agent-workspace--gemini-cli-rule rule)))
+  ;; The file: each rule once (Edit and Write the same tools, git -C *
+  ;; push with and without its arguments the same expression).
+  (let ((policy (agent-workspace--gemini-cli-policy
+                 '("Edit" "Write" "Edit(docs/**)" "Bash(git push:*)" "Bash(git -C * push)" "Bash(git -C * push *)"))))
+    (should (string-prefix-p "# " policy))
+    (should (= (length (split-string policy "\\[\\[rule\\]\\]")) 4)))
+  (should-not (agent-workspace--gemini-cli-policy '("Edit(docs/**)" "Task")))
+  ;; Into its client: --admin-policy FILE after its own, the file the
+  ;; policy; none to say, the config as it was.
+  (let* ((config (lambda () (list (cons :client-maker
+                                        (lambda (_buffer)
+                                          (list (cons :command "gemini") (cons :command-params '("--acp"))))))))
+         (params (alist-get :command-params
+                            (funcall (alist-get :client-maker
+                                                (agent-workspace--gemini-cli-rules
+                                                 (funcall config) '(:tools ("Read") :deny ("Bash(git push:*)" "Bash(echo é * x)"))))
+                                     nil))))
+    (should (equal (seq-take params 2) '("--acp" "--admin-policy")))
+    (unwind-protect
+        (should (equal (with-temp-buffer (insert-file-contents (nth 2 params)) (buffer-string))
+                       (agent-workspace--gemini-cli-policy '("Bash(git push:*)" "Bash(echo é * x)"))))
+      (delete-file (nth 2 params)))
+    (should (equal (agent-workspace--gemini-cli-rules (funcall config) '(:tools ("Read") :deny ("Edit(docs/**)")))
+                   (funcall config)))))
+
+(ert-deftest agent-workspace-session/gemini-cli-holds-its-role-s-deny ()
+  "A Gemini CLI agent (the stand-in as it) whose role has deny: its policy
+in its project's .agent-shell/agent-workspace/gemini-cli/NAME.toml, given
+by --admin-policy, and it starts in its own mode, not the one that asks;
+a role with a deny it can't hold in every mode (an edit's path) in the
+one that asks; a role without deny, no policy."
+  (let ((agent-workspace-kinds (cons '(mock-gemini :config agent-shell-mock-agent-make-agent-config
+                                                   :modes ("default" "yolo") :mode "yolo"
+                                                   :rules agent-workspace--gemini-cli-rules
+                                                   :holds agent-workspace--gemini-cli-rule
+                                                   :asking-mode "default")
+                                     agent-workspace-kinds)))
+    (agent-workspace-test-session--with-crew "gemini-policy"
+      (let* ((roles agent-workspace-role-function)
+             (agent-workspace-role-function
+              (lambda (project name)
+                (let ((role (funcall roles project name)))
+                  (pcase name
+                    ("investigator" (plist-put (copy-sequence role) :deny nil))
+                    ("scribe" (plist-put (copy-sequence role) :deny '("Bash(git push:*)" "Edit(docs/**)")))
+                    (_ role))))))
+        (agent-workspace-test-session--create "ada" :kind 'mock-gemini)
+        (agent-workspace-test-session--create "sam" :role "investigator" :kind 'mock-gemini)
+        (agent-workspace-test-session--create "kim" :role "scribe" :kind 'mock-gemini)
+        (let ((file (expand-file-name ".agent-shell/agent-workspace/gemini-cli/ada.toml" default-directory))
+              (args (append (plist-get (car (agent-workspace-test-session--logged :start "ada")) :args) nil)))
+          (should (equal (seq-take (member "--admin-policy" args) 2) (list "--admin-policy" file)))
+          (should (string-search "commandPrefix = \"git push\"\n"
+                                 (with-temp-buffer (insert-file-contents file) (buffer-string)))))
+        (should-not (member "--admin-policy" (append (plist-get (car (agent-workspace-test-session--logged :start "sam")) :args) nil)))
+        (should (member "--admin-policy" (append (plist-get (car (agent-workspace-test-session--logged :start "kim")) :args) nil)))
+        (should (equal (agent-workspace-test-session--mode-set "ada") '("yolo")))
+        (should (equal (agent-workspace-test-session--mode-set "sam") '("yolo")))
+        (should (equal (agent-workspace-test-session--mode-set "kim") '("default")))))))
+
 (provide 'agent-workspace-session-tests)
 
 ;;; agent-workspace-session-tests.el ends here

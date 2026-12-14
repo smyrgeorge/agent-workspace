@@ -171,7 +171,7 @@ permissions, the activity, the issue list. These differ:
 |---|---|---|---|---|---|
 | `claude-code` | Held: its options | Yes | At its model's result | Yes | A raised hand (its form) |
 | `codex` | Asked: starts in `read-only` | Yes | Once quiet | No | A raised hand with agent-shell's forms on, else answered empty |
-| `gemini-cli` | Asked: starts in `default` | Yes | (none) | No | In its answer's text |
+| `gemini-cli` | Held: its policy (an edit's path asked: starts in `default`) | Yes | (none) | No | In its answer's text |
 | `opencode` | Held: its config | Yes | Once quiet | No | A raised hand with agent-shell's forms on, else in its answer's text |
 | `qwen-code` | Held: its flags | Yes | Once quiet | Yes | A raised hand (asked as a permission) |
 | `copilot` | Held: its flags | Yes | Once quiet | No | A raised hand with agent-shell's forms on (its 1.0.115 on) |
@@ -180,16 +180,26 @@ permissions, the activity, the issue list. These differ:
 
 - **`deny` held** means the agent itself refuses it, in any mode: Claude Code's `disallowedTools`, Qwen Code's
   `--exclude-tools` (its syntax is Claude Code's), Copilot's `--deny-tool` (`shell(git push:*)`, `write`), OpenCode's
-  `permission` config given in `OPENCODE_CONFIG_CONTENT`. Its `tools` go there too: Claude Code's `allowedTools`,
-  Qwen Code's `--allowed-tools`, Copilot's `--allow-tool`; OpenCode asks nothing in its modes, so it needs none. What
-  a kind's syntax can't say is left out (Copilot: a command with a `*` inside it, an edit's glob; OpenCode: an edit's
-  path).
+  `permission` config given in `OPENCODE_CONFIG_CONTENT`, Gemini CLI's policy file given by `--admin-policy` (its
+  highest tier, above your own policies). Its `tools` go there too: Claude Code's `allowedTools`, Qwen Code's
+  `--allowed-tools`, Copilot's `--allow-tool`; OpenCode asks nothing in its modes, so it needs none; Gemini CLI's
+  requests, in a mode that asks, are answered by them (below). What a kind's syntax can't say is left out (Copilot: a
+  command with a `*` inside it, an edit's glob; OpenCode: an edit's path).
+- **Gemini CLI's policy** is written as its agent's session starts, to the project's
+  `.agent-shell/agent-workspace/gemini-cli/NAME.toml`: a command as its prefix (`Bash(git push:*)`, and
+  `Bash(git push)` too, is `git push` and what follows it), one with a `*` inside it as a regular expression
+  (`Bash(git -C * push)`), the edits as `replace` and `write_file`, an MCP server's tools by `mcpName`. Its `autoEdit`
+  edits without asking its policy, so an edit's path (`Edit(docs/**)`) isn't held there: a role with one starts its
+  agents in `default`, as a kind that asks, and the rest of its `deny` is held in any mode. Gemini CLI ignores
+  `--admin-policy` when its system folder of admin policies has one (`/Library/Application Support/GeminiCli/policies`
+  on macOS, `/etc/gemini-cli/policies` on Linux): set such a role's `mode: default` there.
 - **`deny` asked** means the kind takes no rules from outside without your own config changed, so a role with `deny`
   starts its agents in the mode that asks before each tool (its `:asking-mode`; a role's own `mode` wins, with a
-  warning). Each permission request is then answered by `agent-workspace-session-rules-function`: one matching `deny`
-  refused, one matching `tools` allowed, and with neither, asked of you. With no function, every request is asked of
-  you. Codex's `read-only` asks before edits and before what leaves its sandbox (the network: `git push`), not before
-  a command reading files. Cursor's `agent` asks unless you set its approval mode to unrestricted (`--force`).
+  warning). So does a kind holding only part of it, for the rest (its `:holds`: Gemini CLI's, an edit's path). Each
+  permission request is then answered by `agent-workspace-session-rules-function`: one matching `deny` refused, one
+  matching `tools` allowed, and with neither, asked of you. With no function, every request is asked of you. Codex's
+  `read-only` asks before edits and before what leaves its sandbox (the network: `git push`), not before a command
+  reading files. Cursor's `agent` asks unless you set its approval mode to unrestricted (`--force`).
 - **A kind holding neither** (one you add without `:rules` or `:asking-mode`): its `deny` only refuses what it asks,
   and in a mode that asks nothing, nothing is refused. A role naming it with `deny` gets a warning, and the role
   picker says "deny not held".
@@ -212,7 +222,7 @@ permissions, the activity, the issue list. These differ:
   `:modes` (a warning: they change with its adapter), and its agents start in its own default mode. No other kind's
   models are listed: they come from your account. Copilot's modes are URLs, shown by their last part (`plan`).
 
-`agent-workspace-kinds`' keys for a kind you add, or to change one: `:models`, `:modes`, `:mode`, `:rules`,
+`agent-workspace-kinds`' keys for a kind you add, or to change one: `:models`, `:modes`, `:mode`, `:rules`, `:holds`,
 `:asking-mode`, `:turn-end-meta`, `:subagent-meta`, `:command-regexp`, `:question-permission`
 ([Options](customization.md)). A kind with `:claude-code` has Claude Code's for those it doesn't give.
 
