@@ -318,8 +318,12 @@ work, a dot for a raised hand, done, stuck); in a terminal ▌A."
               'face (if (agent-workspace-dim-p agent) '(shadow bold) (list (agent-workspace--fg agent) 'bold))))
 
 (defun agent-workspace-mode-label (mode)
-  "MODE (Claude Code's id) as it's shown: kebab-case."
-  (or (cdr (assoc mode agent-workspace--mode-labels)) mode))
+  "MODE (its kind's id) as it's shown.
+Claude Code's kebab-case (acceptEdits: accept-edits); a URL its last
+part (Copilot's https://agentclientprotocol.com/...#plan: plan)."
+  (or (cdr (assoc mode agent-workspace--mode-labels))
+      (and (string-match "\\`https?://[^#]*#\\(.+\\)\\'" mode) (match-string 1 mode))
+      mode))
 
 ;; ====== ITS CONTEXT ======
 

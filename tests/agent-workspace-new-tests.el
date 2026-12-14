@@ -168,6 +168,29 @@ dimmed, \"at its max\" in place of its last columns."
         (should (eq (get-text-property 0 'face icon) 'shadow))
         (should (memq 'shadow (ensure-list (get-text-property (string-search "at its max" rest) 'face rest))))))))
 
+(ert-deftest agent-workspace-new/the-role-picker-says-deny-not-held ()
+  "A role whose deny its kind can't hold (neither its own rules nor a mode
+that asks): \"deny not held\" after its mode, as the check warns; one
+whose kind asks before each tool, that mode and nothing more; Claude
+Code's, nothing more."
+  (let ((agent-workspace-kinds (append '((neither :config ignore) (asks :config ignore :asking-mode "ask"))
+                                       agent-workspace-kinds)))
+    (agent-workspace-test-with-four-starters
+      (agent-workspace-test-new "deny"
+        (let ((default-directory project))
+          (make-directory ".agent-workspace/roles" t)
+          (write-region "---\ndescription: tidies\nkind: neither\ndeny: Edit\n---\nTidy.\n" nil
+                        ".agent-workspace/roles/tidier.md")
+          (write-region "---\ndescription: asks first\nkind: asks\ndeny: Edit\n---\nAsk.\n" nil
+                        ".agent-workspace/roles/asker.md"))
+        (let ((rows (agent-workspace-test-new--rows project 200 '("tidier" "asker" "builder"))))
+          (should (string-suffix-p "default · deny not held" (string-trim-right (cdr (assoc "tidier" rows)))))
+          (should (string-suffix-p "ask" (string-trim-right (cdr (assoc "asker" rows)))))
+          (should-not (string-search "deny not held" (cdr (assoc "builder" rows)))))
+        (pcase-let ((`(_ ,_ ,_ ,rest ,_) (assoc "tidier" (agent-workspace--role-rows
+                                                           (agent-workspace--role-facts project '("tidier")) 200))))
+          (should (eq (get-text-property (string-search "deny not held" rest) 'face rest) 'warning)))))))
+
 (ert-deftest agent-workspace-new/the-role-picker-narrower ()
   "In a narrower minibuffer, columns go from the right: hands-to, then the
 labels (at 80 columns), the mode, the model; the description cut with …

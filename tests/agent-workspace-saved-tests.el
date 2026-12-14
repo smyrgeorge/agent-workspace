@@ -363,6 +363,21 @@ read; an unknown key said, ignored."
                                    ": left out")
                            "crew.json: agent 10 (xan): its model 4 isn't a string: left out"))))))
 
+(ert-deftest agent-workspace-saved/another-kind-s-mode-any-string ()
+  "Another kind's agent's mode in crew.json: any string, one its kind's
+:modes lack kept (its adapter's ids change: Codex's old auto); not a
+string, left out."
+  (agent-workspace-test-saved "kind-mode"
+    (agent-workspace-test-saved--write project "{\"version\": 2,
+ \"agents\": [
+  {\"name\": \"ada\", \"role\": \"builder\", \"kind\": \"codex\", \"mode\": \"auto\"},
+  {\"name\": \"ken\", \"role\": \"builder\", \"kind\": \"codex\", \"mode\": 3}
+ ]}
+")
+    (pcase-let ((`(,crew . ,problems) (agent-workspace-crew-read project)))
+      (should (equal (plist-get crew :agents) '((:name "ada" :role "builder" :mode "auto" :kind codex))))
+      (should (equal problems '("crew.json: agent 2 (ken): its mode 3 isn't a string: left out"))))))
+
 (ert-deftest agent-workspace-saved/a-wrong-entry-kept-as-it-was ()
   "An entry left out as wrong (ken's colour pink) stays in crew.json, as it
 was, after the running crew's agents, through every write after; mended

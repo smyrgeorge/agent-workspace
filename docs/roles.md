@@ -58,10 +58,10 @@ Write the tests first, then run them.
 | `name` | Its file's name, if given | Another: an error |
 | `description` | What it does (required) | None, or empty: an error |
 | `kind` | Which agent runs it: `claude-code`, `codex`, `gemini-cli`, `opencode`, `qwen-code`, `copilot`, `goose`, `cursor` (`agent-workspace-kinds`). Default: `agent-workspace-kind` (`claude-code`) | Another: an error |
-| `tools` | Allowed without asking: Claude Code's `allowedTools`. A comma-separated line, or a YAML list | Each `Tool` or `Tool(pattern)`, else an error |
-| `deny` | Never offered: Claude Code's `disallowedTools` | The same |
-| `model` | Claude Code's `fable`, `opus`, `sonnet`, `haiku`, or a model's id (`claude-...`); another agent's own. None, or `inherit`: your default model | Claude Code's not one of `agent-workspace-models`: a warning |
-| `mode` | Its permission mode: Claude Code's `default`, `acceptEdits` (or `accept-edits`), `plan`, `auto`, `dontAsk`, `bypassPermissions`; another agent's own. None: `agent-workspace-permission-mode` (`auto`) for Claude Code, another agent's own default | Claude Code's not one: an error |
+| `tools` | Allowed without asking: Claude Code's `allowedTools`, another kind's own where it takes them ([What holds](#what-holds-kind-by-kind)). A comma-separated line, or a YAML list | Each `Tool` or `Tool(pattern)`, else an error |
+| `deny` | Never offered: Claude Code's `disallowedTools`, another kind's own, or asked ([What holds](#what-holds-kind-by-kind)) | The same; on a kind that doesn't hold it, a warning |
+| `model` | Claude Code's `fable`, `opus`, `sonnet`, `haiku`, or a model's id (`claude-...`); another agent's own. None, or `inherit`: your default model | Claude Code's not one of `agent-workspace-models`, another's not one of its `:models`: a warning |
+| `mode` | Its permission mode: Claude Code's `default`, `acceptEdits` (or `accept-edits`), `plan`, `auto`, `dontAsk`, `bypassPermissions`; another agent's own (Codex's `read-only`...). None: `agent-workspace-permission-mode` (`auto`) for Claude Code; another kind's mode that asks if the role has `deny` it doesn't hold, else its own default | Claude Code's not one: an error; another's not one of its `:modes`: a warning |
 | `labels` | The issues it's for: their Beads labels. Its agents loop on them | |
 | `max` | How many of it may run at once | Not a whole number above 0: an error |
 | `talks-to` | The roles it may [message](working-together.md#agents-asking-each-other) without your OK while the crew asks | Naming no role of the project's, or its own: a warning |
@@ -72,7 +72,8 @@ Write the tests first, then run them.
 | `verb` | What's said of its agents while they work: `testing` ("ken is testing demo-a1b", in messages, errors and the room; "napping: nothing to test"). Their bar shows its icon and their issue instead: "⚗ demo-a1b" | |
 | `colour` (or `color`) | Its agents' colour, while no other agent has it: `blue`, `magenta`, `green`, `yellow`, `cyan`, `red`, `white` or `black` | Another: an error |
 
-Claude Code enforces `tools`, `deny` and `mode`: they're its options, not only told. Its instructions, the text after
+Claude Code enforces `tools`, `deny` and `mode`: they're its options, not only told. Other kinds: [What holds, kind by
+kind](#what-holds-kind-by-kind). Its instructions, the text after
 the front matter, are added to its agents' system prompt, after what every crew's agent is told
 ([What an agent is told](getting-started.md#what-an-agent-is-told)). There's no worktree key: every agent has its own.
 
@@ -130,7 +131,9 @@ runs anything without a prompt. Any other `{word}` is left as it is, with a warn
 - Some problems are only warned about, and the role is kept:
   - an unknown key, or one given twice (the last is used);
   - a Claude Code role's `model` that isn't `inherit`, one of `agent-workspace-models`, or a model's id (`claude-...`);
-  - another agent's role with `deny` (weaker there: [below](#agents-other-than-claude-code));
+  - a role with `deny` naming a kind that doesn't hold it (weaker there: [below](#what-holds-kind-by-kind)), or with a
+    `mode` other than the one its kind asks in;
+  - another kind's `model` or `mode` not one of its `:models` or `:modes`;
   - an `icon` that isn't a nerd icon;
   - a `{word}` in `tools` or `deny` that isn't one of the placeholders (it's left as it is);
   - a tool both allowed and denied (it's denied);
@@ -140,7 +143,7 @@ runs anything without a prompt. Any other `{word}` is left as it is, with a warn
 ## Agents other than Claude Code
 
 A role's `kind` runs another agent agent-shell knows. `agent-workspace-kinds` lists them, each with the function
-making its agent-shell config:
+making its agent-shell config, and what its adapter does (its ACP server's own ways, beyond ACP):
 
 | Kind | agent-shell's config |
 |---|---|
@@ -156,17 +159,56 @@ making its agent-shell config:
 - An agent follows its role's kind. Given another role (or when its role file's `kind` changes), it starts again on
   that kind, and its own model and mode are dropped. An agent given its own kind (`:kind` in Lisp, `kind` in
   `crew.json`) keeps it.
-- Its `model` and `mode` are its kind's. Claude Code's are checked against its names and modes, and its agents start in
-  `agent-workspace-permission-mode` (`auto`). Another agent's are taken as they are, and its agents start in its own
-  default mode. A kind's `:models`, `:modes` and `:mode` in `agent-workspace-kinds` give them, when you know them.
-- Only Claude Code takes `tools` and `deny` as options. Another agent's permission requests are asked of you, unless
-  `agent-workspace-session-rules-function` answers them. That function is called in its session's buffer as it
-  starts, with its role's rules in Claude Code's syntax, `(:tools RULES :deny RULES)`: one matching `deny` refused, one
-  matching `tools` allowed, and with neither, asked of you, as your function decides.
-- This is weaker: nothing is hidden from the agent, and in a mode that asks nothing, nothing is refused. A role naming
-  another `kind` with `deny` gets a warning.
 - An agent whose kind takes no system prompt is told what it is in a crew first in its first message
   ([What an agent is told](getting-started.md#what-an-agent-is-told)).
+
+### What holds, kind by kind
+
+Most of a crew is the same on every kind: the room, loops, issues handed on, branches and merges, raised hands for
+permissions, the activity, the issue list. These differ:
+
+| Kind | `deny` | Waiting on its commands | A turn it starts itself ends | Sub-agents told apart |
+|---|---|---|---|---|
+| `claude-code` | Held: its options | Yes | At its model's result | Yes |
+| `codex` | Asked: starts in `read-only` | Yes | Once quiet | No |
+| `gemini-cli` | Asked: starts in `default` | Yes | (none) | No |
+| `opencode` | Held: its config | Yes | Once quiet | No |
+| `qwen-code` | Held: its flags | Yes | Once quiet | Yes |
+| `copilot` | Held: its flags | Yes | Once quiet | No |
+| `goose` | Asked: starts in `approve` | Yes | (none) | No |
+| `cursor` | Asked: starts in `agent` | Yes | (none) | No |
+
+- **`deny` held** means the agent itself refuses it, in any mode: Claude Code's `disallowedTools`, Qwen Code's
+  `--exclude-tools` (its syntax is Claude Code's), Copilot's `--deny-tool` (`shell(git push:*)`, `write`), OpenCode's
+  `permission` config given in `OPENCODE_CONFIG_CONTENT`. Its `tools` go there too: Claude Code's `allowedTools`,
+  Qwen Code's `--allowed-tools`, Copilot's `--allow-tool`; OpenCode asks nothing in its modes, so it needs none. What
+  a kind's syntax can't say is left out (Copilot: a command with a `*` inside it, an edit's glob; OpenCode: an edit's
+  path).
+- **`deny` asked** means the kind takes no rules from outside without your own config changed, so a role with `deny`
+  starts its agents in the mode that asks before each tool (its `:asking-mode`; a role's own `mode` wins, with a
+  warning). Each permission request is then answered by `agent-workspace-session-rules-function`: one matching `deny`
+  refused, one matching `tools` allowed, and with neither, asked of you. With no function, every request is asked of
+  you. Codex's `read-only` asks before edits and before what leaves its sandbox (the network: `git push`), not before
+  a command reading files. Cursor's `agent` asks unless you set its approval mode to unrestricted (`--force`).
+- **A kind holding neither** (one you add without `:rules` or `:asking-mode`): its `deny` only refuses what it asks,
+  and in a mode that asks nothing, nothing is refused. A role naming it with `deny` gets a warning, and the role
+  picker says "deny not held".
+- **Waiting on its commands:** any kind's commands left running under its process ([Waiting on its background
+  work](agents.md#waiting-on-its-background-work)). One that detached itself from its agent (Goose's `cmd &`) isn't
+  seen.
+- **A turn it starts itself** (woken by its background work: Codex, OpenCode, Qwen Code, Copilot do) ends at its
+  model's result where its adapter says it (`:turn-end-meta`), else once its session has been quiet for 2 minutes.
+- **Sub-agents** are told apart where its adapter says which tool calls are a sub-agent's (`:subagent-meta`: Claude
+  Code's `parentToolUseId`, Qwen Code's `parentToolCallId`). Another's sub-agents' work, if it comes after its turn,
+  is taken for a turn of its own.
+- **Its `model` and `mode` are its kind's.** Claude Code's are checked against its names and modes (an unknown mode
+  an error), and its agents start in `agent-workspace-permission-mode` (`auto`). Another's are checked against its
+  `:modes` (a warning: they change with its adapter), and its agents start in its own default mode. No other kind's
+  models are listed: they come from your account. Copilot's modes are URLs, shown by their last part (`plan`).
+
+`agent-workspace-kinds`' keys for a kind you add, or to change one: `:models`, `:modes`, `:mode`, `:rules`,
+`:asking-mode`, `:turn-end-meta`, `:subagent-meta`, `:command-regexp`
+([Options](customization.md)). A kind with `:claude-code` has Claude Code's for those it doesn't give.
 
 ## Crews
 

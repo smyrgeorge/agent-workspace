@@ -286,6 +286,12 @@ its own (crew.json's), else its role's, else `agent-workspace-kind'."
                         :kind))
         agent-workspace-kind)))
 
+(defun agent-workspace--crew-entry-modes (entry)
+  "The modes crew.json's ENTRY's mode must be one of: Claude Code's, or nil.
+nil for another kind: its mode any string."
+  (let ((kind (agent-workspace--crew-entry-kind entry)))
+    (and (agent-workspace-kind-claude-code-p kind) (agent-workspace-kind-modes kind))))
+
 (defun agent-workspace--crew-entry-problem (entry before)
   "What's wrong with ENTRY, an agent of crew.json as JSON has it.
 
@@ -307,12 +313,14 @@ ones read already), or nil.  Its mode is checked against its kind's
           ((and (plist-member entry :colour) (not (member (plist-get entry :colour) agent-workspace-colours)))
            (format "its colour %s isn't one of %s" (funcall shown (plist-get entry :colour))
                    (string-join agent-workspace-colours ", ")))
+          ;; Its mode Claude Code's, else a string: another kind's ids
+          ;; change with its adapter (Codex's did), and aren't refused.
           ((and (plist-member entry :mode)
-                (let ((modes (agent-workspace-kind-modes (agent-workspace--crew-entry-kind entry))))
+                (let ((modes (agent-workspace--crew-entry-modes entry)))
                   (if modes
                       (not (member (plist-get entry :mode) modes))
                     (not (stringp (plist-get entry :mode))))))
-           (let ((modes (agent-workspace-kind-modes (agent-workspace--crew-entry-kind entry))))
+           (let ((modes (agent-workspace--crew-entry-modes entry)))
              (if modes
                  (format "its mode %s isn't one of %s" (funcall shown (plist-get entry :mode))
                          (string-join modes ", "))
@@ -382,8 +390,7 @@ only what isn't its role's."
               (and model (not (equal model (plist-get role :model))) (list :model model)))
             ;; Its own mode, unless it's the one it would have anyway.
             (let ((mode (agent-workspace-agent-mode agent)))
-              (and mode (not (equal mode (or (plist-get role :mode)
-                                             (agent-workspace-kind-mode (agent-workspace-agent-kind agent)))))
+              (and mode (not (equal mode (agent-workspace-role-mode role (agent-workspace-agent-kind agent))))
                    (list :mode mode)))
             (and (eq (agent-workspace-agent-state agent) 'asleep) (list :asleep t))
             (and (agent-workspace-agent-loop agent) (list :loop t))

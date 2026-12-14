@@ -396,26 +396,44 @@ hands-to and returns-to: ((KEY (ITEM . LINE)...)...)."
               (problem 'warning (or (cdr (assoc "deny" seen)) 1)
                        "%s both allowed (tools) and denied (deny): denied" tool)))
           ;; Its model and mode, by its kind: Claude Code's checked, its
-          ;; mode as Claude Code names it (accept-edits: acceptEdits).
-          (let ((claude (agent-workspace-kind-claude-code-p (agent-workspace-role-kind role)))
-                (model (plist-get role :model))
-                (mode (plist-get role :mode)))
+          ;; mode as Claude Code names it (accept-edits: acceptEdits);
+          ;; another's against its own, when known (warned: they change
+          ;; with its adapter).
+          (let* ((kind (agent-workspace-role-kind role))
+                 (claude (agent-workspace-kind-claude-code-p kind))
+                 (models (and (not claude) (agent-workspace-kind-models kind)))
+                 (modes (and (not claude) (agent-workspace-kind-modes kind)))
+                 (model (plist-get role :model))
+                 (mode (plist-get role :mode)))
             (when (and model claude (not (agent-workspace--model-p model)))
               (problem 'warning (cdr (assoc "model" seen)) "model %s: not inherit, one of %s, nor a model's id (claude-...)"
                        model (string-join (bound-and-true-p agent-workspace-models) ", ")))
+            (when (and model models (not (member model models)))
+              (problem 'warning (cdr (assoc "model" seen)) "model %s: not one of %s's: %s"
+                       model kind (string-join models ", ")))
             (when (and mode claude)
               (if-let* ((id (agent-workspace--mode-id mode)))
                   (setq role (plist-put role :mode id))
                 (problem 'error (cdr (assoc "mode" seen)) "mode %s: not one of %s" mode
-                         (string-join agent-workspace-modes ", ")))))
-          ;; Another agent than Claude Code: its deny only refuses what it
-          ;; asks (`agent-workspace-session-rules-function').
-          (when-let* ((kind (plist-get role :kind))
-                      ((plist-get role :deny))
-                      ((not (plist-get (alist-get kind (bound-and-true-p agent-workspace-kinds)) :claude-code))))
-            (problem 'warning (or (cdr (assoc "deny" seen)) 1)
-                     "deny: %s isn't Claude Code: what it asks is refused, but it isn't kept from it (one that asks nothing, refused nothing)"
-                     kind))
+                         (string-join agent-workspace-modes ", "))))
+            (when (and mode modes (not (member mode modes)))
+              (problem 'warning (cdr (assoc "mode" seen)) "mode %s: not one of %s's: %s"
+                       mode kind (string-join modes ", ")))
+            ;; Its deny on the kind it names, which doesn't hold it itself:
+            ;; held only through what it asks
+            ;; (`agent-workspace-session-rules-function').
+            (when (and (plist-get role :deny) (plist-get role :kind))
+              (pcase (agent-workspace-kind-holds kind)
+                ('nil
+                 (problem 'warning (or (cdr (assoc "deny" seen)) 1)
+                          "deny: %s doesn't hold it: what it asks is refused, but it isn't kept from it (one that asks nothing, refused nothing)"
+                          kind))
+                ('asked
+                 (when-let* ((asking (agent-workspace--kind-get kind :asking-mode))
+                             ((and mode (not (equal mode asking)))))
+                   (problem 'warning (cdr (assoc "mode" seen))
+                            "mode %s: %s holds deny only in %s, where it asks before each tool"
+                            mode kind asking))))))
           (if (string-empty-p instructions)
               (problem 'warning closed "no instructions after its front matter")
             (setq role (plist-put role :instructions instructions))))))

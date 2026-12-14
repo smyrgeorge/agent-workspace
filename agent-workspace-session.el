@@ -61,19 +61,58 @@
 
 (defcustom agent-workspace-kinds
   '((claude-code :config agent-shell-anthropic-make-claude-code-config :claude-code t)
-    (codex :config agent-shell-openai-make-codex-config)
-    (gemini-cli :config agent-shell-google-make-gemini-config)
-    (opencode :config agent-shell-opencode-make-agent-config)
-    (qwen-code :config agent-shell-qwen-make-agent-config)
-    (copilot :config agent-shell-github-make-copilot-config)
-    (goose :config agent-shell-goose-make-agent-config)
-    (cursor :config agent-shell-cursor-make-agent-config))
-  "The agents a crew can have:
-a kind (a symbol: agent-shell's identifier for it) and how its session
-starts.  :config, a function returning agent-shell's config for it;
-:claude-code, non-nil if it's Claude Code (its role's tools go to Claude
-Code's options).  A role says which (kind:), else
-`agent-workspace-kind'."
+    (codex :config agent-shell-openai-make-codex-config
+           :modes ("read-only" "workspace-write" "agent" "agent-full-access")
+           :asking-mode "read-only")
+    (gemini-cli :config agent-shell-google-make-gemini-config
+                :modes ("default" "autoEdit" "yolo" "plan")
+                :asking-mode "default")
+    (opencode :config agent-shell-opencode-make-agent-config
+              :modes ("build" "plan")
+              :rules agent-workspace--opencode-rules)
+    (qwen-code :config agent-shell-qwen-make-agent-config
+               :modes ("plan" "default" "auto-edit" "auto" "yolo")
+               :rules agent-workspace--qwen-code-rules
+               :subagent-meta (parentToolCallId))
+    (copilot :config agent-shell-github-make-copilot-config
+             :modes ("https://agentclientprotocol.com/protocol/session-modes#agent"
+                     "https://agentclientprotocol.com/protocol/session-modes#plan"
+                     "https://agentclientprotocol.com/protocol/session-modes#autopilot")
+             :rules agent-workspace--copilot-rules)
+    (goose :config agent-shell-goose-make-agent-config
+           :modes ("auto" "approve" "smart_approve" "chat")
+           :asking-mode "approve")
+    (cursor :config agent-shell-cursor-make-agent-config
+            :modes ("agent" "plan" "ask")
+            :asking-mode "agent"))
+  "The agents a crew can have.
+A kind (a symbol: agent-shell's identifier for it) and a plist saying
+how its session starts and what its adapter does.  A role says which
+\(kind:), else `agent-workspace-kind'.
+
+:config         a function returning agent-shell's config for it
+:claude-code    non-nil if it's Claude Code: its models and modes are
+                Claude Code's, and the keys below Claude Code's unless
+                given (`agent-workspace--claude-code-kind')
+:models         the models it's offered, and a role's checked against
+:modes          its permission modes' ids, and a role's checked against
+:mode           the mode its agents start in (none: its own default)
+:rules          a function holding a role's tools and deny itself,
+                called with agent-shell's config and (:tools RULES
+                :deny RULES) in Claude Code's syntax: the config
+                returned, its own settings given them
+:asking-mode    the mode that asks before each tool: a role's agents
+                with deny start in it, so their permission requests
+                are answered by its rules
+                \(`agent-workspace-session-rules-function')
+:turn-end-meta  the key of a usage update's _meta naming its model's
+                result: a turn it started by itself over at it
+:subagent-meta  the keys in an update's _meta to the id of the
+                sub-agent's tool call it is of
+:command-regexp what its commands' command lines hold (none: a shell
+                running a command, zsh -lc ...)
+
+None of its keys but :config needed: one it lacks, nothing done for it."
   :type '(alist :key-type symbol :value-type plist)
   :group 'agent-workspace)
 
@@ -174,10 +213,12 @@ stopped, its processes with it."
 
 The permission mode AGENT's session starts in (its kind's id: Claude
 Code's, auto...): its own (e, c with a prefix argument), else its
-role's, else its kind's (`agent-workspace-kind-mode': Claude Code's
-`agent-workspace-permission-mode', auto); nil, its agent's own default."
-  (or (agent-workspace-agent-mode agent) (plist-get (agent-workspace-role agent) :mode)
-      (agent-workspace-kind-mode (agent-workspace-agent-kind agent))))
+role's, else its kind's mode that asks if its role has deny its kind
+doesn't hold itself, else its kind's (`agent-workspace-role-mode':
+Claude Code's `agent-workspace-permission-mode', auto); nil, its agent's
+own default."
+  (or (agent-workspace-agent-mode agent)
+      (agent-workspace-role-mode (agent-workspace-role agent) (agent-workspace-agent-kind agent))))
 
 ;; ====== ITS ROLE, FILLED IN ======
 ;; A role's tools, deny and instructions may name what's the agent's own,
@@ -278,7 +319,6 @@ naming one with no value left out."
          (mode (agent-workspace-mode-of agent))
          ;; A copy: the maker's own values (a quoted session meta) stay.
          (config (copy-tree (funcall (plist-get kind :config))))
-         (maker (alist-get :client-maker config))
          (environment (agent-workspace--environment agent)))
     (setf (alist-get :buffer-name config) (agent-workspace-buffer-name agent))
     (when model
@@ -288,9 +328,11 @@ naming one with no value left out."
     (when-let* ((servers (plist-get role :mcp-servers)))
       (setf (alist-get :mcp-servers config)
             (append (bound-and-true-p agent-shell-mcp-servers) servers)))
-    (when (plist-get kind :claude-code)
-      (setf (alist-get :session-meta config)
-            (agent-workspace--claude-options (alist-get :session-meta config) role)))
+    ;; Its role's rules held by its kind itself, where it can (its :rules:
+    ;; Claude Code's options, another's own settings).
+    (when-let* ((rules (agent-workspace--kind-get (agent-workspace-agent-kind agent) :rules))
+                ((or (plist-get role :tools) (plist-get role :deny))))
+      (setq config (funcall rules config (list :tools (plist-get role :tools) :deny (plist-get role :deny)))))
     ;; What it's told (`agent-workspace-system-prompt'), worked out now, as
     ;; it starts: after agent-shell's system prompt, for an agent that takes
     ;; one; kept for the first message of one that doesn't
@@ -304,15 +346,143 @@ naming one with no value left out."
                                          context))
                          "\n\n")))
     ;; Its environment added to whatever the kind's client has.
-    (when maker
-      (setf (alist-get :client-maker config)
-            (lambda (buffer)
-              (let ((client (funcall maker buffer)))
-                (when client
-                  (setf (alist-get :environment-variables client)
-                        (append environment (alist-get :environment-variables client))))
-                client))))
+    (agent-workspace--client-with config :environment-variables environment)))
+
+(defun agent-workspace--client-with (config key added &optional after)
+  "CONFIG, its client made with ADDED put to its KEY's.
+ADDED, a list, goes before what its client has there (AFTER non-nil:
+after): KEY :environment-variables (\"NAME=VALUE\"...) or
+:command-params.  Its :client-maker wrapped; none, or ADDED nil: CONFIG
+as it is.  Return CONFIG."
+  (when-let* ((maker (alist-get :client-maker config))
+              (added))
+    (setf (alist-get :client-maker config)
+          (lambda (buffer)
+            (let ((client (funcall maker buffer)))
+              (when client
+                (setf (alist-get key client)
+                      (if after
+                          (append (alist-get key client) added)
+                        (append added (alist-get key client)))))
+              client))))
+  config)
+
+;; ====== A ROLE'S RULES, ITS KIND'S OWN ======
+;; A role's tools and deny, Claude Code's syntax, given to an agent of
+;; another kind in its own settings (its :rules in `agent-workspace-kinds'),
+;; where it takes them from outside without your config changed: Qwen Code's
+;; flags (its syntax Claude Code's), Copilot's flags, OpenCode's config from
+;; its environment. What its syntax can't say is left out: the role's
+;; rules still answer what it asks (`agent-workspace-session-rules-function').
+
+(defun agent-workspace--rule-parse (rule)
+  "RULE, Tool or Tool(pattern), as (TOOL . PATTERN), PATTERN nil for none.
+\"Bash(git push:*)\" is (\"Bash\" . \"git push:*\")."
+  (if (string-match "\\`\\([A-Za-z0-9_]+\\)(\\(.*\\))\\'" rule)
+      (cons (match-string 1 rule) (match-string 2 rule))
+    (cons rule nil)))
+
+(defun agent-workspace--command-prefix (pattern)
+  "PATTERN, a Bash rule's, as the command it starts with, or nil.
+\"git push:*\" and \"git push *\" are \"git push\", \"make\" is \"make\";
+nil for one with a * elsewhere (\"git -C * push\")."
+  (let ((prefix (replace-regexp-in-string "\\(?::\\*\\| \\*\\)\\'" "" pattern)))
+    (unless (string-search "*" prefix)
+      prefix)))
+
+(defconst agent-workspace--edit-tools '("Edit" "Write" "MultiEdit" "NotebookEdit")
+  "Claude Code's tools that edit files.")
+
+(defun agent-workspace--qwen-code-rules (config rules)
+  "CONFIG, agent-shell's for a Qwen Code agent, holding RULES itself.
+RULES, (:tools RULES :deny RULES), are Qwen Code's syntax too: each
+tool --allowed-tools, each denied one --exclude-tools, its flags, on
+its command line.  A deny holds in any mode."
+  (agent-workspace--client-with
+   config :command-params
+   (append (mapcan (lambda (rule) (list "--allowed-tools" rule)) (plist-get rules :tools))
+           (mapcan (lambda (rule) (list "--exclude-tools" rule)) (plist-get rules :deny)))
+   t))
+
+(defun agent-workspace--copilot-rule (rule)
+  "RULE, Claude Code's syntax, as Copilot's tool pattern, or nil.
+Bash(git push:*) is shell(git push:*), Bash shell; Edit, Write and the
+other edits write (with a path, write(PATH), but not a glob); Read read;
+mcp__github__get_issue github(get_issue), mcp__github github.  nil for
+what Copilot's patterns can't say (a command with a * inside it)."
+  (pcase-let ((`(,tool . ,pattern) (agent-workspace--rule-parse rule)))
+    (cond
+     ((equal tool "Bash")
+      (if-let* ((pattern))
+          (when-let* ((prefix (agent-workspace--command-prefix pattern)))
+            (if (string-match-p "[: ]\\*\\'" pattern)
+                (format "shell(%s:*)" prefix)
+              (format "shell(%s)" prefix)))
+        "shell"))
+     ((member tool agent-workspace--edit-tools)
+      (cond ((null pattern) "write")
+            ((not (string-search "*" pattern)) (format "write(%s)" pattern))))
+     ((and (equal tool "Read") (null pattern)) "read")
+     ((and (null pattern) (string-match "\\`mcp__\\([^_]+\\(?:_[^_]+\\)*\\)\\(?:__\\(.+\\)\\)?\\'" tool))
+      (if (match-string 2 tool)
+          (format "%s(%s)" (match-string 1 tool) (match-string 2 tool))
+        (match-string 1 tool))))))
+
+(defun agent-workspace--copilot-rules (config rules)
+  "CONFIG, agent-shell's for a Copilot agent, holding RULES itself.
+RULES, (:tools RULES :deny RULES): each tool --allow-tool, each denied
+one --deny-tool, its flags, in its patterns
+\(`agent-workspace--copilot-rule'); one it can't say left out.  A deny
+holds in any mode, --allow-all too."
+  (agent-workspace--client-with
+   config :command-params
+   (append (mapcan (lambda (rule) (list "--allow-tool" rule))
+                   (delq nil (mapcar #'agent-workspace--copilot-rule (plist-get rules :tools))))
+           (mapcan (lambda (rule) (list "--deny-tool" rule))
+                   (delq nil (mapcar #'agent-workspace--copilot-rule (plist-get rules :deny)))))
+   t))
+
+(defun agent-workspace--opencode-permission (deny)
+  "DENY, rules in Claude Code's syntax, as OpenCode's permission config.
+An alist for its JSON: Bash(git push:*) {\"bash\": {\"git push *\":
+\"deny\"}} (a trailing \" *\" also its bare command), Bash all its
+commands, Edit and the other edits {\"edit\": \"deny\"}, WebFetch
+{\"webfetch\": \"deny\"}.  What it can't say left out (an edit's path).
+nil for none."
+  (let (commands edit fetch)
+    (dolist (rule deny)
+      (pcase-let ((`(,tool . ,pattern) (agent-workspace--rule-parse rule)))
+        (cond
+         ((equal tool "Bash")
+          (push (if pattern (replace-regexp-in-string ":\\*\\'" " *" pattern) "*") commands))
+         ((and (member tool agent-workspace--edit-tools) (null pattern)) (setq edit t))
+         ((and (equal tool "WebFetch") (null pattern)) (setq fetch t)))))
+    (delq nil (list (and commands
+                         (cons 'bash (mapcar (lambda (command) (cons (intern command) "deny"))
+                                             (delete-dups (nreverse commands)))))
+                    (and edit '(edit . "deny"))
+                    (and fetch '(webfetch . "deny"))))))
+
+(defun agent-workspace--opencode-rules (config rules)
+  "CONFIG, agent-shell's for an OpenCode agent, holding RULES' deny itself.
+In its config from its environment, OPENCODE_CONFIG_CONTENT (above
+yours and the project's): its permission
+\(`agent-workspace--opencode-permission').  Its tools aren't given: it
+asks nothing in its modes (build allows all)."
+  (if-let* ((permission (agent-workspace--opencode-permission (plist-get rules :deny))))
+      (agent-workspace--client-with
+       config :environment-variables
+       (list (concat "OPENCODE_CONFIG_CONTENT=" (json-serialize (list (cons 'permission permission))))))
     config))
+
+(defun agent-workspace--claude-code-rules (config rules)
+  "CONFIG, agent-shell's for a Claude Code agent, holding RULES.
+RULES, (:tools RULES :deny RULES) in Claude Code's syntax, go to its
+session meta's options (`agent-workspace--claude-options').  Claude
+Code's :rules (`agent-workspace--claude-code-kind')."
+  (setf (alist-get :session-meta config)
+        (agent-workspace--claude-options (alist-get :session-meta config) rules))
+  config)
 
 (defun agent-workspace--claude-options (meta role)
   "META, Claude Code's session meta.

@@ -312,10 +312,13 @@ nothing to add, :full."
                        ((> count 0) (format "%d" count))
                        (t ""))
           :model (propertize (or (plist-get spec :model) "your default") 'face 'shadow)
-          :mode (propertize (agent-workspace-mode-label (or (plist-get spec :mode)
-                                                            (agent-workspace-kind-mode (agent-workspace-role-kind spec))
-                                                            "default"))
-                            'face 'shadow)
+          :mode (concat (propertize (agent-workspace-mode-label
+                                     (or (agent-workspace-role-mode spec (agent-workspace-role-kind spec)) "default"))
+                                    'face 'shadow)
+                        ;; Its deny its kind can't hold: said, as the check warns.
+                        (if (and (plist-get spec :deny) (not (agent-workspace-kind-holds (agent-workspace-role-kind spec))))
+                            (propertize " · deny not held" 'face 'warning)
+                          ""))
           :labels (concat (propertize (string-join labels ", ") 'face 'shadow)
                           (if (and labels ready (> ready 0)) (propertize (format " ·%d ready" ready) 'face 'success) ""))
           :hands (if hands (propertize (concat "→ " (string-join hands ", ")) 'face 'shadow) "")
@@ -564,11 +567,13 @@ its agent's (an agent there already), else its role's."
          (model (completing-read (format "Model (%s's: %s): " role (or (plist-get spec :model) "inherit"))
                                  (cons "inherit" (agent-workspace-kind-models kind)) nil nil nil nil
                                  (or (plist-get spec :model) "inherit")))
+         ;; Claude Code's modes picked from; another kind's offered, one of
+         ;; your own taken too (its adapter's may be newer).
          (mode (if modes
-                   (completing-read "Permission mode: " modes nil t nil nil
-                                    (or (plist-get spec :mode) (agent-workspace-kind-mode kind) "default"))
+                   (completing-read "Permission mode: " modes nil (agent-workspace-kind-claude-code-p kind) nil nil
+                                    (or (agent-workspace-role-mode spec kind) (car modes)))
                  (let ((mode (read-string "Permission mode (empty: its agent's own): " nil nil
-                                          (or (plist-get spec :mode) (agent-workspace-kind-mode kind)))))
+                                          (agent-workspace-role-mode spec kind))))
                    (unless (string-empty-p mode) mode))))
          (colour (completing-read "Colour: " agent-workspace-colours nil t nil nil
                                   (agent-workspace-free-colour project (plist-get spec :colour)))))

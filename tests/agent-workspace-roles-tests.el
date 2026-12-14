@@ -138,24 +138,73 @@ error naming them."
                                               (mapconcat (lambda (kind) (symbol-name (car kind)))
                                                          agent-workspace-kinds ", ")))))))
   (should (equal (mapcar #'car (seq-take agent-workspace-kinds 3)) '(claude-code codex gemini-cli)))
-  ;; Another agent than Claude Code with deny: warned, it's weaker there.
-  (pcase-let ((`(,role . ,problems)
-               (agent-workspace-test-roles--read "---\ndescription: builds\nkind: codex\ndeny: Bash(git push:*)\n---\nBuild.\n")))
-    (should role)
-    (should (equal (agent-workspace-test-roles--messages problems)
-                   '((warning "tester.md:4: deny: codex isn't Claude Code: what it asks is refused, but it isn't kept from it (one that asks nothing, refused nothing)")))))
   (pcase-let ((`(,_ . ,problems)
                (agent-workspace-test-roles--read "---\ndescription: builds\nkind: claude-code\ndeny: Bash(git push:*)\n---\nBuild.\n")))
     (should-not problems)))
 
+(ert-deftest agent-workspace-roles/deny-by-kind ()
+  "A role's deny on the kind it names, by how that kind holds it: itself
+\(its :rules), fine; in a mode that asks (its :asking-mode), fine, but a
+mode: of the role's other than that one warned; neither, warned, it's
+weaker there."
+  (let ((agent-workspace-kinds (append '((holds :config ignore :rules ignore)
+                                         (asks :config ignore :asking-mode "ask" :modes ("ask" "auto"))
+                                         (neither :config ignore))
+                                       agent-workspace-kinds)))
+    (should (eq (agent-workspace-kind-holds 'claude-code) 'own))
+    (should (eq (agent-workspace-kind-holds 'holds) 'own))
+    (should (eq (agent-workspace-kind-holds 'asks) 'asked))
+    (should-not (agent-workspace-kind-holds 'neither))
+    (pcase-let ((`(,role . ,problems)
+                 (agent-workspace-test-roles--read "---\ndescription: builds\nkind: neither\ndeny: Bash(git push:*)\n---\nBuild.\n")))
+      (should role)
+      (should (equal (agent-workspace-test-roles--messages problems)
+                     '((warning "tester.md:4: deny: neither doesn't hold it: what it asks is refused, but it isn't kept from it (one that asks nothing, refused nothing)")))))
+    (dolist (kind '("holds" "asks"))
+      (pcase-let ((`(,_ . ,problems)
+                   (agent-workspace-test-roles--read
+                    (format "---\ndescription: builds\nkind: %s\ndeny: Bash(git push:*)\n---\nBuild.\n" kind))))
+        (should-not problems)))
+    (pcase-let ((`(,_ . ,problems)
+                 (agent-workspace-test-roles--read "---\ndescription: builds\nkind: asks\nmode: auto\ndeny: Bash(git push:*)\n---\nBuild.\n")))
+      (should (equal (agent-workspace-test-roles--messages problems)
+                     '((warning "tester.md:4: mode auto: asks holds deny only in ask, where it asks before each tool")))))
+    ;; The mode its agents start in: the asking one for a role with deny.
+    (should (equal (agent-workspace-role-mode '(:deny ("Edit")) 'asks) "ask"))
+    (should-not (agent-workspace-role-mode '(:tools ("Edit")) 'asks))
+    (should (equal (agent-workspace-role-mode '(:deny ("Edit") :mode "auto") 'asks) "auto"))
+    (should-not (agent-workspace-role-mode '(:deny ("Edit")) 'holds))
+    (should (equal (agent-workspace-role-mode '(:deny ("Edit")) 'claude-code) "auto"))))
+
 (ert-deftest agent-workspace-roles/model-and-mode-by-kind ()
   "A role's model and mode checked by its kind: Claude Code's against its
-names and modes (accept-edits as acceptEdits); another agent's its own,
-taken as they are."
+names and modes (accept-edits as acceptEdits); another agent's against
+its own when known (warned: they change with its adapter), else taken as
+they are."
+  (let ((agent-workspace-kinds (append '((known :config ignore :models ("m1" "m2") :modes ("ask" "auto"))
+                                         (unknown :config ignore))
+                                       agent-workspace-kinds)))
+    (pcase-let ((`(,role . ,problems)
+                 (agent-workspace-test-roles--read "---\ndescription: builds\nkind: known\nmodel: m3\nmode: yolo\n---\nBuild.\n")))
+      (should role)
+      (should (equal (agent-workspace-test-roles--messages problems)
+                     '((warning "tester.md:4: model m3: not one of known's: m1, m2")
+                       (warning "tester.md:5: mode yolo: not one of known's: ask, auto")))))
+    (pcase-let ((`(,_ . ,problems)
+                 (agent-workspace-test-roles--read "---\ndescription: builds\nkind: known\nmodel: m2\nmode: ask\n---\nBuild.\n")))
+      (should-not problems))
+    (pcase-let ((`(,_ . ,problems)
+                 (agent-workspace-test-roles--read "---\ndescription: builds\nkind: unknown\nmodel: m3\nmode: yolo\n---\nBuild.\n")))
+      (should-not problems)))
   (pcase-let ((`(,role . ,problems)
-               (agent-workspace-test-roles--read "---\ndescription: builds\nkind: codex\nmodel: gpt-5\nmode: full-auto\n---\nBuild.\n")))
+               (agent-workspace-test-roles--read "---\ndescription: builds\nkind: codex\nmodel: gpt-5\nmode: read-only\n---\nBuild.\n")))
     (should-not problems)
-    (should (equal (list (plist-get role :model) (plist-get role :mode)) '("gpt-5" "full-auto"))))
+    (should (equal (list (plist-get role :model) (plist-get role :mode)) '("gpt-5" "read-only"))))
+  (pcase-let ((`(,role . ,problems)
+               (agent-workspace-test-roles--read "---\ndescription: builds\nkind: codex\nmode: full-auto\n---\nBuild.\n")))
+    (should (equal (plist-get role :mode) "full-auto"))
+    (should (equal (agent-workspace-test-roles--messages problems)
+                   '((warning "tester.md:4: mode full-auto: not one of codex's: read-only, workspace-write, agent, agent-full-access")))))
   (pcase-let ((`(,role . ,problems)
                (agent-workspace-test-roles--read "---\ndescription: builds\nmode: accept-edits\nmodel: gpt-5\n---\nBuild.\n")))
     (should (equal (plist-get role :mode) "acceptEdits"))
@@ -164,10 +213,19 @@ taken as they are."
   ;; The kind's modes, models and starting mode.
   (should (equal (agent-workspace-kind-modes 'claude-code) agent-workspace-modes))
   (should (equal (agent-workspace-kind-mode 'claude-code) "auto"))
-  (should-not (agent-workspace-kind-modes 'codex))
+  (should (equal (agent-workspace-kind-modes 'codex) '("read-only" "workspace-write" "agent" "agent-full-access")))
   (should-not (agent-workspace-kind-mode 'codex))
   (should (member "fable" (agent-workspace-kind-models 'claude-code)))
-  (should-not (agent-workspace-kind-models 'codex)))
+  (should-not (agent-workspace-kind-models 'codex))
+  ;; Each kind as its adapter is: how it holds a role's deny.
+  (should (equal (mapcar (lambda (kind) (cons (car kind) (agent-workspace-kind-holds (car kind))))
+                         (seq-take agent-workspace-kinds 8))
+                 '((claude-code . own) (codex . asked) (gemini-cli . asked) (opencode . own) (qwen-code . own)
+                   (copilot . own) (goose . asked) (cursor . asked))))
+  (should (equal (agent-workspace-role-mode '(:deny ("Edit")) 'codex) "read-only"))
+  (should (equal (agent-workspace-mode-label "https://agentclientprotocol.com/protocol/session-modes#plan") "plan"))
+  (should (equal (agent-workspace-mode-label "acceptEdits") "accept-edits"))
+  (should (equal (agent-workspace-mode-label "read-only") "read-only")))
 
 (ert-deftest agent-workspace-roles/leads ()
   "leads: true (or yes, any case), it runs the crew from its shell; false

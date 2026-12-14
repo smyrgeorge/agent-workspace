@@ -56,9 +56,9 @@
 ;; when it says "decline".
 ;;
 ;; With MOCK_ACP_LOG set, every message it gets is appended to that file (a
-;; JSON object a line: its agent, cwd, method, params), its environment when
-;; it starts, and the branch its folder is on as each prompt comes, for the
-;; tests to read.
+;; JSON object a line: its agent, cwd, method, params), its environment and
+;; the arguments after its own when it starts, and the branch its folder is
+;; on as each prompt comes, for the tests to read.
 
 ;;; Code:
 
@@ -389,6 +389,8 @@ only), EFFORT its effort now."
   "Serve ACP on stdin and stdout until stdin closes."
   (mock-acp--log `(:start (:BEADS_ACTOR ,(or (getenv "BEADS_ACTOR") :null)
                            :BEADS_DIR ,(or (getenv "BEADS_DIR") :null)
+                           :OPENCODE_CONFIG_CONTENT ,(or (getenv "OPENCODE_CONFIG_CONTENT") :null)
+                           :args ,(vconcat command-line-args-left)
                            :pid ,(emacs-pid))))
   (while t
     (let ((line (condition-case nil

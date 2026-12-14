@@ -1127,6 +1127,88 @@ takes its updates for a turn of its own."
                  (lambda () (memq (agent-workspace-agent-state ada) '(done desk))) 10))
         (should (eq (agent-workspace-agent-state ken) 'working))))))
 
+(ert-deftest agent-workspace-session/a-kind-s-asking-mode-for-a-role-s-deny ()
+  "A role with deny on a kind that doesn't hold it itself, but has a mode
+that asks (its :asking-mode): its agent starts in that mode, so each tool
+asks and its rules answer; a role without deny, in its kind's own."
+  (let ((agent-workspace-kinds (cons '(mock-asks :config agent-shell-mock-agent-make-agent-config
+                                                 :modes ("default" "auto") :mode "auto" :asking-mode "default")
+                                     agent-workspace-kinds)))
+    (agent-workspace-test-session--with-crew "asking"
+      (let* ((roles agent-workspace-role-function)
+             (agent-workspace-role-function
+              (lambda (project name)
+                (let ((role (funcall roles project name)))
+                  (if (equal name "investigator") (plist-put (copy-sequence role) :deny nil) role)))))
+        (agent-workspace-test-session--create "ada" :kind 'mock-asks)
+        (agent-workspace-test-session--create "sam" :role "investigator" :kind 'mock-asks)
+        (should (equal (agent-workspace-test-session--mode-set "ada") '("default")))
+        (should (equal (agent-workspace-test-session--mode-set "sam") '("auto")))))))
+
+(ert-deftest agent-workspace-session/a-role-s-rules-in-a-kind-s-own-syntax ()
+  "A role's tools and deny, Claude Code's syntax, in another kind's own:
+Qwen Code's flags as they are; Copilot's patterns, what they can't say
+left out; OpenCode's permission config, its deny alone."
+  (should (equal (agent-workspace--command-prefix "git push:*") "git push"))
+  (should (equal (agent-workspace--command-prefix "git push *") "git push"))
+  (should (equal (agent-workspace--command-prefix "make") "make"))
+  (should-not (agent-workspace--command-prefix "git -C * push"))
+  (should (equal (mapcar #'agent-workspace--copilot-rule
+                         '("Bash(git push:*)" "Bash(make test)" "Bash" "Bash(git -C * push)" "Edit" "Write(src/a.el)"
+                           "Edit(docs/**)" "Read" "Grep" "mcp__agent-ui__show" "mcp__github" "WebSearch"))
+                 '("shell(git push:*)" "shell(make test)" "shell" nil "write" "write(src/a.el)"
+                   nil "read" nil "agent-ui(show)" "github" nil)))
+  (should (equal (json-serialize
+                  (list (cons 'permission
+                              (agent-workspace--opencode-permission
+                               '("Bash(git push:*)" "Bash(git -C * push)" "Edit" "Write" "Edit(docs/**)" "WebFetch" "Read")))))
+                 "{\"permission\":{\"bash\":{\"git push *\":\"deny\",\"git -C * push\":\"deny\"},\"edit\":\"deny\",\"webfetch\":\"deny\"}}"))
+  (should-not (agent-workspace--opencode-permission '("Read" "Edit(docs/**)")))
+  ;; Each into its client: Qwen Code's and Copilot's flags after its own,
+  ;; OpenCode's config in its environment.
+  (let* ((rules '(:tools ("Read" "Bash(bd:*)") :deny ("Bash(git push:*)" "Edit")))
+         (client (lambda (config)
+                   (funcall (alist-get :client-maker config) nil)))
+         (config (lambda () (list (cons :client-maker
+                                        (lambda (_buffer)
+                                          (list (cons :command "agent") (cons :command-params '("acp"))
+                                                (cons :environment-variables '("A=1")))))))))
+    (should (equal (alist-get :command-params (funcall client (agent-workspace--qwen-code-rules (funcall config) rules)))
+                   '("acp" "--allowed-tools" "Read" "--allowed-tools" "Bash(bd:*)"
+                     "--exclude-tools" "Bash(git push:*)" "--exclude-tools" "Edit")))
+    (should (equal (alist-get :command-params (funcall client (agent-workspace--copilot-rules (funcall config) rules)))
+                   '("acp" "--allow-tool" "read" "--allow-tool" "shell(bd:*)"
+                     "--deny-tool" "shell(git push:*)" "--deny-tool" "write")))
+    (should (equal (alist-get :environment-variables (funcall client (agent-workspace--opencode-rules (funcall config) rules)))
+                   '("OPENCODE_CONFIG_CONTENT={\"permission\":{\"bash\":{\"git push *\":\"deny\"},\"edit\":\"deny\"}}" "A=1")))
+    (should (equal (agent-workspace--opencode-rules (funcall config) '(:tools ("Read"))) (funcall config)))))
+
+(ert-deftest agent-workspace-session/a-kind-holds-its-role-s-rules-itself ()
+  "A kind holding a role's rules itself (its :rules: Qwen Code's flags, the
+stand-in as it): its agent's command line has them, after agent-shell's
+own; it starts in its kind's own mode, not one that asks; a role with
+neither tools nor deny, none.  Claude Code's still in its options."
+  (let ((agent-workspace-kinds (cons '(mock-qwen :config agent-shell-mock-agent-make-agent-config
+                                                 :modes ("default" "auto") :mode "auto"
+                                                 :asking-mode "default"
+                                                 :rules agent-workspace--qwen-code-rules)
+                                     agent-workspace-kinds)))
+    (agent-workspace-test-session--with-crew "own-rules"
+      (let* ((roles agent-workspace-role-function)
+             (agent-workspace-role-function
+              (lambda (project name)
+                (let ((role (funcall roles project name)))
+                  (if (equal name "investigator") (plist-put (plist-put (copy-sequence role) :deny nil) :tools nil) role)))))
+        (agent-workspace-test-session--create "ada" :kind 'mock-qwen)
+        (agent-workspace-test-session--create "sam" :role "investigator" :kind 'mock-qwen)
+        (let ((args (append (plist-get (car (agent-workspace-test-session--logged :start "ada")) :args) nil)))
+          (should (equal (seq-take (member "--exclude-tools" args) 2) '("--exclude-tools" "Bash(git push:*)")))
+          (should (member "--allowed-tools" args))
+          (should (member "Bash(bd:*)" args)))
+        (should-not (append (plist-get (car (agent-workspace-test-session--logged :start "sam")) :args) nil))
+        (should (equal (agent-workspace-test-session--mode-set "ada") '("auto")))
+        (should (equal (agent-workspace-test-session--mode-set "sam") '("auto")))))))
+
 (provide 'agent-workspace-session-tests)
 
 ;;; agent-workspace-session-tests.el ends here

@@ -389,6 +389,26 @@ Claude Code's, `agent-workspace-permission-mode' (auto); another's, its
       agent-workspace-permission-mode
     (plist-get (alist-get kind agent-workspace-kinds) :mode)))
 
+(defun agent-workspace-kind-holds (kind)
+  "How KIND holds a role's tools and deny, a symbol.
+`own': itself (its :rules in `agent-workspace-kinds': Claude Code's
+options, another's own settings); `asked': its agents start in a mode
+that asks before each tool (its :asking-mode), each request answered by
+them (`agent-workspace-session-rules-function', else by you); nil:
+neither, only what it asks of itself answered by them."
+  (cond ((agent-workspace--kind-get kind :rules) 'own)
+        ((agent-workspace--kind-get kind :asking-mode) 'asked)))
+
+(defun agent-workspace-role-mode (role kind)
+  "The mode ROLE's agents of KIND start in, none chosen of their own.
+ROLE's mode:, else KIND's :asking-mode if ROLE has deny KIND doesn't
+hold itself (`agent-workspace-kind-holds'), else KIND's
+\(`agent-workspace-kind-mode'); nil: its agent's own default."
+  (or (plist-get role :mode)
+      (and (plist-get role :deny) (eq (agent-workspace-kind-holds kind) 'asked)
+           (agent-workspace--kind-get kind :asking-mode))
+      (agent-workspace-kind-mode kind)))
+
 (defun agent-workspace-role-kind (role)
   "ROLE's kind (a plist): its kind:, else `agent-workspace-kind'."
   (or (plist-get role :kind) agent-workspace-kind))
