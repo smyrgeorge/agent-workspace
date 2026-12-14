@@ -410,7 +410,21 @@ The crew goes on (said, unless QUIET)."
 
 ;; A FILE SHOWN FROM THE APP (opened from an agent's reply, its review): where
 ;; you came from (the project's own workspace), not the crew's: its stage
-;; arranges itself, nothing else goes in it.
+;; arranges itself, nothing else goes in it. Shown there once what showed it
+;; is over, if it's still shown then; till then in a window of the app's,
+;; given its own buffer back as the app is left. Shown for a moment (a
+;; preview: a window excursion, a minibuffer putting the windows back as it
+;; ends), the app stays as it was. Left from inside `display-buffer', the
+;; windows put back would be the app's, in the workspace you came from, and
+;; leaving that would save them as its own.
+
+(defvar agent-workspace--shown-for-now nil
+  "The files shown from an app for now, to show where you came from.
+Plists, the newest first: (:frame FRAME :project PROJECT :buffer FILE'S
+:window WINDOW :was BUFFER :start START :point POINT :at POINT :depth
+DEPTH): WINDOW's own BUFFER, START and POINT, the file's POINT as shown
+there, the `recursion-depth' then.")
+
 (defun agent-workspace--shown-elsewhere-p (buffer-or-name _action)
   "Non-nil if BUFFER-OR-NAME, a file's buffer, is shown from a crew's app."
   (and (agent-workspace-frame-p)
@@ -418,11 +432,90 @@ The crew goes on (said, unless QUIET)."
        (agent-workspace--here)
        t))
 
+(defun agent-workspace--for-now-window (frame)
+  "FRAME's window to show a file in for now, or nil:
+the selected one if it's a plain one (not a side window, dedicated or an
+Agent UI pane), else its tallest plain one."
+  (let ((windows (seq-remove (lambda (window)
+                               (or (window-parameter window 'window-side)
+                                   (window-dedicated-p window)
+                                   (and (fboundp 'agent-ui-pane-window-p) (agent-ui-pane-window-p window))))
+                             (window-list frame 'nomini))))
+    (if (memq (frame-selected-window frame) windows)
+        (frame-selected-window frame)
+      (car (seq-sort-by #'window-total-height #'> windows)))))
+
+(defun agent-workspace--window-own (window buffer)
+  "WINDOW's own buffer, its start and point: (BUFFER START POINT), or nil.
+Showing BUFFER already (switched to by a hook of `find-file':
+persp-mode's), the one it showed before."
+  (if (not (eq (window-buffer window) buffer))
+      (list (window-buffer window) (window-start window) (window-point window))
+    (when-let* ((before (seq-find (lambda (entry) (not (eq (car entry) buffer)))
+                                  (window-prev-buffers window))))
+      (list (car before) (marker-position (nth 1 before)) (marker-position (nth 2 before))))))
+
 (defun agent-workspace--display-elsewhere (buffer _alist)
   "Show BUFFER, a file, where you came from: the app left (the crew goes on).
-A `display-buffer' action."
-  (agent-workspace-leave t)
-  (display-buffer buffer))
+Once what shows it is over, if it's still shown (see above); till then
+in a window of the app's.  A `display-buffer' action."
+  (if-let* ((window (agent-workspace--for-now-window (selected-frame))))
+      (pcase-let ((`(,was ,start ,point) (agent-workspace--window-own window buffer)))
+        (unless agent-workspace--shown-for-now
+          (run-at-time 0 nil #'agent-workspace--show-elsewhere))
+        (set-window-buffer window buffer)
+        (push (list :frame (selected-frame) :project (frame-parameter nil 'agent-workspace)
+                    :buffer buffer :window window :was was :start start :point point
+                    :at (window-point window) :depth (recursion-depth))
+              agent-workspace--shown-for-now)
+        window)
+    (agent-workspace-leave t)
+    (display-buffer buffer)))
+
+(defun agent-workspace--shown-for-now-p (entry)
+  "Non-nil if ENTRY's file is still shown in its window, for now."
+  (let ((window (plist-get entry :window)))
+    (and (window-live-p window) (eq (window-buffer window) (plist-get entry :buffer)))))
+
+(defun agent-workspace--show-elsewhere ()
+  "The files shown from an app for now, shown where you came from:
+those still shown (see above), their windows given their own buffers
+back, the app left.  Not while a command, a minibuffer or a recursive
+edit goes on: what showed them may yet put the windows back (tried again
+every half second)."
+  (when-let* ((entries agent-workspace--shown-for-now))
+    (if (or this-command (> (minibuffer-depth) 0)
+            (> (recursion-depth) (apply #'min (mapcar (lambda (entry) (plist-get entry :depth)) entries))))
+        (run-at-time 0.5 nil #'agent-workspace--show-elsewhere)
+      (setq agent-workspace--shown-for-now nil)
+      (let ((shown (seq-filter #'agent-workspace--shown-for-now-p entries))
+            (left nil))
+        ;; Each window's own buffer back, the newest first (one that showed
+        ;; two in turn: its own last): the app's windows as they were, saved
+        ;; so as it's left.
+        (dolist (entry entries)
+          (when (agent-workspace--shown-for-now-p entry)
+            (let ((window (plist-get entry :window)))
+              (plist-put entry :now (window-point window))
+              (plist-put entry :selected (eq window (frame-selected-window (window-frame window))))
+              (when (buffer-live-p (plist-get entry :was))
+                (set-window-buffer window (plist-get entry :was))
+                (set-window-start window (plist-get entry :start) t)
+                (set-window-point window (plist-get entry :point))))))
+        (dolist (entry (reverse shown))
+          (let ((frame (plist-get entry :frame)))
+            (when (and (frame-live-p frame) (not (memq frame left))
+                       (equal (frame-parameter frame 'agent-workspace) (plist-get entry :project)))
+              (agent-workspace--frame-back frame)
+              (push frame left))
+            (when (and (memq frame left) (frame-live-p frame))
+              (with-selected-frame frame
+                (when-let* ((window (display-buffer (plist-get entry :buffer))))
+                  ;; Moved there (a link's line): there now too.
+                  (unless (eql (plist-get entry :now) (plist-get entry :at))
+                    (set-window-point window (plist-get entry :now)))
+                  (when (plist-get entry :selected)
+                    (select-window window)))))))))))
 
 (defconst agent-workspace--display-rule
   '(agent-workspace--shown-elsewhere-p (agent-workspace--display-elsewhere))

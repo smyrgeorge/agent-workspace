@@ -29,7 +29,8 @@ work beside them, and the room under the stage.
 - When you leave with `q`, the crew goes on. Its lanes show [under treemacs](#the-crew-under-treemacs) while treemacs
   shows the project, and the mode line shows what needs you. A click there brings you back.
 - A file opened from the app (from an agent's reply, a branch's changes) goes where you came from: the app is left,
-  and the crew goes on.
+  and the crew goes on. A file shown only for a moment (a preview, anything that puts your windows back after it)
+  leaves the app as it was.
 - `Q`, or killing the crew's workspace, closes the crew at once, without asking. Every agent exits, and the app's
   windows, buffers and workspace go. Its worktrees stay, and so does the saved crew.
 

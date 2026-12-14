@@ -854,17 +854,28 @@ closes it: its agents exit, its buffers go, your windows back."
     (should (string-prefix-p "not a git repository" (cadr said)))))
 
 (ert-deftest agent-workspace-app/a-file-shown-elsewhere ()
-  "A file shown from the app (an agent's reply): where you came from, the app
-left, the crew going on."
+  "A file shown from the app (an agent's reply): where you came from once
+the command showing it is over, the app left, the crew going on.  Shown
+for a moment (a window excursion): the app stays, your windows kept for
+q (doom-pbk.216)."
   (agent-workspace-test-app "elsewhere"
     (agent-workspace-test-app--crew '("ada" "builder"))
     (switch-to-buffer (get-buffer-create "mine"))
     (agent-workspace-open t)
-    (let ((file (find-file-noselect (expand-file-name "README" project))))
-      (with-current-buffer (agent-workspace--issues-buffer project)
-        (pop-to-buffer file))
-      (should-not (agent-workspace-frame-p))
-      (should (get-buffer-window file))
+    (let ((file (find-file-noselect (expand-file-name "README" project)))
+          (issues (agent-workspace--issues-buffer project)))
+      (with-selected-window (get-buffer-window issues)
+        (save-window-excursion (display-buffer file)))
+      (agent-workspace-test-sleep 0.1)
+      (should (agent-workspace-frame-p))
+      (should (get-buffer-window issues))
+      (should-not (get-buffer-window file))
+      (select-window (get-buffer-window issues))
+      (pop-to-buffer file)
+      (should (agent-workspace-test-wait-for (lambda () (not (agent-workspace-frame-p)))))
+      (should (eq (window-buffer) file))
+      (should (get-buffer-window "mine"))
+      (should-not (get-buffer-window issues))
       (should (agent-workspace-agents project)))))
 
 (defvar +popup--display-buffer-alist)
@@ -2687,6 +2698,105 @@ were, its side window too (doom-pbk.159: down to one window)."
           (should (equal (persp-name (agent-workspace-test-app--current-persp)) "main"))
           (should (equal (mapcar (lambda (window) (buffer-name (window-buffer window))) (window-list nil 'nomini))
                          before)))))))
+
+(defun agent-workspace-test-app--saved-buffers (name)
+  "The buffers workspace NAME's saved windows show: their names."
+  (let ((names nil))
+    (cl-labels ((walk (state)
+                  (when (consp state)
+                    (if (eq (car state) 'buffer)
+                        (let ((buffer (cadr state)))
+                          (push (if (bufferp buffer) (buffer-name buffer) buffer) names))
+                      (walk (car state))
+                      (walk (cdr state))))))
+      (walk (persp-window-conf (persp-get-by-name name))))
+    names))
+
+(ert-deftest agent-workspace-app/a-file-shown-for-a-moment ()
+  "A file shown from the app in a window excursion (a preview, anything
+putting the windows back after): the frame still in the crew's workspace,
+showing its windows; never in the one you came from showing the crew's,
+saved as its own as you leave it (doom-pbk.216).  Shown from a minibuffer
+\(its windows put back as it ends): not before it ends."
+  (agent-workspace-test-app "moment"
+    (agent-workspace-test-app--persp
+      (agent-workspace-test-app--crew '("ada" "builder"))
+      (switch-to-buffer (get-buffer-create "mine"))
+      (agent-workspace-open)
+      (agent-workspace-test-sleep 0.1)
+      (let ((file (find-file-noselect (expand-file-name "README" project)))
+            (issues (agent-workspace--issues-buffer project)))
+        (cl-flet ((workspace () (persp-name (agent-workspace-test-app--current-persp))))
+          (with-selected-window (get-buffer-window issues)
+            (save-window-excursion (display-buffer file)))
+          (agent-workspace-test-sleep 0.1)
+          (should (equal (workspace) "crew · moment"))
+          (should (agent-workspace-frame-p))
+          (should (get-buffer-window issues))
+          (should-not (get-buffer-window file))
+          ;; Left: main shows its own windows.
+          (agent-workspace-leave t)
+          (should (equal (workspace) "main"))
+          (should (equal (mapcar (lambda (window) (buffer-name (window-buffer window))) (window-list nil 'nomini))
+                         '("mine")))
+          ;; From a minibuffer: shown in the app till it ends.
+          (agent-workspace-open)
+          (agent-workspace-test-sleep 0.1)
+          (cl-letf (((symbol-function 'minibuffer-depth) (lambda () 1)))
+            (with-selected-window (get-buffer-window issues)
+              (display-buffer file))
+            (agent-workspace-test-sleep 0.6)
+            (should (equal (workspace) "crew · moment"))
+            (should (get-buffer-window file)))
+          (should (agent-workspace-test-wait-for (lambda () (equal (workspace) "main")) 2))
+          (should (get-buffer-window file))
+          (should-not (get-buffer-window issues)))))))
+
+(ert-deftest agent-workspace-app/a-file-opened-from-the-app ()
+  "A file opened from an agent's pane (a link in its reply: `find-file',
+then its line): in the workspace you came from once the command is over,
+selected, at that line; the app left, the crew going on, its windows as
+they were when you come back.  Shown, not selected (`display-buffer'):
+there too, the cursor where it was (doom-pbk.216)."
+  (agent-workspace-test-app "opened"
+    (agent-workspace-test-app--persp
+      (pcase-let ((`(,ada) (agent-workspace-test-app--crew '("ada" "builder"))))
+        (with-temp-file (expand-file-name "notes" project)
+          (dotimes (i 50) (insert (format "line %d\n" (1+ i)))))
+        (switch-to-buffer (get-buffer-create "mine"))
+        (agent-workspace-open)
+        ;; Its layout as its workspace is shown (a timer) done.
+        (agent-workspace-test-sleep 0.1)
+        (let ((notes (expand-file-name "notes" project))
+              (session (agent-workspace-agent-buffer ada)))
+          (cl-flet ((workspace () (persp-name (agent-workspace-test-app--current-persp))))
+            (select-window (get-buffer-window session))
+            (find-file notes)
+            (goto-char (point-min))
+            (forward-line 29)
+            (should (agent-workspace-test-wait-for (lambda () (equal (workspace) "main"))))
+            (should-not (agent-workspace-frame-p))
+            (should (eq (window-buffer) (get-file-buffer notes)))
+            (should (= (with-current-buffer (window-buffer) (line-number-at-pos (window-point))) 30))
+            (should (eq (agent-workspace-agent-state ada) 'desk))
+            ;; The crew's windows saved as they were as it was left: ada's
+            ;; session in her pane (persp-mode had switched it to the file
+            ;; as it was found).
+            (let ((saved (agent-workspace-test-app--saved-buffers "crew · opened")))
+              (should (member (buffer-name session) saved))
+              (should-not (member "notes" saved)))
+            ;; Back in the app: ada's pane shows her session, not the file.
+            (agent-workspace-open)
+            (agent-workspace-test-sleep 0.1)
+            (should (get-buffer-window session))
+            (should-not (get-buffer-window (get-file-buffer notes)))
+            ;; Shown, not selected.
+            (let ((readme (find-file-noselect (expand-file-name "README" project))))
+              (with-selected-window (get-buffer-window session)
+                (display-buffer readme))
+              (should (agent-workspace-test-wait-for (lambda () (equal (workspace) "main"))))
+              (should (get-buffer-window readme))
+              (should-not (eq (window-buffer) readme)))))))))
 
 (ert-deftest agent-workspace-app/two-crews-of-one-folder-name ()
   "Two projects named web (a/web, b/web), a crew each: each its own
