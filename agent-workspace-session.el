@@ -73,7 +73,8 @@
     (qwen-code :config agent-shell-qwen-make-agent-config
                :modes ("plan" "default" "auto-edit" "auto" "yolo")
                :rules agent-workspace--qwen-code-rules
-               :subagent-meta (parentToolCallId))
+               :subagent-meta (parentToolCallId)
+               :question-permission answers)
     (copilot :config agent-shell-github-make-copilot-config
              :modes ("https://agentclientprotocol.com/protocol/session-modes#agent"
                      "https://agentclientprotocol.com/protocol/session-modes#plan"
@@ -111,6 +112,9 @@ how its session starts and what its adapter does.  A role says which
                 sub-agent's tool call it is of
 :command-regexp what its commands' command lines hold (none: a shell
                 running a command, zsh -lc ...)
+:question-permission  its questions asked as permission requests (the
+                questions its tool call's input), answered with the
+                field of the response this names
 
 None of its keys but :config needed: one it lacks, nothing done for it."
   :type '(alist :key-type symbol :value-type plist)

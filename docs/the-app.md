@@ -373,6 +373,9 @@ the room, on its agent's bar and on its pane's header line.
   one answer to pick, has its options. A button picks it and submits the form, as its own Submit does.
 - Such a question with a free answer (its "Other") takes your own words too: type them at `A`'s prompt, or call
   `agent-workspace-hand-answer-text` ([Lisp](lisp.md#raised-hands)).
+- A question asked as a permission (Qwen Code's ask_user_question), one question, has its options and takes your own
+  words, sent as its answer. agent-shell's own Submit sends none. Other kinds' questions: [What holds, kind by
+  kind](roles.md#what-holds-kind-by-kind).
 - Anything else (several questions, a field to fill) has "Go to it", which opens the agent's pane at the question: its
   view, with the cursor on it.
 - When you answer from the room, it says what you picked: "→ Allow (you)".

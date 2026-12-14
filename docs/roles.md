@@ -167,16 +167,16 @@ making its agent-shell config, and what its adapter does (its ACP server's own w
 Most of a crew is the same on every kind: the room, loops, issues handed on, branches and merges, raised hands for
 permissions, the activity, the issue list. These differ:
 
-| Kind | `deny` | Waiting on its commands | A turn it starts itself ends | Sub-agents told apart |
-|---|---|---|---|---|
-| `claude-code` | Held: its options | Yes | At its model's result | Yes |
-| `codex` | Asked: starts in `read-only` | Yes | Once quiet | No |
-| `gemini-cli` | Asked: starts in `default` | Yes | (none) | No |
-| `opencode` | Held: its config | Yes | Once quiet | No |
-| `qwen-code` | Held: its flags | Yes | Once quiet | Yes |
-| `copilot` | Held: its flags | Yes | Once quiet | No |
-| `goose` | Asked: starts in `approve` | Yes | (none) | No |
-| `cursor` | Asked: starts in `agent` | Yes | (none) | No |
+| Kind | `deny` | Waiting on its commands | A turn it starts itself ends | Sub-agents told apart | Its questions |
+|---|---|---|---|---|---|
+| `claude-code` | Held: its options | Yes | At its model's result | Yes | A raised hand (its form) |
+| `codex` | Asked: starts in `read-only` | Yes | Once quiet | No | A raised hand with agent-shell's forms on, else answered empty |
+| `gemini-cli` | Asked: starts in `default` | Yes | (none) | No | In its answer's text |
+| `opencode` | Held: its config | Yes | Once quiet | No | A raised hand with agent-shell's forms on, else in its answer's text |
+| `qwen-code` | Held: its flags | Yes | Once quiet | Yes | A raised hand (asked as a permission) |
+| `copilot` | Held: its flags | Yes | Once quiet | No | A raised hand with agent-shell's forms on (its 1.0.115 on) |
+| `goose` | Asked: starts in `approve` | Yes | (none) | No | Its MCP servers', with agent-shell's forms on |
+| `cursor` | Asked: starts in `agent` | Yes | (none) | No | A raised hand (a permission, its answers the buttons) |
 
 - **`deny` held** means the agent itself refuses it, in any mode: Claude Code's `disallowedTools`, Qwen Code's
   `--exclude-tools` (its syntax is Claude Code's), Copilot's `--deny-tool` (`shell(git push:*)`, `write`), OpenCode's
@@ -201,13 +201,19 @@ permissions, the activity, the issue list. These differ:
 - **Sub-agents** are told apart where its adapter says which tool calls are a sub-agent's (`:subagent-meta`: Claude
   Code's `parentToolUseId`, Qwen Code's `parentToolCallId`). Another's sub-agents' work, if it comes after its turn,
   is taken for a turn of its own.
+- **Questions** raise its hand, answered from the room and Telegram, when they come as agent-shell's form (an
+  elicitation: Claude Code's AskUserQuestion), as Qwen Code's ask_user_question (a permission request whose answers
+  the agent workspace sends: `:question-permission`), or as permission buttons (Cursor's). Codex's, OpenCode's,
+  Copilot's and Goose's forms come only once agent-shell's forms are on
+  (`agent-shell-elicitation--experimental-feature-enabled`); without them, Codex's are answered empty and OpenCode's
+  asked in its answer's text. Gemini CLI asks in its answer's text: no hand.
 - **Its `model` and `mode` are its kind's.** Claude Code's are checked against its names and modes (an unknown mode
   an error), and its agents start in `agent-workspace-permission-mode` (`auto`). Another's are checked against its
   `:modes` (a warning: they change with its adapter), and its agents start in its own default mode. No other kind's
   models are listed: they come from your account. Copilot's modes are URLs, shown by their last part (`plan`).
 
 `agent-workspace-kinds`' keys for a kind you add, or to change one: `:models`, `:modes`, `:mode`, `:rules`,
-`:asking-mode`, `:turn-end-meta`, `:subagent-meta`, `:command-regexp`
+`:asking-mode`, `:turn-end-meta`, `:subagent-meta`, `:command-regexp`, `:question-permission`
 ([Options](customization.md)). A kind with `:claude-code` has Claude Code's for those it doesn't give.
 
 ## Crews

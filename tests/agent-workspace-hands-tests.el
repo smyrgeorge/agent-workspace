@@ -296,6 +296,14 @@ too: each wraps under the room's text column, never at column 0
                      (plist-get (plist-get entry :result) :action))
            collect (plist-get entry :result)))
 
+(defun agent-workspace-test-hands--permission-results (name)
+  "What the agent NAME's agent got for its permission requests: each
+one's result, (:outcome OUTCOME ...), in order."
+  (cl-loop for entry in (agent-workspace-test-json-lines agent-workspace-test-hands--log)
+           when (and (equal (plist-get entry :agent) name) (null (plist-get entry :method))
+                     (plist-get (plist-get entry :result) :outcome))
+           collect (plist-get entry :result)))
+
 (defmacro agent-workspace-test-hands--asking (name &rest body)
   "BODY as `agent-workspace-test-hands' NAME's, agent-shell's forms on."
   (declare (indent 1))
@@ -406,6 +414,45 @@ raised, its options there; answered from the room, it works, then goes on
     (should (equal (agent-workspace-test-hands--answers "sam")
                    '((:action "accept" :content (:question_0 "Restore")))))
     (should (agent-workspace-test-hands--wait (lambda () (memq (agent-workspace-agent-state sam) '(done desk)))))))
+
+;; ====== QUESTIONS ASKED AS A PERMISSION ======
+
+(ert-deftest agent-workspace-hands/a-question-asked-as-a-permission ()
+  "A kind asking its questions as a permission request (its
+:question-permission: Qwen Code's, the stand-in as it): its hand raised
+for a question, its options the question's; one picked, Submit pressed
+with it in the response's answers, said in the room.  Your own words too.
+Another kind's tool call with questions isn't one."
+  (let ((agent-workspace-kinds (cons (append (assq 'mock agent-workspace-kinds) '(:question-permission answers))
+                                     (cons '(mock-plain :config agent-shell-mock-agent-make-agent-config)
+                                           agent-workspace-kinds))))
+    (agent-workspace-test-hands "permission-question"
+      (agent-workspace-send ada "question permission" :submit t)
+      (should (agent-workspace-test-hands--wait (lambda () (eq (agent-workspace-agent-state ada) 'hand))))
+      (should (eq (plist-get (agent-workspace-agent-ask ada) :kind) 'question))
+      (should (equal (agent-workspace-state-text ada) "asks: Restore or rebuild?"))
+      (should (equal (mapcar #'car (agent-workspace-hand-options ada)) '("Restore" "Rebuild")))
+      (should (agent-workspace-hand-takes-text-p ada))
+      (agent-workspace-hand-answer ada "Rebuild")
+      (should (agent-workspace-test-hands--wait (lambda () (agent-workspace-test-hands--permission-results "ada"))))
+      (let ((result (car (agent-workspace-test-hands--permission-results "ada"))))
+        (should (equal (plist-get result :outcome) '(:outcome "selected" :optionId "proceed_once")))
+        (should (equal (plist-get result :answers) '(:0 "Rebuild"))))
+      (should (agent-workspace-test-hands--wait (lambda () (string-search "→ Rebuild (you)" (agent-workspace-test-hands--feed project)))))
+      (should (agent-workspace-test-hands--wait (lambda () (memq (agent-workspace-agent-state ada) '(done desk)))))
+      ;; Your own words.
+      (agent-workspace-send ada "question permission" :submit t)
+      (should (agent-workspace-test-hands--wait (lambda () (eq (agent-workspace-agent-state ada) 'hand))))
+      (agent-workspace-hand-answer-text ada "Neither: rebase it first")
+      (should (agent-workspace-test-hands--wait
+               (lambda () (= (length (agent-workspace-test-hands--permission-results "ada")) 2))))
+      (should (equal (plist-get (cadr (agent-workspace-test-hands--permission-results "ada")) :answers)
+                     '(:0 "Neither: rebase it first")))
+      (should (agent-workspace-test-hands--wait (lambda () (memq (agent-workspace-agent-state ada) '(done desk)))))
+      ;; A kind that doesn't ask so: its tool call's questions aren't a question.
+      (should-not (agent-workspace--permission-questions
+                   (agent-workspace--make-agent :name "x" :kind 'mock-plain)
+                   '((:raw-input . ((questions . [((question . "Restore?"))])))))))))
 
 ;; ====== IN A TURN IT STARTS BY ITSELF ======
 

@@ -841,6 +841,20 @@ is still waiting on AGENT's canvas, unanswered."
        (member (cons (plist-get ask :canvas) (plist-get ask :id))
                (agent-ui-waiting (agent-workspace-agent-buffer agent)))))
 
+(defun agent-workspace--permission-questions (agent tool-call)
+  "The questions AGENT asks as a permission, TOOL-CALL's, or nil.
+Where its kind asks so (its :question-permission in
+`agent-workspace-kinds': Qwen Code's ask_user_question), the questions
+of its tool call's input, as Claude Code's AskUserQuestion has them:
+a list of alists, each as
+
+  ((question . \"Restore or rebuild?\") (header . \"Next\")
+   (options . [((label . \"Restore\")) ((label . \"Rebuild\"))]))"
+  (when-let* (((agent-workspace--kind-get (agent-workspace-agent-kind agent) :question-permission))
+              (questions (alist-get 'questions (alist-get :raw-input tool-call)))
+              ((and (sequencep questions) (not (stringp questions)) (> (length questions) 0))))
+    (append questions nil)))
+
 (defun agent-workspace--session-question (agent)
   "AGENT's raised hand's question in its session, if it still waits.
 
@@ -935,10 +949,18 @@ AGENT's session emitted EVENT (agent-shell's: an alist with :event and
        (agent-workspace--self-turn-asked agent)
        (let ((tool-call (alist-get :tool-call data)))
          (agent-workspace--raise-hand
-          agent (list :kind 'permission
-                      :title (alist-get :title tool-call)
-                      :tool-kind (alist-get :kind tool-call)
-                      :request-id (alist-get :request-id data)))))
+          agent (if-let* ((questions (agent-workspace--permission-questions agent tool-call)))
+                    ;; Questions asked as a permission (Qwen Code's): a question.
+                    (list :kind 'question
+                          :title (if (cdr questions)
+                                     (format "%d questions" (length questions))
+                                   (alist-get 'question (car questions)))
+                          :questions questions
+                          :request-id (alist-get :request-id data))
+                  (list :kind 'permission
+                        :title (alist-get :title tool-call)
+                        :tool-kind (alist-get :kind tool-call)
+                        :request-id (alist-get :request-id data))))))
       ('elicitation-request
        (agent-workspace--self-turn-asked agent)
        (agent-workspace--raise-hand

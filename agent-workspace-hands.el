@@ -172,6 +172,69 @@ alone the answer)."
                                         (list (list (alist-get :custom-key field)))))))))
             (alist-get :options field))))
 
+;; ====== QUESTIONS ASKED AS A PERMISSION ======
+;; Qwen Code's ask_user_question: a permission request (Submit, Cancel), its
+;; questions its tool call's input (core.el's
+;; `agent-workspace--permission-questions'), their answers in a field of
+;; the response its kind names (its :question-permission: answers, by
+;; question index). agent-shell sends none: its Submit is pressed with that
+;; field added to acp's response. One question is answered here: its
+;; option, or your own words.
+
+(defun agent-workspace--permission-question (agent)
+  "AGENT's raised hand's one question asked as a permission, or nil.
+\(QUESTION . FIELD): QUESTION its alist, FIELD the response's field its
+answer goes in (its kind's :question-permission).  nil if its hand isn't
+raised for one, or for several."
+  (when-let* (((eq (agent-workspace-agent-state agent) 'hand))
+              (questions (plist-get (agent-workspace-agent-ask agent) :questions))
+              ((null (cdr questions)))
+              (field (agent-workspace--kind-get (agent-workspace-agent-kind agent) :question-permission)))
+    (cons (car questions) field)))
+
+(defun agent-workspace--permission-question-answer (agent answer)
+  "AGENT's question asked as a permission answered with ANSWER, a string.
+Its Submit (its permission's first button, but one labelled Submit)
+pressed, as in its session, with ANSWER in the response's field
+\(`agent-workspace--permission-question'): {\"answers\": {\"0\": ANSWER}}.
+A user error, nothing answered, if it no longer asks."
+  (let* ((name (agent-workspace-agent-name agent))
+         (field (cdr (or (agent-workspace--permission-question agent)
+                         (user-error "%s no longer asks that: nothing answered" name))))
+         (buffer (agent-workspace-agent-buffer agent))
+         (buttons (and (buffer-live-p buffer) (agent-ui-permission-buttons buffer)))
+         (submit (car (or (seq-find (lambda (button) (string-prefix-p "Submit" (car button))) buttons)
+                          (car buttons))))
+         (make (symbol-function 'acp-make-session-request-permission-response)))
+    (unless submit
+      (user-error "%s no longer asks that: nothing answered" name))
+    (cl-letf (((symbol-function 'acp-make-session-request-permission-response)
+               (lambda (&rest args)
+                 (let ((response (apply make args)))
+                   (setf (alist-get field (alist-get :result response))
+                         (list (cons (intern "0") answer)))
+                   response))))
+      (agent-ui-press-permission buffer submit))))
+
+(defun agent-workspace--permission-question-options (agent)
+  "AGENT's question asked as a permission, if it picks one: its options.
+\((LABEL . PRESS)...), PRESS answering with LABEL; nil for a question
+with no options, or several picked (multiSelect)."
+  (when-let* ((question (car (agent-workspace--permission-question agent)))
+              ((not (eq (alist-get 'multiSelect question) t)))
+              (options (append (alist-get 'options question) nil)))
+    (mapcar (lambda (option)
+              (let ((label (format "%s" (alist-get 'label option))))
+                (cons label (lambda () (agent-workspace--permission-question-answer agent label)))))
+            options)))
+
+(defun agent-workspace-hand-takes-text-p (agent)
+  "Non-nil if AGENT's raised hand takes your own words as its answer.
+Its question in its session with a free answer, or its one question
+asked as a permission."
+  (or (agent-workspace--session-text-values agent "")
+      (agent-workspace--permission-question agent)))
+
 ;; ====== A HAND'S OPTIONS ======
 
 (defun agent-workspace--canvas-choice (agent)
@@ -217,6 +280,8 @@ nil if its hand isn't raised."
                    (plist-get element :options))))
        ;; A question in its session, one single select: its options.
        (agent-workspace--session-options agent)
+       ;; A question asked as a permission (Qwen Code's): its options.
+       (agent-workspace--permission-question-options agent)
        ;; Anything else: go to it.
        (list (cons "Go to it" (lambda () (agent-workspace--go-to-hand agent))))))))
 
@@ -267,7 +332,8 @@ else a user error, nothing answered."
 Answer AGENT's raised hand's question in its session (agent-shell's form:
 Claude Code's AskUserQuestion's) with TEXT, as its free answer (its
 \"Other\"), submitted: said in its room.  It takes one: one question
-with a free answer, or a text field alone.  A user error, nothing
+with a free answer, a text field alone, or one question asked as a
+permission (Qwen Code's).  A user error, nothing
 answered, if it doesn't (a permission, a question on its canvas, several
 questions, a select with no free answer), if TEXT is blank, or with
 KEY, if it's no longer the hand KEY names (`agent-workspace--ask-key').
@@ -282,12 +348,14 @@ KEY, if it's no longer the hand KEY names (`agent-workspace--ask-key').
       (user-error "%s no longer asks that: nothing answered" name))
     (when (string-empty-p text)
       (user-error "No answer for %s: the text is empty" name))
-    (agent-workspace--session-answer
-     agent (or (agent-workspace--session-text-values agent text)
-               (user-error "%s asks nothing a text answers (%s): nothing answered"
-                           name (if (eq (agent-workspace-agent-state agent) 'hand)
-                                    (agent-workspace-state-text agent)
-                                  "no hand raised"))))
+    (if (agent-workspace--permission-question agent)
+        (agent-workspace--permission-question-answer agent text)
+      (agent-workspace--session-answer
+       agent (or (agent-workspace--session-text-values agent text)
+                 (user-error "%s asks nothing a text answers (%s): nothing answered"
+                             name (if (eq (agent-workspace-agent-state agent) 'hand)
+                                      (agent-workspace-state-text agent)
+                                    "no hand raised")))))
     (agent-workspace--room-answered
      agent ask (if (string-search "\n" text) (concat (car (split-string text "\n")) " …") text))))
 
@@ -371,7 +439,7 @@ answered, said."
     (unless (eq (agent-workspace-agent-state agent) 'hand)
       (user-error "No hand raised"))
     (let* ((options (agent-workspace-hand-options agent))
-           (free (and (agent-workspace--session-text-values agent "") t))
+           (free (and (agent-workspace-hand-takes-text-p agent) t))
            ;; The hand asked: one asked meanwhile (output read as the prompt
            ;; waits) isn't answered with what you picked for this one.
            (key (agent-workspace--ask-key (agent-workspace-agent-ask agent)))

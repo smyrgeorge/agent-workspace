@@ -15,6 +15,10 @@
 ;;   "permission"  asks to run a tool (a permission request), runs it once
 ;;                 answered, ends its turn
 ;;   "Look into"   (at its start) the same: asks to run npm install
+;;   "question permission"  (at its start) asks a question as a permission
+;;                 request, as Qwen Code's ask_user_question does (its
+;;                 tool call's input the questions; Submit, Cancel), answered
+;;                 (the answers in the response's answers), ends its turn
 ;;   "ask"         (at its start) asks a question in its session, as Claude
 ;;                 Code's AskUserQuestion does through claude-agent-acp (its
 ;;                 tool call, then a form: one select, Restore or Rebuild, and
@@ -201,6 +205,17 @@ batch (the stand-in would exit)."
       (setq mock-acp--holding id))
      ((string-match-p "\\`ask two" text) (mock-acp--ask session id 2))
      ((string-match-p "\\`ask" text) (mock-acp--ask session id 1))
+     ((string-match-p "\\`question permission" text)
+      (let ((ours (cl-incf mock-acp--next-id))
+            (tool-call `(:toolCallId "t1" :title "Restore or rebuild?" :kind "other" :status "pending"
+                         :rawInput (:questions ,(vconcat (mock-acp--questions 1))))))
+        (mock-acp--update session (append '(:sessionUpdate "tool_call") tool-call))
+        (setq mock-acp--asking (cons ours id))
+        (mock-acp--send
+         `(:jsonrpc "2.0" :id ,ours :method "session/request_permission"
+           :params (:sessionId ,session :toolCall ,tool-call
+                    :options [(:optionId "proceed_once" :name "Submit" :kind "allow_once")
+                              (:optionId "cancel" :name "Cancel" :kind "reject_once")])))))
      ((or (string-match-p "permission" text) (string-match-p "\\`Look into" text))
       (mock-acp--update session '(:sessionUpdate "tool_call" :toolCallId "t1"
                                   :title "npm install" :kind "execute" :status "pending"))
