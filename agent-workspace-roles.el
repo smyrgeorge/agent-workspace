@@ -134,17 +134,36 @@ elsewhere).")
 (declare-function agent-workspace-crew-spec-problems "agent-workspace-crews")
 (declare-function agent-workspace-crew-specs "agent-workspace-crews")
 
+;; stage.el's, loaded after.
+(declare-function agent-workspace--headers-stale "agent-workspace-stage")
+
 (defvar agent-workspace--roles-cache (make-hash-table :test #'equal)
-  "A project's roles, as last read: project to (STAMP (ROLES . PROBLEMS)
-LEFT-OUT), STAMP the role files and their modification times.")
+  "A project's roles, as last read.
+
+A project's roles, as last read: project to (STAMP (ROLES . PROBLEMS)
+LEFT-OUT CHECKED), STAMP the role files and their modification times,
+CHECKED when they were last checked (`float-time').")
 
 (defvar agent-workspace--roles-checked nil
-  "Bound to a table while lines are drawn.
+  "Non-nil while lines are drawn: role files checked once a second at most.
 
-Bound to a table while lines are drawn (`agent-workspace--redraw-lines',
-each tick of a turn's time): the projects whose role files were checked
-then, not checked again (each role asked lists their folders and reads
-every file's time, most of a tick's time).")
+Non-nil while lines are drawn (a tick's bars, the minimap): a project's
+role files checked less than `agent-workspace--roles-fresh' seconds ago
+aren't checked again.  Each role asked lists their folders and reads
+every file's time: a line asks several, its agent's glyph, its state's,
+its words.
+
+`later' while redisplay makes a line (`agent-workspace--pane-header'):
+no file read there, the roles last read used, and checked from a timer
+if they're older (`agent-workspace--roles-check-later').")
+
+(defconst agent-workspace--roles-fresh 1.0
+  "Seconds a project's role files, once checked, aren't checked again.
+While lines are drawn: `agent-workspace--roles-checked'.")
+
+(defvar agent-workspace--roles-timers (make-hash-table :test #'equal)
+  "Projects whose role files a timer checks: project to its timer.
+\(`agent-workspace--roles-check-later').")
 
 ;; ====== A ROLE FILE ======
 
@@ -500,17 +519,35 @@ same name before it): ((ORIGIN . FILE)...)."
 \(ROLES . PROBLEMS), ROLES an alist of a name and its role, in order (the
 starters first), each role's :origin where its file is (starter, project,
 local), its :replaces the origin of the one of its name it replaced.  New
-problems are shown as warnings.  Checked once while
-`agent-workspace--roles-checked' is bound."
+problems are shown as warnings.  While lines are drawn, checked once a
+second at most, and never in redisplay (`agent-workspace--roles-checked')."
+  (let ((cached (and agent-workspace--roles-checked
+                     (gethash (or project "") agent-workspace--roles-cache))))
+    (cond ((not cached) (agent-workspace--roles-check project))
+          ((< (- (float-time) (nth 3 cached)) agent-workspace--roles-fresh) (cadr cached))
+          ((eq agent-workspace--roles-checked 'later)
+           (agent-workspace--roles-check-later project)
+           (cadr cached))
+          (t (agent-workspace--roles-check project)))))
+
+(defun agent-workspace--roles-check-later (project)
+  "PROJECT's role files checked by a timer, outside redisplay.
+If its roles changed, the header lines are made again: they were made
+from those read before."
+  (let ((key (or project "")))
+    (unless (gethash key agent-workspace--roles-timers)
+      (puthash key (run-at-time 0 nil #'agent-workspace--roles-checked-later project)
+               agent-workspace--roles-timers))))
+
+(defun agent-workspace--roles-checked-later (project)
+  "PROJECT's role files checked (`agent-workspace--roles-check-later').
+Unless its roles were forgotten since: a test's cache gone."
   (let* ((key (or project ""))
-         (cached (and agent-workspace--roles-checked
-                      (gethash key agent-workspace--roles-checked)
-                      (gethash key agent-workspace--roles-cache))))
-    (if cached
-        (cadr cached)
-      (prog1 (agent-workspace--roles-check project)
-        (when agent-workspace--roles-checked
-          (puthash key t agent-workspace--roles-checked))))))
+         (cached (gethash key agent-workspace--roles-cache)))
+    (remhash key agent-workspace--roles-timers)
+    (when (and cached (not (eq (agent-workspace--roles-check project) (cadr cached))))
+      (agent-workspace--headers-stale)
+      (force-mode-line-update t))))
 
 (defun agent-workspace--roles-check (project)
   "PROJECT's roles and their problems (`agent-workspace--roles-read').
@@ -523,8 +560,9 @@ files checked: read again if one changed."
                         files))
          (key (or project ""))
          (cached (gethash key agent-workspace--roles-cache)))
-    (if (equal (car cached) stamp)
-        (cadr cached)
+    (if (and cached (equal (car cached) stamp))
+        (progn (setf (nth 3 cached) (float-time))
+               (cadr cached))
       (let (roles problems left-out)
         (dolist (file files)
           (pcase-let ((`(,role . ,found) (agent-workspace-role-read (cdr file))))
@@ -547,7 +585,7 @@ files checked: read again if one changed."
             (unless (member problem (cdr (cadr cached)))
               (display-warning 'agent-workspace (cadr problem) (car problem)))))
         (let ((value (cons roles problems)))
-          (puthash key (list stamp value (nreverse left-out)) agent-workspace--roles-cache)
+          (puthash key (list stamp value (nreverse left-out) (float-time)) agent-workspace--roles-cache)
           value)))))
 
 (defun agent-workspace-roles (&optional project)

@@ -803,12 +803,15 @@ comes back."
           (force-mode-line-update t)))))))
 
 (defun agent-workspace--redraw (app)
-  "APP's bars, issue list and header lines drawn again (nothing laid out)."
+  "APP's bars, issue list and header lines drawn again (nothing laid out).
+Its role files checked once a second at most
+\(`agent-workspace--roles-checked')."
   (agent-workspace--headers-stale)
   (when (agent-workspace--shown-p app)
-    (dolist (window (window-list (agent-workspace--app-frame app) 'nomini))
-      (when (buffer-local-value 'agent-workspace--bar-of (window-buffer window))
-        (agent-workspace--bar-draw window)))
+    (let ((agent-workspace--roles-checked (or agent-workspace--roles-checked t)))
+      (dolist (window (window-list (agent-workspace--app-frame app) 'nomini))
+        (when (buffer-local-value 'agent-workspace--bar-of (window-buffer window))
+          (agent-workspace--bar-draw window))))
     (agent-workspace--issues-redraw (agent-workspace--app-project app))
     (force-mode-line-update t)))
 
@@ -816,11 +819,11 @@ comes back."
   "APP's agents' lines drawn again:
 its bars, and its panes' header lines (their own windows' only): a
 turn's time, its context's usage.  Not the issue list, nor any other
-mode line.  Its role files checked once for them all
+mode line.  Its role files checked once a second at most
 \(`agent-workspace--roles-checked')."
   (agent-workspace--headers-stale)
   (when (agent-workspace--shown-p app)
-    (let ((agent-workspace--roles-checked (or agent-workspace--roles-checked (make-hash-table :test #'equal))))
+    (let ((agent-workspace--roles-checked (or agent-workspace--roles-checked t)))
       (dolist (window (window-list (agent-workspace--app-frame app) 'nomini))
         (let ((buffer (window-buffer window)))
           (cond ((buffer-local-value 'agent-workspace--bar-of buffer)

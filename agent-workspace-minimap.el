@@ -69,6 +69,7 @@
 (declare-function agent-workspace-main-branch "agent-workspace-worktree")
 (declare-function agent-workspace-review "agent-workspace-worktree")
 (defvar agent-workspace-activity-minutes)
+(defvar agent-workspace--roles-checked)
 
 (declare-function agent-ui-even-glyphs "agent-ui-core")
 (declare-function agent-ui-blend "agent-ui-core")
@@ -607,18 +608,20 @@ its lines, every lane's (`agent-workspace--minimap-parts')."
 (defun agent-workspace--minimap-draw (project)
   "PROJECT's minimap drawn again, if it's shown (`agent-workspace--lanes-draw':
 padded, the cursor on its lane); drawn again at the next minute while a
-lane has something."
+lane has something.  Its role files checked once a second at most
+\(`agent-workspace--roles-checked')."
   (agent-workspace--minimap-cancel project)
   (when-let* ((window (agent-workspace--minimap-window project)))
-    (with-current-buffer (window-buffer window)
-      (agent-workspace--in-drawing-frame
-        (set-window-point window (agent-workspace--lanes-draw window project))
-        (set-window-start window (point-min) t)))
-    ;; As tall as its lines: an agent come or gone. The app's own change, not
-    ;; a border dragged; while it's being laid out (its sizes not taken yet),
-    ;; placing it did it.
-    (agent-workspace--resize-own (window-frame window)
-                                 (lambda () (agent-workspace--minimap-size window project)))
+    (let ((agent-workspace--roles-checked (or agent-workspace--roles-checked t)))
+      (with-current-buffer (window-buffer window)
+        (agent-workspace--in-drawing-frame
+          (set-window-point window (agent-workspace--lanes-draw window project))
+          (set-window-start window (point-min) t)))
+      ;; As tall as its lines: an agent come or gone. The app's own change, not
+      ;; a border dragged; while it's being laid out (its sizes not taken yet),
+      ;; placing it did it.
+      (agent-workspace--resize-own (window-frame window)
+                                   (lambda () (agent-workspace--minimap-size window project))))
     (when (agent-workspace--minimap-busy-p project)
       (agent-workspace--minimap-later project (- 60.5 (mod (float-time) 60))))))
 

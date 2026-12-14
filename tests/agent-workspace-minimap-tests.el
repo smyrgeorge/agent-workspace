@@ -612,6 +612,28 @@ dots; not while the app is left; no redraw waiting once it's closed."
         (agent-workspace--close-app project)
         (should-not (gethash project agent-workspace--minimap-timers))))))
 
+(ert-deftest agent-workspace-minimap/role-files-checked-once-a-second ()
+  "A draw checks the role files once, however many glyphs and words its
+lanes take from roles; another within the second, not at all (doom-t52e:
+each of them listed the role folders and read every file's time)."
+  (agent-workspace-test-minimap "roles-once"
+    (let ((ada (agent-workspace-create :role "builder" :name "ada"))
+          (kim (agent-workspace-create :role "reviewer" :name "kim"))
+          (checked 0))
+      (agent-workspace-open t)
+      (setf (agent-workspace-agent-state ada) 'working
+            (agent-workspace-agent-state kim) 'nap)
+      ;; Read a while ago.
+      (maphash (lambda (_ entry) (setf (nth 3 entry) (- (float-time) 5))) agent-workspace--roles-cache)
+      (cl-letf* ((role-files (symbol-function 'agent-workspace--role-files))
+                 ((symbol-function 'agent-workspace--role-files)
+                  (lambda (&rest args) (cl-incf checked) (apply role-files args))))
+        (agent-workspace--minimap-draw project)
+        (should (= checked 1))
+        (agent-workspace--minimap-draw project)
+        (should (= checked 1)))
+      (should (string-search "☾  napping: nothing to" (agent-workspace-test-minimap--text project))))))
+
 (ert-deftest agent-workspace-minimap/a-quiet-agent-s-line ()
   "Every agent on a line of its own, the quiet ones too: n/p reach each,
 RET selects its agent, o says it's in no file yet (its agent, not \"No

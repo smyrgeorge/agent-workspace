@@ -59,6 +59,7 @@
 (declare-function agent-ui-canvas-session "agent-ui-agent")
 (declare-function agent-ui-canvas-shows-p "agent-ui-canvas")
 (defvar agent-workspace-line-map)
+(defvar agent-workspace--roles-checked)
 
 (declare-function agent-ui-canvas-buffer-name "agent-ui-canvas")
 (declare-function agent-ui-pane-attach-window "agent-ui-pane")
@@ -209,13 +210,15 @@ once until the headers go stale (`agent-workspace--headers')."
 
 (defun agent-workspace--pane-header ()
   "The open pane's header line: its agent's line (in its window's width).
-Kept until something changes (`agent-workspace--headers')."
+Kept until something changes (`agent-workspace--headers').  Made in
+redisplay: its role files not read there (`agent-workspace--roles-checked')."
   (when-let* ((agent (or (agent-workspace-buffer-agent) (window-parameter nil 'agent-workspace-pane))))
     (agent-workspace--header-kept 'pane agent
-      (agent-workspace--percent-escaped
-       (agent-workspace--clickable
-        (agent-workspace-line agent (window-total-width) t nil nil)
-        agent-workspace-line-map t)))))
+      (let ((agent-workspace--roles-checked 'later))
+        (agent-workspace--percent-escaped
+         (agent-workspace--clickable
+          (agent-workspace-line agent (window-total-width) t nil nil)
+          agent-workspace-line-map t))))))
 
 ;; ====== THE STACK ======
 

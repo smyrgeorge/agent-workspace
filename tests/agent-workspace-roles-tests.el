@@ -495,6 +495,71 @@ name; one with errors is left out, warned about once."
         (should (member "broken" (mapcar #'car (agent-workspace-roles project))))
         (should-not (agent-workspace-role-problems project))))))
 
+(ert-deftest agent-workspace-roles/checked-once-a-second-while-drawn ()
+  "Each role asked lists the role folders and reads every file's time: while
+lines are drawn, once a second at most; while redisplay makes one, never,
+a timer checking them after, the header lines made again if they changed
+\(doom-t52e: every glyph of the minimap and the pane headers read them, 2%
+of Emacs)."
+  (agent-workspace-test-with-four-starters
+    (let* ((project (agent-workspace-test-roles--dir "checked"))
+           (file (agent-workspace-test-roles--file (expand-file-name ".agent-workspace/roles/" project)
+                                                   "tester.md" "---\ndescription: tests\nverb: testing\n---\nTest it.\n"))
+           (agent-workspace--roles-timers (make-hash-table :test #'equal))
+           (listed 0) (stale 0)
+           (verb (lambda () (plist-get (alist-get "tester" (agent-workspace-roles project) nil nil #'equal) :verb)))
+           (edit (lambda (verb seconds)
+                   (with-temp-file file (insert (format "---\ndescription: tests\nverb: %s\n---\nTest it.\n" verb)))
+                   (set-file-times file (time-add nil seconds))))
+           (aged (lambda () (setf (nth 3 (gethash project agent-workspace--roles-cache)) (- (float-time) 2)))))
+      (cl-letf* ((role-files (symbol-function 'agent-workspace--role-files))
+                 ((symbol-function 'agent-workspace--role-files)
+                  (lambda (&rest args) (cl-incf listed) (apply role-files args)))
+                 ((symbol-function 'agent-workspace--headers-stale) (lambda (&rest _) (cl-incf stale))))
+        (should (equal (funcall verb) "testing"))
+        ;; Not drawing: checked each time.
+        (setq listed 0)
+        (funcall verb)
+        (should (> listed 0))
+        ;; Drawing, checked just now: not checked, a change not seen yet.
+        (funcall edit "probing" 5)
+        (let ((agent-workspace--roles-checked t))
+          (setq listed 0)
+          (dotimes (_ 10) (should (equal (funcall verb) "testing")))
+          (should (= listed 0))
+          ;; A second on: checked, once.
+          (funcall aged)
+          (dotimes (_ 10) (should (equal (funcall verb) "probing")))
+          (should (= listed 1)))
+        ;; In redisplay: never checked there; a timer checks them, the header
+        ;; lines made again.
+        (funcall edit "poking" 10)
+        (funcall aged)
+        (let ((agent-workspace--roles-checked 'later))
+          (setq listed 0)
+          (dotimes (_ 10) (should (equal (funcall verb) "probing")))
+          (should (= listed 0)))
+        (should (timerp (gethash project agent-workspace--roles-timers)))
+        (should (agent-workspace-test-wait-for (lambda () (not (gethash project agent-workspace--roles-timers))) 2))
+        (should (= stale 1))
+        (let ((agent-workspace--roles-checked 'later))
+          (should (equal (funcall verb) "poking")))
+        ;; Nothing changed: checked, the header lines kept.
+        (funcall aged)
+        (let ((agent-workspace--roles-checked 'later))
+          (funcall verb))
+        (should (agent-workspace-test-wait-for (lambda () (not (gethash project agent-workspace--roles-timers))) 2))
+        (should (= stale 1))
+        ;; Its roles forgotten before the timer (a test's cache gone): not
+        ;; read again.
+        (funcall aged)
+        (let ((agent-workspace--roles-checked 'later))
+          (funcall verb))
+        (remhash project agent-workspace--roles-cache)
+        (setq listed 0)
+        (should (agent-workspace-test-wait-for (lambda () (not (gethash project agent-workspace--roles-timers))) 2))
+        (should (= listed 0))))))
+
 (ert-deftest agent-workspace-roles/local-ones ()
   "Your local roles (.agent-shell/agent-workspace/roles/) add to the
 starters and the project's: same name, local replaces project replaces

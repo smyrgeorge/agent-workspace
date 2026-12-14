@@ -211,6 +211,35 @@ changes, a tick, a redraw (doom-pbk.70)."
                 (should-not (eq again first))
                 (should (string-search "· ⚙" (substring-no-properties again)))))))))))
 
+(ert-deftest agent-workspace-app/a-pane-s-header-reads-no-file ()
+  "An open pane's header line, made in redisplay: no role file read there,
+however old the roles read; a timer checks them after, once (doom-t52e:
+each of its glyphs listed the role folders and read every file's time,
+inside redisplay)."
+  (agent-workspace-test-app "header-no-file"
+    (pcase-let ((`(,ada) (agent-workspace-test-app--crew '("ada" "builder"))))
+      (agent-workspace-open t)
+      (let ((pane (get-buffer-window (agent-workspace-agent-buffer ada)))
+            (agent-workspace--roles-timers (make-hash-table :test #'equal))
+            (listed 0) (timed 0))
+        (setf (agent-workspace-agent-state ada) 'working)
+        ;; Read a while ago.
+        (agent-workspace-roles project)
+        (setf (nth 3 (gethash project agent-workspace--roles-cache)) (- (float-time) 5))
+        (cl-letf* ((role-files (symbol-function 'agent-workspace--role-files))
+                   ((symbol-function 'agent-workspace--role-files)
+                    (lambda (&rest args) (cl-incf listed) (apply role-files args)))
+                   (attributes (symbol-function 'file-attributes))
+                   ((symbol-function 'file-attributes)
+                    (lambda (&rest args) (cl-incf timed) (apply attributes args))))
+          (with-selected-window pane
+            (agent-workspace--headers-stale)
+            (should (string-search "⚙" (substring-no-properties (agent-workspace--pane-header)))))
+          (should (= listed 0))
+          (should (= timed 0))
+          (should (agent-workspace-test-wait-for (lambda () (not (gethash project agent-workspace--roles-timers))) 2))
+          (should (>= listed 1)))))))
+
 (ert-deftest agent-workspace-app/a-gap-between-a-line-s-parts ()
   "In a terminal a line's left part ends a column or more before its right
 part starts (at WIDTH less its width and 2: the border's and the $'s
@@ -2911,8 +2940,9 @@ doom-pbk.141)."
                    ((symbol-function 'force-mode-line-update)
                     (lambda (&optional every) (when every (cl-incf all)) (funcall force every))))
           (setf (agent-workspace-agent-since ken) (- (float-time) 125))
-          ;; No file looked at but the role folders, once: no true name
-          ;; worked out (system calls a busy machine slows).
+          ;; No file looked at but the role folders, once at most (not at
+          ;; all if checked within the second): no true name worked out
+          ;; (system calls a busy machine slows).
           (let ((truenames 0) (listed 0))
             (cl-letf* ((truename (symbol-function 'file-truename))
                        ((symbol-function 'file-truename)
@@ -2922,7 +2952,7 @@ doom-pbk.141)."
                         (lambda (&rest args) (cl-incf listed) (apply list-files args))))
               (agent-workspace--tick))
             (should (= truenames 0))
-            (should (<= 1 listed (length (agent-workspace--role-places project)))))
+            (should (<= listed (length (agent-workspace--role-places project)))))
           (should (< (agent-workspace-test-app--fastest #'agent-workspace--tick) 0.005))
           (should (string-search "2m" (with-current-buffer (agent-workspace--bar-buffer ken) (buffer-string))))
           ;; Past its first minute: the next at the next minute.
