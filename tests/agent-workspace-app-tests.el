@@ -3179,6 +3179,43 @@ doom-pbk.141)."
           (should (= all 0))))
       (ignore ada))))
 
+(ert-deftest agent-workspace-app/a-tick-draws-only-the-working-agents-lines ()
+  "A tick draws again the lines of the agents working only, whose turn's
+time they show: another agent's bar isn't drawn again, its pane's header
+line is kept."
+  (agent-workspace-test-app "tick-working"
+    (pcase-let ((`(,ada ,ken) (agent-workspace-test-app--crew '("ada" "builder") '("ken" "builder"))))
+      (agent-workspace-open t)
+      (let* ((open (agent-workspace--app-open (agent-workspace--app project)))
+             (other (car (remq open (list ada ken))))
+             (pane (get-buffer-window (agent-workspace-agent-buffer open)))
+             (drawn nil))
+        (should pane)
+        (should (get-buffer-window (agent-workspace--bar-buffer other)))
+        (cl-letf* ((draw (symbol-function 'agent-workspace--bar-draw))
+                   ((symbol-function 'agent-workspace--bar-draw)
+                    (lambda (window) (push (agent-workspace--window-agent window) drawn) (funcall draw window))))
+          (with-selected-window pane
+            ;; The folded agent works: its bar drawn again, the open pane's
+            ;; header line kept.
+            (setf (agent-workspace-agent-state other) 'working
+                  (agent-workspace-agent-since other) (- (float-time) 10.3))
+            (let ((first (agent-workspace--pane-header)))
+              (agent-workspace--tick)
+              (should (equal drawn (list other)))
+              (should (eq (agent-workspace--pane-header) first)))
+            ;; The open pane's agent works, the folded one no longer: its
+            ;; header line made again, no bar drawn.
+            (setf (agent-workspace-agent-state other) 'desk
+                  (agent-workspace-agent-since other) nil
+                  (agent-workspace-agent-state open) 'working
+                  (agent-workspace-agent-since open) (- (float-time) 10.3))
+            (setq drawn nil)
+            (let ((first (agent-workspace--pane-header)))
+              (agent-workspace--tick)
+              (should-not drawn)
+              (should-not (eq (agent-workspace--pane-header) first)))))))))
+
 (ert-deftest agent-workspace-app/no-timer-while-hidden ()
   "The turns' times tick while the app is shown with an agent working, not
 once it's left."

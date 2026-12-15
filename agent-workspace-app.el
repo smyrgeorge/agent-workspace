@@ -825,20 +825,21 @@ files checked once a second at most (`agent-workspace--roles-checked')."
     (agent-workspace--issues-redraw (agent-workspace--app-project app))
     (agent-workspace--tally-said app)))
 
-(defun agent-workspace--redraw-lines (app &optional agent)
-  "APP's agents' lines drawn again.
+(defun agent-workspace--redraw-lines (app agents)
+  "AGENTS' lines in APP drawn again.
 
-APP's agents' lines drawn again: its bars, and its panes' header lines
-\(their own windows' only): a turn's time; AGENT's alone, with AGENT (its
-context's usage, at each of its tool calls).  Not the issue list, nor
-any other mode line.  Its role files checked once a second at most
-\(`agent-workspace--roles-checked')."
-  (agent-workspace--headers-stale agent)
+AGENTS' lines in APP drawn again, the others' kept: their bars, and their
+panes' header lines (their own windows' only).  AGENTS is a list: those
+working, whose turn's time ticked (`agent-workspace--tick'), or one whose
+context's usage changed (at each of its tool calls).  Not the issue
+list, nor any other mode line.  Its role files checked once a second at
+most (`agent-workspace--roles-checked')."
+  (dolist (agent agents)
+    (agent-workspace--headers-stale agent))
   (when (agent-workspace--shown-p app)
     (dolist (window (window-list (agent-workspace--app-frame app) 'nomini))
       (with-current-buffer (window-buffer window)
-        (when (or (not agent)
-                  (eq agent (or (agent-workspace-buffer-agent) (window-parameter window 'agent-workspace-pane))))
+        (when (memq (or (agent-workspace-buffer-agent) (window-parameter window 'agent-workspace-pane)) agents)
           (cond (agent-workspace--bar-of (agent-workspace--bar-draw window))
                 ((consp (window-parameter window 'header-line-format))
                  (force-mode-line-update))))))))
@@ -1040,7 +1041,7 @@ its session new); not for what it did (the minimap's).  In
                (when (eq what 'role)
                  (agent-workspace--issues-redraw (agent-workspace--app-project app))))
               ;; Its context's usage: on its own lines only.
-              ((eq what 'usage) (agent-workspace--redraw-lines app agent))
+              ((eq what 'usage) (agent-workspace--redraw-lines app (list agent)))
               (t (agent-workspace--redraw app)))))
     ;; Its time's ticks (drawn just now: not again).
     (when (memq what '(state created forgotten issue))
@@ -1052,12 +1053,14 @@ its session new); not for what it did (the minimap's).  In
 (defun agent-workspace--tick ()
   "The turns' times drawn again in the apps shown.
 
-The turns' times drawn again in the apps shown (their agents' lines
-only: `agent-workspace--redraw-lines'), then the next tick timed."
+The turns' times drawn again in the apps shown (the lines of their
+agents working only, the others' showing no time:
+`agent-workspace--redraw-lines'), then the next tick timed."
   (setq agent-workspace--timer nil)
   (dolist (app (seq-filter #'agent-workspace--shown-p (hash-table-values agent-workspace--apps)))
-    (when (seq-some #'agent-workspace-agent-since (agent-workspace-agents (agent-workspace--app-project app)))
-      (agent-workspace--redraw-lines app)))
+    (when-let* ((working (seq-filter #'agent-workspace-agent-since
+                                     (agent-workspace-agents (agent-workspace--app-project app)))))
+      (agent-workspace--redraw-lines app working)))
   (agent-workspace--tick-schedule))
 
 (defun agent-workspace--tick-next ()

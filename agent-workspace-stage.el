@@ -195,10 +195,10 @@ line costly to make (its avatar an SVG).")
   "The header lines kept made again when next shown.
 
 The header lines kept made again when next shown: AGENT's, as its WHAT
-changed (its context's usage, its state...); every agent's without
-AGENT (a turn's time ticked, the app drawn again).  Not as it did
-something (WHAT `activity', every tool call): its line doesn't show it.
-In `agent-workspace-change-functions', first."
+changed (its context's usage, its state, its turn's time); every
+agent's without AGENT (the app drawn again, its roles changed).  Not as
+it did something (WHAT `activity', every tool call): its line doesn't
+show it.  In `agent-workspace-change-functions', first."
   (cond ((not agent) (clrhash agent-workspace--headers))
         ((not (eq what 'activity))
          (dolist (key (hash-table-keys agent-workspace--headers))
