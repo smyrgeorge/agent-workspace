@@ -96,6 +96,33 @@ its own, shown."
       ;; Its --panel requests find it by its name, from its worktree.
       (should (eq (agent-ui-dashboard-canvas "tests" (agent-workspace-agent-worktree ada)) a)))))
 
+(ert-deftest agent-workspace-panels/kept-not-looked-for-at-each-draw ()
+  "An agent's panels kept: read again (its bar, at each tick), no buffer
+looked through, no true name worked out; found again as one opens, the
+stage's or in a pane of its own; one closed gone at once."
+  (agent-workspace-test-panels
+    (agent-ui-trust-project project)
+    (should-not (agent-workspace-agent-panels ada))
+    (let ((a (agent-workspace-test-panels--open (agent-workspace-agent-worktree ada)))
+          (looked 0))
+      (should (equal (agent-workspace-agent-panels ada) (list a)))
+      (should-not (agent-workspace-agent-panels ken))
+      (cl-letf* ((real-buffer-list (symbol-function 'buffer-list))
+                 (real-file-truename (symbol-function 'file-truename))
+                 ((symbol-function 'buffer-list) (lambda (&rest args) (cl-incf looked) (apply real-buffer-list args)))
+                 ((symbol-function 'file-truename) (lambda (&rest args) (cl-incf looked) (apply real-file-truename args))))
+        (dotimes (_ 3)
+          (should (equal (agent-workspace-agent-panels ada) (list a)))
+          (should-not (agent-workspace-agent-panels ken))))
+      (should (= looked 0))
+      ;; Opened in a pane of its own (yours, from ken's worktree): no
+      ;; panels change said, found all the same.
+      (let ((k (agent-ui-open-dashboard "tests" (agent-workspace-agent-worktree ken))))
+        (should (equal (agent-workspace-agent-panels ken) (list k))))
+      ;; Closed: gone before it's said.
+      (kill-buffer a)
+      (should-not (agent-workspace-agent-panels ada)))))
+
 (ert-deftest agent-workspace-panels/trusted-as-its-project ()
   "A worktree's panels share its project's trust; its file changed on the
 agent's branch is asked about again unless the project is trusted."

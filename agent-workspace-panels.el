@@ -65,13 +65,30 @@
               (where (agent-workspace-worktree-of (file-name-as-directory root))))
     (agent-workspace-agent (cadr where) (car where))))
 
+(defvar agent-workspace--panels (make-hash-table :test #'eq :weakness 'key)
+  "Each agent's panels, as last found: (WORKTREE . CANVASES).
+Its bar asks for them at each tick, every second in a turn's first
+minute: found again only once one opens (its `panels' change, Agent UI's
+`agent-ui-dashboard-open-hook') or its worktree moved; one closed is
+dropped as it's read.")
+
 (defun agent-workspace-agent-panels (agent)
   "AGENT's open panels: their canvases, by name (none without Agent UI).
-True names worked out only while a panel is open: its bar asks at each
-tick."
-  (when-let* (((agent-workspace-agent-worktree agent))
-              (panels (seq-filter #'agent-ui-dashboard-of (buffer-list))))
-    (let ((worktree (file-name-as-directory (file-truename (agent-workspace-agent-worktree agent)))))
+Kept (`agent-workspace--panels'): no buffer looked at, no true name
+worked out, until one opens."
+  (when-let* ((worktree (agent-workspace-agent-worktree agent)))
+    (let ((kept (gethash agent agent-workspace--panels)))
+      (unless (equal (car kept) worktree)
+        (setq kept (cons worktree (agent-workspace--find-panels worktree)))
+        (puthash agent kept agent-workspace--panels))
+      (seq-filter #'buffer-live-p (cdr kept)))))
+
+(defun agent-workspace--find-panels (worktree)
+  "The open panels of WORKTREE (an agent's): their canvases, by name.
+Each project dashboard's canvas whose root is WORKTREE, true names
+compared."
+  (when-let* ((panels (seq-filter #'agent-ui-dashboard-of (buffer-list))))
+    (let ((worktree (file-name-as-directory (file-truename worktree))))
       (seq-sort-by
        #'buffer-name #'string<
        (seq-filter (lambda (buffer)
@@ -79,6 +96,20 @@ tick."
                              (file-truename (plist-get (agent-ui-dashboard-of buffer) :root)))
                             worktree))
                    panels)))))
+
+(defun agent-workspace--panels-changed-h (agent what)
+  "AGENT's panels found again at their next read, one opened or closed.
+WHAT: `panels'.  In `agent-workspace-change-functions', first: its
+other handlers read them."
+  (when (eq what 'panels)
+    (remhash agent agent-workspace--panels)))
+
+(defun agent-workspace--panel-opened-h ()
+  "A project dashboard opened: every agent's panels found again.
+One opened in a pane of its own (yours, from an agent's worktree) says
+no `panels' change.  In `agent-ui-dashboard-open-hook'
+\(`agent-workspace--mode-hooks')."
+  (clrhash agent-workspace--panels))
 
 ;; ====== AGENT UI, TOLD ======
 
