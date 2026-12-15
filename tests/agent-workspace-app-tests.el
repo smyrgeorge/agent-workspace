@@ -2555,6 +2555,97 @@ open: DONE TODAY by default, the option's own otherwise (doom-pbk.204)."
             (open)
             (should (equal (headings) '("▾ IN PROGRESS 1" "▸ READY 3" "▸ BLOCKED 1" "▾ DONE TODAY 1")))))))))
 
+(ert-deftest agent-workspace-app/the-issues-drawn-again-only-changed ()
+  "A fetch whose issues the list draws as they were (bd wrote what it
+doesn't show: a note, a claim's lease): not drawn again, what follows a
+fetch done all the same; one that changed them, drawn (doom-ijuj.8: each
+of bd's writes drew the whole list again)."
+  (agent-workspace-test-app "drawn-only-changed"
+    (agent-workspace-test-app--crew '("ada" "builder"))
+    (make-directory (expand-file-name ".beads" project))
+    (let* ((calls nil)
+           (draws 0)
+           (fetched 0)
+           (all (plist-get agent-workspace-test-app--bd :all))
+           (lines (symbol-function 'agent-workspace--issues-lines))
+           (agent-workspace-issues-fetched-functions (list (lambda (&rest _) (cl-incf fetched)))))
+      (cl-letf (((symbol-function 'agent-workspace--issues-refresh) agent-workspace-test-app--refresh)
+                ((symbol-function 'agent-workspace--bd)
+                 (lambda (_dir args callback) (push (cons args callback) calls) nil))
+                ((symbol-function 'agent-workspace--issues-lines)
+                 (lambda (&rest args) (cl-incf draws) (apply lines args))))
+        (cl-flet* ((answer ()
+                     ;; bd answering the fetch running, its issues ALL.
+                     (should calls)
+                     (dolist (call (prog1 (nreverse calls) (setq calls nil)))
+                       (funcall (cdr call)
+                                (cond ((member "config" (car call)) '((key . "issue_prefix") (value . "")))
+                                      ((member "ready" (car call)) (plist-get agent-workspace-test-app--bd :ready))
+                                      ((member "closed" (car call)) (plist-get agent-workspace-test-app--bd :done))
+                                      (t all)))))
+                   (fetch () (agent-workspace--issues-refresh project) (answer))
+                   (shown ()
+                     (with-current-buffer (agent-workspace--issues-buffer project)
+                       (buffer-substring-no-properties (point-min) (point-max)))))
+          (agent-workspace-open t)
+          (answer)
+          (should (string-search "Fix the parser" (shown)))
+          (setq draws 0 fetched 0)
+          ;; As they were: not drawn.
+          (fetch)
+          (should (= draws 0))
+          (should (= fetched 1))
+          ;; A note and a lease written: nothing the list draws.
+          (setq all (cons (append (car all) '((notes . "a note") (lease_expires_at . "2026-12-15T01:00:00Z")))
+                          (cdr all)))
+          (fetch)
+          (should (= draws 0))
+          (should (= fetched 2))
+          ;; A title changed: drawn.
+          (setq all (cons (cons '(title . "Fix the parser, again") (car all)) (cdr all)))
+          (fetch)
+          (should (= draws 1))
+          (should (= fetched 3))
+          (should (string-search "Fix the parser, again" (shown))))))))
+
+(ert-deftest agent-workspace-app/the-issues-drawn-once-shown ()
+  "The issue list to be drawn while no window shows it (its crew's
+workspace not the one shown): not drawn, stale; drawn once a window shows
+it, not when it leaves one (doom-ijuj.8: drawn for nobody as bd's writes
+came)."
+  (agent-workspace-test-app "drawn-once-shown"
+    (agent-workspace-test-app--crew '("ada" "builder"))
+    (agent-workspace-open t)
+    (let* ((buffer (agent-workspace--issues-buffer project))
+           (window (get-buffer-window buffer))
+           (shown (lambda () (with-current-buffer buffer
+                               (buffer-substring-no-properties (point-min) (point-max))))))
+      (with-current-buffer buffer
+        (setq agent-workspace--issues-data (agent-workspace--issues-parse project agent-workspace-test-app--bd)))
+      (agent-workspace--issues-redraw project)
+      (should (string-search "Fix the parser" (funcall shown)))
+      ;; Its window showing another buffer: not drawn, stale.
+      (set-window-dedicated-p window nil)
+      (set-window-buffer window (get-buffer-create " *elsewhere*"))
+      (with-current-buffer buffer
+        (setq agent-workspace--issues-data (list :error "bd failed")))
+      (agent-workspace--issues-redraw project)
+      (should-not (string-search "bd failed" (funcall shown)))
+      (with-current-buffer buffer
+        (should agent-workspace--issues-stale)
+        (should (memq #'agent-workspace--issues-shown-h window-buffer-change-functions))
+        ;; Redisplay runs the hook (none in batch) for the buffer a window
+        ;; showed before too: not drawn for that.
+        (agent-workspace--issues-shown-h window))
+      (should-not (string-search "bd failed" (funcall shown)))
+      ;; Shown again: drawn.
+      (set-window-buffer window buffer)
+      (with-current-buffer buffer
+        (agent-workspace--issues-shown-h window))
+      (should (string-search "bd failed" (funcall shown)))
+      (should-not (buffer-local-value 'agent-workspace--issues-stale buffer))
+      (kill-buffer " *elsewhere*"))))
+
 (ert-deftest agent-workspace-app/an-epic-s-heading ()
   "On an epic's heading: j/k go from issue to issue over it, as over a
 role's; RET opens the epic; t says it's an epic, nothing given; drawn

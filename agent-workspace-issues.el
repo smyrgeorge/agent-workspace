@@ -41,7 +41,8 @@
 ;; agent noted with what's fetched: the room says what it did, room.el), at
 ;; the end of each of its turns, and when the project's .beads changes, by
 ;; anyone (loops.el's watch, while the app is open); asked while a fetch
-;; runs, once it's done.
+;; runs, once it's done.  Drawn again only when what it shows changed, and
+;; while a window shows it: otherwise once one does.
 
 ;;; Code:
 
@@ -96,6 +97,9 @@ and the next refresh fetches again.")
 (defvar-local agent-workspace--issues-actor nil
   "In the issue list:
 the agent whose bd command asks for the next fetch, its name.")
+(defvar-local agent-workspace--issues-stale nil
+  "In the issue list: drawn again once a window shows it.
+Non-nil when it was to be drawn while no window showed it.")
 (defvar-local agent-workspace--issues-hl nil "In the issue list: its highlight.")
 (defvar-local agent-workspace--issues-timer nil "In the issue list: a fetch to come.")
 (defvar-local agent-workspace--issues-prefix nil
@@ -233,12 +237,16 @@ closing)."
                               (when prefix
                                 (setq agent-workspace--issues-prefix
                                       (agent-workspace--issues-prefix-of (plist-get answers :prefix))))
-                              (setq agent-workspace--issues-pending nil
-                                    agent-workspace--issues-data
-                                    (append (agent-workspace--issues-parse project answers)
-                                            (list :actor actor :started started
-                                                  :prefix agent-workspace--issues-prefix)))
-                              (agent-workspace--issues-redraw project)
+                              (let ((drawn (agent-workspace--issues-drawn agent-workspace--issues-data)))
+                                (setq agent-workspace--issues-pending nil
+                                      agent-workspace--issues-data
+                                      (append (agent-workspace--issues-parse project answers)
+                                              (list :actor actor :started started
+                                                    :prefix agent-workspace--issues-prefix)))
+                                ;; Most of bd's writes change nothing it
+                                ;; shows (a note, a claim's lease).
+                                (unless (equal drawn (agent-workspace--issues-drawn agent-workspace--issues-data))
+                                  (agent-workspace--issues-redraw project)))
                               (agent-workspace--run-hook agent-workspace--issues-fetched-handlers 'agent-workspace-issues-fetched-functions
                                                   project agent-workspace--issues-data)
                               (when agent-workspace--issues-again
@@ -256,6 +264,12 @@ closing)."
                           (and prefix
                                (list (agent-workspace--bd project '("config" "get" "issue_prefix" "--json")
                                                           (got :prefix)))))))))))))
+
+(defun agent-workspace--issues-drawn (data)
+  "What of DATA, the issues as fetched, the issue list draws:
+its sections, its error, its issue prefix; not who led to the fetch,
+nor when it began.  nil for DATA nil (none fetched yet)."
+  (and data (mapcar (lambda (key) (plist-get data key)) '(:error :doing :ready :blocked :done :prefix))))
 
 (defun agent-workspace--issues-prefix-of (answer)
   "The issue prefix bd's ANSWER says, and its \"-\".
@@ -659,55 +673,70 @@ its position, within its issue's rows; nil, its issue gone."
 PROJECT's issue list drawn again, its sections folded as they were
 \(`agent-workspace--issues-folded'), the cursor on the issue (or the
 epic's or section's heading) it was on, where it was in it (its line and
-column), the region kept (its mark found again, still active)."
+column), the region kept (its mark found again, still active).  No
+window showing it: drawn once one does (`agent-workspace--issues-shown-h'),
+not for nobody now, as bd's writes and the crew's changes come."
   (when-let* ((app (agent-workspace--app project))
               (buffer (agent-workspace--issues-buffer project)))
     (with-current-buffer buffer
-      (agent-workspace--in-drawing-frame
-        (let* ((window (get-buffer-window buffer t))
-               (pos (if window (window-point window) (point)))
-               (place (agent-workspace--issues-place pos))
-               (mark (and (mark t) (agent-workspace--issues-place (mark t))))
-               ;; Drawn from a timer: the region not deactivated after.
-               (deactivate-mark nil)
-               (issue (plist-get (get-text-property pos 'agent-workspace-issue) :id))
-               (epic (and (not issue) (get-text-property pos 'agent-workspace-epic)
-                          (cons (plist-get (get-text-property pos 'agent-workspace-epic) :id)
-                                (get-text-property pos 'agent-workspace-role))))
-               (section (get-text-property pos 'agent-workspace-section))
-               (start (and window (line-number-at-pos (window-start window))))
-               (width (if window (max 20 (1- (window-body-width window))) (1- agent-workspace-issues-width)))
-               (inhibit-read-only t))
-          (erase-buffer)
-          (if (not agent-workspace--issues-data)
-              (insert (propertize "\n   Fetching the issues…\n" 'face 'shadow))
-            (dolist (line (agent-workspace--issues-lines project agent-workspace--issues-data width
-                                                         agent-workspace--issues-folded))
-              (insert (agent-ui-even-glyphs line)
-                      (propertize "\n" 'agent-workspace-issue (get-text-property 0 'agent-workspace-issue line)
-                                  'agent-workspace-agent (get-text-property 0 'agent-workspace-agent line)
-                                  'agent-workspace-epic (get-text-property 0 'agent-workspace-epic line)
-                                  'agent-workspace-role (get-text-property 0 'agent-workspace-role line)
-                                  'agent-workspace-section (get-text-property 0 'agent-workspace-section line)))))
-          (goto-char (point-min))
-          (unless (or (and issue (agent-workspace--issues-goto-id issue))
-                      (and epic (agent-workspace--issues-goto-epic epic))
-                      (and section (agent-workspace--issues-goto-section section)))
-            (unless (and (agent-workspace--app-selected app)
-                         (agent-workspace--issues-goto-agent (agent-workspace--app-selected app)))
-              (goto-char (point-min))
-              ;; On the first issue, or IN PROGRESS's heading folded.
-              (unless (agent-workspace--issues-stop-start-p)
-                (agent-workspace-issue-next 1))))
-          ;; Where it was in its issue's rows; the mark too.
-          (when-let* ((at (and place (agent-workspace--issues-place-find place))))
-            (goto-char at))
-          (when-let* ((at (and mark (agent-workspace--issues-place-find mark))))
-            (set-marker (mark-marker) at))
-          (when window
-            (set-window-start window (save-excursion (goto-char (point-min)) (forward-line (1- (or start 1))) (point)) t)
-            (set-window-point window (point)))
-          (agent-workspace--issues-highlight))))))
+      (setq agent-workspace--issues-stale (not (get-buffer-window buffer t)))
+      (if agent-workspace--issues-stale
+          (add-hook 'window-buffer-change-functions #'agent-workspace--issues-shown-h nil t)
+        (agent-workspace--in-drawing-frame
+          (let* ((window (get-buffer-window buffer t))
+                 (pos (if window (window-point window) (point)))
+                 (place (agent-workspace--issues-place pos))
+                 (mark (and (mark t) (agent-workspace--issues-place (mark t))))
+                 ;; Drawn from a timer: the region not deactivated after.
+                 (deactivate-mark nil)
+                 (issue (plist-get (get-text-property pos 'agent-workspace-issue) :id))
+                 (epic (and (not issue) (get-text-property pos 'agent-workspace-epic)
+                            (cons (plist-get (get-text-property pos 'agent-workspace-epic) :id)
+                                  (get-text-property pos 'agent-workspace-role))))
+                 (section (get-text-property pos 'agent-workspace-section))
+                 (start (and window (line-number-at-pos (window-start window))))
+                 (width (if window (max 20 (1- (window-body-width window))) (1- agent-workspace-issues-width)))
+                 (inhibit-read-only t))
+            (erase-buffer)
+            (if (not agent-workspace--issues-data)
+                (insert (propertize "\n   Fetching the issues…\n" 'face 'shadow))
+              (dolist (line (agent-workspace--issues-lines project agent-workspace--issues-data width
+                                                           agent-workspace--issues-folded))
+                (insert (agent-ui-even-glyphs line)
+                        (propertize "\n" 'agent-workspace-issue (get-text-property 0 'agent-workspace-issue line)
+                                    'agent-workspace-agent (get-text-property 0 'agent-workspace-agent line)
+                                    'agent-workspace-epic (get-text-property 0 'agent-workspace-epic line)
+                                    'agent-workspace-role (get-text-property 0 'agent-workspace-role line)
+                                    'agent-workspace-section (get-text-property 0 'agent-workspace-section line)))))
+            (goto-char (point-min))
+            (unless (or (and issue (agent-workspace--issues-goto-id issue))
+                        (and epic (agent-workspace--issues-goto-epic epic))
+                        (and section (agent-workspace--issues-goto-section section)))
+              (unless (and (agent-workspace--app-selected app)
+                           (agent-workspace--issues-goto-agent (agent-workspace--app-selected app)))
+                (goto-char (point-min))
+                ;; On the first issue, or IN PROGRESS's heading folded.
+                (unless (agent-workspace--issues-stop-start-p)
+                  (agent-workspace-issue-next 1))))
+            ;; Where it was in its issue's rows; the mark too.
+            (when-let* ((at (and place (agent-workspace--issues-place-find place))))
+              (goto-char at))
+            (when-let* ((at (and mark (agent-workspace--issues-place-find mark))))
+              (set-marker (mark-marker) at))
+            (when window
+              (set-window-start window (save-excursion (goto-char (point-min)) (forward-line (1- (or start 1))) (point)) t)
+              (set-window-point window (point)))
+            (agent-workspace--issues-highlight)))))))
+
+(defun agent-workspace--issues-shown-h (window)
+  "The issue list now shown in WINDOW: drawn, if it's stale.
+Buffer-local in `window-buffer-change-functions', added as it went stale
+\(`agent-workspace--issues-redraw')."
+  (when (and agent-workspace--issues-stale
+             agent-workspace--issues-project
+             ;; Run too for the buffer a window showed before.
+             (eq (window-buffer window) (current-buffer)))
+    (agent-workspace--issues-redraw agent-workspace--issues-project)))
 
 (defun agent-workspace--issues-goto-id (id)
   "The cursor on issue ID; non-nil if it's there."
