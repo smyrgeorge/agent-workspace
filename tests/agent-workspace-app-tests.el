@@ -1675,6 +1675,30 @@ element removed): the same. Never another buffer in its views' windows
                                  :object-type 'alist :array-type 'list))
   "What bd answers, for the issue list's tests.")
 
+(ert-deftest agent-workspace-app/issues-parsed-role-files-checked-once ()
+  "bd's issues parsed: the role files checked once for all the ready ones'
+roles, however many (doom-ijuj.6: each listed the role folders and read
+every file's time)."
+  (agent-workspace-test-app "parsed-roles-once"
+    (let ((checked 0)
+          (issues "[{\"id\":\"t-1\",\"title\":\"Build\",\"status\":\"open\",\"labels\":[\"build\"]},
+                    {\"id\":\"t-2\",\"title\":\"Review\",\"status\":\"open\",\"labels\":[\"review\"]},
+                    {\"id\":\"t-3\",\"title\":\"Test\",\"status\":\"open\",\"labels\":[\"test\"]}]"))
+      (agent-workspace-roles project)
+      (setf (nth 3 (gethash project agent-workspace--roles-cache)) (- (float-time) 5))
+      (cl-letf* ((role-files (symbol-function 'agent-workspace--role-files))
+                 ((symbol-function 'agent-workspace--role-files)
+                  (lambda (&rest args) (cl-incf checked) (apply role-files args))))
+        (let ((data (agent-workspace--issues-parse
+                     project
+                     (list :all (json-parse-string issues :object-type 'alist :array-type 'list)
+                           :ready (json-parse-string "[{\"id\":\"t-1\"},{\"id\":\"t-2\"},{\"id\":\"t-3\"}]"
+                                                     :object-type 'alist :array-type 'list)
+                           :done nil))))
+          (should (equal (mapcar (lambda (issue) (plist-get issue :role)) (plist-get data :ready))
+                         '("builder" "reviewer" "tester")))
+          (should (= checked 1)))))))
+
 (ert-deftest agent-workspace-app/bd-s-blocked-status ()
   "An issue with bd's own blocked status (bd update --status blocked) is
 under BLOCKED, by what blocks it if anything does, as an open one blocked

@@ -70,6 +70,7 @@
 (declare-function agent-workspace-roles "agent-workspace-roles")
 (declare-function agent-workspace-room-post "agent-workspace-room")
 (defvar agent-workspace--room-indent)
+(defvar agent-workspace--roles-checked)
 
 (defun agent-workspace--role-labels (project role)
   "ROLE's labels in PROJECT (the issues it's for)."
@@ -269,8 +270,11 @@ at the desk or done, on none, nothing skipping it."
 (defun agent-workspace--offer-ready (project &optional data)
   "PROJECT's ready issues for a role (DATA, else as last fetched)
 offered in the room to its first free agent, once each; one handed back
-to an agent (open, assigned to it), to that agent, once it's free."
-  (let* ((key (agent-workspace--root project))
+to an agent (open, assigned to it), to that agent, once it's free.  Its
+role files checked once a second at most for them all (the crew's order:
+`agent-workspace--roles-checked')."
+  (let* ((agent-workspace--roles-checked (or agent-workspace--roles-checked t))
+         (key (agent-workspace--root project))
          (data (or data (agent-workspace--issues-data project)))
          (ready (mapcar (lambda (issue) (list (plist-get issue :id) (plist-get issue :role) (plist-get issue :assignee)))
                         (plist-get data :ready))))

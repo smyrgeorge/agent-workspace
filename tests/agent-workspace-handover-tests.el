@@ -332,6 +332,29 @@ back; a builder's does (doom-pbk.57)."
       (call-process "git" nil nil nil "-c" "user.name=T" "-c" "user.email=t@t" "commit" "-q" "-m" "first"))
     dir))
 
+(ert-deftest agent-workspace-handover/offers-check-role-files-once ()
+  "Ready issues offered: the role files checked once for them all (the
+crew's order, to find each one's first free agent), however many
+\(doom-ijuj.6: each listed the role folders and read every file's time)."
+  (let* ((project (agent-workspace-test-handover--dir "offers-roles-once"))
+         (agent-workspace--offered (make-hash-table :test #'equal))
+         (checked 0))
+    (agent-workspace-test-handover--crew project
+        (list (agent-workspace-test-handover--agent project "ken" "builder" 'working)
+              (agent-workspace-test-handover--agent project "rex" "reviewer" 'working))
+      (agent-workspace-roles project)
+      (setf (nth 3 (gethash project agent-workspace--roles-cache)) (- (float-time) 5))
+      (cl-letf* ((role-files (symbol-function 'agent-workspace--role-files))
+                 ((symbol-function 'agent-workspace--role-files)
+                  (lambda (&rest args) (cl-incf checked) (apply role-files args))))
+        (agent-workspace--offer-ready
+         project (list :ready (list (list :id "t-1" :role "builder" :status 'ready)
+                                    (list :id "t-2" :role "reviewer" :status 'ready)
+                                    (list :id "t-3" :role "builder" :status 'ready))))
+        ;; Nobody free: none offered, each looked for.
+        (should-not (gethash (agent-workspace--root project) agent-workspace--offered))
+        (should (= checked 1))))))
+
 (ert-deftest agent-workspace-handover/a-ready-issue-offered ()
   "An issue ready for the builders, ken free: offered in the room once,
 [Give it to ken] giving it him (his worktree on its branch); no builder

@@ -60,6 +60,7 @@
 (declare-function agent-workspace-send "agent-workspace-session")
 (defvar agent-workspace-issues-width)
 (defvar agent-workspace-open-issue-function)
+(defvar agent-workspace--roles-checked)
 
 (declare-function agent-shell-subscribe-to "agent-shell")
 (declare-function agent-ui-even-glyphs "agent-ui-core")
@@ -377,10 +378,12 @@ issue list\", of the epic \"Agent workspace: enhancements\"."
   "ANSWERS (bd's: :all, :ready, :done) as PROJECT's list's sections.
 Each issue knows its epic (:epic, see `agent-workspace--issue-epic') and
 the lead its title shares with it (:lead, `agent-workspace--issue-lead'),
-a ready one its role (:role)."
+a ready one its role (:role).  Its role files checked once a second at
+most for them all (`agent-workspace--roles-checked')."
   (if (seq-some (lambda (key) (eq (plist-get answers key) 'error)) '(:all :ready :done))
       (list :error "bd didn't answer: bd list, in the project, shows why.")
-    (let* ((all (mapcar #'agent-workspace--issue (plist-get answers :all)))
+    (let* ((agent-workspace--roles-checked (or agent-workspace--roles-checked t))
+           (all (mapcar #'agent-workspace--issue (plist-get answers :all)))
            (done (mapcar (lambda (alist) (agent-workspace--issue alist 'closed)) (plist-get answers :done)))
            (fetched (append all done))
            (open-ids (mapcar (lambda (issue) (plist-get issue :id)) all))
