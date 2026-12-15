@@ -2646,6 +2646,29 @@ came)."
       (should-not (buffer-local-value 'agent-workspace--issues-stale buffer))
       (kill-buffer " *elsewhere*"))))
 
+(ert-deftest agent-workspace-app/a-redraw-every-frame-s-mode-lines-for-the-tally ()
+  "The app drawn again (an agent's change): its frame's mode and header
+lines made again; every frame's only when its crew's tally changed, which
+other frames' mode lines say (doom-ijuj.8: every frame's at each change)."
+  (agent-workspace-test-app "tally-said"
+    (let* ((ada (car (agent-workspace-test-app--crew '("ada" "builder"))))
+           (every 0)
+           (force (symbol-function 'force-mode-line-update)))
+      (agent-workspace-open t)
+      (let ((app (agent-workspace--app project)))
+        (cl-letf (((symbol-function 'force-mode-line-update)
+                   (lambda (&optional all) (when all (cl-incf every)) (funcall force all))))
+          (agent-workspace--redraw app)
+          (setq every 0)
+          (agent-workspace--redraw app)
+          (should (= every 0))
+          ;; Its hand raised: its tally changed.
+          (setf (agent-workspace-agent-state ada) 'hand)
+          (agent-workspace--redraw app)
+          (should (= every 1))
+          (agent-workspace--redraw app)
+          (should (= every 1)))))))
+
 (ert-deftest agent-workspace-app/an-epic-s-heading ()
   "On an epic's heading: j/k go from issue to issue over it, as over a
 role's; RET opens the epic; t says it's an epic, nothing given; drawn

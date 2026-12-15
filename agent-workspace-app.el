@@ -812,15 +812,18 @@ comes back."
 
 (defun agent-workspace--redraw (app)
   "APP's bars, issue list and header lines drawn again (nothing laid out).
-Its role files checked once a second at most
-\(`agent-workspace--roles-checked')."
+Its frame's mode and header lines made again; every frame's only when
+its crew's tally changed (`agent-workspace--tally-said').  Its role
+files checked once a second at most (`agent-workspace--roles-checked')."
   (agent-workspace--headers-stale)
   (when (agent-workspace--shown-p app)
     (dolist (window (window-list (agent-workspace--app-frame app) 'nomini))
-      (when (buffer-local-value 'agent-workspace--bar-of (window-buffer window))
-        (agent-workspace--bar-draw window)))
+      (with-current-buffer (window-buffer window)
+        (when agent-workspace--bar-of
+          (agent-workspace--bar-draw window))
+        (force-mode-line-update)))
     (agent-workspace--issues-redraw (agent-workspace--app-project app))
-    (force-mode-line-update t)))
+    (agent-workspace--tally-said app)))
 
 (defun agent-workspace--redraw-lines (app &optional agent)
   "APP's agents' lines drawn again.
@@ -1101,20 +1104,41 @@ nothing."
     map)
   "Keys on a crew's tally in a mode line.")
 
+(defvar agent-workspace--tallies-said (make-hash-table :test #'eq :weakness 'key)
+  "Each app's crew's tally as the mode lines were last made again with it:
+its frame's own made again as it's drawn, every frame's only when its
+tally changed (`agent-workspace--tally-said').")
+
+(defun agent-workspace--mode-line-tally-of (project)
+  "PROJECT's crew's tally as a mode line elsewhere says it, or nil.
+As `agent-workspace-mode-line-tally' says: \"!1 ✓1\" (needs-you), nil
+with nothing to say or the option nil."
+  (when agent-workspace-mode-line-tally
+    (agent-workspace-tally (agent-workspace-agents project)
+                           (and (eq agent-workspace-mode-line-tally 'needs-you) '(hand done stuck)))))
+
+(defun agent-workspace--tally-said (app)
+  "Every frame's mode lines made again if APP's crew's tally changed:
+the frames not showing its app say it (`agent-workspace--tally-mode-line').
+Not at each change of an agent: that would make every one again."
+  (let ((tally (agent-workspace--mode-line-tally-of (agent-workspace--app-project app))))
+    (unless (equal tally (gethash app agent-workspace--tallies-said 'none))
+      (puthash app tally agent-workspace--tallies-said)
+      (force-mode-line-update t))))
+
 (defun agent-workspace--tally-mode-line ()
   "Each open crew's tally (as `agent-workspace-mode-line-tally' says)
 but the one this frame shows (its app, its lanes under treemacs): a
 click opens it.  Several crews counted: each named.  A % in it (its
 project's name) doubled, as itself: the mode line's text."
   (when agent-workspace-mode-line-tally
-    (let ((states (and (eq agent-workspace-mode-line-tally 'needs-you) '(hand done stuck)))
-          (shown (list (frame-parameter nil 'agent-workspace) (frame-parameter nil 'agent-workspace-sidebar)))
+    (let ((shown (list (frame-parameter nil 'agent-workspace) (frame-parameter nil 'agent-workspace-sidebar)))
           (crews nil)
           (several nil))
       (dolist (app (hash-table-values agent-workspace--apps))
         (let ((project (agent-workspace--app-project app)))
           (unless (member (agent-workspace--root project) (mapcar (lambda (p) (and p (agent-workspace--root p))) shown))
-            (when-let* ((tally (agent-workspace-tally (agent-workspace-agents project) states)))
+            (when-let* ((tally (agent-workspace--mode-line-tally-of project)))
               (push (cons project tally) crews)))))
       (setq several (cdr crews))
       (agent-workspace--percent-escaped
