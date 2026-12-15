@@ -278,8 +278,9 @@ It keeps:
   isn't Claude Code;
 - whether it's asleep, and whether it [loops](working-together.md#loops);
 - the [panels](#its-panels) it has open, by name, never their data;
-- which agent is selected, whether the minimap is shown, whether its agents may message each other, and the event
-  sources you turned off.
+- which agent is selected, whether the minimap is shown, whether the room is open under the stage (`"open"`) or closed
+  there (`"closed"`; an older file's `"bottom"` goes by `agent-workspace-room-shown`), whether its agents may message
+  each other, and the event sources you turned off.
 
 It doesn't keep an agent's session, state, issue or branch. Started again, its worktree is on the branch it was on.
 
@@ -306,7 +307,7 @@ It doesn't keep an agent's session, state, issue or branch. Started again, its w
   ],
   "layout": {
     "view": "stage",
-    "room": "bottom",
+    "room": "closed",
     "selected": "ada",
     "open": true,
     "minimap": true,

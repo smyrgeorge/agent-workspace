@@ -113,7 +113,9 @@ the room under the stage, narrow enough that GitHub shrinks the text little.")
   (server-start)
   (agent-ui-mode 1)
   (agent-workspace-mode 1)
-  (setq agent-ui-focus-questions nil))
+  (setq agent-ui-focus-questions nil
+        ;; The app with every part, the room open under the stage.
+        agent-workspace-room-shown t))
 
 (defun media--place (frame &optional size)
   "FRAME at SIZE (default `media-size'), near its screen's top left, on top."

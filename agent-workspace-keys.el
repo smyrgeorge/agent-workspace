@@ -65,7 +65,8 @@
     ("gr" . agent-workspace-layout) ("gR" . agent-workspace-crew-reload) ("q" . agent-workspace-leave)
     ("Q" . agent-workspace-quit) ("?" . agent-workspace-help)
     ("#" . agent-workspace-talk) ("1" . agent-workspace-view-stage) ("2" . agent-workspace-view-room)
-    ("m" . agent-workspace-minimap-toggle) ("P" . agent-workspace-inbox-pause)
+    ("m" . agent-workspace-minimap-toggle) ("R" . agent-workspace-room-toggle)
+    ("P" . agent-workspace-inbox-pause)
     ("T" . agent-workspace-talk-cycle) ("E" . agent-workspace-inbox-view)
     ("b" . agent-workspace-branches))
   "The keys every buffer of the app has: ((KEY . COMMAND)...), `kbd' syntax.")
@@ -141,6 +142,7 @@ an agent's session too (M-], M-[, M-\\=`)."
      ("x" . agent-workspace-room-stop)
      ("a" . agent-workspace-room-compose) ("#" . agent-workspace-room-compose)
      ("1" . agent-workspace-view-stage) ("2" . agent-workspace-view-room)
+     ("R" . agent-workspace-room-toggle)
      ("gr" . agent-workspace-layout) ("q" . agent-workspace-leave)
      ("Q" . agent-workspace-quit) ("?" . agent-workspace-help))
     ;; The crew under treemacs: RET on a lane, the app with its agent selected.

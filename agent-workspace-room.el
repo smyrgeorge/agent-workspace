@@ -27,7 +27,10 @@
 ;;
 ;; Two windows, at the bottom of the stage (`agent-workspace-room-height';
 ;; less in a low frame, none if not even its least fits), or the whole
-;; stage (the room alone: 2; the stage again: 1):
+;; stage (the room alone: 2; the stage again: 1).  Closed at the bottom
+;; until R opens it there, and R again closes it
+;; (`agent-workspace-room-shown'): closed, the room keeps all that happens,
+;; and 2 shows it all the same.  Its windows:
 ;; - the feed: a line for each thing that matters, its time, its agent's
 ;;   avatar and name: a turn's answer (its first lines; RET opens its pane),
 ;;   an issue filed, claimed, handed on or closed by an agent (its issues
@@ -75,6 +78,17 @@
 (defvar flycheck-global-modes)
 
 ;; ====== VARIABLES ======
+
+(defcustom agent-workspace-room-shown nil
+  "Non-nil: a crew's app shows its room at the bottom of the stage (1).
+Nil: closed there until R opens it; crew.json keeps what you chose.
+Closed, it still keeps all that happens, and 2 shows it alone."
+  :type 'boolean
+  :group 'agent-workspace)
+
+(defvar agent-workspace--room-bottom (make-hash-table :test #'equal)
+  "A project's room at the bottom of its stage open (t) or closed (:closed);
+else as `agent-workspace-room-shown' says.")
 
 (defcustom agent-workspace-room-height 16
   "The room's height, at the bottom:
@@ -1015,8 +1029,8 @@ After `agent-workspace--resized-h' in `window-size-change-functions'."
   (let* ((app (agent-workspace--here-or-error))
          (project (agent-workspace--app-project app)))
     ;; The stage and the room at its bottom; the room alone where it isn't
-    ;; there (a frame too low for it).
-    (dolist (view '(stage room))
+    ;; there (closed, or a frame too low for it).
+    (dolist (view (if (agent-workspace--room-bottom-p project) '(stage room) '(room)))
       (unless (get-buffer-window (agent-workspace--compose-buffer project))
         (setf (agent-workspace--app-view app) view)
         (agent-workspace-layout app)))
@@ -1070,11 +1084,28 @@ After `agent-workspace--resized-h' in `window-size-change-functions'."
     (force-mode-line-update)))
 
 (defun agent-workspace-view-stage ()
-  "The stage and the room (1)."
+  "The stage, and the room at its bottom if R opened it there (1)."
   (interactive)
   (let ((app (agent-workspace--here-or-error)))
     (setf (agent-workspace--app-view app) 'stage)
     (agent-workspace-layout app)))
+
+(defun agent-workspace-room-toggle ()
+  "Open or close the room at the bottom of the stage (R).
+
+Open or close the room at the bottom of the stage (R): closed, the stage
+takes its rows.  The room alone (2) shows it either way, and it keeps all
+that happens while closed, its feed up to date when opened again."
+  (interactive)
+  (let* ((app (agent-workspace--here-or-error))
+         (project (agent-workspace--app-project app))
+         (shown (not (agent-workspace--room-bottom-p project))))
+    (agent-workspace--room-bottom-set project shown)
+    (agent-workspace--run-hook agent-workspace--layout-handlers 'agent-workspace-layout-functions project)
+    (agent-workspace-layout app)
+    (message (if shown
+                 "The room under the stage: R closes it"
+               "The room under the stage closed: R opens it, 2 shows it alone"))))
 
 (defun agent-workspace-view-room ()
   "The room alone, the whole stage's room (2)."
@@ -1085,19 +1116,32 @@ After `agent-workspace--resized-h' in `window-size-change-functions'."
 
 ;; ====== ITS PLACE IN THE APP ======
 
+(defun agent-workspace--room-bottom-p (project)
+  "Non-nil if PROJECT's app has its room at the bottom of the stage:
+as `agent-workspace-room-shown' says, unless R opened or closed it."
+  (pcase (gethash (agent-workspace--root project) agent-workspace--room-bottom)
+    ('nil agent-workspace-room-shown)
+    (:closed nil)
+    (_ t)))
+
+(defun agent-workspace--room-bottom-set (project shown)
+  "PROJECT's room at the bottom of the stage open (SHOWN) or closed."
+  (puthash (agent-workspace--root project) (if shown t :closed) agent-workspace--room-bottom))
+
 (defun agent-workspace--room-place (app area)
   "APP's room in window AREA (the stage's):
-at its bottom, or all of it (the room alone).
+at its bottom (if open there), or all of it (the room alone).
 The window left for the stage, or nil."
   (let* ((project (agent-workspace--app-project app))
          (alone (eq (agent-workspace--app-view app) 'room))
-         (room (if alone
-                   area
-                 ;; Too low for it: none (2 shows it alone).
-                 (when-let* ((height (agent-workspace--room-height-now app area)))
+         (room (cond
+                (alone area)
+                ((not (agent-workspace--room-bottom-p project)) nil)
+                ;; Too low for it: none (2 shows it alone).
+                ((when-let* ((height (agent-workspace--room-height-now app area)))
                    (condition-case nil
                        (split-window area (- height) 'below)
-                     (error nil))))))
+                     (error nil)))))))
     (when room
       (let* ((window-min-height 2)
              (compose (condition-case nil (split-window room -3 'below) (error nil))))

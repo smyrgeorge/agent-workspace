@@ -21,7 +21,8 @@ crew talks to you. From a shell, one command does the same: `bin/agent-workspace
 - The **issues** are the project's [Beads](https://github.com/gastownhall/beads) issues, read and written with `bd`.
   An agent takes one you give it, or, when it **loops**, the next ready issue its role's labels say.
 - The **app** shows the issues on the left (with the **minimap** under them), the **stage** beside them (a pane per
-  agent, the selected one open), and the **room** under the stage: one chat for the whole crew.
+  agent, the selected one open), and the **room**: one chat for the whole crew, alone in the stage's place (`2`), or
+  under the stage once `R` opens it there.
 - You review each branch and merge it, or the crew's reviewer does. Agents never push.
 
 ## Requirements
@@ -159,8 +160,9 @@ In a git repository with a commit, whose issues Beads tracks (`bd init`):
    mode, the issues it takes), then the crews. Pick the crew `full`: a scribe, a builder and a reviewer are made at
    once, each named from `agent-workspace-names` (in a new project: the scribe `ada`, the builder `grace`, the
    reviewer `linus`), each in its own worktree. The builder and the reviewer loop: their roles have labels.
-3. In the room's compose line, at the bottom of the room: `#scribe we need string escapes in the lexer`. The scribe
-   writes the issue with you, with `bd`, labelled for the builders.
+3. `2` shows the room alone (`R` opens it under the stage). In its compose line, at the bottom of the room:
+   `#scribe we need string escapes in the lexer`. The scribe writes the issue with you, with `bd`, labelled for the
+   builders.
 4. The issue shows under **Ready**, for the builders. The builder, free and looping, takes it: it claims it as itself,
    its worktree goes on the branch `feat/demo-a1b-lexer-string-escapes`, and its fresh session gets
    `Work on demo-a1b: Lexer: string escapes`. The issue moves to **In progress**, with the builder on it.

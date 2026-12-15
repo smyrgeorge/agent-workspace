@@ -100,7 +100,8 @@ The room is kept in `.agent-shell/agent-workspace/room.jsonl`.
 | `agent-workspace-issues-short-ids` | `t` | The issue list shows ids without the project's issue prefix (bd's, and its `-`): `pbk.196` for `doom-pbk.196`, the full id on hover. An id that doesn't start with it is shown in full. nil: every id in full. |
 | `agent-workspace-issues-folded` | `(done)` | The issue list's sections folded when the app opens, each to its heading and count: `doing` (IN PROGRESS), `ready`, `blocked`, `done` (DONE TODAY). `TAB` on a heading folds or opens it, kept while the app is open. nil: every section open. |
 | `agent-workspace-issue-types` | Beads' `bug`, `feature`, `task`, `epic`, `chore`, `decision` | How an issue's type is drawn: `(TYPE ICON FACE)`, TYPE Beads' (`bd`'s `issue_type`), ICON a nerd icon's name (a codicon, `nf-cod-bug`; its first letter in a terminal), FACE its colour. A type not there: a dim dot. |
-| `agent-workspace-room-height` | `16` | The room's height, at the bottom of the stage: less in a frame too low for it and an agent's pane above it; none if not even its least fits (`2` shows it alone). |
+| `agent-workspace-room-shown` | `nil` | A crew's app shows its room at the bottom of the stage. nil: closed there until `R` opens it; `crew.json` keeps what you chose. Closed, it keeps all that happens, and `2` shows it alone. |
+| `agent-workspace-room-height` | `16` | The room's height, at the bottom of the stage once open there: less in a frame too low for it and an agent's pane above it; none if not even its least fits (`2` shows it alone). |
 | `agent-workspace-compose-lines` | `1` | The compose line's lines of text, at least: it grows as its text needs. |
 | `agent-workspace-compose-max-lines` | `5` | The most lines of text the compose line grows to (half the room at most): past them, it scrolls. |
 | `agent-workspace-room-kept` | `500` | How many of the room's entries are kept, per project. |

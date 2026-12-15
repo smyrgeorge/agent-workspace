@@ -65,8 +65,10 @@ not run."
             (agent-workspace--crews (make-hash-table :test #'equal))
             (agent-workspace--apps (make-hash-table :test #'equal))
             (agent-workspace-test-branches--told nil)
-            ;; The minimap off (its own tests have it).
-            (agent-workspace-minimap nil))
+            ;; The minimap off (its own tests have it), the room open under
+            ;; the stage.
+            (agent-workspace-minimap nil)
+            (agent-workspace-room-shown t))
        (agent-workspace-test-frame-size 220 40)
        (cl-letf (((symbol-function 'agent-workspace--start)
                   (lambda (agent)

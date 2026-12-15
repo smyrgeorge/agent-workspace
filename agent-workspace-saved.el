@@ -87,6 +87,8 @@
 (declare-function agent-workspace--inbox-set-sources-off "agent-workspace-inbox")
 (declare-function agent-workspace--minimap-set "agent-workspace-minimap")
 (declare-function agent-workspace--project-role "agent-workspace-roles")
+(declare-function agent-workspace--room-bottom-p "agent-workspace-room")
+(declare-function agent-workspace--room-bottom-set "agent-workspace-room")
 (declare-function agent-workspace--talk-set "agent-workspace-messages")
 (declare-function agent-workspace-agent-panel-names "agent-workspace-panels")
 (declare-function agent-workspace-loop-set "agent-workspace-loops")
@@ -419,7 +421,14 @@ crew.json has it again, for `agent-workspace--crew-json'."
   "PROJECT's layout as crew.json has it: its APP's;
 with no app, KEPT's (a kept crew's layout, as read) where it says."
   (let* ((selected (and app (agent-workspace--app-selected app)))
-         (layout (list :view "stage" :room "bottom"
+         (layout (list :view "stage"
+                       ;; Under the stage open or closed (R).  Not
+                       ;; "bottom", which every crew.json said before
+                       ;; it could be closed: read as the setting says.
+                       :room (if (and (fboundp 'agent-workspace--room-bottom-p)
+                                      (agent-workspace--room-bottom-p project))
+                                 "open"
+                               "closed")
                        :selected (and selected (agent-workspace-agent-name selected))
                        :open (if (and app (agent-workspace--app-open app)) t :false)
                        :minimap (if (and (fboundp 'agent-workspace-minimap-shown-p)
@@ -440,6 +449,8 @@ with no app, KEPT's (a kept crew's layout, as read) where it says."
       (dolist (key '(:open :minimap))
         (when (plist-member saved key)
           (setq layout (plist-put layout key (if (plist-get saved key) t :false)))))
+      (when (memq (plist-get saved :room) '(open closed))
+        (setq layout (plist-put layout :room (symbol-name (plist-get saved :room)))))
       (when (memq (plist-get saved :talk) '(off ask on))
         (setq layout (plist-put layout :talk (symbol-name (plist-get saved :talk)))))
       (when (plist-member saved :sources-off)
@@ -706,14 +717,18 @@ its layout applied."
 
 (defun agent-workspace--crew-start-entries (project crew entries)
   "PROJECT's crew.json's ENTRIES (agents of CREW, as read)
-in its crew again, its layout's minimap, talk switch and sources off
-set."
+in its crew again, its layout's minimap, room, talk switch and sources
+off set."
   (dolist (entry entries)
     (agent-workspace--restore project entry))
   (when-let* ((layout (plist-get crew :layout))
               ((plist-member layout :minimap))
               ((fboundp 'agent-workspace--minimap-set)))
     (agent-workspace--minimap-set project (plist-get layout :minimap)))
+  (when-let* ((layout (plist-get crew :layout))
+              ((memq (plist-get layout :room) '(open closed)))
+              ((fboundp 'agent-workspace--room-bottom-set)))
+    (agent-workspace--room-bottom-set project (eq (plist-get layout :room) 'open)))
   (when-let* ((layout (plist-get crew :layout))
               ((memq (plist-get layout :talk) '(off ask on)))
               ((fboundp 'agent-workspace--talk-set)))

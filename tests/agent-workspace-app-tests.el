@@ -57,8 +57,10 @@ desk; bd not run (`issues': what it answers, plists of bd's JSON)."
             (agent-workspace--crews (make-hash-table :test #'equal))
             (agent-workspace--apps (make-hash-table :test #'equal))
             (agent-workspace-new-asked nil)
-            ;; The stage's layout, the minimap off (the minimap's tests have it).
-            (agent-workspace-minimap nil))
+            ;; The stage's layout, the minimap off (the minimap's tests have it),
+            ;; the room open under it.
+            (agent-workspace-minimap nil)
+            (agent-workspace-room-shown t))
        (ignore agent-workspace-new-asked)
        ;; Wide enough for the room on the right (its own tests: test-agent-workspace-room.el).
        (agent-workspace-test-frame-size 220 40)
@@ -389,7 +391,7 @@ there; what's off left out (doom-pbk.110, doom-pbk.206)."
         (should (equal (car (cdr (assoc "The agent" groups)))
                        '((("i" . agent-workspace-interrupt-here)) "interrupt")))
         (should (equal (line (cdr (assoc "Hands" groups))) "a next hand · A answer it"))
-        (should (string-prefix-p "c new agent or crew · b branches to merge · 1/2 the stage / the room"
+        (should (string-prefix-p "c new agent or crew · b branches to merge · 1/2 the stage / the room · R the room under the stage"
                                  (line (cdr (assoc "The app" groups)))))
         ;; ? itself: the menu it opens.
         (should-not (string-search "?" (line (mapcan (lambda (group) (copy-sequence (cdr group))) groups)))))
@@ -419,7 +421,8 @@ there; what's off left out (doom-pbk.110, doom-pbk.206)."
         (should (string-match-p "D delete it" here))
         (should-not (string-match-p "q leave" app)))
       ;; The room and the inbox.
-      (pcase-let ((`(,here ,_) (help agent-workspace-room-mode-map)))
+      (pcase-let ((`(,here ,app) (help agent-workspace-room-mode-map)))
+        (should (string-match-p "R the room under the stage" app))
         (should (string-match-p "F filter" here))
         (should (string-match-p "i/a/# write" here))
         (should (string-match-p "x stop a thread" here)))

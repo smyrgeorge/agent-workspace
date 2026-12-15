@@ -43,15 +43,23 @@
       (call-process "git" nil nil nil "-c" "user.name=T" "-c" "user.email=t@t" "commit" "-q" "-m" "first"))
     (file-name-as-directory (file-truename dir))))
 
+(defvar agent-workspace-test-room--shown t
+  "`agent-workspace-room-shown' in `agent-workspace-test-room':
+the room open at the bottom of the stage, where most of its tests look
+for it; a test of what ships binds it to the option's default.")
+
 (defmacro agent-workspace-test-room (name &rest body)
   "BODY in a new project NAME (`project'), its app open (a frame 220x40),
-agents' sessions plain buffers; `sent' what they were sent."
+agents' sessions plain buffers; `sent' what they were sent.  The room
+open at the bottom of the stage (`agent-workspace-test-room--shown')."
   (declare (indent 1))
   `(agent-workspace-test-with-reset
      (let* ((project (agent-workspace-test-room--project ,name))
             (default-directory project)
             (agent-workspace--crews (make-hash-table :test #'equal))
             (agent-workspace--apps (make-hash-table :test #'equal))
+            (agent-workspace--room-bottom (make-hash-table :test #'equal))
+            (agent-workspace-room-shown agent-workspace-test-room--shown)
             (sent nil))
        (ignore sent)
        (agent-workspace-test-frame-size 220 40)
@@ -135,6 +143,94 @@ stage's place, the stage back with 1."
     (should (equal (mapcar #'cdr (agent-workspace-test-room--room-windows)) '((110 14) (110 2))))
     (should (= (window-body-height (agent-workspace-test-room--compose-window project)) 1))))
 
+(defun agent-workspace-test-room--pane-height (project name)
+  "The height of PROJECT's agent NAME's pane's window."
+  (window-total-height (get-buffer-window (agent-workspace-agent-buffer (agent-workspace-agent name project)))))
+
+(ert-deftest agent-workspace-room/closed-by-default ()
+  "As it ships (`agent-workspace-room-shown' nil), the room is closed under
+the stage, the open pane taking its 16 rows; R opens it there, R again
+closes it; 2 shows it alone all the same."
+  (should-not (eval (car (get 'agent-workspace-room-shown 'standard-value)) t))
+  (let ((agent-workspace-test-room--shown (eval (car (get 'agent-workspace-room-shown 'standard-value)) t)))
+    (agent-workspace-test-room "default"
+      (agent-workspace-create :role "builder" :name "ada")
+      (should-not (agent-workspace-test-room--room-windows))
+      (let ((tall (agent-workspace-test-room--pane-height project "ada")))
+        (with-current-buffer (agent-workspace--issues-buffer project)
+          (agent-workspace-room-toggle))
+        (should (equal (agent-workspace-test-room--room-windows)
+                       '(("*room · default*" 170 14) ("*compose · default*" 170 2))))
+        (should (= (agent-workspace-test-room--pane-height project "ada") (- tall 16)))
+        (with-current-buffer (agent-workspace--issues-buffer project)
+          (agent-workspace-room-toggle))
+        (should-not (agent-workspace-test-room--room-windows))
+        (should (= (agent-workspace-test-room--pane-height project "ada") tall)))
+      (with-current-buffer (agent-workspace--issues-buffer project)
+        (agent-workspace-view-room))
+      (should (equal (mapcar #'car (agent-workspace-test-room--room-windows))
+                     '("*room · default*" "*compose · default*"))))))
+
+(ert-deftest agent-workspace-room/closed-under-the-stage ()
+  "R closes the room under the stage, the open pane taking its 16 rows; 1
+keeps it closed; 2 shows it alone all the same; closed, it keeps what
+happens (room.jsonl, the feed); R again opens it as it was, its feed up
+to date; R in its feed closes it too."
+  (agent-workspace-test-room "closed"
+    (agent-workspace-create :role "builder" :name "ada")
+    (let ((tall (agent-workspace-test-room--pane-height project "ada")))
+      (with-current-buffer (agent-workspace--issues-buffer project)
+        (agent-workspace-room-toggle))
+      (should-not (agent-workspace-test-room--room-windows))
+      (should-not (get-buffer-window (agent-workspace--room-buffer project)))
+      (should (= (agent-workspace-test-room--pane-height project "ada") (+ tall 16)))
+      ;; Closed, kept all the same.
+      (agent-workspace-room-post project :kind 'note :text "said while closed")
+      (should (string-search "said while closed" (agent-workspace-test-room--feed project)))
+      (should (string-search "said while closed" (with-temp-buffer
+                                                   (insert-file-contents (agent-workspace--room-file project))
+                                                   (buffer-string))))
+      ;; 2: the room alone; 1: the stage, the room still closed.
+      (with-current-buffer (agent-workspace--issues-buffer project)
+        (agent-workspace-view-room))
+      (should (equal (mapcar #'car (agent-workspace-test-room--room-windows)) '("*room · closed*" "*compose · closed*")))
+      (should-not (get-buffer-window (agent-workspace-agent-buffer (agent-workspace-agent "ada" project))))
+      (with-current-buffer (agent-workspace--issues-buffer project)
+        (agent-workspace-view-stage))
+      (should-not (agent-workspace-test-room--room-windows))
+      (should (= (agent-workspace-test-room--pane-height project "ada") (+ tall 16)))
+      ;; R in the room alone: opened under the stage, for 1.
+      (with-current-buffer (agent-workspace--issues-buffer project)
+        (agent-workspace-view-room)
+        (agent-workspace-room-toggle))
+      (should (eq (agent-workspace--app-view (agent-workspace--app project)) 'room))
+      (with-current-buffer (agent-workspace--issues-buffer project)
+        (agent-workspace-view-stage))
+      (should (equal (agent-workspace-test-room--room-windows)
+                     '(("*room · closed*" 170 14) ("*compose · closed*" 170 2))))
+      (should (= (agent-workspace-test-room--pane-height project "ada") tall))
+      (should (string-search "said while closed" (agent-workspace-test-room--feed project)))
+      ;; R in its feed closes it too.
+      (with-selected-window (get-buffer-window (agent-workspace--room-buffer project))
+        (call-interactively (key-binding (kbd "R"))))
+      (should-not (agent-workspace-test-room--room-windows)))))
+
+(ert-deftest agent-workspace-room/closed-writing-there ()
+  "# with the room closed under the stage: the room alone, the cursor in
+its compose line, #ada in it; 1 the stage again, the room still closed."
+  (agent-workspace-test-room "closed-write"
+    (agent-workspace-create :role "builder" :name "ada")
+    (with-current-buffer (agent-workspace--issues-buffer project)
+      (agent-workspace-room-toggle)
+      (agent-workspace-talk))
+    (should (eq (agent-workspace--app-view (agent-workspace--app project)) 'room))
+    (should (eq (window-buffer (selected-window)) (agent-workspace--compose-buffer project)))
+    (with-current-buffer (agent-workspace--compose-buffer project)
+      (should (equal (buffer-string) "#ada ")))
+    (with-current-buffer (agent-workspace--issues-buffer project)
+      (agent-workspace-view-stage))
+    (should-not (agent-workspace-test-room--room-windows))))
+
 (ert-deftest agent-workspace-room/writing-in-a-low-frame ()
   "# in a frame too low for the room under the stage (18 rows): the room
 alone, the cursor in its compose line, not an error."
@@ -147,6 +243,48 @@ alone, the cursor in its compose line, not an error."
       (agent-workspace-room-compose))
     (should (eq (agent-workspace--app-view (agent-workspace--app project)) 'room))
     (should (eq (window-buffer (selected-window)) (agent-workspace--compose-buffer project)))))
+
+(ert-deftest agent-workspace-room/closed-kept-in-the-crew ()
+  "crew.json keeps the room closed under the stage (\"room\": \"closed\"),
+and a crew started again from it opens without it, whatever the option
+says; opened again, \"open\".  An older crew.json's \"bottom\" (every
+one said it): as the option says."
+  (agent-workspace-test-room "closed-kept"
+    (cl-flet* ((file () (with-temp-buffer
+                          (insert-file-contents (agent-workspace--crew-path project))
+                          (buffer-string)))
+               ;; Closed, then started again from crew.json (OLDER: its
+               ;; room said "bottom", as before), the option SHOWN.
+               (again (shown &optional older)
+                 (with-current-buffer (agent-workspace--issues-buffer project)
+                   (agent-workspace-quit))
+                 (when older
+                   (let ((text (file)))
+                     (with-temp-file (agent-workspace--crew-path project)
+                       (insert (replace-regexp-in-string "\"room\": \"[a-z]+\"" "\"room\": \"bottom\"" text t t)))))
+                 (clrhash agent-workspace--room-bottom)
+                 (let ((agent-workspace-room-shown shown))
+                   (agent-workspace-open t))
+                 (should (agent-workspace-agent "ada" project))))
+      (agent-workspace-create :role "builder" :name "ada")
+      (with-current-buffer (agent-workspace--issues-buffer project)
+        (agent-workspace-room-toggle))
+      (agent-workspace-crew-save project)
+      (should (string-search "\"room\": \"closed\"" (file)))
+      (again t)
+      (should-not (agent-workspace-test-room--room-windows))
+      (with-current-buffer (agent-workspace--issues-buffer project)
+        (agent-workspace-room-toggle))
+      (should (agent-workspace-test-room--room-windows))
+      (agent-workspace-crew-save project)
+      (should (string-search "\"room\": \"open\"" (file)))
+      (again nil)
+      (should (agent-workspace-test-room--room-windows))
+      ;; An older crew.json: "bottom", as the option says.
+      (again nil t)
+      (should-not (agent-workspace-test-room--room-windows))
+      (again t t)
+      (should (agent-workspace-test-room--room-windows)))))
 
 ;; ====== THE FEED ======
 
@@ -1008,11 +1146,14 @@ the app opens again, the file trimmed to the last ones kept."
 
 (defmacro agent-workspace-test-room--real (name &rest body)
   "BODY with `ada', a stand-in agent of a new project NAME (`project'), at
-the desk, its crew's app open (`app'); closed after."
+the desk, its crew's app open (`app'), the room under its stage; closed
+after."
   (declare (indent 1))
   `(agent-workspace-test-with-reset
      (let* ((project (agent-workspace-test-room--project ,name))
-            (default-directory project))
+            (default-directory project)
+            (agent-workspace--room-bottom (make-hash-table :test #'equal))
+            (agent-workspace-room-shown agent-workspace-test-room--shown))
        (agent-workspace-test-frame-size 220 40)
        (cl-letf (((symbol-function 'agent-workspace--issues-refresh) #'ignore))
          (unwind-protect

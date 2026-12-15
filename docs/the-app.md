@@ -1,7 +1,7 @@
 # The app
 
 A crew runs from one app: the project's issues on the left, with the minimap under them, the stage where the agents
-work beside them, and the room under the stage.
+work beside them, and the room, under the stage once `R` opens it there.
 
 ![The crew's app: the issues and the minimap on the left, the stage with an agent's pane open and two folded to bars, the room under them](images/app.png)
 
@@ -134,6 +134,7 @@ agent's canvas have keys of their own only.
 | `` M-` `` | everywhere | The agent selected before this one; again: back |
 | `#` | anywhere | Talk to it in the room |
 | `1` / `2` | anywhere | The stage / the room alone |
+| `R` | anywhere | Open or close the room under the stage ([The room](#the-room)) |
 | `m` | anywhere | Show or hide the minimap |
 | `P` | anywhere | Pause the crew's events, or let them go again ([The inbox](working-together.md#the-inbox)) |
 | `T` | anywhere | May its agents message each other: off, ask me, on ([Agents asking each other](working-together.md#agents-asking-each-other)) |
@@ -162,7 +163,7 @@ agent's session after your prefix), as magit's menus: across the bottom of the a
 | Here | The view's own: `j` / `k`, `RET`, `TAB`, `t`, `gr` in the issues; `j` / `k`, `RET`, `o`, `d` in the minimap |
 | The agent | `i`, `r`, `Z`, `K`, `X`, `e`, `d`, `M`, `I`, `L`, `v`, `V`, `#` |
 | Hands | `a`, `A` |
-| The app | `c`, `b`, `1` / `2`, `m`, `M-]` / `M-[`, `` M-` ``, `f`, `P`, `E`, `T`, `gr`, `gR`, `q`, `Q` |
+| The app | `c`, `b`, `1` / `2`, `R`, `m`, `M-]` / `M-[`, `` M-` ``, `f`, `P`, `E`, `T`, `gr`, `gR`, `q`, `Q` |
 
 A key in it does what it does there, on the issue or agent you're on. `q`, `?` or `C-g` close it; `q` again then does
 what `q` does there (leave the app, the stage again in the branches). Its keys are read from the view's own: a key you
@@ -303,10 +304,15 @@ treemacs, its lines cut to fit. Without treemacs, there's nothing there.
 
 ## The room
 
-The room is one chat for the whole crew: a feed of what matters, and below it a compose line that stays in view. It's at
-the bottom, under the stage, 16 lines high: less in a low frame, and none when not even 8 fit with an agent's pane
-above it. `2` shows the room alone, and `1` the stage again. Agents don't talk to each other there: only you to them,
-and them to you.
+The room is one chat for the whole crew: a feed of what matters, and below it a compose line that stays in view. `2`
+shows the room alone, in the stage's place, and `1` the stage again. Agents don't talk to each other there: only you to
+them, and them to you.
+
+Under the stage, the room is closed: the agents' panes take the whole height. `R` opens it there, at the bottom, 16
+lines high (less in a low frame, and none when not even 8 fit with an agent's pane above it), and `R` again closes it.
+Closed, it still keeps all that happens, its feed up to date when it opens, and `2` shows it alone all the same (`#`
+too, to write there). The crew keeps your choice, and `agent-workspace-room-shown` set to `t` opens it in new
+crews.
 
 ![The room alone: agents joining, an answer, a raised hand with its buttons, the room's offers to give an issue, the compose line](images/room.png)
 
@@ -318,6 +324,7 @@ and them to you.
 | `i`, `a` or `#` (in the feed) | Go to the compose line |
 | `F` (in the feed) | Raised hands only, then the selected agent's only, then all |
 | `TAB` / `x` (on a [thread](working-together.md#agents-asking-each-other)) | Fold or unfold it / stop it, or let it go again |
+| `R` (in the feed, anywhere in the app) | Open or close the room under the stage |
 | `1` / `2`, `gr`, `q` / `Q`, `?` (in the feed) | As anywhere in the app |
 | `#` (in the issues, on a bar, in a session after its prefix) | Talk to the agent you're on |
 
@@ -353,6 +360,7 @@ The feed is kept per project on this machine, in `.agent-shell/agent-workspace/r
 
 | Option | Default | What it does |
 |---|---|---|
+| `agent-workspace-room-shown` | `nil` | `t` opens the room under the stage in new crews |
 | `agent-workspace-room-height` | `16` | The room's height (less in a low frame) |
 | `agent-workspace-compose-lines` | `1` | The lines of text the compose line shows, at least |
 | `agent-workspace-compose-max-lines` | `5` | The most lines it grows to (half the room at most) |

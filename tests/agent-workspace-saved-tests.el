@@ -140,7 +140,7 @@ role's, else auto); asleep said; the layout."
   {\"name\": \"ken\", \"role\": \"builder\", \"colour\": \"green\", \"mode\": \"acceptEdits\", \"asleep\": true},
   {\"name\": \"sam\", \"role\": \"investigator\", \"colour\": \"magenta\", \"model\": \"opus\"}
  ],
- \"layout\": {\"view\": \"stage\", \"room\": \"bottom\", \"selected\": null, \"open\": false, \"minimap\": true, \"talk\": \"on\", \"sources_off\": []}}
+ \"layout\": {\"view\": \"stage\", \"room\": \"closed\", \"selected\": null, \"open\": false, \"minimap\": true, \"talk\": \"on\", \"sources_off\": []}}
 "))
       ;; JSON indeed, as jq and scripts read it.
       (should (equal (plist-get (json-parse-string (agent-workspace-crew-text project) :object-type 'plist) :version)
@@ -159,7 +159,8 @@ role's, else auto); asleep said; the layout."
   "crew.json written as jq . prints it: two spaces an indent, a key a line,
 an array's elements a line each, an empty one [], a newline at its end;
 an old file, one agent a line, read as it was and written so at the next
-change; a write changing nothing leaves it as it is (doom-pbk.90)."
+change (its room's \"bottom\" as `agent-workspace-room-shown' says:
+closed); a write changing nothing leaves it as it is (doom-pbk.90)."
   (agent-workspace-test-saved "pretty"
     (agent-workspace-test-saved--write project "{\"version\": 2,
  \"agents\": [
@@ -196,7 +197,7 @@ change; a write changing nothing leaves it as it is (doom-pbk.90)."
   ],
   \"layout\": {
     \"view\": \"stage\",
-    \"room\": \"bottom\",
+    \"room\": \"closed\",
     \"selected\": \"ken\",
     \"open\": false,
     \"minimap\": false,
@@ -580,7 +581,7 @@ asleep ones asleep, its layout applied; crew.json then as the app has it
   {\"name\": \"ken\", \"role\": \"builder\", \"colour\": \"green\", \"model\": \"opus\", \"asleep\": true},
   {\"name\": \"tim\", \"role\": \"builder\", \"colour\": \"cyan\"}
  ],
- \"layout\": {\"view\": \"stage\", \"room\": \"bottom\", \"selected\": \"ken\", \"open\": false, \"minimap\": false, \"talk\": \"on\", \"sources_off\": [[\"ci\", \"#reviewer\"]]}}
+ \"layout\": {\"view\": \"stage\", \"room\": \"open\", \"selected\": \"ken\", \"open\": false, \"minimap\": false, \"talk\": \"on\", \"sources_off\": [[\"ci\", \"#reviewer\"]]}}
 ")
     (let ((sam (agent-workspace-create :role "investigator" :name "sam")))
       (should (equal started '("sam")))
@@ -591,7 +592,7 @@ asleep ones asleep, its layout applied; crew.json then as the app has it
   {\"name\": \"tim\", \"role\": \"builder\", \"colour\": \"cyan\"},
   {\"name\": \"sam\", \"role\": \"investigator\", \"colour\": \"magenta\"}
  ],
- \"layout\": {\"view\": \"stage\", \"room\": \"bottom\", \"selected\": \"ken\", \"open\": false, \"minimap\": false, \"talk\": \"on\", \"sources_off\": [[\"ci\", \"#reviewer\"]]}}
+ \"layout\": {\"view\": \"stage\", \"room\": \"open\", \"selected\": \"ken\", \"open\": false, \"minimap\": false, \"talk\": \"on\", \"sources_off\": [[\"ci\", \"#reviewer\"]]}}
 "))
       (agent-workspace-recolour sam "yellow")
       (should (string-search "{\"name\": \"ken\", \"role\": \"builder\", \"colour\": \"green\", \"model\": \"opus\", \"asleep\": true}"
@@ -615,6 +616,7 @@ asleep ones asleep, its layout applied; crew.json then as the app has it
           (should (equal (agent-workspace-agent-model ken) "opus"))
           (should (eq (agent-workspace--app-selected app) ken)))
         (should (eq (agent-workspace--talk-switch project) 'on))
+        (should (agent-workspace--room-bottom-p project))
         (should (equal (agent-workspace-inbox-sources-off project) '(("ci" . "#reviewer"))))
         (should-not (gethash (agent-workspace--root project) agent-workspace--crew-kept))
         (agent-workspace-crew-save project)
@@ -1175,12 +1177,14 @@ Agent UI opens none, so it's skipped, said, the others open."
 (ert-deftest agent-workspace-saved/a-crew-round-trips ()
   "Written, read back, started again: the same crew (a model, a mode, a
 kind, asleep, a loop, panels) and layout (talk, sources_off, selected, open,
-minimap); written again after, the same text."
+minimap, the room open under the stage); written again after, the same
+text."
   (agent-workspace-test-aws2-panels "round-trip"
     (let ((agent-workspace-kinds (append agent-workspace-kinds '((robot :config ignore))))
           (agent-workspace--talk (make-hash-table :test #'equal))
           (agent-workspace--sources-off (make-hash-table :test #'equal))
-          (agent-workspace--minimap-shown (make-hash-table :test #'equal)))
+          (agent-workspace--minimap-shown (make-hash-table :test #'equal))
+          (agent-workspace--room-bottom (make-hash-table :test #'equal)))
       ;; Its looks and its watch on .beads not here (see its-loops-read-again).
       (cl-letf (((symbol-function 'agent-workspace--loop-soon) #'ignore)
                 ((symbol-function 'agent-workspace--loop-watch-update) #'ignore))
@@ -1196,6 +1200,7 @@ minimap); written again after, the same text."
         (agent-workspace--talk-set project 'off)
         (agent-workspace--inbox-set-sources-off project '(("ci" . "#all") ("cal" . "ada")))
         (agent-workspace--minimap-set project nil)
+        (agent-workspace--room-bottom-set project t)
         (agent-workspace-crew-save project)
         (let ((text (agent-workspace-test-saved--file project)))
           (should (equal (agent-workspace-crew-read project)
@@ -1203,7 +1208,7 @@ minimap); written again after, the same text."
                                       :panels ("logs" "tests"))
                                      (:name "ken" :role "builder" :colour "green" :asleep t :loop t)
                                      (:name "sam" :role "investigator" :colour "magenta" :kind robot))
-                            :layout (:view stage :room bottom :selected "sam" :open t :minimap nil :talk off
+                            :layout (:view stage :room open :selected "sam" :open t :minimap nil :talk off
                                      :sources-off (("ci" . "#all") ("cal" . "ada")))))))
           (with-current-buffer (agent-workspace--issues-buffer project)
             (agent-workspace-quit))
@@ -1211,6 +1216,7 @@ minimap); written again after, the same text."
           (clrhash agent-workspace--talk)
           (clrhash agent-workspace--sources-off)
           (clrhash agent-workspace--minimap-shown)
+          (clrhash agent-workspace--room-bottom)
           (let ((app (agent-workspace-open t))
                 (ada (agent-workspace-agent "ada" project))
                 (ken (agent-workspace-agent "ken" project))
@@ -1225,6 +1231,7 @@ minimap); written again after, the same text."
             (should (eq (agent-workspace--talk-switch project) 'off))
             (should (equal (agent-workspace-inbox-sources-off project) '(("ci" . "#all") ("cal" . "ada"))))
             (should-not (agent-workspace-minimap-shown-p project))
+            (should (agent-workspace--room-bottom-p project))
             (should (eq (agent-workspace--app-selected app) sam))
             (should (eq (agent-workspace--app-open app) sam)))
           (agent-workspace-crew-save project)

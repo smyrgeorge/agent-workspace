@@ -1609,6 +1609,7 @@ its agent selected, the cursor on what it asks."
      (agent-workspace-new-here . "new agent or crew")
      (agent-workspace-branches . "branches to merge")
      ((agent-workspace-view-stage agent-workspace-view-room) . "the stage / the room")
+     (agent-workspace-room-toggle . "the room under the stage")
      (agent-workspace-minimap-toggle . "minimap")
      ((agent-workspace-stage-next agent-workspace-stage-previous) . "next / previous agent on the stage")
      (agent-workspace-last . "the agent selected before")

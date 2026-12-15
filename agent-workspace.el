@@ -315,7 +315,10 @@ reopening never starts work by itself, waking one does."
 ;; THE ROOM
 ;; One chat for the whole crew (agent-workspace-room.el), at the bottom of
 ;; the stage (`agent-workspace-room-height'; less in a low frame, none if not
-;; even its least fits); 2 the room alone, 1 the stage again. Its feed: each
+;; even its least fits) once R opens it there, closed by default (R again
+;; closes it; `agent-workspace-room-shown'; crew.json keeps it), all that
+;; happens kept while closed; 2 the room alone either way, 1 the stage
+;; again. Its feed: each
 ;; agent's turns (their answers' first lines; RET opens its pane), the issues
 ;; it files, claims, labels, hands on and closes (as they change, fetched
 ;; before and after: never yours, nor what was there as the app opened), the
