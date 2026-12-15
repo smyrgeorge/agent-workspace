@@ -623,8 +623,12 @@ any other frees its frame of the app.  In `persp-activated-functions'."
 ;; ====== THE LAYOUT ======
 
 (defun agent-workspace--plan (app)
-  "What decides APP's layout: laid out anew when it changes."
-  (let ((open (agent-workspace--app-open app)))
+  "What decides APP's layout: laid out anew when it changes.
+Asked at each change of an agent (its state, its usage...): its role
+files, its agents' order, checked once a second at most
+\(`agent-workspace--roles-checked')."
+  (let ((open (agent-workspace--app-open app))
+        (agent-workspace--roles-checked (or agent-workspace--roles-checked t)))
     (list (frame-width) (frame-height) (agent-workspace--app-view app)
           (agent-workspace--ordered (agent-workspace--app-project app))
           open
@@ -688,6 +692,8 @@ shown)."
   (agent-workspace--headers-stale)
   (let* ((app (or app (agent-workspace--here-or-error)))
          (project (agent-workspace--app-project app))
+         ;; Its agents' order, each bar's glyphs: role files checked once.
+         (agent-workspace--roles-checked (or agent-workspace--roles-checked t))
          (agents (agent-workspace--ordered project))
          (was (window-buffer (selected-window)))
          ;; Shown anew (opened, come back to), not laid out again where it was.
@@ -771,6 +777,8 @@ comes back."
       (let* ((was (selected-window))
              (buffer (window-buffer was))
              (point (window-point was))
+             ;; Its agents' order, each bar's glyphs: role files checked once.
+             (agent-workspace--roles-checked (or agent-workspace--roles-checked t))
              (agents (agent-workspace--ordered (agent-workspace--app-project app)))
              (first (car windows))
              ;; Its open pane shown again where it was.
@@ -808,10 +816,9 @@ Its role files checked once a second at most
 \(`agent-workspace--roles-checked')."
   (agent-workspace--headers-stale)
   (when (agent-workspace--shown-p app)
-    (let ((agent-workspace--roles-checked (or agent-workspace--roles-checked t)))
-      (dolist (window (window-list (agent-workspace--app-frame app) 'nomini))
-        (when (buffer-local-value 'agent-workspace--bar-of (window-buffer window))
-          (agent-workspace--bar-draw window))))
+    (dolist (window (window-list (agent-workspace--app-frame app) 'nomini))
+      (when (buffer-local-value 'agent-workspace--bar-of (window-buffer window))
+        (agent-workspace--bar-draw window)))
     (agent-workspace--issues-redraw (agent-workspace--app-project app))
     (force-mode-line-update t)))
 
@@ -825,14 +832,13 @@ any other mode line.  Its role files checked once a second at most
 \(`agent-workspace--roles-checked')."
   (agent-workspace--headers-stale agent)
   (when (agent-workspace--shown-p app)
-    (let ((agent-workspace--roles-checked (or agent-workspace--roles-checked t)))
-      (dolist (window (window-list (agent-workspace--app-frame app) 'nomini))
-        (with-current-buffer (window-buffer window)
-          (when (or (not agent)
-                    (eq agent (or (agent-workspace-buffer-agent) (window-parameter window 'agent-workspace-pane))))
-            (cond (agent-workspace--bar-of (agent-workspace--bar-draw window))
-                  ((consp (window-parameter window 'header-line-format))
-                   (force-mode-line-update)))))))))
+    (dolist (window (window-list (agent-workspace--app-frame app) 'nomini))
+      (with-current-buffer (window-buffer window)
+        (when (or (not agent)
+                  (eq agent (or (agent-workspace-buffer-agent) (window-parameter window 'agent-workspace-pane))))
+          (cond (agent-workspace--bar-of (agent-workspace--bar-draw window))
+                ((consp (window-parameter window 'header-line-format))
+                 (force-mode-line-update))))))))
 
 (defun agent-workspace--canvas-changed (agent &optional canvas)
   "AGENT's CANVAS (its own, by default) shows something new:

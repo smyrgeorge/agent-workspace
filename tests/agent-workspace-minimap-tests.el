@@ -638,6 +638,36 @@ each of them listed the role folders and read every file's time)."
         (should (= checked 1)))
       (should (string-search "☾  napping: nothing to" (agent-workspace-test-minimap--text project))))))
 
+(ert-deftest agent-workspace-minimap/scrolled-role-files-checked-once-a-second ()
+  "Its lanes drawn again as they scroll (the wheel, n and p past the
+edge) check the role files once a second at most, as every draw does
+\(`agent-workspace--in-drawing-frame'); its agents' bars too, drawn
+alone (doom-ijuj.6)."
+  (agent-workspace-test-minimap "roles-scrolled"
+    (let ((ada (agent-workspace-create :role "builder" :name "ada"))
+          (kim (agent-workspace-create :role "reviewer" :name "kim"))
+          (checked 0))
+      (agent-workspace-open t)
+      (setf (agent-workspace-agent-state ada) 'working
+            (agent-workspace-agent-state kim) 'working)
+      (maphash (lambda (_ entry) (setf (nth 3 entry) (- (float-time) 5))) agent-workspace--roles-cache)
+      (cl-letf* ((role-files (symbol-function 'agent-workspace--role-files))
+                 ((symbol-function 'agent-workspace--role-files)
+                  (lambda (&rest args) (cl-incf checked) (apply role-files args))))
+        (let ((window (agent-workspace--minimap-window project)))
+          (agent-workspace--lanes-redraw window 1)
+          (should (= checked 1))
+          (agent-workspace--lanes-redraw window 0)
+          (should (= checked 1)))
+        ;; A second on, a bar drawn twice: checked once.
+        (maphash (lambda (_ entry) (setf (nth 3 entry) (- (float-time) 5))) agent-workspace--roles-cache)
+        (let ((bar (seq-find (lambda (window) (buffer-local-value 'agent-workspace--bar-of (window-buffer window)))
+                             (window-list nil 'nomini))))
+          (should bar)
+          (agent-workspace--bar-draw bar)
+          (agent-workspace--bar-draw bar))
+        (should (= checked 2))))))
+
 (ert-deftest agent-workspace-minimap/a-quiet-agent-s-line ()
   "Every agent on a line of its own, the quiet ones too: n/p reach each,
 RET selects its agent, o says it's in no file yet (its agent, not \"No

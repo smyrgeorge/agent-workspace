@@ -69,6 +69,7 @@
 (declare-function agent-workspace--percent-escaped "agent-workspace-look")
 (declare-function agent-workspace-tally "agent-workspace-look")
 (defvar agent-workspace--apps)
+(defvar agent-workspace--roles-checked)
 
 (declare-function treemacs-get-local-window "ext:treemacs-scope")
 (declare-function treemacs-current-workspace "ext:treemacs-scope")
@@ -265,7 +266,8 @@ and none is shown.  In `window-state-change-functions'."
 as the minimap's (`agent-workspace--lanes-draw': its lines, padded, the
 cursor on its lane), their window as tall as they are; again at the next
 minute while a lane has something.  Shown nowhere: stale, drawn when their
-window is put back (`agent-workspace--sidebar-sync')."
+window is put back (`agent-workspace--sidebar-sync').  Its role files
+checked once a second at most (`agent-workspace--roles-checked')."
   (let* ((project (agent-workspace--root project))
          (windows (agent-workspace--sidebar-windows project)))
     (agent-workspace--sidebar-cancel project)
@@ -273,7 +275,8 @@ window is put back (`agent-workspace--sidebar-sync')."
         (puthash project t agent-workspace--sidebar-stale)
       (remhash project agent-workspace--sidebar-stale)
       (with-current-buffer (window-buffer (car windows))
-        (let ((point (agent-workspace--lanes-draw (car windows) project)))
+        (let* ((agent-workspace--roles-checked (or agent-workspace--roles-checked t))
+               (point (agent-workspace--lanes-draw (car windows) project)))
           (dolist (window windows)
             (set-window-point window point)
             (set-window-start window (point-min) t)

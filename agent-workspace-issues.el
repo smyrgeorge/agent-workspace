@@ -60,7 +60,6 @@
 (declare-function agent-workspace-send "agent-workspace-session")
 (defvar agent-workspace-issues-width)
 (defvar agent-workspace-open-issue-function)
-(defvar agent-workspace--roles-checked)
 
 (declare-function agent-shell-subscribe-to "agent-shell")
 (declare-function agent-ui-even-glyphs "agent-ui-core")
@@ -668,8 +667,6 @@ column), the region kept (its mark found again, still active)."
                (mark (and (mark t) (agent-workspace--issues-place (mark t))))
                ;; Drawn from a timer: the region not deactivated after.
                (deactivate-mark nil)
-               ;; Its in-progress issues' glyphs, READY's roles.
-               (agent-workspace--roles-checked (or agent-workspace--roles-checked t))
                (issue (plist-get (get-text-property pos 'agent-workspace-issue) :id))
                (epic (and (not issue) (get-text-property pos 'agent-workspace-epic)
                           (cons (plist-get (get-text-property pos 'agent-workspace-epic) :id)

@@ -135,12 +135,16 @@ the current buffer's (`agent-workspace--drawing-frame')."
 (defmacro agent-workspace--in-drawing-frame (&rest body)
   "BODY with the current buffer's frame (`agent-workspace--drawing-frame')
 selected, its glyphs measured with its fonts, if it's another live frame
-than the selected one (a redraw from a timer while another is selected)."
+than the selected one (a redraw from a timer while another is selected).
+Its role files checked once a second at most meanwhile
+\(`agent-workspace--roles-checked'): BODY draws lines."
   (declare (indent 0) (debug t))
-  `(let ((frame (agent-workspace--drawing-frame)))
-     (if (or (eq frame (selected-frame)) (not (frame-live-p frame)))
-         (progn ,@body)
-       (with-selected-frame frame ,@body))))
+  ;; dlet: the files expanding it needn't declare the variable.
+  `(dlet ((agent-workspace--roles-checked (or agent-workspace--roles-checked t)))
+     (let ((frame (agent-workspace--drawing-frame)))
+       (if (or (eq frame (selected-frame)) (not (frame-live-p frame)))
+           (progn ,@body)
+         (with-selected-frame frame ,@body)))))
 
 (defvar agent-workspace--nerd-font 'unknown
   "Whether the nerd icons' font is installed:

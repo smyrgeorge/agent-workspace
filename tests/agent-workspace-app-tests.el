@@ -273,6 +273,42 @@ inside redisplay)."
           (should (agent-workspace-test-wait-for (lambda () (not (gethash project agent-workspace--roles-timers))) 2))
           (should (>= listed 1)))))))
 
+(ert-deftest agent-workspace-app/role-files-checked-once-a-second ()
+  "The app's role files checked once a second at most as its agents
+change and as it's laid out again: an agent's state, issue or usage asks
+whether the layout changed (its agents' order, from the roles' order);
+a layout orders them and draws each bar.  A second on, checked again
+\(doom-ijuj.6: each of these listed the role folders and read every
+file's time)."
+  (agent-workspace-test-app "roles-once"
+    (pcase-let ((`(,ada ,ken) (agent-workspace-test-app--crew '("ada" "builder") '("ken" "reviewer"))))
+      (agent-workspace-open t)
+      (let ((app (agent-workspace--app project))
+            (checked 0)
+            (aged (lambda () (setf (nth 3 (gethash project agent-workspace--roles-cache)) (- (float-time) 5)))))
+        (funcall aged)
+        (cl-letf* ((role-files (symbol-function 'agent-workspace--role-files))
+                   ((symbol-function 'agent-workspace--role-files)
+                    (lambda (&rest args) (cl-incf checked) (apply role-files args))))
+          (setf (agent-workspace-agent-state ada) 'working
+                (agent-workspace-agent-issue ada) "demo-a1b")
+          (agent-workspace--changed ada 'state)
+          (agent-workspace--changed ada 'issue)
+          (agent-workspace--changed ken 'usage)
+          (should (= checked 1))
+          ;; Laid out, its stage sized again: within the second, not checked.
+          (agent-workspace-layout app)
+          (agent-workspace--retile app)
+          (should (= checked 1))
+          ;; A second on: a layout checks them once, its bars and its plan
+          ;; with it.
+          (funcall aged)
+          (agent-workspace-layout app)
+          (should (= checked 2))
+          (funcall aged)
+          (agent-workspace--retile app)
+          (should (= checked 3)))))))
+
 (ert-deftest agent-workspace-app/a-gap-between-a-line-s-parts ()
   "In a terminal a line's left part ends a column or more before its right
 part starts (at WIDTH less its width and 2: the border's and the $'s

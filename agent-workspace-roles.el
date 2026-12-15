@@ -146,11 +146,13 @@ CHECKED when they were last checked (`float-time').")
 (defvar agent-workspace--roles-checked nil
   "Non-nil while lines are drawn: role files checked once a second at most.
 
-Non-nil while lines are drawn (a tick's bars, the minimap): a project's
-role files checked less than `agent-workspace--roles-fresh' seconds ago
+Non-nil while lines are drawn (`agent-workspace--in-drawing-frame': the
+bars, the lanes, the issue list...) and while the app is laid out or
+asks whether it should be (at each change of an agent): a project's role
+files checked less than `agent-workspace--roles-fresh' seconds ago
 aren't checked again.  Each role asked lists their folders and reads
 every file's time: a line asks several, its agent's glyph, its state's,
-its words.
+its words; the agents' order asks for them all.
 
 `later' while redisplay makes a line (`agent-workspace--pane-header'):
 no file read there, the roles last read used, and checked from a timer

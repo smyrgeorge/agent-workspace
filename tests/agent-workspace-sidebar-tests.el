@@ -209,6 +209,33 @@ minute (a lane of dots doesn't change)."
       (should (string-search "▌K" (with-current-buffer (window-buffer window) (buffer-string))))
       (should-not (gethash project agent-workspace--sidebar-timers)))))
 
+(ert-deftest agent-workspace-sidebar/role-files-checked-once-a-second ()
+  "A draw under treemacs checks the role files once, however many lanes
+take their glyphs from roles; another within the second, not at all; a
+second on, once again (doom-ijuj.6: each glyph, and the lanes' order,
+listed the role folders and read every file's time)."
+  (agent-workspace-test-sidebar "roles-once"
+    (let ((ada (agent-workspace-create :role "builder" :name "ada"))
+          (kim (agent-workspace-create :role "reviewer" :name "kim"))
+          (checked 0)
+          (aged (lambda () (setf (nth 3 (gethash project agent-workspace--roles-cache)) (- (float-time) 5)))))
+      (agent-workspace-open t)
+      (agent-workspace-leave)
+      (agent-workspace-test-sidebar--treemacs-show project)
+      (setf (agent-workspace-agent-state ada) 'working
+            (agent-workspace-agent-state kim) 'working)
+      (funcall aged)
+      (cl-letf* ((role-files (symbol-function 'agent-workspace--role-files))
+                 ((symbol-function 'agent-workspace--role-files)
+                  (lambda (&rest args) (cl-incf checked) (apply role-files args))))
+        (agent-workspace--sidebar-draw project)
+        (should (= checked 1))
+        (agent-workspace--sidebar-draw project)
+        (should (= checked 1))
+        (funcall aged)
+        (agent-workspace--sidebar-draw project)
+        (should (= checked 2))))))
+
 (ert-deftest agent-workspace-sidebar/drawn-again-when-its-windows-are-put-back ()
   "Its windows taken away (another workspace: treemacs and the lanes gone)
 and put back as they were (that workspace's windows restored, not shown
