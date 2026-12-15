@@ -96,6 +96,20 @@ its own, shown."
       ;; Its --panel requests find it by its name, from its worktree.
       (should (eq (agent-ui-dashboard-canvas "tests" (agent-workspace-agent-worktree ada)) a)))))
 
+(ert-deftest agent-workspace-panels/yours-shown-as-agent-ui-shows-it ()
+  "Yours, from the main checkout, opened for your session: shown as Agent UI
+shows a dashboard an agent opens (beside its session, wherever you are), not
+by `display-buffer' from where you are; an agent's of the crew not shown."
+  (agent-workspace-test-panels
+    (agent-ui-trust-project project)
+    (let ((shown nil))
+      (cl-letf (((symbol-function 'agent-ui-dashboard-display)
+                 (lambda (canvas &rest _) (push canvas shown))))
+        (let ((a (agent-workspace-test-panels--open (agent-workspace-agent-worktree ada)))
+              (mine (agent-workspace-test-panels--open project)))
+          (should (equal shown (list mine)))
+          (should-not (get-buffer-window a t)))))))
+
 (ert-deftest agent-workspace-panels/kept-not-looked-for-at-each-draw ()
   "An agent's panels kept: read again (its bar, at each tick), no buffer
 looked through, no true name worked out; found again as one opens, the

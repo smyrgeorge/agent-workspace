@@ -129,13 +129,17 @@ it. `agent-ui-dashboard-name-function'."
 (defun agent-workspace--panel-display (canvas)
   "A panel's CANVAS opened for an agent:
 an agent's of a crew isn't shown (its pane on the stage shows it), any
-other as Agent UI shows it.  `agent-ui-dashboard-display-function'."
+other as Agent UI shows it (`agent-ui-dashboard-display': beside the
+session that opened it, waiting while that's in another workspace).
+`agent-ui-dashboard-display-function'."
   (if-let* ((agent (agent-workspace--panel-agent canvas)))
       (progn
         (with-current-buffer canvas
           (add-hook 'kill-buffer-hook #'agent-workspace--panel-closed-h nil t))
         (agent-workspace--changed agent 'panels))
-    (display-buffer canvas)))
+    (if (fboundp 'agent-ui-dashboard-display)
+        (agent-ui-dashboard-display canvas)
+      (display-buffer canvas))))
 
 (defun agent-workspace--panel-closed-h ()
   "An agent's panel closed: said (its pane, its bar)."
