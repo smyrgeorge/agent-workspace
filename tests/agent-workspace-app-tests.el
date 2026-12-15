@@ -2557,23 +2557,31 @@ open: DONE TODAY by default, the option's own otherwise (doom-pbk.204)."
 
 (ert-deftest agent-workspace-app/the-issues-drawn-again-only-changed ()
   "A fetch whose issues the list draws as they were (bd wrote what it
-doesn't show: a note, a claim's lease): not drawn again, what follows a
-fetch done all the same; one that changed them, drawn (doom-ijuj.8: each
-of bd's writes drew the whole list again)."
+doesn't show: a note, a claim's lease): not drawn again, its header alone
+made again (its ⟳ gone), what follows a fetch done all the same; one that
+changed them, drawn (doom-ijuj.8: each of bd's writes drew the whole list
+again)."
   (agent-workspace-test-app "drawn-only-changed"
     (agent-workspace-test-app--crew '("ada" "builder"))
     (make-directory (expand-file-name ".beads" project))
     (let* ((calls nil)
            (draws 0)
+           (headers 0)
            (fetched 0)
            (all (plist-get agent-workspace-test-app--bd :all))
            (lines (symbol-function 'agent-workspace--issues-lines))
+           (force (symbol-function 'force-mode-line-update))
            (agent-workspace-issues-fetched-functions (list (lambda (&rest _) (cl-incf fetched)))))
       (cl-letf (((symbol-function 'agent-workspace--issues-refresh) agent-workspace-test-app--refresh)
                 ((symbol-function 'agent-workspace--bd)
                  (lambda (_dir args callback) (push (cons args callback) calls) nil))
                 ((symbol-function 'agent-workspace--issues-lines)
-                 (lambda (&rest args) (cl-incf draws) (apply lines args))))
+                 (lambda (&rest args) (cl-incf draws) (apply lines args)))
+                ((symbol-function 'force-mode-line-update)
+                 (lambda (&optional every)
+                   (when (and (not every) (derived-mode-p 'agent-workspace-issues-mode))
+                     (cl-incf headers))
+                   (funcall force every))))
         (cl-flet* ((answer ()
                      ;; bd answering the fetch running, its issues ALL.
                      (should calls)
@@ -2590,10 +2598,11 @@ of bd's writes drew the whole list again)."
           (agent-workspace-open t)
           (answer)
           (should (string-search "Fix the parser" (shown)))
-          (setq draws 0 fetched 0)
-          ;; As they were: not drawn.
+          (setq draws 0 fetched 0 headers 0)
+          ;; As they were: not drawn, its header made again.
           (fetch)
           (should (= draws 0))
+          (should (= headers 1))
           (should (= fetched 1))
           ;; A note and a lease written: nothing the list draws.
           (setq all (cons (append (car all) '((notes . "a note") (lease_expires_at . "2026-12-15T01:00:00Z")))

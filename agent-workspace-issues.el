@@ -244,8 +244,10 @@ closing)."
                                               (list :actor actor :started started
                                                     :prefix agent-workspace--issues-prefix)))
                                 ;; Most of bd's writes change nothing it
-                                ;; shows (a note, a claim's lease).
-                                (unless (equal drawn (agent-workspace--issues-drawn agent-workspace--issues-data))
+                                ;; shows (a note, a claim's lease): its
+                                ;; header alone made again, its ⟳ gone.
+                                (if (equal drawn (agent-workspace--issues-drawn agent-workspace--issues-data))
+                                    (force-mode-line-update)
                                   (agent-workspace--issues-redraw project)))
                               (agent-workspace--run-hook agent-workspace--issues-fetched-handlers 'agent-workspace-issues-fetched-functions
                                                   project agent-workspace--issues-data)
