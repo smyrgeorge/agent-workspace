@@ -981,6 +981,49 @@ worktree: its name dimmed."
       (should-not (agent-workspace-mode-line))
       (should-not (agent-workspace-tab-prefix (current-buffer))))))
 
+(ert-deftest agent-workspace-worktree/its-mode-line-worked-out-once ()
+  "Its files' mode line and tab, asked at each redisplay: a forgotten agent's
+name (its git files) and its project's true name (its crew not open) read
+once, then kept until the crew changes (opened, closed, an agent made or
+forgotten), an agent is renamed or given a role, or the buffer's file
+changes."
+  (let* ((project (agent-workspace-test-worktree--project "worked-out-once"))
+         (agent (agent-workspace-test-worktree--agent project "ada"))
+         (dir (agent-workspace-worktree-ensure agent))
+         (reads 0))
+    (agent-workspace-test-with-reset
+      (find-file (expand-file-name "README" dir))
+      (let ((agent-workspace--crews (make-hash-table :test #'equal)))
+        (should (equal (substring-no-properties (agent-workspace-mode-line)) " ▌A ada "))
+        (cl-letf* ((insert-file-contents (symbol-function 'insert-file-contents))
+                   (file-truename (symbol-function 'file-truename))
+                   ((symbol-function 'insert-file-contents)
+                    (lambda (&rest args) (cl-incf reads) (apply insert-file-contents args)))
+                   ((symbol-function 'file-truename)
+                    (lambda (&rest args) (cl-incf reads) (apply file-truename args))))
+          (dotimes (_ 3)
+            (should (equal (substring-no-properties (agent-workspace-mode-line)) " ▌A ada "))
+            (should (equal (substring-no-properties (agent-workspace-tab-prefix (current-buffer))) "▌A ")))
+          (should (= reads 0))
+          ;; Its crew opened: the agent, in its colour.
+          (puthash project (list agent) agent-workspace--crews)
+          (should (equal (substring-no-properties (agent-workspace-mode-line)) " ▌A ada · builder "))
+          (should-not (eq (get-text-property 0 'face (agent-workspace-tab-prefix (current-buffer))) 'shadow))
+          (setq reads 0)
+          (dotimes (_ 3) (agent-workspace-mode-line) (agent-workspace-tab-prefix (current-buffer)))
+          (should (= reads 0))
+          ;; Given a role: its worktree moved, this file's no longer its.
+          (agent-workspace-worktree-move agent "ada" "reviewer")
+          (let ((agent-workspace--crew-loading t)) ; crew.json not written
+            (agent-workspace--changed agent 'role))
+          (should (equal (substring-no-properties (agent-workspace-mode-line)) " ▌B builder-ada "))
+          ;; Its crew closed: its file there now, a forgotten agent's name.
+          (find-file (expand-file-name "README" (agent-workspace-agent-worktree agent)))
+          (should (equal (substring-no-properties (agent-workspace-mode-line)) " ▌A ada · reviewer "))
+          (remhash project agent-workspace--crews)
+          (should (equal (substring-no-properties (agent-workspace-mode-line)) " ▌A ada "))
+          (should (eq (get-text-property 0 'face (agent-workspace-tab-prefix (current-buffer))) 'shadow)))))))
+
 (ert-deftest agent-workspace-worktree/a-forgotten-agent-s-name-on-an-issue-s-branch ()
   "A worktree a forgotten agent left on an issue's branch: its name from its
 lock's reason; unlocked, from agent/NAME if it rests there, else its

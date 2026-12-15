@@ -133,7 +133,8 @@ for each request, a second one while the first still waits too.")
       (apply #'run-hook-with-args-until-success hook args)))
 
 (defconst agent-workspace--change-handlers
-  '(agent-workspace--headers-stale agent-workspace--crew-panels-h
+  '(agent-workspace--names-changed-h
+    agent-workspace--headers-stale agent-workspace--crew-panels-h
     agent-workspace--crew-changed-h agent-workspace--loop-changed-h
     agent-workspace--sidebar-changed-h
     agent-workspace--minimap-changed-h agent-workspace--activity-branch-h

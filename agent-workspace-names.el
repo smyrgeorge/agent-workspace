@@ -33,6 +33,8 @@
 ;; worktree's folder (ROLE-NAME) through the crew, so it's there asleep or
 ;; gone home too; a worktree left by a forgotten agent shows its name (its
 ;; lock's reason says it; else its branch, agent/NAME, at rest) dimmed.
+;; Mode lines and tabs ask at each redisplay: a buffer keeps its file's
+;; agent until its crew changes or an agent's worktree moves.
 
 ;;; Code:
 
@@ -93,6 +95,57 @@ FOLDER."
        (expand-file-name folder (expand-file-name agent-workspace-worktrees-directory project)))
       folder))
 
+(defvar agent-workspace--names-tick 0
+  "Counted up when an agent's worktree moves (renamed, given a role).
+A buffer's file's agent, kept (`agent-workspace--buffer-where'), is then
+worked out again.")
+
+(defvar-local agent-workspace--where-kept nil
+  "The buffer's file's agent as last worked out: a plist.
+Its :where (`agent-workspace--buffer-where' says), and what it holds
+for: its :file, :tick (`agent-workspace--names-tick'), :root (its
+project as the crews' key) and :crew (that crew's agents then).")
+
+(defun agent-workspace--buffer-where (buffer)
+  "BUFFER's file's agent, if it's in an agent's worktree, else nil.
+\(PROJECT NAME AGENT): PROJECT and NAME as `agent-workspace-worktree-of'
+says, AGENT the crew's agent NAME, nil for a forgotten agent's worktree
+or a crew not open: (\"/home/me/demo/\" \"ada\" #s(agent-workspace-agent
+...)).
+
+Worked out once, then kept in BUFFER until its file changes, its crew
+does (opened or closed, an agent made or forgotten) or an agent's
+worktree moves: its mode line and its tab ask at each redisplay, and
+working it out reads a forgotten agent's git files, and its project's
+true name when its crew isn't open."
+  (when-let* (((buffer-live-p buffer))
+              (file (buffer-file-name buffer)))
+    (let ((kept (buffer-local-value 'agent-workspace--where-kept buffer)))
+      (unless (and (equal (plist-get kept :file) file)
+                   (eql (plist-get kept :tick) agent-workspace--names-tick)
+                   (eq (plist-get kept :crew)
+                       (and (plist-get kept :root)
+                            (gethash (plist-get kept :root) agent-workspace--crews))))
+        (setq kept (agent-workspace--file-where file))
+        (with-current-buffer buffer
+          (setq agent-workspace--where-kept kept)))
+      (plist-get kept :where))))
+
+(defun agent-workspace--file-where (file)
+  "FILE's agent, worked out: `agent-workspace--where-kept' for it."
+  (let* ((where (agent-workspace-worktree-of file))
+         (root (and where (agent-workspace--root (car where)))))
+    (list :file file :tick agent-workspace--names-tick :root root
+          :crew (and root (gethash root agent-workspace--crews))
+          :where (and where
+                      (list (car where) (cadr where) (agent-workspace-agent (cadr where) root))))))
+
+(defun agent-workspace--names-changed-h (_agent what)
+  "Count `agent-workspace--names-tick' up if WHAT moved an agent's worktree.
+In `agent-workspace-change-functions': files' agents worked out again."
+  (when (memq what '(renamed role unmoved))
+    (cl-incf agent-workspace--names-tick)))
+
 (defun agent-workspace-file-agent (&optional file)
   "The agent whose worktree FILE (default: the buffer's) is in, or nil."
   (when-let* ((file (or file buffer-file-name))
@@ -138,10 +191,9 @@ AGENT may be a name only (a forgotten agent's)."
   "In a buffer of an agent's worktree, the agent for its mode line:
 \"▌A ada · builder\"; a forgotten agent's name, dimmed. Else nil. A % in
 it (its role's name) doubled, as itself: the mode line's text."
-  (when-let* ((file buffer-file-name)
-              (where (agent-workspace-worktree-of file)))
+  (when-let* ((where (agent-workspace--buffer-where (current-buffer))))
     (agent-workspace--percent-escaped
-     (if-let* ((agent (agent-workspace-agent (cadr where) (car where))))
+     (if-let* ((agent (nth 2 where)))
          (concat " "
                  (propertize (concat (agent-workspace-avatar agent) " " (agent-workspace--name-text agent)
                                      (propertize " · " 'face 'agent-workspace-label)
@@ -177,10 +229,8 @@ it (its role's name) doubled, as itself: the mode line's text."
 (defun agent-workspace-tab-prefix (buffer)
   "BUFFER's tab's start if it visits a file of an agent's worktree:
 the agent's avatar (a forgotten one's dimmed), then a space.  Else nil."
-  (when-let* ((file (buffer-file-name buffer))
-              (where (agent-workspace-worktree-of file)))
-    (concat (agent-workspace-avatar (or (agent-workspace-agent (cadr where) (car where)) (cadr where)))
-            " ")))
+  (when-let* ((where (agent-workspace--buffer-where buffer)))
+    (concat (agent-workspace-avatar (or (nth 2 where) (cadr where))) " ")))
 
 (provide 'agent-workspace-names)
 
