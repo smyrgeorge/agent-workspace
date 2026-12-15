@@ -1014,9 +1014,12 @@ After `agent-workspace--resized-h' in `window-size-change-functions'."
   (interactive)
   (let* ((app (agent-workspace--here-or-error))
          (project (agent-workspace--app-project app)))
-    (unless (get-buffer-window (agent-workspace--compose-buffer project))
-      (setf (agent-workspace--app-view app) 'stage)
-      (agent-workspace-layout app))
+    ;; The stage and the room at its bottom; the room alone where it isn't
+    ;; there (a frame too low for it).
+    (dolist (view '(stage room))
+      (unless (get-buffer-window (agent-workspace--compose-buffer project))
+        (setf (agent-workspace--app-view app) view)
+        (agent-workspace-layout app)))
     (select-window (get-buffer-window (agent-workspace--compose-buffer project)))
     (when (and to (= (point-min) (point-max)))
       (insert "#" to " "))

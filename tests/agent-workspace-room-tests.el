@@ -135,6 +135,19 @@ stage's place, the stage back with 1."
     (should (equal (mapcar #'cdr (agent-workspace-test-room--room-windows)) '((110 14) (110 2))))
     (should (= (window-body-height (agent-workspace-test-room--compose-window project)) 1))))
 
+(ert-deftest agent-workspace-room/writing-in-a-low-frame ()
+  "# in a frame too low for the room under the stage (18 rows): the room
+alone, the cursor in its compose line, not an error."
+  (agent-workspace-test-room "low-write"
+    (agent-workspace-create :role "builder" :name "ada")
+    (agent-workspace-test-frame-size 160 18)
+    (agent-workspace-layout (agent-workspace--app project))
+    (should-not (agent-workspace-test-room--room-windows))
+    (with-current-buffer (agent-workspace--issues-buffer project)
+      (agent-workspace-room-compose))
+    (should (eq (agent-workspace--app-view (agent-workspace--app project)) 'room))
+    (should (eq (window-buffer (selected-window)) (agent-workspace--compose-buffer project)))))
+
 ;; ====== THE FEED ======
 
 (ert-deftest agent-workspace-room/alone-its-own-header ()
