@@ -109,7 +109,7 @@ the desk (you looked meanwhile), its loop looking for its next issue."
   (agent-workspace-test-with-reset
     (let* ((buffer (get-buffer-create "ada · builder"))
            (agent (agent-workspace-test-background--agent :buffer buffer))
-           (agent-workspace--background-every 0.2)
+           (agent-workspace--background-every '(0.2))
            (changes nil)
            (calls nil)
            (agent-workspace-state-change-functions
@@ -154,7 +154,7 @@ ends (you didn't look)."
   (agent-workspace-test-with-reset
     (let* ((buffer (get-buffer-create "ada · builder"))
            (agent (agent-workspace-test-background--agent :buffer buffer))
-           (agent-workspace--background-every 0.2))
+           (agent-workspace--background-every '(0.2)))
       (agent-workspace-test-background--with-tree t
         (unwind-protect
             (progn
@@ -202,6 +202,65 @@ waiting; its loop looks for its next issue once that's known."
           (should (eq (agent-workspace-agent-state agent) 'done))
           (should (equal changes '((working . done)))))))))
 
+(ert-deftest agent-workspace-background/one-look-for-all-less-often ()
+  "Two agents waiting on their commands: one ps for both at a look, the
+next look later than the last while nothing changes, the longest kept.
+A third agent's turn ending with a command (a count changed): looked at
+soon again, all three by one ps.  None left followed: no look to come."
+  (agent-workspace-test-with-reset
+    (let ((agents (mapcar (lambda (name)
+                            (agent-workspace-test-background--agent
+                             :name name :buffer (get-buffer-create (concat name " · builder"))))
+                          '("ada" "ken" "linus")))
+          (agent-workspace--background-every '(0.2 0.4 30))
+          (list (symbol-function 'agent-workspace--background-list))
+          ;; Each listing's time, and how many agents asked for it.
+          (listings nil)
+          (next (lambda ()
+                  (- (float-time (timer--time agent-workspace--background-timer)) (float-time)))))
+      (agent-workspace-test-background--with-tree t
+        (cl-letf (((symbol-function 'agent-workspace--background-list)
+                   (lambda (callback)
+                     (push (cons (float-time)
+                                 (seq-count (lambda (entry) (eq (plist-get entry :look) 'next))
+                                            (hash-table-values agent-workspace--background)))
+                           listings)
+                     (funcall list callback))))
+          (unwind-protect
+              (progn
+                (dolist (agent (butlast agents))
+                  (agent-workspace-test-background--emit agent 'turn-complete '((:stop-reason . "end_turn"))))
+                (should (agent-workspace-test-wait-for
+                         (lambda () (seq-every-p (lambda (agent) (eq (agent-workspace-agent-state agent) 'waiting))
+                                                 (butlast agents)))))
+                ;; Looked at twice, nothing changed: by one ps for both,
+                ;; the next look in 30 s.
+                (setq listings nil)
+                (should (agent-workspace-test-wait-for (lambda () (= agent-workspace--background-step 2))))
+                (should (= (length listings) 2))
+                (should (= (cdar listings) 2))
+                (should (> (funcall next) 20))
+                (agent-workspace-test-sleep 0.6)
+                (should (= (length listings) 2))
+                ;; linus's turn ends with a command: soon again, all three.
+                (agent-workspace-test-background--emit (car (last agents)) 'turn-complete
+                                                       '((:stop-reason . "end_turn")))
+                (should (agent-workspace-test-wait-for
+                         (lambda () (eq (agent-workspace-agent-state (car (last agents))) 'waiting))))
+                (setq listings nil)
+                (should (agent-workspace-test-wait-for (lambda () listings) 5))
+                (should (agent-workspace-test-wait-for (lambda () (not agent-workspace--background-listing))))
+                (should (equal (mapcar #'cdr listings) '(3)))
+                (should (seq-every-p (lambda (agent) (eq (agent-workspace-agent-state agent) 'waiting)) agents))
+                ;; Their command over: done, none followed, no look to come.
+                (delete-file (expand-file-name "run" dir))
+                (should (agent-workspace-test-wait-for
+                         (lambda () (seq-every-p (lambda (agent) (eq (agent-workspace-agent-state agent) 'done))
+                                                 agents))))
+                (should-not agent-workspace--background-timer)
+                (should (= agent-workspace--background-step 0)))
+            (mapc #'agent-workspace--background-forget agents)))))))
+
 (defun agent-workspace-test-background--adapter ()
   "Another kind's stand-in adapter (its ACP client's process), started.
 
@@ -239,7 +298,7 @@ after its first prompt is counted."
   (agent-workspace-test-with-reset
     (pcase-let* ((buffer (get-buffer-create "ada · builder"))
                  (agent (agent-workspace-test-background--agent :buffer buffer :kind 'mock))
-                 (agent-workspace--background-every 0.2)
+                 (agent-workspace--background-every '(0.2))
                  (`(,process . ,dir) (agent-workspace-test-background--adapter))
                  (attributes (symbol-function 'process-attributes)))
       (unwind-protect
@@ -307,7 +366,8 @@ for: its look waits for it."
               (should (agent-workspace--background-p agent))
               (agent-workspace-test-sleep 0.3)
               (should (agent-workspace--background-p agent))
-              (should-not (plist-get (gethash agent agent-workspace--background) :look))
+              (should (eq (plist-get (gethash agent agent-workspace--background) :look) 'next))
+              (should-not agent-workspace--background-listing)
               (with-current-buffer buffer
                 (setq agent-workspace--background-own (list :pids nil)))
               (should (agent-workspace-test-wait-for (lambda () (not (agent-workspace--background-p agent)))))))
@@ -340,7 +400,7 @@ parent), or its agent's next turn; a late update (just after the turn's
 end) not one."
   (agent-workspace-test-with-reset
     (let* ((agent (agent-workspace-test-background--agent :state 'desk))
-           (agent-workspace--background-every 0.2))
+           (agent-workspace--background-every '(0.2)))
       (unwind-protect
           (progn
             ;; Late: the turn's own.
@@ -405,7 +465,7 @@ can't tell them from its agent at work (a turn it starts by itself)."
 work, its agent back at the desk."
   (agent-workspace-test-with-reset
     (let* ((agent (agent-workspace-test-background--agent :state 'desk))
-           (agent-workspace--background-every 0.1)
+           (agent-workspace--background-every '(0.1))
            (agent-workspace-quiet-turn 0.3))
       (unwind-protect
           (progn

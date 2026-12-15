@@ -1071,7 +1071,7 @@ with it). A stopped session's processes are looked at once, later."
 shell running one, its agent's child): waiting on it, said; done once it
 ends.  (Its first prompt before: what runs under it then is its own.)"
   (agent-workspace-test-session--with-crew "command"
-    (let ((agent-workspace--background-every 0.2)
+    (let ((agent-workspace--background-every '(0.2))
           (file (expand-file-name "aws/command-run" agent-workspace-test-tmp))
           (ada (agent-workspace-test-session--create "ada")))
       (write-region "" nil file)

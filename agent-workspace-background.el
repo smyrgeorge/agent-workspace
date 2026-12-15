@@ -44,10 +44,12 @@
 ;;   its MCP servers: noted then, by their pids) isn't counted, nor is what
 ;;   a command runs (its own children), nor a command that left it
 ;;   (reparented away).  Looked for as its turn ends, then every few
-;;   seconds while it waits: the system's processes by ps, in a process of
-;;   its own (40 ms on macOS, which Emacs doesn't wait for), then those
-;;   under its agent's.  Not by their start times: Linux's, worked out from
-;;   its uptime, can come before a process really started.
+;;   seconds while it waits (3, then 10, then 30 while no waiting agent's
+;;   count changes: a dev server left running): the system's processes by
+;;   ps, in a process of its own (40 ms on macOS, which Emacs doesn't wait
+;;   for), one for all the agents waiting, then those under each agent's.
+;;   Not by their start times: Linux's, worked out from its uptime, can
+;;   come before a process really started.
 ;; - Its sub-agents have no process: they run inside its agent.  Where its
 ;;   kind's adapter says whose a tool call is (its :subagent-meta:
 ;;   claude-agent-acp's parentToolUseId), their updates come while it
@@ -73,8 +75,11 @@
 
 ;; ====== VARIABLES ======
 
-(defconst agent-workspace--background-every 3
-  "Seconds between two looks at a waiting agent's commands.")
+(defconst agent-workspace--background-every '(3 10 30)
+  "Seconds between two looks at the waiting agents' commands.
+The first after a look that changed something (a waiting agent's count
+of commands), the next after each look that changed nothing, the last
+kept: 3, 10, then 30 for a dev server left running.")
 
 (defconst agent-workspace--background-ps '("ps" "-A" "-o" "pid=" "-o" "ppid=")
   "The command listing the system's processes: a pid and its parent's a line.")
@@ -102,7 +107,19 @@ end running, or waiting), to a plist: :commands (how many of its
 commands run), :subagents (its sub-agents at work, (ID . HEARD) each:
 their tool call's id, when last heard from, a `float-time'), :after (its
 state once none is left: desk or done), :said (what its words said,
-last), :look (its look's process, running), :timer (its next look's).")
+last), :look (the listing it's counted from, running; `next' while it
+asks for one: `agent-workspace--background-run').")
+
+(defvar agent-workspace--background-listing nil
+  "The listing of the system's processes the agents' looks share.
+Its ps's process, running (`agent-workspace--background-list'), or nil.")
+
+(defvar agent-workspace--background-timer nil
+  "The timer of the followed agents' next look, or nil.")
+
+(defvar agent-workspace--background-step 0
+  "How many looks in a row changed nothing for the waiting agents.
+Its place in `agent-workspace--background-every' (the last's beyond).")
 
 ;; ====== WHAT IT WAITS ON ======
 
@@ -284,28 +301,97 @@ on them.  Called by `agent-workspace--turn-over'."
     (agent-workspace--background-look agent)))
 
 (defun agent-workspace--background-look (agent)
-  "AGENT's commands looked for: ps, in a process of its own.
-Its process gone: none.  What ran under it at its first prompt still
-looked for: looked again in a tenth of a second."
+  "AGENT's commands looked for, in the background.
+It asks for the next listing of the system's processes, which the
+other agents asking share (`agent-workspace--background-run')."
   (when-let* ((entry (gethash agent agent-workspace--background)))
-    (plist-put entry :timer nil)
-    (if-let* ((pid (agent-workspace--background-pid agent)))
-        (if (agent-workspace--background-own-pending-p agent)
-            (plist-put entry :timer (run-at-time 0.1 nil #'agent-workspace--background-look agent))
-          (plist-put entry :look
-                     (agent-workspace--background-list
-                      (lambda (process children)
-                        (agent-workspace--background-looked agent process pid children)))))
-      (agent-workspace--background-counted agent 0))))
+    (plist-put entry :look 'next)
+    (agent-workspace--background-run)))
 
-(defun agent-workspace--background-looked (agent process pid children)
-  "AGENT's look, PROCESS, ended: its commands under PID counted.
-CHILDREN: each pid's children's, as ps listed them (nil: none)."
-  (when-let* ((entry (gethash agent agent-workspace--background))
-              ((eq (plist-get entry :look) process)))
-    (plist-put entry :look nil)
-    (agent-workspace--background-counted
-     agent (if children (agent-workspace--background-count agent pid children) 0))))
+(defun agent-workspace--background-run ()
+  "The followed agents asking for a look (:look `next') looked at.
+
+The followed agents asking for a look (:look `next') looked at: one
+listing of the system's processes for all of them, ps in a process of
+its own (`agent-workspace--background-list'), once none runs (one
+started before an agent asked could miss a command it had just
+started).  An agent whose process is gone: none.  One whose first
+prompt's processes are still sought: asked again in a tenth of a
+second.  Then the next look to come, if none is."
+  (unless agent-workspace--background-listing
+    (let ((asking nil)
+          (gone nil)
+          (pending nil))
+      (maphash (lambda (agent entry)
+                 (when (eq (plist-get entry :look) 'next)
+                   (cond ((not (agent-workspace--background-pid agent)) (push agent gone))
+                         ((agent-workspace--background-own-pending-p agent) (setq pending t))
+                         (t (push entry asking)))))
+               agent-workspace--background)
+      (when asking
+        (setq agent-workspace--background-listing
+              (agent-workspace--background-list #'agent-workspace--background-listed))
+        (dolist (entry asking)
+          (plist-put entry :look agent-workspace--background-listing)))
+      (when pending
+        (when agent-workspace--background-timer
+          (cancel-timer agent-workspace--background-timer))
+        (setq agent-workspace--background-timer
+              (run-at-time 0.1 nil #'agent-workspace--background-tick nil)))
+      (dolist (agent gone)
+        (when-let* ((entry (gethash agent agent-workspace--background)))
+          (plist-put entry :look nil)
+          (agent-workspace--background-counted agent 0)))))
+  (agent-workspace--background-soon))
+
+(defun agent-workspace--background-listed (process children)
+  "The agents' listing, PROCESS, ended: those it was for counted.
+
+The agents' listing, PROCESS, ended: the commands of those it was for
+counted under their agent's process.  CHILDREN: each pid's children's,
+as ps listed them (nil: none).  A count changed: the next look soon
+\(the first of `agent-workspace--background-every'); none of a waiting
+agent's: a little later than the last.  Then those that asked meanwhile
+looked at."
+  (when (eq process agent-workspace--background-listing)
+    (setq agent-workspace--background-listing nil)
+    (let ((counts nil))
+      (maphash (lambda (agent entry)
+                 (when (eq (plist-get entry :look) process)
+                   (push (cons agent (if-let* ((children)
+                                               (pid (agent-workspace--background-pid agent)))
+                                         (agent-workspace--background-count agent pid children)
+                                       0))
+                         counts)))
+               agent-workspace--background)
+      (cond
+       ((seq-some (lambda (count)
+                    (/= (cdr count) (plist-get (gethash (car count) agent-workspace--background) :commands)))
+                  counts)
+        (setq agent-workspace--background-step 0)
+        (when agent-workspace--background-timer
+          (cancel-timer agent-workspace--background-timer)
+          (setq agent-workspace--background-timer nil)))
+       ((seq-some (lambda (count) (eq (agent-workspace-agent-state (car count)) 'waiting)) counts)
+        (setq agent-workspace--background-step
+              (min (1+ agent-workspace--background-step)
+                   (1- (length agent-workspace--background-every))))))
+      (pcase-dolist (`(,agent . ,commands) counts)
+        (when-let* ((entry (gethash agent agent-workspace--background)))
+          (plist-put entry :look nil)
+          (agent-workspace--background-counted agent commands))))
+    (agent-workspace--background-run)))
+
+(defun agent-workspace--background-tick (everyone)
+  "The followed agents' next look's time: those asking looked at.
+EVERYONE non-nil: every followed agent asks
+\(`agent-workspace--background-run')."
+  (setq agent-workspace--background-timer nil)
+  (when everyone
+    (dolist (entry (hash-table-values agent-workspace--background))
+      (unless (plist-get entry :look)
+        (plist-put entry :look 'next))))
+  (agent-workspace--background-run))
 
 (defun agent-workspace--background-counted (agent commands)
   "AGENT's COMMANDS counted (how many of them run).
@@ -380,33 +466,41 @@ its next issue (it waited for that look)."
         (unless (equal words (plist-get entry :said))
           (plist-put entry :said words)
           (agent-workspace--changed agent 'state))
-        (agent-workspace--background-soon agent))
+        (agent-workspace--background-soon))
        ((memq state '(desk done nap))
         (plist-put entry :after (if (eq state 'done) 'done 'desk))
         (plist-put entry :said words)
         (agent-workspace--set-state agent 'waiting)
-        (agent-workspace--background-soon agent))
+        (agent-workspace--background-soon))
        (t (agent-workspace--background-forget agent))))))
 
-(defun agent-workspace--background-soon (agent)
-  "AGENT's background work looked at again in a few seconds.
+(defun agent-workspace--background-soon ()
+  "The followed agents looked at again in a few seconds, all at once.
 
-AGENT's background work looked at again in
-`agent-workspace--background-every' seconds, unless a look is running
-or to come."
-  (when-let* ((entry (gethash agent agent-workspace--background))
-              ((not (or (plist-get entry :look) (plist-get entry :timer)))))
-    (plist-put entry :timer (run-at-time agent-workspace--background-every nil
-                                         #'agent-workspace--background-look agent))))
+The followed agents looked at again in a few seconds, all at once: in
+the seconds of `agent-workspace--background-every' at
+`agent-workspace--background-step', unless a look is running or to
+come, or none is followed."
+  (unless (or agent-workspace--background-timer
+              agent-workspace--background-listing
+              (zerop (hash-table-count agent-workspace--background)))
+    (setq agent-workspace--background-timer
+          (run-at-time (nth (min agent-workspace--background-step
+                                 (1- (length agent-workspace--background-every)))
+                            agent-workspace--background-every)
+                       nil #'agent-workspace--background-tick t))))
 
 (defun agent-workspace--background-forget (agent)
-  "AGENT's background work no longer followed: its look stopped."
-  (when-let* ((entry (gethash agent agent-workspace--background)))
+  "AGENT's background work no longer followed.
+None left followed: no look to come, the next agent followed looked at
+soon again.  A listing running ends unheeded (others' might share it)."
+  (when (gethash agent agent-workspace--background)
     (remhash agent agent-workspace--background)
-    (when-let* ((timer (plist-get entry :timer)))
-      (cancel-timer timer))
-    (when-let* ((look (plist-get entry :look)))
-      (delete-process look))))
+    (when (zerop (hash-table-count agent-workspace--background))
+      (when agent-workspace--background-timer
+        (cancel-timer agent-workspace--background-timer)
+        (setq agent-workspace--background-timer nil))
+      (setq agent-workspace--background-step 0))))
 
 (defun agent-workspace--background-seen (agent)
   "You looked at AGENT, waiting: once none of its work is left, at the desk."

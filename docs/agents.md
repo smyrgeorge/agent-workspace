@@ -134,7 +134,8 @@ work, so its processes say it.
 - Its commands are the ones it left running: a command run in the background, a monitor's, a terminal it kept open.
   Each is a process under its agent's: a shell running a command (`zsh -lc "make test"`), or, for Claude Code, a shell
   its Bash tool started (a kind's `:command-regexp` says what its commands' command lines hold). They're looked for as
-  its turn ends, then every 3 seconds while it waits.
+  its turn ends, then every 3 seconds while it waits, and every 10, then every 30, while no waiting agent's count
+  changes (a dev server left running): one `ps` for all the agents waiting.
 - What ran under its agent before its first prompt doesn't count: its adapter's own processes, its MCP servers. Nor
   does what a command runs, nor a command that left it (it detached itself, and its parent is no longer its agent).
 - A sub-agent it left running counts from its first update after the turn, until it ends, or the agent's next turn
