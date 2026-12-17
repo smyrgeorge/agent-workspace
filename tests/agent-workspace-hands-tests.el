@@ -22,6 +22,11 @@
 
 (defvar agent-workspace-test-hands--log nil "The stand-in's log, this test's.")
 
+;; agent-shell's forms on, before its forms were always on (an agent-shell
+;; of before then has it, the latest none): bound as it, not as a variable
+;; of this file's own (an unused lexical one, with the latest).
+(defvar agent-shell-elicitation--experimental-feature-enabled)
+
 (defun agent-workspace-test-hands--project (name)
   (let ((dir (file-name-as-directory (expand-file-name (concat "awh/" name) agent-workspace-test-tmp))))
     (when (file-exists-p dir) (delete-directory dir t))

@@ -212,9 +212,9 @@ permissions, the activity, the issue list. These differ:
 - **Questions** raise its hand, answered from the room and Telegram, when they come as agent-shell's form (an
   elicitation: Claude Code's AskUserQuestion), as Qwen Code's ask_user_question (a permission request whose answers
   the agent workspace sends: `:question-permission`), or as permission buttons (Cursor's). Codex's, OpenCode's,
-  Copilot's and Goose's forms come only once agent-shell's forms are on
-  (`agent-shell-elicitation--experimental-feature-enabled`); without them, Codex's are answered empty and OpenCode's
-  asked in its answer's text. Gemini CLI asks in its answer's text: no hand.
+  Copilot's and Goose's forms come only with agent-shell's forms on: always in its latest, behind
+  `agent-shell-elicitation--experimental-feature-enabled` in one before; without them, Codex's are answered empty and
+  OpenCode's asked in its answer's text. Gemini CLI asks in its answer's text: no hand.
 - **Its `model` and `mode` are its kind's.** Claude Code's are checked against its names and modes (an unknown mode
   an error), and its agents start in `agent-workspace-permission-mode` (`auto`). Another's are checked against its
   `:modes` (a warning: they change with its adapter), and its agents start in its own default mode. No other kind's
