@@ -34,8 +34,9 @@
 ;; blocked (by what), done today (who, when).  A section folds to its
 ;; heading and count (TAB on it, RET too; DONE TODAY folded as the app opens,
 ;; `agent-workspace-issues-folded'), kept so while the app is open; j and k
-;; stop on a folded one's heading.  A title in full, on a second row when
-;; long, without the lead it shares with its epic's ("Agent workspace: ").
+;; stop on a folded one's heading.  A title on rows of its own when long,
+;; `agent-workspace-issues-title-rows' (3) at most, cut with … past them,
+;; without the lead it shares with its epic's ("Agent workspace: ").
 ;; Moving onto an issue in progress selects its agent.
 ;; Fetched again when the app opens, gr, after an agent's bd command (that
 ;; agent noted with what's fetched: the room says what it did, room.el), at
@@ -129,6 +130,22 @@ opens it, and the list keeps it so while the app is open, through each
 fetch.  nil: every section open."
   :type '(set (const :tag "In progress" doing) (const :tag "Ready" ready)
               (const :tag "Blocked" blocked) (const :tag "Done today" done))
+  :group 'agent-workspace)
+
+(defcustom agent-workspace-issues-title-rows 3
+  "The rows an issue's title takes in the issue list at most.
+
+The rows an issue's title takes in the issue list at most: a long one
+wraps at its words onto the next, then is cut with … on its last.  1:
+each title on its issue's row alone.  Set with `setopt' or Customize
+while the app runs, its list is drawn again at once (with `setq', as it's
+next drawn: gr)."
+  :type 'natnum
+  :initialize #'custom-initialize-default
+  :set (lambda (symbol value)
+         (set-default symbol value)
+         (when (fboundp 'agent-workspace--issues-redraw-all)
+           (agent-workspace--issues-redraw-all)))
   :group 'agent-workspace)
 
 (defvar-local agent-workspace--issues-folded nil
@@ -470,30 +487,39 @@ whether it loops or not; not by a fetch started before it got the issue
   (let ((m (floor (- (float-time) (float-time (date-to-time time))) 60)))
     (cond ((< m 1) "now") ((< m 60) (format "%dm" m)) (t (format "%dh" (/ m 60))))))
 
-(defun agent-workspace--wrap-title (text first rest)
-  "TEXT on two rows at most:
-the words that fit in FIRST columns, then the rest in REST, cut with …
-if longer still.  No space to cut at (wide characters, CJK): cut where
-FIRST columns end."
-  (if (<= (string-width text) first)
-      (list text)
-    (let ((cut (let ((pos nil) (start 0))
-                 (while (and (string-match " " text start)
-                             (<= (string-width text 0 (match-beginning 0)) first))
-                   (setq pos (match-beginning 0) start (1+ (match-beginning 0))))
-                 (or pos (length (truncate-string-to-width text first))))))
-      (list (substring text 0 cut)
-            (agent-workspace--fit (string-trim-left (substring text cut)) rest)))))
+(defun agent-workspace--wrap-title (text first rest &optional rows)
+  "TEXT on ROWS rows at most (`agent-workspace-issues-title-rows'):
+the words that fit in FIRST columns, then on each row after those that
+fit in REST, the last cut with … if longer still.  No space to cut at
+\(wide characters, CJK): cut where the row's columns end.  \"Fix the
+parser's recovery\", 10 and 30: (\"Fix the\" \"parser's recovery\");
+on 1 row, (\"Fix the p…\")."
+  (let ((rows (max 1 (or rows agent-workspace-issues-title-rows)))
+        (width first)
+        (lines nil))
+    (while (and (> rows 1) (> (string-width text) width))
+      (let ((cut (let ((pos nil) (start 0))
+                   (while (and (string-match " " text start)
+                               (<= (string-width text 0 (match-beginning 0)) width))
+                     (setq pos (match-beginning 0) start (1+ (match-beginning 0))))
+                   (or pos (length (truncate-string-to-width text width))))))
+        (push (substring text 0 cut) lines)
+        (setq text (string-trim-left (substring text cut))
+              width rest
+              rows (1- rows))))
+    (nreverse (cons (agent-workspace--fit text width) lines))))
 
 (defun agent-workspace--issue-lines (project issue width &optional deeper prefix)
-  "ISSUE's rows (one, or two when its title is long), WIDTH wide:
+  "ISSUE's rows (one, more when its title is long), WIDTH wide:
 its agent's avatar (PROJECT's agent on it), its type
 \(`agent-workspace-type-glyph', a column of its own), its id, its title
 without the lead it shares with its epic's (:lead); on the right its
-agent's state, what blocks it, its priority, or when it was done.
-DEEPER: that many columns further in (under its epic's heading), its
-second row too.  PREFIX: the project's issue prefix (\"doom-\"), left
-out of its id and its blockers' (`agent-workspace--short-id')."
+agent's state, what blocks it, its priority, or when it was done; its
+title on `agent-workspace-issues-title-rows' rows at most, each after
+the first under its start.  DEEPER: that many columns further in (under
+its epic's heading), its other rows too.  PREFIX: the project's issue
+prefix (\"doom-\"), left out of its id and its blockers'
+\(`agent-workspace--short-id')."
   (let* ((status (plist-get issue :status))
          (agent (and (memq status '(in_progress closed)) (agent-workspace--issue-agent project issue)))
          (avatar (if agent (agent-workspace-agent-avatar agent) "  "))
@@ -523,8 +549,8 @@ out of its id and its blockers' (`agent-workspace--short-id')."
                         (propertize " " 'display `(space :align-to (- right ,end)))
                         tail)))
     (cons first
-          (when (cadr titles)
-            (list (concat (make-string indent ?\s) (propertize (cadr titles) 'face title-face)))))))
+          (mapcar (lambda (title) (concat (make-string indent ?\s) (propertize title 'face title-face)))
+                  (cdr titles)))))
 
 (defun agent-workspace--by-epic (issues)
   "ISSUES (a role group's, ready, by priority) by their epic (:epic):
@@ -663,7 +689,7 @@ its position, within its issue's rows; nil, its issue gone."
     (when (agent-workspace--issues-goto-id (car place))
       (let ((start (point))
             (end (or (next-single-property-change (point) 'agent-workspace-issue) (point-max))))
-        ;; Its rows' text is one stretch (two rows: the newline between too).
+        ;; Its rows' text is one stretch (rows: the newlines between too).
         (while (and (< end (point-max))
                     (equal (plist-get (get-text-property end 'agent-workspace-issue) :id) (car place)))
           (setq end (or (next-single-property-change end 'agent-workspace-issue) (point-max))))
@@ -729,6 +755,11 @@ not for nobody now, as bd's writes and the crew's changes come."
               (set-window-start window (save-excursion (goto-char (point-min)) (forward-line (1- (or start 1))) (point)) t)
               (set-window-point window (point)))
             (agent-workspace--issues-highlight)))))))
+
+(defun agent-workspace--issues-redraw-all ()
+  "Every open app's issue list drawn again (an option of its look set)."
+  (dolist (project (hash-table-keys agent-workspace--apps))
+    (agent-workspace--issues-redraw project)))
 
 (defun agent-workspace--issues-shown-h (window)
   "The issue list now shown in WINDOW: drawn, if it's stale.
@@ -825,7 +856,7 @@ its issue (a plist), or its folded section's heading (`done')."
 
 (defun agent-workspace--issues-stop-start-p ()
   "Non-nil if the line here is the first of what j and k stop on.
-An issue's first row (its second isn't), a folded section's heading."
+An issue's first row (its others aren't), a folded section's heading."
   (when-let* ((stop (agent-workspace--issues-stop-at (line-beginning-position))))
     (or (= (line-beginning-position) (point-min))
         (not (eq stop (agent-workspace--issues-stop-at (1- (line-beginning-position))))))))

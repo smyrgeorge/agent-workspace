@@ -1874,13 +1874,15 @@ its count kept, ▸ before it; nothing folded, every line as before
                        '(doing ready blocked done)))))))
 
 (ert-deftest agent-workspace-app/a-title-of-wide-characters ()
-  "A title of wide characters without spaces (CJK) wraps onto two rows, cut
-by columns, never past its end; the issue list drawn and the app laid out
-at 35, 50 and 80 columns (doom-pbk.42)."
+  "A title of wide characters without spaces (CJK) wraps onto its rows (3
+at most; 2, 1), cut by columns, never past its end; the issue list drawn
+and the app laid out at 35, 50 and 80 columns (doom-pbk.42)."
   (let ((title "修复解析器的错误处理问题在边界"))
     (should (equal (agent-workspace--wrap-title title 20 30) '("修复解析器的错误处理" "问题在边界")))
     (should (equal (agent-workspace--wrap-title title 21 30) '("修复解析器的错误处理" "问题在边界")))
-    (should (equal (agent-workspace--wrap-title title 20 6) '("修复解析器的错误处理" "问题…")))
+    (should (equal (agent-workspace--wrap-title title 20 6 2) '("修复解析器的错误处理" "问题…")))
+    (should (equal (agent-workspace--wrap-title title 20 6) '("修复解析器的错误处理" "问题在" "边界")))
+    (should (equal (agent-workspace--wrap-title title 20 4) '("修复解析器的错误处理" "问题" "在…")))
     ;; Words of wide characters: cut at a space, by columns.
     (should (equal (agent-workspace--wrap-title "修复 解析器的错误 处理问题" 17 30)
                    '("修复 解析器的错误" "处理问题")))
@@ -1901,7 +1903,7 @@ at 35, 50 and 80 columns (doom-pbk.42)."
             (agent-workspace-layout (agent-workspace--app project))
             (let ((rows (seq-filter (lambda (line) (string-match-p "[修复问题情况崩溃]" line))
                                     (split-string (buffer-substring-no-properties (point-min) (point-max)) "\n"))))
-              (should (<= 1 (length rows) 2))
+              (should (<= 1 (length rows) 3))
               (should (string-search "修复" (car rows)))
               (dolist (row rows)
                 (should (<= (string-width row) (window-width (get-buffer-window (current-buffer))))))))
@@ -2012,6 +2014,66 @@ title's second row starts under its title."
       (should (string-match-p "\\` +[a-z ]*two rows in a column" second))
       (should (= (- (length second) (length (string-trim-left second)))
                  (string-search "Sparkles" first))))))
+
+(ert-deftest agent-workspace-app/a-title-on-three-rows ()
+  "A long title on 3 rows at most (`agent-workspace-issues-title-rows'),
+cut at its words, then with … on its last; each row after the first
+under its start, carrying its issue.  The option at 2: on two, as before;
+at 1: its row alone.  Set with `setopt' while the app runs: its list
+drawn again at once."
+  (let ((title "Fix the parser's recovery after a bad token so the rest of the file still parses and the editor keeps its colours"))
+    (should (equal (agent-workspace--wrap-title title 20 30)
+                   '("Fix the parser's" "recovery after a bad token so" "the rest of the file still pa…")))
+    (should (equal (agent-workspace--wrap-title title 20 30 2) '("Fix the parser's" "recovery after a bad token so…")))
+    (should (equal (agent-workspace--wrap-title title 20 30 1) '("Fix the parser's re…")))
+    (should (equal (agent-workspace--wrap-title "Fix the parser" 20 30) '("Fix the parser")))
+    (should (equal (agent-workspace--wrap-title title 20 30 0) '("Fix the parser's re…")))
+    (let ((agent-workspace-issues-title-rows 2))
+      (should (equal (agent-workspace--wrap-title title 20 30) '("Fix the parser's" "recovery after a bad token so…")))))
+  (should (eql (eval (car (get 'agent-workspace-issues-title-rows 'standard-value)) t) 3))
+  (agent-workspace-test-app "rows"
+    (agent-workspace-test-app--crew '("ada" "builder"))
+    (let* ((issues (list :all (agent-workspace-test-app--bd-json
+                               '(:id "r-1" :title "Agent workspace: the issue list wider, its titles on three rows at most, and RET opening an issue below the list, between it and the minimap"
+                                 :status "open" :priority 2 :issue_type "feature" :labels ["build"]))
+                         :ready (agent-workspace-test-app--bd-json '(:id "r-1"))
+                         :done nil))
+           (data (agent-workspace--issues-parse project issues))
+           (rows (lambda ()
+                   (mapcar (lambda (line) (string-trim (substring-no-properties line)))
+                           (seq-filter (lambda (line) (equal (plist-get (get-text-property 0 'agent-workspace-issue line) :id)
+                                                             "r-1"))
+                                       (agent-workspace--issues-lines project data 49))))))
+      (let ((agent-workspace-issues-title-rows 3))
+        (let ((lines (seq-filter (lambda (line) (get-text-property 0 'agent-workspace-issue line))
+                                 (agent-workspace--issues-lines project data 49))))
+          (should (= (length lines) 3))
+          ;; Under its title, each.
+          (dolist (line (cdr lines))
+            (should (= (- (length line) (length (string-trim-left line)))
+                       (string-search "Agent" (car lines))))))
+        (should (equal (funcall rows)
+                       '("f r-1 Agent workspace: the issue list"
+                         "wider, its titles on three rows at"
+                         "most, and RET opening an issue below …"))))
+      (let ((agent-workspace-issues-title-rows 2))
+        (should (= (length (funcall rows)) 2))
+        (should (string-suffix-p "…" (cadr (funcall rows)))))
+      (let ((agent-workspace-issues-title-rows 1))
+        (should (= (length (funcall rows)) 1))
+        (should (string-search "Agent workspace: the" (car (funcall rows)))))
+      ;; Set while the app runs: its list drawn again at once.
+      (let ((agent-workspace-issues-title-rows 3))
+        (agent-workspace-open t)
+        (with-current-buffer "*issues · rows*"
+          (setq agent-workspace--issues-data data)
+          (agent-workspace--issues-redraw project)
+          (cl-flet ((drawn () (count-matches "wider, its\\|most, and RET" (point-min) (point-max))))
+            (should (= (drawn) 2))
+            (setopt agent-workspace-issues-title-rows 1)
+            (should (= (drawn) 0))
+            (setopt agent-workspace-issues-title-rows 3)
+            (should (= (drawn) 2))))))))
 
 (ert-deftest agent-workspace-app/the-issues-types-in-the-gui ()
   "In the GUI, an issue's type is the Beads panel's icon, in its colour,

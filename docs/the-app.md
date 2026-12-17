@@ -58,7 +58,8 @@ The issues are on the left, grouped by where they stand. Moving onto an issue in
   it in full. An id that doesn't start with it is shown in full. What you do with an issue (`RET`, `t`, `c`) uses its
   full id, as do the room, the status and what agents are told. `agent-workspace-issues-short-ids` nil shows every id
   in full. The prefix is asked of bd when the app opens, and again on `gr`.
-- A long title goes on a second row.
+- A long title wraps at its words onto the rows under it, 3 at most (`agent-workspace-issues-title-rows`), then is
+  cut with `…`.
 - A title that starts with its epic's lead (the epic's title up to its first `: `, 30 characters at most) is shown
   without it, in every section: under the epic `Agent workspace: enhancements`, `Agent workspace: its issue list`
   reads `its issue list`. With no epic of it open, its parent's title gives the lead (open, or closed today). A title
