@@ -174,17 +174,24 @@ opened once).
   - Given while the agent works, the branch comes as the issue starts its next turn.
 - **A prompt of yours** while the agent rests (from the room, `#`, or typed in its session) gets a branch named from its
   first words (lowercase, an `Area: ` before them dropped, at most 48 characters), such as `fix-the-parser`. It's made
-  where the agent is, with no file changes. A `/` command doesn't get one, nor what the agent is only told (a merge,
-  an event).
+  where the agent is (your branch's tip, below), with no file changes. A `/` command doesn't get one, nor what the
+  agent is only told (a merge, an event).
 - **Between pieces of work**, the agent rests on `agent/ada`, at your branch's tip. Nothing is merged from it. An agent
   with work there from before keeps it, and `M` merges it.
+  - As each of its turns starts, before it gets the prompt, `agent/ada` is fast-forwarded to your branch's tip: it
+    reads what your checkout has (`CLAUDE.md`, skills), and a prompt's branch starts there. Nothing is fetched.
+  - One with commits of its own on `agent/ada`, or uncommitted changes, stays where it is. The room says so once:
+    `ada stays on agent/ada, behind main: it has changes not committed`.
+  - Another branch (an issue's, a builder's a reviewer is on) is never moved, nor anything for a prompt steered into a
+    turn running.
+  - `agent-workspace-rest-follows-main` nil: `agent/ada` moves only when the agent's branch is merged.
 - Each branch is noted as its agent's in the repository's config (`branch.BRANCH.agent-workspace-agent`), so the
   branches of an agent you forgot are still known as its.
 
-An agent that can't edit gets no branch, and stays on `agent/ada` for a prompt or an issue. That's one whose role denies
-it editing (the scribe, the investigator, the reviewer, the triager, the planner, the designer, security, the profiler,
-the lead), or one in plan mode. An issue's branch that a builder made is still checked out for such an agent: a reviewer
-reviews there.
+An agent that can't edit gets no branch, and stays on `agent/ada` for a prompt or an issue, following your branch there.
+That's one whose role denies it editing (the scribe, the investigator, the reviewer, the triager, the planner, the
+designer, security, the profiler, the lead), or one in plan mode. An issue's branch that a builder made is still checked
+out for such an agent: a reviewer reviews there.
 
 - An agent whose worktree has uncommitted changes can't take an issue: you're told which branch has them.
 - A branch it leaves holding nothing (a question answered, an investigation) is deleted.

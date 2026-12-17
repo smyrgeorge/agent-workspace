@@ -7,7 +7,8 @@
 ;; reason), in throwaway git repositories; a branch there for each piece of
 ;; its work (an issue's, TYPE/ID from the main branch, renamed by its agent
 ;; once; a prompt's at rest;
-;; taken from another agent; refused over changes not committed); forgetting
+;; taken from another agent; at rest, kept at the main branch's tip as each
+;; turn starts; refused over changes not committed); forgetting
 ;; it without losing work, on any of its branches; reviewing and merging a
 ;; branch (deleted after, the agent at rest); a crew's project found from
 ;; them; its name on it in Emacs (the project's name, the mode line, its
@@ -513,6 +514,98 @@ crew): a prompt to it at rest makes no branch, it stays on agent/NAME."
       (agent-workspace-test-worktree--turn lead "Fix the lexer's escapes")
       (should (equal (agent-workspace-test-worktree--head his) "agent/max"))
       (should (equal (agent-workspace-test-worktree--branches project) '("agent/max" "main"))))))
+
+(ert-deftest agent-workspace-worktree/at-rest-it-follows-main ()
+  "At rest (on agent/NAME, nothing of its own there, no changes), its
+worktree is fast-forwarded to the main branch's tip as each turn starts,
+nothing said: a lead's (it never gets a branch of its own), and a
+builder's, its prompt's branch made there. Nothing moved on another
+branch, for a prompt steered into a turn running, or with
+`agent-workspace-rest-follows-main' nil."
+  (let* ((project (agent-workspace-test-worktree--project "follows"))
+         (lead (agent-workspace--make-agent :name "max" :role "lead" :colour "white" :project project))
+         (ada (agent-workspace-test-worktree--agent project "ada"))
+         (his (agent-workspace-worktree-ensure lead))
+         (hers (agent-workspace-worktree-ensure ada))
+         (rev (lambda (ref) (agent-workspace-test-worktree--rev project ref)))
+         (said nil))
+    (agent-workspace-test-worktree--with-crew project (list lead ada)
+      (agent-workspace-test-worktree--change project "CLAUDE.md" "new rules\n" "new rules")
+      (agent-workspace-test-worktree--saying said
+        (agent-workspace-test-worktree--turn lead "What's ready?"))
+      (should (equal (agent-workspace-test-worktree--head his) "agent/max"))
+      (should (equal (funcall rev "agent/max") (funcall rev "main")))
+      (should (equal (agent-workspace-test-worktree--read (expand-file-name "CLAUDE.md" his)) "new rules\n"))
+      (should-not said)
+      ;; A builder's prompt at rest: its branch starts at main's tip.
+      (agent-workspace-test-worktree--turn ada "Fix the lexer")
+      (should (equal (agent-workspace-test-worktree--head hers) "fix-the-lexer"))
+      (should (equal (funcall rev "fix-the-lexer") (funcall rev "main")))
+      ;; On another branch: never moved.
+      (let ((before (funcall rev "fix-the-lexer")))
+        (agent-workspace-test-worktree--change project "more" "more\n" "more")
+        (agent-workspace-test-worktree--turn ada "And the tests?")
+        (should (equal (agent-workspace-test-worktree--head hers) "fix-the-lexer"))
+        (should (equal (funcall rev "fix-the-lexer") before)))
+      ;; A prompt steered into the lead's turn running: not moved; its next
+      ;; turn: moved.
+      (let ((before (funcall rev "agent/max")))
+        (setf (agent-workspace-agent-state lead) 'working)
+        (agent-workspace--event lead '((:event . input-submitted) (:data (:prompt . "and the docs"))))
+        (should (equal (funcall rev "agent/max") before))
+        (agent-workspace-test-worktree--turn lead "Who's free?")
+        (should (equal (funcall rev "agent/max") (funcall rev "main"))))
+      ;; Turned off: not moved.
+      (agent-workspace-test-worktree--change project "last" "last\n" "last")
+      (let ((before (funcall rev "agent/max"))
+            (agent-workspace-rest-follows-main nil))
+        (agent-workspace-test-worktree--turn lead "Anything else?")
+        (should (equal (funcall rev "agent/max") before))
+        (should-not (file-exists-p (expand-file-name "last" his)))))))
+
+(ert-deftest agent-workspace-worktree/at-rest-held-back-said-once ()
+  "At rest behind the main branch, holding commits of its own on
+agent/NAME (work from before) or changes not committed: not moved, said
+once in the room, not again at its next turns; said again once what holds
+it changes. Free again, it follows."
+  (let* ((project (agent-workspace-test-worktree--project "held"))
+         (meg (agent-workspace--make-agent :name "meg" :role "scribe" :colour "blue" :project project))
+         (lead (agent-workspace--make-agent :name "max" :role "lead" :colour "white" :project project))
+         (hers (agent-workspace-worktree-ensure meg))
+         (his (agent-workspace-worktree-ensure lead))
+         (rev (lambda (ref) (agent-workspace-test-worktree--rev project ref)))
+         (posted nil)
+         (said nil))
+    (agent-workspace-test-worktree--with-crew project (list meg lead)
+      (cl-letf (((symbol-function 'agent-workspace-room-post)
+                 (lambda (_project &rest entry) (push (plist-get entry :text) posted))))
+        ;; Its own commit there, main moved since: it stays, said once.
+        (agent-workspace-test-worktree--change hers "notes" "old\n" "meg's notes from before")
+        (agent-workspace-test-worktree--change project "CLAUDE.md" "new rules\n" "new rules")
+        (let ((before (funcall rev "agent/meg")))
+          (agent-workspace-test-worktree--saying said
+            (agent-workspace-test-worktree--turn meg "What's left?")
+            (agent-workspace-test-worktree--turn meg "And now?"))
+          (should (equal (funcall rev "agent/meg") before)))
+        (should (equal posted '("stays on agent/meg, behind main: it holds commits main hasn't")))
+        (should (equal said '("meg stays on agent/meg, behind main: it holds commits main hasn't")))
+        ;; Changes not committed: it stays, said once.
+        (setq posted nil)
+        (agent-workspace-test-worktree--change his "scratch" "draft\n")
+        (agent-workspace-test-worktree--turn lead "What's ready?")
+        (agent-workspace-test-worktree--turn lead "Who's free?")
+        (should-not (equal (funcall rev "agent/max") (funcall rev "main")))
+        (should (equal posted '("stays on agent/max, behind main: it has changes not committed")))
+        ;; Its changes gone: it follows, nothing said.
+        (delete-file (expand-file-name "scratch" his))
+        (agent-workspace-test-worktree--turn lead "Go on")
+        (should (equal (funcall rev "agent/max") (funcall rev "main")))
+        (should (equal (length posted) 1))
+        ;; Held back again later: said again.
+        (agent-workspace-test-worktree--change his "scratch" "draft\n")
+        (agent-workspace-test-worktree--change project "more" "more\n" "more")
+        (agent-workspace-test-worktree--turn lead "And now?")
+        (should (equal (length posted) 2))))))
 
 (ert-deftest agent-workspace-worktree/a-prompt-named-as-a-folder ()
   "A prompt's branch never a folder of branches, nor one the app makes:

@@ -352,7 +352,8 @@ signalled."
 ;; named from its first words, where it is: the same commit, no file
 ;; changed. Its worktree with changes not committed can't take an issue's.
 ;;
-;; Between pieces of work it rests on agent/NAME, at the main branch's tip:
+;; Between pieces of work it rests on agent/NAME, at the main branch's tip,
+;; brought there again as each turn starts (AT REST, AT MAIN'S TIP below):
 ;; nothing is merged from it (one holding work from before is left as it is,
 ;; and merged as it was). Merged (M), its branch is deleted and it rests. A
 ;; branch it leaves holding nothing the main branch hasn't (a question
@@ -727,18 +728,83 @@ and docs/x), or one of `agent-workspace--branch-folders'."
     (agent-workspace-room-post (agent-workspace-agent-project agent)
                                :kind 'note :agent (agent-workspace-agent-name agent) :text text)))
 
+;; AT REST, AT MAIN'S TIP
+;; An agent at rest (on agent/NAME) is brought to the main checkout's
+;; branch's tip as each of its turns starts, before its agent gets the
+;; prompt: it reads what the main checkout has (CLAUDE.md, skills), and a
+;; branch made for its prompt starts there. A fast-forward, local (nothing
+;; fetched). Its own commits there (work from before) or changes not
+;; committed: it stays where it is, said once (again once that changes). An
+;; agent that can't edit never leaves agent/NAME (NO BRANCH FOR ONE THAT
+;; CAN'T EDIT) and is never merged: this alone keeps it current. Another
+;; branch (an issue's, a builder's a reviewer is on) is never moved, nor
+;; anything for a prompt steered into a turn running.
+(defcustom agent-workspace-rest-follows-main t
+  "Non-nil: an agent at rest follows the main checkout's branch.
+
+Non-nil: an agent at rest follows the main checkout's branch, agent/NAME
+fast-forwarded to its tip as each of its turns starts (see AT REST, AT
+MAIN'S TIP).  nil: agent/NAME moves only as the agent's branch is
+merged."
+  :type 'boolean
+  :group 'agent-workspace)
+
+(defvar agent-workspace--rest-held (make-hash-table :test #'eq :weakness 'key)
+  "An agent at rest left behind the main branch: what was said of it.
+
+An agent at rest left behind the main branch: what was said of it
+\(\"stays on agent/ada, behind main: it has changes not committed\"),
+not said again at its next turns (see AT REST, AT MAIN'S TIP).")
+
+(defun agent-workspace--rest-follow (agent dir head)
+  "AGENT's worktree DIR, on HEAD, at the main checkout's branch's tip.
+
+AGENT's worktree DIR, on HEAD, fast-forwarded to the main checkout's
+branch's tip if HEAD is agent/NAME, behind it, holding nothing it hasn't
+and no changes not committed; else left as it is, said once (see AT
+REST, AT MAIN'S TIP).  A failure is said, never signalled."
+  (let ((why (and agent-workspace-rest-follows-main
+                  (equal head (agent-workspace-branch (agent-workspace-agent-name agent)))
+                  (condition-case err
+                      (agent-workspace--rest-behind agent dir head)
+                    (error (format "stays on %s: %s" head (error-message-string err)))))))
+    (cond ((not why) (remhash agent agent-workspace--rest-held))
+          ((not (equal why (gethash agent agent-workspace--rest-held)))
+           (puthash agent why agent-workspace--rest-held)
+           (agent-workspace--branch-say agent why)))))
+
+(defun agent-workspace--rest-behind (agent dir head)
+  "Why AGENT's worktree DIR stays on HEAD, behind the main branch, or nil.
+
+Why AGENT's worktree DIR stays on HEAD (agent/NAME), behind the main
+checkout's branch: \"stays on agent/ada, behind main: it has changes
+not committed\".  nil: at its tip (fast-forwarded there now, if need
+be), or ahead of it."
+  (let* ((project (agent-workspace-agent-project agent))
+         (main (agent-workspace-main-branch project))
+         (why (cond ((not (agent-workspace--ahead-p project main head)) nil)
+                    ((agent-workspace--ahead-p project head main) (format "it holds commits %s hasn't" main))
+                    ((agent-workspace--changes dir) "it has changes not committed")
+                    (t (let ((default-directory dir))
+                         (condition-case err
+                             (progn (agent-workspace--git "merge" "--ff-only" "--quiet" main) nil)
+                           (user-error (error-message-string err))))))))
+    (and why (format "stays on %s, behind %s: %s" head main why))))
+
 (defun agent-workspace--turn-branch (agent prompt &optional steer)
   "AGENT's turn starts, with PROMPT.
 
 AGENT's turn starts, with PROMPT (agent-shell's input-submitted, before
-its agent gets it): its worktree on the branch of the issue it was given
-while it worked; else, at rest (on agent/NAME, holding nothing the main
-branch hasn't) and given work (not a / command, nor something it's told:
-`agent-workspace-branch-quiet'), on a new branch named from PROMPT's first
-words, where it is: not an agent that can't edit (see NO BRANCH FOR ONE
-THAT CAN'T EDIT).  What can't be done is said, never signalled.  STEER:
-PROMPT steered into the turn running: nothing switched (the issue's
-branch waits for its next turn), PROMPT's quiet mark taken."
+its agent gets it): at rest, its worktree brought to the main branch's
+tip first (see AT REST, AT MAIN'S TIP).  Then on the branch of the issue
+it was given while it worked; else, at rest (on agent/NAME, holding
+nothing the main branch hasn't) and given work (not a / command, nor
+something it's told: `agent-workspace-branch-quiet'), on a new branch
+named from PROMPT's first words, where it is: not an agent that can't
+edit (see NO BRANCH FOR ONE THAT CAN'T EDIT).  What can't be done is
+said, never signalled.  STEER: PROMPT steered into the turn running:
+nothing switched or moved (the issue's branch waits for its next turn),
+PROMPT's quiet mark taken."
   (if steer
       (agent-workspace--branch-quiet-p agent prompt)
     (agent-workspace--turn-branch-1 agent prompt)))
@@ -751,6 +817,8 @@ branch waits for its next turn), PROMPT's quiet mark taken."
                (head (agent-workspace--worktree-head dir))
                (next (gethash agent agent-workspace--branch-next))
                (quiet (agent-workspace--branch-quiet-p agent prompt)))
+          ;; At the main branch's tip first: a branch made for PROMPT starts there.
+          (agent-workspace--rest-follow agent dir head)
           ;; Its slot as its worktree is (switched by hand meanwhile).
           (agent-workspace--branch-sync agent head)
           (cond
