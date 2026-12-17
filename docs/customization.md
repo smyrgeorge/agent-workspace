@@ -95,8 +95,8 @@ The room is kept in `.agent-shell/agent-workspace/room.jsonl`.
 
 | Option | Default | What it does |
 |---|---|---|
-| `agent-workspace-issues-share` | `0.3` | The issue list's share of its frame's width, a fraction: 71 columns in a frame 237 wide. Never less than `agent-workspace-issues-width`, nor so wide that the stage keeps fewer than 60 columns. Worked out again as the frame changes size. nil: `agent-workspace-issues-width`, whatever the frame. |
-| `agent-workspace-issues-width` | `50` | The issue list's least width, in columns: all it takes in a frame under about 167 columns. Less in a narrow frame (24 at least): the stage keeps 60 for an agent's pane. |
+| `agent-workspace-issues-share` | `0.35` | The issue list's share of its frame's width, a fraction: 65 columns in a frame 186 wide. Never less than `agent-workspace-issues-width`, nor so wide that the stage keeps fewer than 60 columns. Worked out again as the frame changes size. nil: `agent-workspace-issues-width`, whatever the frame. |
+| `agent-workspace-issues-width` | `50` | The issue list's least width, in columns: all it takes in a frame under about 143 columns. Less in a narrow frame (24 at least): the stage keeps 60 for an agent's pane. |
 | `agent-workspace-issues-short-ids` | `t` | The issue list shows ids without the project's issue prefix (bd's, and its `-`): `pbk.196` for `doom-pbk.196`, the full id on hover. An id that doesn't start with it is shown in full. nil: every id in full. |
 | `agent-workspace-issues-folded` | `(done)` | The issue list's sections folded when the app opens, each to its heading and count: `doing` (IN PROGRESS), `ready`, `blocked`, `done` (DONE TODAY). `TAB` on a heading folds or opens it, kept while the app is open. nil: every section open. |
 | `agent-workspace-issue-types` | Beads' `bug`, `feature`, `task`, `epic`, `chore`, `decision` | How an issue's type is drawn: `(TYPE ICON FACE)`, TYPE Beads' (`bd`'s `issue_type`), ICON a nerd icon's name (a codicon, `nf-cod-bug`; its first letter in a terminal), FACE its colour. A type not there: a dim dot. |

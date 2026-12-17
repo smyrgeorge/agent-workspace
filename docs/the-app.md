@@ -64,8 +64,8 @@ The issues are on the left, grouped by where they stand. Moving onto an issue in
   reads `its issue list`. With no epic of it open, its parent's title gives the lead (open, or closed today). A title
   that would be empty without it stays whole.
 
-The list takes 30% of the frame's width (`agent-workspace-issues-share`), 50 columns at least
-(`agent-workspace-issues-width`): 71 in a frame 237 columns wide, 50 in one under about 167. The minimap under it is
+The list takes 35% of the frame's width (`agent-workspace-issues-share`), 50 columns at least
+(`agent-workspace-issues-width`): 65 in a frame 186 columns wide, 50 in one under about 143. The minimap under it is
 as wide. In a narrow frame it takes less, so that the stage keeps 60 columns for an agent's pane. Resizing the frame
 lays the app out again.
 
