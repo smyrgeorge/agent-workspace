@@ -98,6 +98,7 @@ The room is kept in `.agent-shell/agent-workspace/room.jsonl`.
 | `agent-workspace-issues-share` | `0.35` | The issue list's share of its frame's width, a fraction: 65 columns in a frame 186 wide. Never less than `agent-workspace-issues-width`, nor so wide that the stage keeps fewer than 60 columns. Worked out again as the frame changes size. nil: `agent-workspace-issues-width`, whatever the frame. |
 | `agent-workspace-issues-width` | `50` | The issue list's least width, in columns: all it takes in a frame under about 143 columns. Less in a narrow frame (24 at least): the stage keeps 60 for an agent's pane. |
 | `agent-workspace-issues-title-rows` | `3` | The rows an issue's title takes in the issue list at most: a long one wraps at its words, then is cut with `…` on its last. `1`: each title on its issue's row. Set with `setopt` (or Customize) while the app runs, the list is drawn again at once; with `setq`, as it's next drawn (`gr`). |
+| `agent-workspace-issue-view-share` | `0.4` | The share of the left column (the issue list and the minimap) an issue opened below the list with `RET` takes: 15 rows of 38. Less if the list would keep fewer than 10 rows; a longer issue scrolls. |
 | `agent-workspace-issues-short-ids` | `t` | The issue list shows ids without the project's issue prefix (bd's, and its `-`): `pbk.196` for `doom-pbk.196`, the full id on hover. An id that doesn't start with it is shown in full. nil: every id in full. |
 | `agent-workspace-issues-folded` | `(done)` | The issue list's sections folded when the app opens, each to its heading and count: `doing` (IN PROGRESS), `ready`, `blocked`, `done` (DONE TODAY). `TAB` on a heading folds or opens it, kept while the app is open. nil: every section open. |
 | `agent-workspace-issue-types` | Beads' `bug`, `feature`, `task`, `epic`, `chore`, `decision` | How an issue's type is drawn: `(TYPE ICON FACE)`, TYPE Beads' (`bd`'s `issue_type`), ICON a nerd icon's name (a codicon, `nf-cod-bug`; its first letter in a terminal), FACE its colour. A type not there: a dim dot. |
@@ -126,7 +127,7 @@ in a project's dashboards, an agent's panels' too.
 | Variable | Default | What it does |
 |---|---|---|
 | `agent-workspace-no-crew-function` *(variable)* | nil | Called with a folder whose project can have no crew, and why (a sentence), as you open its app: offer what would make one (a terminal with `git init`, say). nil: just say why. |
-| `agent-workspace-open-issue-function` *(variable)* | nil | Called with an issue's id and its project's folder, to show the issue: `I`, and `RET` on an issue nobody's on. nil: its id and title in the echo area. |
+| `agent-workspace-open-issue-function` *(variable)* | nil | Called with an issue's id and its project's folder, to show the agent's issue: `I`. nil: its id and title in the echo area. `RET` in the issue list shows an issue below it, whatever this is. |
 | `agent-workspace-session-rules-function` *(always)* | nil | See [Agents](#agents). |
 
 For example, an issue shown with `bd show` in a buffer:

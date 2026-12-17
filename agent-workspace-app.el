@@ -146,7 +146,9 @@ start the project's saved crew again, what of it isn't running.")
 an agent selected, a pane opened or folded.")
 
 (defvar agent-workspace-open-issue-function nil
-  "Called with an issue's id and its project's folder to show the issue.")
+  "Called with an issue's id and its project's folder to show the issue:
+the agent's, I.  nil: its id and title in the echo area.  RET in the
+issue list shows one below it (`agent-workspace-issue-open').")
 
 (defvar agent-workspace-line-map
   (let ((map (make-sparse-keymap)))
@@ -731,6 +733,9 @@ shown)."
     ;; The minimap: under the issue list.
     (when (fboundp 'agent-workspace--minimap-place)
       (agent-workspace--minimap-place app))
+    ;; The issue opened below the list (RET), between it and the minimap.
+    (when (fboundp 'agent-workspace--issue-view-place)
+      (agent-workspace--issue-view-place app))
     (agent-workspace--hint-draw project agents)
     ;; The room: below the stage, or all of it.
     (when (fboundp 'agent-workspace--room-place)
@@ -1550,7 +1555,8 @@ its agent selected, the cursor on what it asks."
 
 ;; THE KEYS (?)
 ;; ? opens a menu of the keys of the view it's pressed in (the bars, the
-;; issues, the minimap, the room, the branches, the inbox: its own map's),
+;; issues, the issue below them, the minimap, the room, the branches, the
+;; inbox: its own map's),
 ;; grouped: the view's own, then the app's it has and doesn't bind to
 ;; something else (menu.el), those of everywhere in the app with them
 ;; (M-], M-[, M-`).  The keys are read from the view's map, so a
@@ -1563,10 +1569,11 @@ its agent selected, the cursor on what it asks."
      (agent-workspace-go . "its pane")
      (agent-workspace-toggle . "open / fold")
      ((agent-workspace-issue-next agent-workspace-issue-previous) . "next / previous issue")
-     (agent-workspace-issue-open . "its agent's pane, or the issue")
+     (agent-workspace-issue-open . "the issue, below the list")
      (agent-workspace-issue-fold . "fold / open a section")
      (agent-workspace-issue-give . "give it to an agent")
      (agent-workspace-issues-refresh . "refresh")
+     (agent-workspace-issue-view-quit . "close it")
      ((agent-workspace-minimap-next agent-workspace-minimap-previous) . "next / previous agent")
      (agent-workspace-minimap-select . "select its agent")
      (agent-workspace-minimap-open . "the file it's in")
@@ -1675,7 +1682,7 @@ A ROW is (KEYS LABEL) (see `agent-workspace--help-row'); a group without
 one left out.  In the issue list:
   ((\"Here\" (((\"j\" . NEXT) (\"k\" . PREVIOUS)) \"next / previous issue\")
            (((\"RET\" . OPEN) (\"l\" . OPEN) (\"o\" . OPEN))
-            \"its agent's pane, or the issue\")
+            \"the issue, below the list\")
            ...)
    (\"The agent\" (((\"i\" . INTERRUPT)) \"interrupt\") ...)
    ...)

@@ -429,7 +429,8 @@ reopening never starts work by itself, waking one does."
 ;; ready by the role they're for then by epic (its heading, its issues under
 ;; it, those of none last), blocked, done today, each its type before its id
 ;; (its icon, `agent-workspace-issue-types'; its first letter in a terminal);
-;; moving onto one in progress selects its agent; - the stage
+;; moving onto one in progress selects its agent; RET (or a click) on one
+;; shows it below the list, as bd show has it, q there closing it; - the stage
 ;; (agent-workspace-stage.el): every agent a pane, in role order; the selected
 ;; one's open (its session; below it its Agent UI, as in any session's pane
 ;; (agent-ui-pane.el): its canvases (its own, ask...) and panels laid out to
@@ -456,9 +457,10 @@ reopening never starts work by itself, waking one does."
 ;; too) or nil.
 ;;
 ;; Keys (agent-workspace-keys.el: Emacs's; evil's states yours to add):
-;;   the issues   j / k the next / previous issue, RET (l, o) its agent's pane
-;;                or the issue (on an epic's heading, the epic), t give it to
-;;                an agent, c a new agent (for it), gr read them again
+;;   the issues   j / k the next / previous issue, RET (l, o, a click) the
+;;                issue below the list, q there closing it (on an epic's
+;;                heading, the epic), t give it to an agent, c a new agent
+;;                (for it), gr read them again
 ;;   the bars     j / k the next / previous agent (the cursor in its pane),
 ;;                RET its pane, TAB open or fold
 ;;   both         c a new agent, i interrupt, K kill (gone home), X forget

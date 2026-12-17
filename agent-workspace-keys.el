@@ -98,7 +98,11 @@ an agent's session too (M-], M-[, M-\\=`)."
      ("RET" . agent-workspace-issue-open) ("<return>" . agent-workspace-issue-open)
      ("l" . agent-workspace-issue-open) ("o" . agent-workspace-issue-open)
      ("TAB" . agent-workspace-issue-fold) ("<tab>" . agent-workspace-issue-fold)
-     ("t" . agent-workspace-issue-give) ("gr" . agent-workspace-issues-refresh))
+     ("t" . agent-workspace-issue-give) ("gr" . agent-workspace-issues-refresh)
+     ("<mouse-1>" . agent-workspace-issue-click))
+    ;; The issue below the list (RET on one): q closes it.
+    (agent-workspace-issue-view-mode-map
+     app ("q" . agent-workspace-issue-view-quit))
     ;; The minimap, under the issues: RET its agent, o the file it's in, d
     ;; its changes (on a ⚠: both agents').
     (agent-workspace-minimap-mode-map

@@ -36,8 +36,8 @@ work beside them, and the room, under the stage once `R` opens it there.
 
 ## The issues
 
-The issues are on the left, grouped by where they stand. Moving onto an issue in progress selects its agent. The
-[minimap](#the-minimap) is under them.
+The issues are on the left, grouped by where they stand. Moving onto an issue in progress selects its agent. `RET`
+on an issue shows it [below the list](#an-issue-below-the-list). The [minimap](#the-minimap) is under them.
 
 - **In progress:** each with the agent on it.
 - **Ready:** grouped by the role they're for (a role whose labels they have), then by epic. A role nobody in the crew
@@ -74,6 +74,21 @@ They're read with `bd`, in the background: when the app opens, on `gr`, after an
 each turn, and when the project's `.beads` changes, whoever changed it (you in a shell, an agent of another session).
 A burst of changes reads them once, a second after the last. A project whose issues Beads doesn't track says so there.
 
+### An issue, below the list
+
+`RET` on an issue, or a click, shows it below the list, between it and the minimap, as `bd show` has it: its id, then
+its title, type, status, priority, assignee and labels, then its description, acceptance criteria, design and notes,
+those it has. It's read-only, wrapped to the window's width, and the cursor goes into it.
+
+- An issue in progress too: `RET` shows the issue (moving onto it still selects its agent). On an epic's heading, the
+  epic. On a section's heading, `RET` folds or opens the section, as before.
+- One at a time: `RET` on another issue shows that one in the same window.
+- `q` there closes it: the list and the minimap get their rows back, and the cursor goes back to the list.
+- It takes 40% of the left column (`agent-workspace-issue-view-share`), less if the list would keep fewer than 10 rows.
+  A longer issue scrolls. In a frame too low for it, `RET` says so.
+- It stays as the app is laid out again (`gr`, a resize, `R`). Each time the list is read again, so is the issue; one
+  that's been deleted closes.
+
 ## The stage
 
 The stage is beside the issues, above the room. Every agent has a pane there, in role order. The selected agent's pane
@@ -109,7 +124,8 @@ agent's canvas have keys of their own only.
 | Key | Where | Action |
 |---|---|---|
 | `j` / `k` | the issues | The next / previous issue (or folded section) |
-| `RET` (or `l`, `o`) | the issues | Its agent's pane, or the issue (on an epic's heading, the epic; on a section's heading, fold or open it) |
+| `RET` (or `l`, `o`) | the issues | The issue, [below the list](#an-issue-below-the-list) (on an epic's heading, the epic; on a section's heading, fold or open it) |
+| `q` | the issue below the list | Close it, the cursor back in the list |
 | `TAB` | the issues | Fold the section, or open it (on its heading); on an issue, fold its section |
 | `t` | the issues | Give the issue to an agent, on a [branch of its own](agents.md#its-branches): now if it's free, after its turn if it's working |
 | `gr` | the issues | Read the issues again |
@@ -144,8 +160,8 @@ agent's canvas have keys of their own only.
 | `q` / `Q` | anywhere | Leave / close |
 | `?` | anywhere | [A menu of the keys of where you are](#the-keys-menu), a key in it running its command |
 
-"Anywhere" is the issues, the bars, the minimap and the branches' view. The agent a key acts on is the one you're on:
-the issue's, the bar's, the lane's, the branch's, else the selected one.
+"Anywhere" is the issues, the issue below them, the bars, the minimap and the branches' view. The agent a key acts on
+is the one you're on: the issue's, the bar's, the lane's, the branch's, else the selected one.
 
 "Everywhere" is every window of the app, in its frame: anywhere's, the room and its compose line, the events, an
 agent's session (no prefix, in insert state too) and its canvas and panels. Elsewhere, a popup in the app's frame
@@ -156,12 +172,12 @@ same.
 
 ### The keys' menu
 
-`?` opens a menu of the keys of where you are (the issues, a bar, the minimap, the room, the branches, the events, an
-agent's session after your prefix), as magit's menus: across the bottom of the app's frame, its full width, in columns.
+`?` opens a menu of the keys of where you are (the issues, the issue below them, a bar, the minimap, the room, the
+branches, the events, an agent's session after your prefix), as magit's menus: across the bottom of the app's frame, its full width, in columns.
 
 | Column | Its keys |
 |---|---|
-| Here | The view's own: `j` / `k`, `RET`, `TAB`, `t`, `gr` in the issues; `j` / `k`, `RET`, `o`, `d` in the minimap |
+| Here | The view's own: `j` / `k`, `RET`, `TAB`, `t`, `gr` in the issues; `q` in the issue below them; `j` / `k`, `RET`, `o`, `d` in the minimap |
 | The agent | `i`, `r`, `Z`, `K`, `X`, `e`, `d`, `M`, `I`, `L`, `v`, `V`, `#` |
 | Hands | `a`, `A` |
 | The app | `c`, `b`, `1` / `2`, `R`, `m`, `M-]` / `M-[`, `` M-` ``, `f`, `P`, `E`, `T`, `gr`, `gR`, `q`, `Q` |
@@ -194,6 +210,7 @@ The app's keys work in an agent's own session too, after a prefix you bind to `a
 | Action | What it does |
 |---|---|
 | A click on a bar or a pane's header line | Select its agent |
+| A click on an issue | Show it below the list, as `RET` (on a section's heading, fold or open it) |
 | `mouse-3` on a bar or a header line | Its actions |
 | A click on a raised hand's button (the room, a bar, a header line) | Answer it |
 | A click on the mode line's tally | Open its crew's app |

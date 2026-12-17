@@ -386,7 +386,7 @@ there; what's off left out (doom-pbk.110, doom-pbk.206)."
                         (cdr (assoc "Here" groups))))
         (should (member '((("RET" . agent-workspace-issue-open) ("l" . agent-workspace-issue-open)
                            ("o" . agent-workspace-issue-open))
-                          "its agent's pane, or the issue")
+                          "the issue, below the list")
                         (cdr (assoc "Here" groups))))
         (should (equal (car (cdr (assoc "The agent" groups)))
                        '((("i" . agent-workspace-interrupt-here)) "interrupt")))
@@ -410,11 +410,16 @@ there; what's off left out (doom-pbk.110, doom-pbk.206)."
       (should (string-match-p "TAB open / fold" (car (help agent-workspace-bar-mode-map))))
       ;; The issues: gr refreshes there.
       (pcase-let ((`(,here ,app) (help agent-workspace-issues-mode-map)))
-        (should (string-match-p "RET/l/o its agent's pane, or the issue" here))
+        (should (string-match-p "RET/l/o the issue, below the list" here))
         (should (string-match-p "t give it to an agent" here))
         (should (string-match-p "gr refresh" here))
         (should-not (string-match-p "gr" app))
         (should (eq (lookup-key agent-workspace-issues-mode-map (kbd "gr")) #'agent-workspace-issues-refresh)))
+      ;; The issue below the list: q closes it, not leave.
+      (pcase-let ((`(,here ,app) (help agent-workspace-issue-view-mode-map)))
+        (should (equal here "q close it"))
+        (should-not (string-match-p "q leave" app))
+        (should (string-match-p "c new agent or crew" app)))
       ;; The branches: q back to the stage, not leave.
       (pcase-let ((`(,here ,app) (help agent-workspace-branches-mode-map)))
         (should (string-match-p "q the stage again" here))
@@ -2075,6 +2080,222 @@ drawn again at once."
             (setopt agent-workspace-issues-title-rows 3)
             (should (= (drawn) 2))))))))
 
+;; ====== AN ISSUE, BELOW THE LIST ======
+
+(defun agent-workspace-test-app--stand-in-issues (issues)
+  "The stand-in bd's issues in `default-directory' (a project's): ISSUES,
+plists of bd's fields (an array a vector)."
+  (agent-workspace-test-stand-in-bd-init)
+  (write-region (json-serialize (list :next 100 :issues (vconcat issues))) nil ".beads/stand-in.json" nil 'silent))
+
+(defconst agent-workspace-test-app--below
+  '((:id "b-1" :title "Build the lexer" :status "open" :priority 1 :issue_type "feature" :labels ["build" "lexer"]
+     :description "The lexer, so the parser has tokens.\n- its tokens, each with where it starts and ends in the file, a long item\n- its errors"
+     :acceptance_criteria "It lexes every file of the tests." :design "A table of states." :notes "Started on it.")
+    (:id "b-2" :title "Fix the parser" :status "in_progress" :priority 2 :issue_type "bug" :assignee "ada"))
+  "Two issues, b-1 with every field bd shows.")
+
+(defun agent-workspace-test-app--below-data (project issues)
+  "PROJECT's issue list's data, ISSUES (plists of bd's fields) fetched."
+  (agent-workspace--issues-parse
+   project (list :all (apply #'agent-workspace-test-app--bd-json issues)
+                 :ready (agent-workspace-test-app--bd-json '(:id "b-1"))
+                 :done nil)))
+
+(defun agent-workspace-test-app--click (window pos)
+  "A click (mouse-1) at POS in WINDOW, as the event Emacs makes of it:
+made here, batch Emacs drawing nothing to tell where POS is."
+  (list 'mouse-1 (list window pos '(0 . 0) 0)))
+
+(defun agent-workspace-test-app--list (project)
+  "PROJECT's issue list's window, made anew as the app is laid out."
+  (get-buffer-window (agent-workspace--issues-buffer project)))
+
+(defun agent-workspace-test-app--left-back (project)
+  "Non-nil if PROJECT's left column is its list and its minimap alone,
+the list as tall as the minimap leaves it.  (Batch Emacs's frame its
+terminal's size again once it's redisplayed: a test's waits.)"
+  (let ((left (agent-workspace-test-app--left))
+        (name (file-name-nondirectory (directory-file-name project))))
+    (and (equal (mapcar #'car left) (list (format "*issues · %s*" name) (format "*minimap · %s*" name)))
+         (= (apply #'+ (mapcar #'cadr left)) (window-total-height (frame-root-window))))))
+
+(defun agent-workspace-test-app--left ()
+  "The left column's windows, top down: (BUFFER-NAME HEIGHT) each."
+  (mapcar (lambda (window) (list (buffer-name (window-buffer window)) (window-total-height window)))
+          (seq-sort-by (lambda (window) (nth 1 (window-edges window))) #'<
+                       (seq-filter (lambda (window) (eq (window-parameter window 'window-side) 'left))
+                                   (window-list nil 'nomini)))))
+
+(ert-deftest agent-workspace-app/ret-opens-the-issue-below-the-list ()
+  "RET on an issue: it below the list, between it and the minimap, as bd
+show has it (its title, type, status, priority, assignee, labels, then
+description, acceptance criteria, design and notes, a list item's rows
+under its text), read-only, the cursor in it; the list gives it
+`agent-workspace-issue-view-share' of the column.  RET on another (one
+in progress too, its agent's pane not opened): that one, in the same
+window.  Laid out again: still there.  Fetched again with the list, as
+it is now; deleted, closed.  q: closed, the list its rows back, the
+cursor in it."
+  (agent-workspace-test-with-stand-in-bd
+    (agent-workspace-test-app "below"
+      (agent-workspace-test-app--crew '("ada" "builder"))
+      (agent-workspace-test-app--stand-in-issues agent-workspace-test-app--below)
+      (let* ((agent-workspace-minimap t)
+             (app (agent-workspace-open t))
+             (before (agent-workspace-test-app--left))
+             (column (apply #'+ (mapcar #'cadr before))))
+        (should (equal (mapcar #'car before) '("*issues · below*" "*minimap · below*")))
+        (with-current-buffer "*issues · below*"
+          (setq agent-workspace--issues-data (agent-workspace-test-app--below-data project agent-workspace-test-app--below))
+          (agent-workspace--issues-redraw project))
+        (select-window (agent-workspace-test-app--list project))
+        (agent-workspace--issues-goto-id "b-1")
+        (set-window-point (agent-workspace-test-app--list project) (point))
+        (agent-workspace-issue-open)
+        (let* ((buffer (get-buffer "*issue · below*"))
+               (window (get-buffer-window buffer))
+               (rows (round (* 0.4 column))))
+          (should (eq (selected-window) window))
+          ;; Between the list and the minimap, its share of the column, from the list.
+          (should (equal (agent-workspace-test-app--left)
+                         `(("*issues · below*" ,(- (cadr (car before)) rows))
+                           ("*issue · below*" ,rows)
+                           ,(cadr before))))
+          (should (agent-workspace-test-wait-for
+                   (lambda () (consp (buffer-local-value 'agent-workspace--issue-view-data buffer)))))
+          (with-current-buffer buffer
+            (should buffer-read-only)
+            (should (string-match-p "ISSUE +b-1" (agent-workspace--issue-view-header)))
+            (let ((text (buffer-substring-no-properties (point-min) (point-max))))
+              (dolist (part '("Build the lexer" "feature · open · P1" "build, lexer"
+                              "DESCRIPTION" "The lexer, so the parser has tokens." "ACCEPTANCE CRITERIA"
+                              "It lexes every file of the tests." "DESIGN" "A table of states."
+                              "NOTES" "Started on it."))
+                (should (string-search part text)))
+              (should (< (string-search "DESCRIPTION" text) (string-search "ACCEPTANCE" text)
+                         (string-search "DESIGN" text) (string-search "NOTES" text))))
+            ;; Wrapped by Emacs at its words; a list item's rows under its text.
+            (should word-wrap)
+            (should-not truncate-lines)
+            (goto-char (point-min))
+            (search-forward "- its tokens")
+            (should (equal (get-text-property (point) 'wrap-prefix) "   ")))
+          ;; RET on another, in progress: that one there, its agent's pane not opened by it.
+          (select-window (agent-workspace-test-app--list project))
+          (agent-workspace--issues-goto-id "b-2")
+          (set-window-point (agent-workspace-test-app--list project) (point))
+          (agent-workspace-issue-open)
+          (should (eq (selected-window) window))
+          (should (equal (buffer-local-value 'agent-workspace--issue-view-id buffer) "b-2"))
+          (should (agent-workspace-test-wait-for
+                   (lambda () (with-current-buffer buffer
+                                (string-search "Fix the parser" (buffer-string))))))
+          (should (string-search "bug · in progress · P2 · ada" (with-current-buffer buffer (buffer-string))))
+          ;; Laid out again: still there.
+          (agent-workspace-layout app)
+          (should (equal (mapcar #'car (agent-workspace-test-app--left))
+                         '("*issues · below*" "*issue · below*" "*minimap · below*")))
+          ;; Fetched again with the list: as it is now.
+          (agent-workspace-test-app--stand-in-issues
+           (list (car agent-workspace-test-app--below)
+                 '(:id "b-2" :title "Fix the parser's recovery" :status "in_progress" :priority 0 :issue_type "bug"
+                   :assignee "ada")))
+          (agent-workspace--issue-view-fetched-h
+           project (list :issues (mapcar #'agent-workspace--issue
+                                         (agent-workspace-test-app--bd-json '(:id "b-1") '(:id "b-2")))))
+          (should (agent-workspace-test-wait-for
+                   (lambda () (with-current-buffer buffer (string-search "recovery" (buffer-string))))))
+          (should (string-search "P0" (with-current-buffer buffer (buffer-string))))
+          ;; Deleted: gone from the list's fetch and from bd: closed.
+          (agent-workspace-test-app--stand-in-issues (list (car agent-workspace-test-app--below)))
+          (agent-workspace--issue-view-fetched-h
+           project (list :issues (mapcar #'agent-workspace--issue (agent-workspace-test-app--bd-json '(:id "b-1")))))
+          (should (agent-workspace-test-wait-for (lambda () (not (buffer-live-p buffer)))))
+          (should (agent-workspace-test-app--left-back project)))
+        ;; q: closed, the list its rows back, the cursor in it.
+        (select-window (agent-workspace-test-app--list project))
+        (agent-workspace--issues-goto-id "b-1")
+        (set-window-point (agent-workspace-test-app--list project) (point))
+        (agent-workspace-issue-open)
+        (should (eq (window-buffer (selected-window)) (get-buffer "*issue · below*")))
+        (should (= (length (agent-workspace-test-app--left)) 3))
+        (should (eq (key-binding "q") #'agent-workspace-issue-view-quit))
+        (agent-workspace-issue-view-quit)
+        (should-not (get-buffer "*issue · below*"))
+        (should (agent-workspace-test-app--left-back project))
+        (should (eq (window-buffer (selected-window)) (get-buffer "*issues · below*")))))))
+
+(ert-deftest agent-workspace-app/the-issue-below-the-list-a-click-an-epic-no-room ()
+  "A click on an issue: as RET, its agent selected first when it's in
+progress; on a section's heading, folded.  RET on an epic's heading: the
+epic below the list.  A list too low to keep its rows: not opened, saying
+so.  Another share: its rows."
+  (agent-workspace-test-with-stand-in-bd
+    (agent-workspace-test-app "click"
+      (pcase-let ((`(,ada ,ken) (agent-workspace-test-app--crew '("ada" "builder") '("ken" "builder"))))
+        (agent-workspace-test-app--stand-in-issues
+         (append agent-workspace-test-app--below
+                 '((:id "e-1" :title "The parser" :status "open" :priority 2 :issue_type "epic")
+                   (:id "b-3" :title "Its errors" :status "open" :priority 2 :issue_type "task" :parent "e-1"
+                     :labels ["build"]))))
+        (let* ((app (agent-workspace-open t))
+               (column (window-total-height (agent-workspace-test-app--list project))))
+          (agent-workspace-select ken t)
+          (with-current-buffer "*issues · click*"
+            (setq agent-workspace--issues-data
+                  (agent-workspace--issues-parse
+                   project (list :all (apply #'agent-workspace-test-app--bd-json
+                                             (append agent-workspace-test-app--below
+                                                     '((:id "e-1" :title "The parser" :status "open" :priority 2
+                                                        :issue_type "epic")
+                                                       (:id "b-3" :title "Its errors" :status "open" :priority 2
+                                                        :issue_type "task" :parent "e-1" :labels ["build"]))))
+                                 :ready (agent-workspace-test-app--bd-json '(:id "b-1") '(:id "b-3"))
+                                 :done nil)))
+            (agent-workspace--issues-redraw project)
+            ;; A click on b-2, in progress: ada selected, b-2 below the list.
+            (agent-workspace--issues-goto-id "b-2")
+            (let ((click (agent-workspace-test-app--click (agent-workspace-test-app--list project) (point))))
+              (agent-workspace--issues-goto-id "b-1")
+              (set-window-point (agent-workspace-test-app--list project) (point))
+              (should (eq (lookup-key agent-workspace-issues-mode-map [mouse-1]) #'agent-workspace-issue-click))
+              (agent-workspace-issue-click click))
+            (should (eq (agent-workspace--app-selected app) ada))
+            (should (equal (buffer-local-value 'agent-workspace--issue-view-id (get-buffer "*issue · click*")) "b-2"))
+            (should (eq (window-buffer (selected-window)) (get-buffer "*issue · click*")))
+            ;; As tall as its share of the column (no minimap here).
+            (should (= (window-total-height (selected-window)) (round (* 0.4 column))))
+            ;; RET on the epic's heading: the epic.
+            (select-window (agent-workspace-test-app--list project))
+            (agent-workspace--issues-goto-epic '("e-1" . "builder"))
+            (set-window-point (agent-workspace-test-app--list project) (point))
+            (agent-workspace-issue-open)
+            (should (equal (buffer-local-value 'agent-workspace--issue-view-id (get-buffer "*issue · click*")) "e-1"))
+            (agent-workspace-issue-view-quit)
+            ;; A click on a section's heading: folded.
+            (let ((folded (copy-sequence agent-workspace--issues-folded)))
+              (agent-workspace--issues-goto-section 'ready)
+              (agent-workspace-issue-click (agent-workspace-test-app--click (agent-workspace-test-app--list project) (point)))
+              (should (equal agent-workspace--issues-folded (cons 'ready folded))))
+            (should-not (get-buffer "*issue · click*"))
+            ;; Another share: its rows.
+            (let ((agent-workspace-issue-view-share 0.25))
+              (agent-workspace-issue-fold)
+              (agent-workspace--issues-goto-id "b-1")
+              (set-window-point (agent-workspace-test-app--list project) (point))
+              (agent-workspace-issue-open)
+              (should (= (window-total-height (selected-window)) (round (* 0.25 column))))
+              (agent-workspace-issue-view-quit))
+            ;; A frame too low: not opened, saying so.
+            (agent-workspace-test-frame-size 220 14)
+            (agent-workspace-layout app)
+            (agent-workspace--issues-goto-id "b-1")
+            (set-window-point (get-buffer-window) (point))
+            (should (string-prefix-p "No room for the issue below the list"
+                                     (cadr (should-error (agent-workspace-issue-open) :type 'user-error))))
+            (should-not (get-buffer "*issue · click*"))))))))
+
 (ert-deftest agent-workspace-app/the-issues-types-in-the-gui ()
   "In the GUI, an issue's type is the Beads panel's icon, in its colour,
 one column before its id; its word on hover; a type with no icon a dim ·."
@@ -2472,7 +2693,7 @@ stays on it; c makes an agent for it, t gives it."
         (agent-workspace--issues-redraw project)
         (should (agent-workspace--issues-goto-id "doom-pbk.199"))
         (should (looking-at-p " +[^ ] pbk\\.199 next"))
-        (let ((agent-workspace-open-issue-function (lambda (id _dir) (push id opened))))
+        (cl-letf (((symbol-function 'agent-workspace--issue-view-show) (lambda (_project id) (push id opened))))
           (agent-workspace-issue-open)
           (forward-line -1)
           (should (get-text-property (point) 'agent-workspace-epic))
@@ -2772,7 +2993,8 @@ again, the cursor stays on it."
           (should (equal (at) "b-2"))
           (forward-line 1)
           (should (equal (plist-get (get-text-property (point) 'agent-workspace-epic) :id) "e-1"))
-          (let ((agent-workspace-open-issue-function (lambda (id dir) (push (list id dir) opened))))
+          (cl-letf (((symbol-function 'agent-workspace--issue-view-show)
+                     (lambda (project id) (push (list id project) opened))))
             (agent-workspace-issue-open))
           (should (equal opened (list (list "e-1" (agent-workspace--root project)))))
           (cl-letf (((symbol-function 'agent-workspace-send) (lambda (&rest args) (push args sent))))

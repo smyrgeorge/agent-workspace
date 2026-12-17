@@ -427,7 +427,7 @@ out."
                (>= (window-total-height (frame-root-window)) (* 2 (agent-workspace--minimap-height project))))
       (when-let* ((window (display-buffer-in-side-window
                            (agent-workspace--minimap-buffer project)
-                           `((side . left) (slot . 1) (window-height . ,(agent-workspace--minimap-height project))
+                           `((side . left) (slot . 2) (window-height . ,(agent-workspace--minimap-height project))
                              (dedicated . t) (preserve-size . (nil . t))
                              (window-parameters . ((no-delete-other-windows . t)
                                                    (mode-line-format . none) (tab-line-format . none)))))))
