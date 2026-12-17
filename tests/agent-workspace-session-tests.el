@@ -829,6 +829,101 @@ woken: a fresh session."
       (should (agent-workspace-test-session--state agent 'desk))
       (should-error (agent-workspace-wake agent) :type 'user-error))))
 
+(defun agent-workspace-test-session--commit (dir file)
+  "FILE written in the worktree DIR and committed there: the commit."
+  (let ((default-directory dir))
+    (write-region (concat file "\n") nil (expand-file-name file dir))
+    (agent-workspace-test-session--git "add" file)
+    (agent-workspace-test-session--git "-c" "user.name=T" "-c" "user.email=t@t" "commit" "-q" "-m" file)
+    (agent-workspace-test-session--git "rev-parse" "HEAD")))
+
+(defun agent-workspace-test-session--started-at (name)
+  "The commit the agent NAME's last session started at (its folder's)."
+  (plist-get (car (last (agent-workspace-test-session--logged :start name))) :commit))
+
+(ert-deftest agent-workspace-session/a-session-starts-at-main-s-tip ()
+  "At rest behind the main branch as its session starts (woken,
+restarted, made again on the agent/NAME a forgotten agent of its name
+left): agent/NAME is fast-forwarded to the main branch's tip first, so its
+agent starts there and reads the main branch's CLAUDE.md, skills and
+settings, for the whole session. Nothing said."
+  (agent-workspace-test-session--with-crew "starts-at-tip"
+    (let ((ada (agent-workspace-test-session--create "ada"))
+          (ken (agent-workspace-test-session--create "ken")))
+      ;; Woken.
+      (agent-workspace-sleep ada)
+      (let ((main (agent-workspace-test-session--commit project "CLAUDE.md")))
+        (agent-workspace-wake ada)
+        (should (agent-workspace-test-session--state ada 'desk))
+        (should (equal (agent-workspace-test-session--started-at "ada") main))
+        (should (equal (agent-workspace-agent-branch ada) "agent/ada")))
+      ;; Restarted.
+      (let ((main (agent-workspace-test-session--commit project "skills")))
+        (agent-workspace-test-session--no-questions
+          (agent-workspace-restart ada))
+        (should (agent-workspace-test-session--state ada 'desk))
+        (should (equal (agent-workspace-test-session--started-at "ada") main)))
+      ;; A new ken, on the agent/ken (and worktree) the one forgotten left.
+      (agent-workspace-forget ken 'keep)
+      (let ((main (agent-workspace-test-session--commit project "settings")))
+        (setq ken (agent-workspace-test-session--create "ken"))
+        (should (equal (agent-workspace-test-session--started-at "ken") main))
+        (should (equal (agent-workspace-test-session--git "rev-parse" "agent/ken") main)))
+      (should-not (seq-filter (lambda (text) (string-prefix-p "stays on" text))
+                              (agent-workspace-test-session--room-texts project))))))
+
+(ert-deftest agent-workspace-session/a-session-starts-where-it-is-held ()
+  "As its session starts, nothing moved for one held back on agent/NAME
+(changes not committed, commits of its own there: said once in the room,
+not again at its first turn), on another branch (a prompt's), or with
+`agent-workspace-rest-follows-main' nil: it starts where it is."
+  (agent-workspace-test-session--with-crew "starts-held"
+    (let* ((sam (agent-workspace-test-session--create "sam" :role "investigator"))
+           (ada (agent-workspace-test-session--create "ada"))
+           (ken (agent-workspace-test-session--create "ken"))
+           (start (agent-workspace-test-session--git "rev-parse" "main"))
+           (said (lambda () (seq-filter (lambda (text) (string-prefix-p "stays on" text))
+                                        (agent-workspace-test-session--room-texts project)))))
+      ;; Changes not committed: woken where it was, said once; its first turn
+      ;; says nothing more.
+      (write-region "draft\n" nil (expand-file-name "scratch" (agent-workspace-agent-worktree sam)))
+      (agent-workspace-sleep sam)
+      (agent-workspace-test-session--commit project "CLAUDE.md")
+      (agent-workspace-wake sam)
+      (should (agent-workspace-test-session--state sam 'desk))
+      (should (equal (agent-workspace-test-session--started-at "sam") start))
+      (should (equal (funcall said) '("stays on agent/sam, behind main: it has changes not committed")))
+      (agent-workspace-send sam "hello" :submit t)
+      (should (agent-workspace-test-session--state sam 'done))
+      (should (equal (agent-workspace-test-session--git "rev-parse" "agent/sam") start))
+      (should (= (length (funcall said)) 1))
+      ;; Commits of its own: restarted where it was, said.
+      (let ((own (agent-workspace-test-session--commit (agent-workspace-agent-worktree ada) "notes")))
+        (agent-workspace-test-session--no-questions
+          (agent-workspace-restart ada))
+        (should (agent-workspace-test-session--state ada 'desk))
+        (should (equal (agent-workspace-test-session--started-at "ada") own))
+        (should (equal (car (last (funcall said))) "stays on agent/ada, behind main: it holds commits main hasn't")))
+      ;; On a prompt's branch: restarted there, not moved, nothing said.
+      (agent-workspace-send ken "Fix the lexer" :submit t)
+      (should (agent-workspace-test-session--state ken 'done))
+      (let ((branch (agent-workspace-test-session--git "rev-parse" "fix-the-lexer")))
+        (agent-workspace-test-session--commit project "more")
+        (agent-workspace-test-session--no-questions
+          (agent-workspace-restart ken))
+        (should (agent-workspace-test-session--state ken 'desk))
+        (should (equal (agent-workspace-agent-branch ken) "fix-the-lexer"))
+        (should (equal (agent-workspace-test-session--started-at "ken") branch))
+        (should (equal (agent-workspace-test-session--git "rev-parse" "fix-the-lexer") branch)))
+      ;; Turned off: free again, woken where it was, nothing said.
+      (delete-file (expand-file-name "scratch" (agent-workspace-agent-worktree sam)))
+      (agent-workspace-sleep sam)
+      (let ((agent-workspace-rest-follows-main nil))
+        (agent-workspace-wake sam)
+        (should (agent-workspace-test-session--state sam 'desk)))
+      (should (equal (agent-workspace-test-session--started-at "sam") start))
+      (should (= (length (funcall said)) 2)))))
+
 (ert-deftest agent-workspace-session/rename ()
   "Renamed: its session, worktree and branch take its new name (its session
 started again); not while it works. On the branch of its work (a prompt's),

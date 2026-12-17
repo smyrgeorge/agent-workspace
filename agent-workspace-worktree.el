@@ -730,22 +730,24 @@ and docs/x), or one of `agent-workspace--branch-folders'."
 
 ;; AT REST, AT MAIN'S TIP
 ;; An agent at rest (on agent/NAME) is brought to the main checkout's
-;; branch's tip as each of its turns starts, before its agent gets the
-;; prompt: it reads what the main checkout has (CLAUDE.md, skills), and a
-;; branch made for its prompt starts there. A fast-forward, local (nothing
-;; fetched). Its own commits there (work from before) or changes not
-;; committed: it stays where it is, said once (again once that changes). An
-;; agent that can't edit never leaves agent/NAME (NO BRANCH FOR ONE THAT
-;; CAN'T EDIT) and is never merged: this alone keeps it current. Another
-;; branch (an issue's, a builder's a reviewer is on) is never moved, nor
-;; anything for a prompt steered into a turn running.
+;; branch's tip as its session starts (made, woken, restarted: before its
+;; agent reads CLAUDE.md, skills and settings there, kept for the whole
+;; session), and as each of its turns starts, before its agent gets the
+;; prompt: it reads what the main checkout has, and a branch made for its
+;; prompt starts there. A fast-forward, local (nothing fetched). Its own
+;; commits there (work from before) or changes not committed: it stays
+;; where it is, said once (as its session starts or at a turn, not again
+;; until that changes). An agent that can't edit never leaves agent/NAME
+;; (NO BRANCH FOR ONE THAT CAN'T EDIT) and is never merged: this alone keeps
+;; it current. Another branch (an issue's, a builder's a reviewer is on) is
+;; never moved, nor anything for a prompt steered into a turn running.
 (defcustom agent-workspace-rest-follows-main t
   "Non-nil: an agent at rest follows the main checkout's branch.
 
 Non-nil: an agent at rest follows the main checkout's branch, agent/NAME
-fast-forwarded to its tip as each of its turns starts (see AT REST, AT
-MAIN'S TIP).  nil: agent/NAME moves only as the agent's branch is
-merged."
+fast-forwarded to its tip as its session starts and as each of its turns
+starts (see AT REST, AT MAIN'S TIP).  nil: agent/NAME moves only as the
+agent's branch is merged."
   :type 'boolean
   :group 'agent-workspace)
 

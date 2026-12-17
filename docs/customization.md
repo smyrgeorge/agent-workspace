@@ -90,7 +90,7 @@ The room is kept in `.agent-shell/agent-workspace/room.jsonl`.
 | Option | Default | What it does |
 |---|---|---|
 | `agent-workspace-close-on-merge` | `t` | Merging an issue's branch closes the issue. nil: it closes none. |
-| `agent-workspace-rest-follows-main` | `t` | An agent at rest follows your branch: as each of its turns starts, `agent/ada` is fast-forwarded to your branch's tip, unless it holds commits of its own or uncommitted changes (the room says so once). nil: it moves only when the agent's branch is merged ([Its branches](agents.md#its-branches)). |
+| `agent-workspace-rest-follows-main` | `t` | An agent at rest follows your branch: as its session and each of its turns start, `agent/ada` is fast-forwarded to your branch's tip, unless it holds commits of its own or uncommitted changes (the room says so once). nil: it moves only when the agent's branch is merged ([Its branches](agents.md#its-branches)). |
 
 ## The app
 

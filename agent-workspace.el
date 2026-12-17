@@ -269,10 +269,11 @@ reopening never starts work by itself, waking one does."
 ;; words (lowercase, an "Area: " dropped, at most 48 characters), where it is
 ;; (no file changes); not a / command, nor what it's only told (a merge, an
 ;; event). Between pieces of work it rests on
-;; agent/NAME at the main branch's tip, fast-forwarded there again as each
-;; turn starts (agent-workspace-rest-follows-main; one with commits of its
-;; own there or changes not committed stays, said once): nothing is merged
-;; from it (one with work from before keeps it, merged as before). A
+;; agent/NAME at the main branch's tip, fast-forwarded there again as its
+;; session and each turn start (agent-workspace-rest-follows-main; one with
+;; commits of its own there or changes not committed stays, said once):
+;; nothing is merged from it (one with work from before keeps it, merged as
+;; before). A
 ;; branch it leaves holding nothing (a question, an investigation) is
 ;; deleted. Each is noted as its agent's in the repository's config
 ;; (branch.BRANCH.agent-workspace-agent).

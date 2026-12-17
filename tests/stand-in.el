@@ -60,8 +60,9 @@
 ;; when it says "decline".
 ;;
 ;; With MOCK_ACP_LOG set, every message it gets is appended to that file (a
-;; JSON object a line: its agent, cwd, method, params), its environment and
-;; the arguments after its own when it starts, and the branch its folder is
+;; JSON object a line: its agent, cwd, method, params), its environment, the
+;; arguments after its own and the commit its folder is at (what an agent
+;; reads its instructions from) when it starts, and the branch its folder is
 ;; on as each prompt comes, for the tests to read.
 
 ;;; Code:
@@ -404,11 +405,13 @@ only), EFFORT its effort now."
 
 (defun mock-acp-main ()
   "Serve ACP on stdin and stdout until stdin closes."
-  (mock-acp--log `(:start (:BEADS_ACTOR ,(or (getenv "BEADS_ACTOR") :null)
-                           :BEADS_DIR ,(or (getenv "BEADS_DIR") :null)
-                           :OPENCODE_CONFIG_CONTENT ,(or (getenv "OPENCODE_CONFIG_CONTENT") :null)
-                           :args ,(vconcat command-line-args-left)
-                           :pid ,(emacs-pid))))
+  (when (getenv "MOCK_ACP_LOG")
+    (mock-acp--log `(:start (:BEADS_ACTOR ,(or (getenv "BEADS_ACTOR") :null)
+                             :BEADS_DIR ,(or (getenv "BEADS_DIR") :null)
+                             :OPENCODE_CONFIG_CONTENT ,(or (getenv "OPENCODE_CONFIG_CONTENT") :null)
+                             :args ,(vconcat command-line-args-left)
+                             :commit ,(or (car (process-lines-ignore-status "git" "rev-parse" "HEAD")) :null)
+                             :pid ,(emacs-pid)))))
   (while t
     (let ((line (condition-case nil
                     (read-from-minibuffer "")

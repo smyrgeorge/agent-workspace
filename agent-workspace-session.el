@@ -42,6 +42,7 @@
 (declare-function agent-workspace--model-p "agent-workspace-roles")
 (declare-function agent-workspace-branch-quiet "agent-workspace-worktree")
 (declare-function agent-workspace-worktree-ensure "agent-workspace-worktree")
+(declare-function agent-workspace--rest-follow "agent-workspace-worktree")
 
 (declare-function agent-shell--start "agent-shell")
 (declare-function agent-shell-subscribe-to "agent-shell")
@@ -150,9 +151,11 @@ The agent whose session starts, while its config is made (see
 
 (defun agent-workspace--start (agent)
   "Start AGENT's session, fresh, in its worktree (made again if it went):
-its buffer, not shown.  If it can't start, AGENT is stuck, saying why; a
-session `agent-shell' made before the failure (a hook failing after)
-stopped, its processes with it."
+its buffer, not shown.  At rest, its worktree is brought to the main
+branch's tip first (see AT REST, AT MAIN'S TIP), as a turn starts: the
+session reads its instructions from there.  If it can't start, AGENT is
+stuck, saying why; a session `agent-shell' made before the failure (a
+hook failing after) stopped, its processes with it."
   (require 'agent-shell)
   (when (buffer-live-p (agent-workspace-agent-buffer agent))
     (agent-workspace--stop agent 'waking))
@@ -163,6 +166,10 @@ stopped, its processes with it."
   (let ((made nil))
     (condition-case err
         (let* ((dir (agent-workspace-worktree-ensure agent))
+               ;; At rest, at the main branch's tip before its session
+               ;; reads its files there (CLAUDE.md, skills, settings), kept
+               ;; for the whole session: see AT REST, AT MAIN'S TIP.
+               (_ (agent-workspace--rest-follow agent dir (agent-workspace-agent-branch agent)))
                (config (let ((agent-workspace--starting agent))
                          (agent-workspace--config agent)))
                ;; Its buffer named as its config says: "ada · builder".

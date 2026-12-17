@@ -180,7 +180,11 @@ opened once).
   with work there from before keeps it, and `M` merges it.
   - As each of its turns starts, before it gets the prompt, `agent/ada` is fast-forwarded to your branch's tip: it
     reads what your checkout has (`CLAUDE.md`, skills), and a prompt's branch starts there. Nothing is fetched.
-  - One with commits of its own on `agent/ada`, or uncommitted changes, stays where it is. The room says so once:
+  - The same as its session starts: made, woken (`Z`), restarted (`r`), or made again on an `agent/ada` an agent of
+    that name left. The session reads `CLAUDE.md`, the skills and its settings once, as it starts, and keeps them: they
+    are your branch's, not those of when it went home.
+  - One with commits of its own on `agent/ada`, or uncommitted changes, stays where it is. The room says so once, as
+    its session starts or at a turn, not again until that changes:
     `ada stays on agent/ada, behind main: it has changes not committed`.
   - Another branch (an issue's, a builder's a reviewer is on) is never moved, nor anything for a prompt steered into a
     turn running.
