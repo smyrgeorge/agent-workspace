@@ -157,12 +157,12 @@ The pulse is the crew's metrics, for a crew too big for its bars and the minimap
 where its work waits. It's a bar on the stage after every agent's, and it opens like an agent's pane.
 
 ```text
-▸ ∑ pulse · ✓32 today · ⏱15m · ▶14 ☾6 !3                        ▲ reviewers: 5 waiting, oldest 2h
+▸ ∑ pulse · ✓32 today · ⏱15m · ▶14 ☾6 !3 · $41.20               ▲ reviewers: 5 waiting, oldest 2h
 ```
 
-- Folded, it shows the issues closed today, the median time from claimed to closed over the last 7 days, and the
-  agents working, napping and with a hand raised (a state none is in is left out). `∑` and no avatar: it isn't an
-  agent.
+- Folded, it shows the issues closed today, the median time from claimed to closed over the last 7 days, the agents
+  working, napping and with a hand raised (a state none is in is left out), and what the agents' turns cost today, if
+  it fits whole (hover it for the tokens). `∑` and no avatar: it isn't an agent.
 - On its right, in the warning colour, the worst bottleneck: the role whose ready issues have waited longest while none
   of its agents is free (at the desk, done or napping). A role with no agent in the crew isn't one: the issue list
   already says nobody takes its issues. Nothing shows when no role's issues wait.
@@ -180,7 +180,12 @@ Its pane, drawn with Agent UI's components:
 |---|---|
 | The figures | The issues closed today and over 7 days, the busiest day, claimed → closed and filed → closed (median and p90, over 7 days) |
 | Flow by role | Each role's agents (busy of all), its issues ready, in progress and closed today, its median claimed → closed, its oldest ready issue's wait; `▲` marks the bottleneck. Your row: the hands raised now, and how long the oldest has waited |
+| Waiting on you | The hands raised today and over 7 days, how long they waited for your answer (median and p90, over 7 days), and the longest waiting now |
+| Who did what, hour by hour | The last 24 hours, an agent a row: each hour what it spent the most of on, working (in the background too), waiting on you (a hand raised), idle (at the desk, done, napping, stuck) or closed (the crew closed, Emacs not running, the agent asleep or gone home), each its colour |
 | Closed a day | The issues closed each day, the last 14, as bars |
+| Tokens and cost by role | Each role's tokens and cost today and over 7 days, then all of them |
+| Cost per issue | The 10 issues whose turns cost the most over 7 days, and the turns on none |
+| Cost a day | What the turns cost each day, the last 14, as bars |
 | Sent back | The issues returned over the last 7 days to a role that had them before (a reviewer's back to its builder), from their labels' changes in `bd`'s history: when, the issue, from which role to which |
 
 - Its figures come from `bd` alone, in the background, never holding Emacs: the issue list's fetch (as the app opens,
@@ -189,9 +194,26 @@ Its pane, drawn with Agent UI's components:
 - A ready issue has waited since it last changed: filed, handed on, given back.
 - "Sent back" reads each issue's history (`bd history`) only while the pane is shown, three at a time, and an issue's
   again only once it changed. While it reads, its title says how far it is.
+- Its hours, hands and cost come from the crew's log, which `bd` doesn't know (below).
 - It's drawn again as the agents' states change and as the issues are fetched, and only what changed.
 - `gr` in its pane reads it all again.
 - `agent-workspace-pulse` nil: no pulse.
+
+### The crew's log
+
+The pulse's hours, hands and cost come from a log the crew keeps per project, on this machine:
+`.agent-shell/agent-workspace/log.jsonl`, a JSON object a line, the last `agent-workspace-log-days` days (14).
+
+- What it keeps: the crew opening (its first agent in this Emacs) and closing (Emacs quitting too); each agent's state
+  as it changes, with its role and issue; an agent renamed; each turn's tokens (agent-shell's, at its end) and what its
+  session's cost rose by, with the issue the turn was on.
+- Closed time: when Emacs stopped without closing the crew (it crashed, it was killed), the crew counts as closed from
+  the log's last line before it opened again. Closed time is its own colour in the hours, never idle, and a hand open
+  as the crew closed isn't counted as answered.
+- It's written a moment later, its new lines appended at once, never holding Emacs, and at once as the crew closes.
+  Nothing ticks: a crew at rest writes nothing. It's read as the crew opens, a slice at a time; older lines are dropped
+  then, and as a day's first line is written.
+- The cost is what the agent reports (Claude Code's, through agent-shell): an agent that says none counts none.
 
 ## Keys
 

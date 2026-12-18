@@ -263,6 +263,58 @@ Open: ▾."
   (should (equal (agent-workspace--pulse-plural "builder") "builders"))
   (should (equal (agent-workspace--pulse-plural "security") "security")))
 
+(ert-deftest agent-workspace-pulse/its-log-on-its-bar-and-pane ()
+  "From the crew's log: on its bar what the agents cost today, if it fits
+whole (none in a narrow one); in its pane, waiting on you (the hands
+today and over 7 days, answered in, the longest waiting now), who did
+what hour by hour (a heatmap, a colour each, closed faint), the tokens and
+cost by role (all of them last), per issue (its title; on none), a day;
+each a component Agent UI draws."
+  (let* ((log (list :hours (list :columns '("17" "18") :rows '("ada") :values '(("working" "closed")))
+                    :hands (list :today 2 :week 5 :answered (cons 600 1800))
+                    :usage (list :today '(3000 . 1.75)
+                                 :roles '(("builder" 1000 0.5 6000 2.5) ("reviewer" 2000 1.25 2000 1.25))
+                                 :issues '(("p-1" 6000 2.5) (nil 0 0.25)) :days '(("2026-12-18" . 1.75))
+                                 :currency "USD")))
+         (figures (list :today 3 :working 1 :nap 0 :hand 1 :known t :log log :spent '(3000 1.75 "USD")
+                        :you (list :hands 1 :longest 300)
+                        :costs '(("p-1" "Lex it" 6000 2.5) (nil nil 0 0.25))
+                        :cost-days '(("Thu 17" . 0) ("Fri 18" . 1.754))
+                        :days '(("Thu 17" . 0) ("Fri 18" . 3))))
+         (components (agent-workspace--pulse-components figures "p-"))
+         (component (lambda (id) (seq-find (lambda (c) (equal (plist-get c :id) id)) components))))
+    (should (string-search "!1 · $1.75" (substring-no-properties (agent-workspace--pulse-line figures 120 nil t))))
+    (should (equal (get-text-property (string-search "$1.75" (agent-workspace--pulse-line figures 120 nil t)) 'help-echo
+                                      (agent-workspace--pulse-line figures 120 nil t))
+                   "Spent today: $1.75, 3k tokens"))
+    (should-not (string-search "$" (substring-no-properties (agent-workspace--pulse-line figures 34 nil t))))
+    (should-not (string-search "$" (substring-no-properties
+                                    (agent-workspace--pulse-line (plist-put (copy-sequence figures) :spent '(0 0 "USD"))
+                                                                 120 nil t))))
+    (should (equal (mapcar (lambda (c) (plist-get c :id)) components)
+                   '("figures" "flow" "you" "hours" "days" "cost-roles" "cost-issues" "cost-days" "returns")))
+    (should (equal (mapcar (lambda (figure) (list (plist-get figure :value) (plist-get figure :change)))
+                           (plist-get (funcall component "you") :figures))
+                   '((2 nil) (5 nil) ("10m" "p90 30m") ("5m" "1 hand"))))
+    (let ((hours (funcall component "hours")))
+      (should (equal (plist-get hours :type) "heatmap"))
+      (should (equal (plist-get hours :values) '(("working" "closed"))))
+      (should (equal (plist-get (plist-get hours :states) :closed) "faint")))
+    (should (equal (plist-get (funcall component "cost-roles") :rows)
+                   '(("builder" "1k" "$0.50" "6k" "$2.50") ("reviewer" "2k" "$1.25" "2k" "$1.25")
+                     ("all" "3k" "$1.75" "8k" "$3.75"))))
+    (should (equal (plist-get (funcall component "cost-issues") :rows)
+                   '(("1" "6k" "$2.50" "Lex it") ("–" "0" "$0.25" "on no issue"))))
+    (should (equal (plist-get (funcall component "cost-days") :values) '(0.0 1.75)))
+    (dolist (c components)
+      (should (stringp (agent-ui-render c (agent-ui-context :width 100)))))
+    ;; Its log not read yet (its pane not shown when last worked out): "…".
+    (let ((components (agent-workspace--pulse-components (plist-put (copy-sequence figures) :log nil) "p-")))
+      (should (equal (plist-get (seq-find (lambda (c) (equal (plist-get c :id) "hours")) components) :text) "…"))))
+  (should (equal (mapcar #'agent-workspace--pulse-tokens '(950 12345 999499 1234567 3400000000))
+                 '("950" "12k" "999k" "1.2M" "3.4B")))
+  (should (equal (agent-workspace--pulse-money 3.1 "EUR") "3.10 EUR")))
+
 ;; ====== ON THE STAGE ======
 
 (ert-deftest agent-workspace-pulse/last-on-the-stage ()

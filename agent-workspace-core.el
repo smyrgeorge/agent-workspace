@@ -140,13 +140,14 @@ for each request, a second one while the first still waits too.")
     agent-workspace--minimap-changed-h agent-workspace--activity-branch-h
     agent-workspace--panels-moved-h agent-workspace--branches-changed-h
     agent-workspace--room-changed-h agent-workspace--issues-changed-h
-    agent-workspace--reader-changed-h
+    agent-workspace--reader-changed-h agent-workspace--log-changed-h
     agent-workspace--changed-h agent-workspace--loop-created-h)
   "Its parts' own handlers:
 called first where `agent-workspace-change-functions' runs.")
 
 (defconst agent-workspace--closing-handlers
-  '(agent-workspace--crew-closing-h agent-workspace--loop-closing-h
+  '(agent-workspace--crew-closing-h agent-workspace--log-closing-h
+    agent-workspace--loop-closing-h
     agent-workspace--sidebar-closing-h agent-workspace--minimap-cancel)
   "Its parts' own handlers:
 called first where `agent-workspace-closing-functions' runs.")
@@ -161,13 +162,14 @@ called first where `agent-workspace-moving-functions' runs.")
     agent-workspace--crew-state-h agent-workspace--loop-state-h
     agent-workspace--panels-state-h agent-workspace--offer-state-h
     agent-workspace--branches-turn-end-h agent-workspace--inbox-state-h
-    agent-workspace--room-state-h agent-workspace--pulse-state-h)
+    agent-workspace--room-state-h agent-workspace--log-state-h
+    agent-workspace--pulse-state-h)
   "Its parts' own handlers:
 called first where `agent-workspace-state-change-functions' runs.")
 
 (defconst agent-workspace--renamed-handlers
   '(agent-workspace--messages-renamed-h agent-workspace--inbox-renamed-h
-    agent-workspace--bd-renamed-h)
+    agent-workspace--bd-renamed-h agent-workspace--log-renamed-h)
   "Its parts' own handlers:
 called first where `agent-workspace-renamed-functions' runs.")
 
@@ -216,7 +218,7 @@ called first where `agent-workspace-room-event-line-functions' runs.")
 (defconst agent-workspace--session-handlers
   '(agent-workspace--activity-watch agent-workspace--message-watch
     agent-workspace--room-watch agent-workspace--issues-watch
-    agent-workspace--usage-watch)
+    agent-workspace--usage-watch agent-workspace--log-watch)
   "Its parts' own handlers:
 called first where `agent-workspace-session-functions' runs.")
 
