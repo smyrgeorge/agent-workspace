@@ -165,7 +165,7 @@ called first where `agent-workspace-moving-functions' runs.")
     agent-workspace--panels-state-h agent-workspace--offer-state-h
     agent-workspace--branches-turn-end-h agent-workspace--inbox-state-h
     agent-workspace--room-state-h agent-workspace--log-state-h
-    agent-workspace--pulse-state-h)
+    agent-workspace--stalls-state-h agent-workspace--pulse-state-h)
   "Its parts' own handlers:
 called first where `agent-workspace-state-change-functions' runs.")
 

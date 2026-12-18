@@ -54,6 +54,8 @@
 
 ;; Defined in its other parts, loaded with it (agent-workspace-parts.el).
 (declare-function agent-workspace-main-branch "agent-workspace-worktree")
+(declare-function agent-workspace--stalls-tool-call "agent-workspace-stalls")
+(declare-function agent-workspace--stalls-answered "agent-workspace-stalls")
 
 (declare-function agent-shell-subscribe-to "agent-shell")
 
@@ -159,14 +161,19 @@ FILE relative to AGENT's worktree."
     (cons file (map-elt first 'line))))
 
 (defun agent-workspace--activity-event (agent event)
-  "AGENT's session emitted EVENT: what it did, recorded."
+  "AGENT's session emitted EVENT: what it did, recorded.
+Its tool calls and permissions answered told to its stalls too
+\(stalls.el: its progress, its commands' times)."
   (let ((data (alist-get :data event)))
     (pcase (alist-get :event event)
       ('tool-call-update
        (let* ((tool-call (alist-get :tool-call data))
               (kind (cdr (assoc (map-elt tool-call :kind) agent-workspace--tool-kinds))))
+         (agent-workspace--stalls-tool-call agent data)
          (when kind
            (agent-workspace--did agent kind (agent-workspace--tool-location agent tool-call)))))
+      ('permission-response
+       (agent-workspace--stalls-answered agent data))
       ((or 'permission-request 'elicitation-request)
        (agent-workspace--did agent 'asked))
       ('file-write

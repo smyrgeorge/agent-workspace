@@ -194,6 +194,7 @@ where its work waits. It's a bar on the stage after every agent's, and it opens 
 
 ```text
 ▸ ▌∿ pulse · ✓32 today · ⏱15m · ▶14 ☾6 !3 · $41.20              ⚠ reviewers: 5 waiting, oldest 2h
+▸ ▌∿ pulse · ✓32 today · ⏱15m · ▶14 ☾6 !3       ⧗ linus: stalled 22m, tests/run.sh all  ⚠ reviewers: 5 waiting, oldest 2h
 ```
 
 - Folded, it shows the issues closed today, the median time from claimed to closed over the last 7 days, the agents
@@ -205,6 +206,9 @@ where its work waits. It's a bar on the stage after every agent's, and it opens 
   ready issues have waited longest while none of its agents is free (at the desk, done or napping). A role with no
   agent in the crew isn't one: the issue list already says nobody takes its issues. Nothing shows when no role's
   issues wait.
+- Before it, the worst stall (`⧗` in a terminal): the agent whose work has gone longest without moving, for how long,
+  and what it's on (below, [Stalls](#stalls)). It needs you sooner than the bottleneck: when both don't fit, the stall
+  shows alone.
 - It's always the last bar, and always in view: when the agents' bars are more than fit, it keeps the stage's last
   row, and the agents past the rows left are left out.
 - `RET`, `TAB` or a click on its bar opens its pane in place, the bars above it, its line as the pane's header line.
@@ -221,6 +225,7 @@ in its colour, a role as its icon and name in its colour, what's secondary muted
 | Part | What it shows |
 |---|---|
 | The tiles | The issues closed today (and over 7 days), claimed → closed and filed → closed (median and p90, over 7 days), the hands waiting on you (the longest), what the turns cost today (their tokens) |
+| Stalled | The agents whose work has stalled, the longest first: each its avatar and name, its issue, for how long, what it's on (a command run long: how long it usually takes); none, a line saying so |
 | Flow by role | Each role, its agents' avatars and how many are busy, its issues ready, in progress and closed today, its median claimed → closed, its oldest ready issue's wait; `⚠` marks the bottleneck. Your row: the hands raised now, and how long the oldest has waited |
 | Waiting on you | The hands raised today and over 7 days, how long they waited for your answer (median and p90, over 7 days); the hands raised now, each its agent, what it asks and how long it has waited |
 | Who did what, hour by hour | The last 24 hours, an agent a row (its avatar and name): each hour what it spent the most of on, working (in the background too), waiting on you (a hand raised), idle (at the desk, done, napping, stuck) or closed (the crew closed, Emacs not running, the agent asleep or gone home), each its colour, drawn as blocks |
@@ -245,6 +250,28 @@ in its colour, a role as its icon and name in its colour, what's secondary muted
 - `gr` in its pane reads it all again.
 - `agent-workspace-pulse` nil: no pulse.
 
+### Stalls
+
+An agent's work has stalled when it stops moving while it holds an issue: you see it on the pulse instead of having to
+ask.
+
+- **No progress** for `agent-workspace-stall-minutes` (20): an agent holding an issue, working on it or waiting on its
+  background work, with no tool call in its session (a sub-agent's update is one too), no change of its state and no
+  commit on its branch (its worktree's HEAD moved) for so long.
+- **A command run much longer than usual**: while a command of its runs, the command says instead. It's stalled once it
+  has run 3 times as long as it usually takes, its median over the last 7 days in the crew's log, and never under 5
+  minutes (or the set time, if that's less). A command with no history: the set time. A command is the same one when
+  its command line is, its blanks aside.
+- **Never stalled:** with a hand raised (it waits on you, and says so), at the desk, done, napping, stuck, asleep or
+  gone, and with no issue.
+- What it's on: the command running; waiting on its background work, the command it left running there (Claude Code's
+  `run_in_background`), else what it waits on; else its last tool call's title, else its issue's title.
+- A command is timed from its tool call's first update (from its permission's answer, if it asked) to its last. A
+  command left running in the background has its tool call over at once: its time isn't known, so the set time applies
+  to the agent waiting on it.
+- It's worked out as the pulse is drawn, and again as the next stall starts or a stall's minutes change, by a timer
+  while the app is shown. `agent-workspace-stall-minutes` 0: no stall told.
+
 ### The crew's log
 
 The pulse's hours, hands and cost come from a log the crew keeps per project, on this machine:
@@ -252,7 +279,8 @@ The pulse's hours, hands and cost come from a log the crew keeps per project, on
 
 - What it keeps: the crew opening (its first agent in this Emacs) and closing (Emacs quitting too); each agent's state
   as it changes, with its role and issue; an agent renamed; each turn's tokens (agent-shell's, at its end) and what its
-  session's cost rose by, with the issue the turn was on.
+  session's cost rose by, with the issue the turn was on; each command an agent ran that took 10 seconds or more, and
+  how long, for [its stalls](#stalls).
 - Closed time: when Emacs stopped without closing the crew (it crashed, it was killed), the crew counts as closed from
   the log's last line before it opened again. Closed time is its own colour in the hours, never idle, and a hand open
   as the crew closed isn't counted as answered.

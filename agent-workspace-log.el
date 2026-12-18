@@ -37,6 +37,8 @@
 ;; - usage: a turn's tokens (agent-shell's, at its end), and the cost its
 ;;   session reported since it last did (its running cost's rise), each with
 ;;   the issue the turn was on.
+;; - command: a command an agent ran that took 10 seconds or more, and how
+;;   long (stalls.el: how long it usually takes).
 ;;
 ;; Written a moment later, its new lines appended at once, never holding
 ;; Emacs; at once as the crew closes.  Nothing ticks: a crew at rest writes
@@ -185,10 +187,10 @@ written again without them."
 
 (defun agent-workspace-log-entries (project)
   "PROJECT's log's entries, the newest first: plists.
-Each its :time (seconds) and :kind (open, close, state, renamed, usage),
-then its keys: :agent, :role, :state, :issue; :from (a name before);
-:tokens, :cost, :currency.  While it's read, those read
-so far."
+Each its :time (seconds) and :kind (open, close, state, renamed, usage,
+command), then its keys: :agent, :role, :state, :issue; :from (a name
+before); :tokens, :cost, :currency; :command, :seconds.  While it's
+read, those read so far."
   (let ((log (agent-workspace--log-get project)))
     (if (plist-get log :reading)
         (append (plist-get log :fresh) (plist-get log :entries))

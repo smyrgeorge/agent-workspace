@@ -81,16 +81,25 @@ merge, given an event): the turns they start make no branch.")
   (file-name-as-directory
    (expand-file-name (concat role "-" name) (expand-file-name agent-workspace-worktrees-directory project))))
 
+(defun agent-workspace--worktree-git-path (dir file)
+  "Where FILE (HEAD, logs/HEAD) is in the worktree DIR's git folder, or nil.
+Its .git file's gitdir: says (a main checkout, its .git a folder: nil),
+read from its files, git not run: \"/p/.git/worktrees/builder-ada/HEAD\"."
+  (condition-case nil
+      (when-let* ((gitdir (with-temp-buffer
+                            (insert-file-contents (expand-file-name ".git" dir))
+                            (and (looking-at "gitdir: \\(.*\\)") (match-string 1)))))
+        (expand-file-name file (expand-file-name gitdir dir)))
+    (error nil)))
+
 (defun agent-workspace--worktree-file (dir file)
   "The text of FILE (HEAD, locked)
 in the worktree DIR's git folder (its .git file's gitdir:), or nil: read
 from its files, git not run (a mode line asks, a turn starts)."
   (condition-case nil
-      (let ((gitdir (with-temp-buffer
-                      (insert-file-contents (expand-file-name ".git" dir))
-                      (and (looking-at "gitdir: \\(.*\\)") (match-string 1)))))
+      (when-let* ((path (agent-workspace--worktree-git-path dir file)))
         (with-temp-buffer
-          (insert-file-contents (expand-file-name file (expand-file-name gitdir dir)))
+          (insert-file-contents path)
           (buffer-string)))
     (error nil)))
 

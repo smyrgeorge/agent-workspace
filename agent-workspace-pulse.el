@@ -31,8 +31,10 @@
 ;; no avatar: folded, the issues closed today, the median time from claimed
 ;; to closed (the last 7 days), the agents working, napping and with a hand
 ;; raised, what the agents cost today (if it fits); on its right, in the
-;; warning colour, the worst bottleneck: the role whose ready issues wait
-;; longest while none of its agents is free.
+;; warning colour, the worst stall (stalls.el: the agent whose work has
+;; moved least for longest), then the worst bottleneck (the role whose
+;; ready issues wait longest while none of its agents is free), both if
+;; they fit, else the stall alone: it needs you sooner.
 ;; RET, TAB or a click opens its pane in place, as an agent's, the bars
 ;; above it; s from anywhere in the app.  It isn't an agent: the keys that
 ;; act on one say so on it (app.el's `agent-workspace--current'); j and k
@@ -40,7 +42,8 @@
 ;;
 ;; Its pane, drawn with Agent UI's components: the figures (closed today
 ;; and over 7 days, the busiest day, claimed → closed and filed → closed,
-;; their median and p90), the flow by role (its agents busy of all, its
+;; their median and p90), the agents stalled (each its issue, what it's on,
+;; for how long), the flow by role (its agents busy of all, its
 ;; issues ready, in progress and closed today, its median, its oldest
 ;; waiting since it became ready; a row for you: the hands raised, the
 ;; longest waiting), waiting on you (the hands raised, how long they
@@ -57,9 +60,10 @@
 ;; issues of a role (when each became ready) while its app is shown, and
 ;; of the issues changed in the last 7 days while its pane is, each read
 ;; again only once it changed.  The agents' states from the crew, a
-;; hand's time as it's raised.  Their hours, hands and usage from the
-;; crew's log (log.el), what bd doesn't know.  `agent-workspace-pulse'
-;; nil: no pulse.
+;; hand's time as it's raised, their stalls (stalls.el), worked out again
+;; as the next one starts or a stall's minutes change (a timer, while its
+;; app is shown).  Their hours, hands and usage from the crew's log
+;; (log.el), what bd doesn't know.  `agent-workspace-pulse' nil: no pulse.
 
 ;;; Code:
 
@@ -75,6 +79,7 @@
 (require 'agent-workspace-issues)
 (require 'agent-workspace-reader)
 (require 'agent-workspace-log)
+(require 'agent-workspace-stalls)
 
 ;; Defined in its other parts, loaded with it (agent-workspace-parts.el).
 (declare-function agent-workspace-label-role "agent-workspace-handover")
@@ -166,6 +171,8 @@ drawn again only when that changes.")
   "In the pulse's pane: its header line as made, (WIDTH . TEXT).")
 (defvar-local agent-workspace--pulse-soon nil
   "In the pulse's pane: its drawing to come (a timer), histories coming in.")
+(defvar-local agent-workspace--pulse-stalls-timer nil
+  "In the pulse's pane: its drawing to come as its stalls change (a timer).")
 
 ;; ====== ITS BUFFERS ======
 
@@ -182,7 +189,9 @@ drawn again only when that changes.")
 (defun agent-workspace--pulse-killed-h ()
   "The pulse's pane killed (C-x k, any `kill-buffer'): folded as TAB folds it.
 The cursor, if it was in it, on its bar.  Nothing while its app closes,
-or it's folded.  In its `kill-buffer-hook'."
+or it's folded.  Its stalls' timer dropped.  In its `kill-buffer-hook'."
+  (when (timerp agent-workspace--pulse-stalls-timer)
+    (cancel-timer agent-workspace--pulse-stalls-timer))
   (when-let* ((app (agent-workspace--app agent-workspace--pulse-of))
               ((agent-workspace--pulse-open-p app))
               (project (agent-workspace--app-project app)))
@@ -620,8 +629,9 @@ they're fetched; :data, the issues as the list last fetched them;
 :agents, the crew; :hands, when each hand was raised (a table);
 :history, the histories read (a table, see
 `agent-workspace--pulse-history'); :reading, (DONE . ALL) while it reads
-them; :log, its log's figures (`agent-workspace--log-figures'), nil
-while its pane isn't shown; :spent, today's usage by its log,
+them; :stalls, the agents stalled (`agent-workspace--stalls'); :log,
+its log's figures (`agent-workspace--log-figures'), nil while its pane
+isn't shown; :spent, today's usage by its log,
 \(TOKENS COST CURRENCY); :log-reading, non-nil while its log is read;
 :now, a `float-time'.
 
@@ -632,7 +642,8 @@ closed and filed → closed over the week, (MEDIAN . P90) in seconds;
 once its closed issues are fetched; :working, :nap, :hand, the agents
 so (working: waiting on its background work too); :roles, the flow by
 role (`agent-workspace--pulse-roles');
-:bottleneck, the worst of them waiting, or nil; :you, (:hands N
+:bottleneck, the worst of them waiting, or nil; :stalls, the agents
+stalled, the longest first, as INPUTS has them; :you, (:hands N
 :longest SECONDS); :raised, the hands raised now, ((AGENT . SECONDS)...),
 the longest waiting first; :agents, the crew; :specs, PROJECT's roles,
 \((NAME . SPEC)...); :returns, the work sent back over the week, ((TIME ID
@@ -680,6 +691,7 @@ for the turns on none, NAMES the agents whose turns they were."
           :roles roles
           :bottleneck (car (seq-sort-by (lambda (row) (or (plist-get row :oldest) 0)) #'>
                                         (seq-filter (lambda (row) (plist-get row :waiting)) roles)))
+          :stalls (plist-get inputs :stalls)
           :agents agents
           :specs (agent-workspace-roles project)
           :raised (seq-sort-by #'cdr #'>
@@ -731,6 +743,7 @@ them taken as raised now."
             :data (buffer-local-value 'agent-workspace--issues-data (agent-workspace--issues-buffer project))
             :agents agents :hands agent-workspace--pulse-hands :history agent-workspace--pulse-history
             :reading (agent-workspace--pulse-reading-p buffer)
+            :stalls (agent-workspace--stalls project now)
             ;; Its hours worked out only for its pane.
             :log (and (agent-workspace--pulse-shown project)
                       (agent-workspace--log-figures-of project now (mapcar #'agent-workspace-agent-name agents)))
@@ -788,6 +801,26 @@ Each its glyph and count, none of them left out; nil if none."
               'help-echo (format "The worst bottleneck: the %s's ready issues wait the longest, none of its agents free"
                                  (plist-get row :role))))
 
+(defconst agent-workspace--pulse-stall-on 40
+  "The columns its bar gives what a stalled agent is on, at most.")
+
+(defun agent-workspace--pulse-stall (stall)
+  "STALL (`agent-workspace--stall''s plist) in words, for the pulse's bar.
+\"⧗ linus: stalled 22m, tests/run.sh all\", in the warning colour, what
+it's on cut to `agent-workspace--pulse-stall-on' columns."
+  (let ((name (agent-workspace-agent-name (plist-get stall :agent)))
+        (on (plist-get stall :on))
+        (time (agent-workspace--pulse-duration (plist-get stall :seconds))))
+    (propertize (concat (string-trim-right (agent-workspace-glyph 'stalled 'warning))
+                        (format " %s: stalled %s" name time)
+                        (if (string-empty-p on) "" (concat ", " (agent-workspace--fit on agent-workspace--pulse-stall-on))))
+                'face 'warning
+                'help-echo (if (plist-get stall :command)
+                               (format "%s's command has run %s on %s, much longer than it usually takes"
+                                       name time (plist-get stall :issue))
+                             (format "%s has made no progress on %s for %s: no tool call, no commit"
+                                     name (plist-get stall :issue) time)))))
+
 (defconst agent-workspace--pulse-beat
   '((0.08 . 0.55) (0.32 . 0.55) (0.42 . 0.3) (0.52 . 0.8) (0.62 . 0.18) (0.72 . 0.55) (0.92 . 0.55))
   "The pulse's avatar's heartbeat: its points, shares of its width and height.")
@@ -818,12 +851,15 @@ its bar (FOLDED: ▸): \"▸ ∿ pulse · ✓32 today · ⏱15m · ▶14 ☾6 !3
 $12.40\", its avatar (`agent-workspace--pulse-avatar') and name where an
 agent's bar has its own (GUTTER: two blanks before its name, as the agents'
 names have with a favourite's star among them), what the agents cost today
-only if it fits whole; on its right the worst bottleneck
-\(`agent-workspace--pulse-bottleneck'), nothing when none waits."
+only if it fits whole; on its right the worst stall
+\(`agent-workspace--pulse-stall'), then the worst bottleneck
+\(`agent-workspace--pulse-bottleneck'): both if they fit beside the rest,
+else the stall alone (it needs you sooner); nothing when none."
   (let* ((sep (propertize " · " 'face 'agent-workspace-label))
          (claimed (plist-get figures :claimed))
          (states (agent-workspace--pulse-states figures))
          (bottleneck (plist-get figures :bottleneck))
+         (stall (car (plist-get figures :stalls)))
          (spent (plist-get figures :spent))
          (cost (and spent (> (nth 1 spent) 0)
                     (concat sep (propertize (agent-workspace--pulse-money (nth 1 spent) (nth 2 spent))
@@ -844,7 +880,12 @@ only if it fits whole; on its right the worst bottleneck
                                                    'help-echo "Claimed → closed: the median over the last 7 days"))
                          "")
                        (if states (concat sep states) "")))
-         (right (concat (if bottleneck (agent-workspace--pulse-bottleneck bottleneck) "") " "))
+         (warnings (delq nil (list (and stall (agent-workspace--pulse-stall stall))
+                                   (and bottleneck (agent-workspace--pulse-bottleneck bottleneck)))))
+         (right (concat (string-join warnings "  ") " "))
+         (right (if (and (cdr warnings) (> (+ (string-width left) (string-width right) 3) width))
+                    (concat (car warnings) " ")
+                  right))
          (left (if (and cost (<= (+ (string-width left) (string-width cost) (string-width right) 3) width))
                    (concat left cost)
                  left))
@@ -953,6 +994,37 @@ the bar's."
                                        :value (agent-workspace--pulse-money (or (nth 1 spent) 0) (nth 2 spent)))
                                  (and spent (> (nth 0 spent) 0)
                                       (list :change (concat (agent-workspace--pulse-tokens (nth 0 spent)) " tokens"))))))))
+
+(defun agent-workspace--pulse-stalls-box (figures prefix)
+  "The agents stalled, from FIGURES: a box, its table.
+An agent a row, the longest stalled first: its avatar and name, its
+issue (PREFIX left out of its id), for how long, what it's on (a command
+run long: the command, and how long it usually takes); none, a line
+saying so."
+  (let ((stalls (plist-get figures :stalls))
+        (agents (plist-get figures :agents)))
+    (agent-workspace--pulse-box
+     "stalls-box" (format "Stalled · %s" (pcase (length stalls) (0 "none") (1 "1 agent") (n (format "%d agents" n))))
+     (if stalls
+         (list :type "table" :id "stalls" :nowrap t
+               :columns '("Agent" "Issue" "For" "On")
+               :align '("left" "left" "right" "left")
+               :rows (mapcar (lambda (stall)
+                               (list (agent-workspace--pulse-agent-label
+                                      (agent-workspace-agent-name (plist-get stall :agent)) agents)
+                                     (substring-no-properties (agent-workspace--short-id (plist-get stall :issue) prefix))
+                                     (propertize (agent-workspace--pulse-duration (plist-get stall :seconds))
+                                                 'face 'warning)
+                                     (concat (plist-get stall :on)
+                                             (when-let* ((usual (plist-get stall :usual)))
+                                               (propertize (concat " · usually " (agent-workspace--pulse-duration usual))
+                                                           'face 'shadow)))))
+                             stalls))
+       (list :type "text" :id "stalls" :face "muted"
+             :text (if (> agent-workspace-stall-minutes 0)
+                       (format "None: no agent's work has stalled (%d minutes without progress)."
+                               agent-workspace-stall-minutes)
+                     "None told: agent-workspace-stall-minutes is 0."))))))
 
 (defun agent-workspace--pulse-flow-box (figures)
   "The flow by role, from FIGURES: a box, its table.
@@ -1157,11 +1229,12 @@ When, the issue (PREFIX left out of its id), from which role to which
 (defun agent-workspace--pulse-components (figures prefix &optional width)
   "The pulse's pane from FIGURES, as Agent UI's components (plists).
 Its tiles on top (`agent-workspace--pulse-tiles'), then its boxes: the
-flow by role, waiting on you, who did what hour by hour (drawn WIDTH
-wide, 100 if nil), closed and cost a day side by side, the tokens and
-cost by role and per issue, sent back.  PREFIX: the project's issue
-prefix, left out of the ids."
+agents stalled, the flow by role, waiting on you, who did what hour by
+hour (drawn WIDTH wide, 100 if nil), closed and cost a day side by side,
+the tokens and cost by role and per issue, sent back.  PREFIX: the
+project's issue prefix, left out of the ids."
   (append (list (agent-workspace--pulse-tiles figures)
+                (agent-workspace--pulse-stalls-box figures prefix)
                 (agent-workspace--pulse-flow-box figures)
                 (agent-workspace--pulse-you-box figures)
                 (agent-workspace--pulse-hours-box figures (or width 100))
@@ -1224,15 +1297,33 @@ once for a few histories coming in."
 
 ;; ====== DRAWN AGAIN ======
 
+(defun agent-workspace--pulse-stalls-schedule (app pane)
+  "APP's pulse drawn again as its stalls next change, PANE its pane's buffer.
+When one starts, or a stall's minutes go up (`agent-workspace--stalls-next');
+the timer before dropped, none while none can change."
+  (with-current-buffer pane
+    (when (timerp agent-workspace--pulse-stalls-timer)
+      (cancel-timer agent-workspace--pulse-stalls-timer))
+    (setq agent-workspace--pulse-stalls-timer
+          (when-let* ((next (agent-workspace--stalls-next (agent-workspace-agents (agent-workspace--app-project app))
+                                                          (float-time))))
+            (run-at-time next nil (lambda ()
+                                    (when (buffer-live-p pane)
+                                      (with-current-buffer pane
+                                        (setq agent-workspace--pulse-stalls-timer nil))
+                                      (agent-workspace--pulse-redraw app))))))))
+
 (defun agent-workspace--pulse-redraw (app)
   "APP's pulse's figures worked out again, drawn again where it's shown:
 its bar, its pane's header line and its pane (only if what it shows
-changed).  Called as APP is drawn again (app.el's `agent-workspace--redraw')."
+changed); again as its stalls next change.  Called as APP is drawn again
+\(app.el's `agent-workspace--redraw')."
   (when-let* ((project (agent-workspace--app-project app))
               ((agent-workspace--pulse-on-p project))
               ((agent-workspace--shown-p app))
               (pane (agent-workspace--pulse-buffer project)))
     (agent-workspace--pulse-figures-of project t)
+    (agent-workspace--pulse-stalls-schedule app pane)
     (with-current-buffer pane
       (setq agent-workspace--pulse-header nil))
     (dolist (window (window-list (agent-workspace--app-frame app) 'nomini))

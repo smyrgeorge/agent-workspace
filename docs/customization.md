@@ -34,8 +34,8 @@ A few settings are plain variables rather than user options, marked *(variable)*
 | `agent-workspace-starter-crews-directory` *(variable)* | `starters/crews/` in the package's folder | The starter crews. |
 | `agent-workspace-command` *(constant)* | `bin/agent-workspace` in the package's folder | The command, its full path: what you run from a shell, and what an agent runs to see its crew and message another. |
 
-The room is kept in `.agent-shell/agent-workspace/room.jsonl`, the crew's log (its agents' hours, hands and usage, for
-[the pulse](the-app.md#the-pulse)) in `.agent-shell/agent-workspace/log.jsonl`.
+The room is kept in `.agent-shell/agent-workspace/room.jsonl`, the crew's log (its agents' hours, hands, usage and
+commands' times, for [the pulse](the-app.md#the-pulse)) in `.agent-shell/agent-workspace/log.jsonl`.
 
 ## Agents
 
@@ -115,10 +115,11 @@ The room is kept in `.agent-shell/agent-workspace/room.jsonl`, the crew's log (i
 | `agent-workspace-minimap-lines` | `10` | The most lanes the minimap, and the crew under treemacs, show at once: past them the lanes scroll. |
 | `agent-workspace-activity-minutes` | `15` | How many minutes of each agent's activity are kept: the minimap's cells. |
 | `agent-workspace-pulse` | `t` | A crew's app shows [its pulse](the-app.md#the-pulse), a bar on the stage after every agent's: the issues closed, how long they take, where the work waits; `s` opens its pane. nil: no pulse. Set with `setopt` (or Customize) while the app runs, it's laid out again at once. |
+| `agent-workspace-stall-minutes` | `20` | Minutes without progress after which an agent holding an issue, working or waiting on its background work, is [stalled](the-app.md#stalls): no tool call, no sub-agent's update, no commit. The pulse's bar says the worst, its pane lists them. A command it runs is stalled once it runs 3 times as long as it usually takes (never under 5 minutes, or this if less); one with no history, after this. `0`: no stall told. |
 | `agent-workspace-log-days` | `14` | The days a crew's log keeps, today the last: its agents' states, the hands raised and answered, each turn's tokens and cost, for [the pulse's pane](the-app.md#the-pulse). Older lines are dropped as the crew opens, and as a day's first line is written. `0`: no log kept. |
 | `agent-workspace-sidebar` | `t` | A crew's lanes under treemacs, while treemacs shows its project. nil: never. |
 | `agent-workspace-mode-line-tally` | `needs-you` | What a crew's tally says in the mode line of a frame not showing it: `needs-you`, its hands raised, done and stuck (nothing when none); `all`, its working agents too; nil, nothing. |
-| `agent-workspace-glyphs` *(variable)* | nerd icons, and their glyphs for a terminal | The state glyphs: `(WHAT NERD-ICON GLYPH)` each, for `waking`, `working`, `hand`, `done`, `desk`, `waiting`, `nap`, `loop`, `asleep`, `stuck`, `home`, `canvas`, `branch`; the pulse's `timer`, `bottleneck`. A role's come from its file (`icon:`). |
+| `agent-workspace-glyphs` *(variable)* | nerd icons, and their glyphs for a terminal | The state glyphs: `(WHAT NERD-ICON GLYPH)` each, for `waking`, `working`, `hand`, `done`, `desk`, `waiting`, `nap`, `loop`, `asleep`, `stuck`, `home`, `canvas`, `branch`; the pulse's `timer`, `bottleneck`, `stalled`. A role's come from its file (`icon:`). |
 | `agent-workspace-minimap-glyphs` *(variable)* | `⌕`, `✎`, `▶`, `!`, `·`, each with its fallbacks | A minimap cell's glyphs by what the agent did in its minute: the first drawn one column wide in the frame, else the next. |
 | `agent-workspace-issues-timeout` *(variable)* | `30` | Seconds a fetch of the issues may take: longer (`bd` hanging on a lock), it's stopped, and the list says so. |
 | `agent-workspace-claim-timeout` *(variable)* | `10` | Seconds `bd` may take to claim an issue you give an agent: longer, nothing is given. |

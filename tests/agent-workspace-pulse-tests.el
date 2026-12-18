@@ -4,7 +4,7 @@
 
 ;; agent-workspace-pulse.el: the crew's pulse.  Its figures from bd's
 ;; answers and the crew (the issues closed, claimed → closed and filed →
-;; closed, the flow by role, the worst bottleneck, your hands, the work sent
+;; closed, the flow by role, the worst bottleneck and stall, your hands, the work sent
 ;; back from bd's history, a ready issue's wait from when it became ready,
 ;; its history read for its bar), its line, its bar last on the stage and in view
 ;; when the bars are more than fit, its pane opened as an agent's (RET,
@@ -213,7 +213,8 @@ newest first."
                history)
       (let* ((figures (agent-workspace--pulse-figures
                        project (list :closed closed :known t :data data :agents (list ada ken rex rob tim)
-                                     :hands hands :history history :now now)))
+                                     :hands hands :history history :now now
+                                     :stalls (list (list :agent rex :issue "r-0" :on "make test" :seconds 1300)))))
              (row (lambda (role) (seq-find (lambda (row) (equal (plist-get row :role) role))
                                            (plist-get figures :roles)))))
         (should (plist-get figures :known))
@@ -250,6 +251,8 @@ newest first."
         (should (funcall row "tester"))
         (should-not (funcall row "designer"))
         (should (equal (plist-get figures :you) (list :hands 1 :longest 600.0)))
+        ;; The stalls as worked out (stalls.el).
+        (should (eq (plist-get (car (plist-get figures :stalls)) :agent) rex))
         (should (equal (mapcar #'cdr (plist-get figures :returns))
                        '(("w-1" "On it" "tester" "builder") ("c-3" "Issue c-3" "reviewer" "builder"))))
         ;; A free reviewer: no bottleneck.
@@ -383,6 +386,39 @@ Open: ▾."
   (should (equal (agent-workspace--pulse-plural "builder") "builders"))
   (should (equal (agent-workspace--pulse-plural "security") "security")))
 
+(ert-deftest agent-workspace-pulse/its-line-says-the-worst-stall-first ()
+  "The worst stall on its bar's right, in the warning colour, before the
+bottleneck (it needs you sooner): \"⧗ linus: stalled 22m, tests/run.sh
+all\", what it's on cut short; both when they fit beside the rest, else
+the stall alone; hovered, why."
+  (let* ((linus (agent-workspace--make-agent :name "linus" :role "builder" :state 'waiting :project "/x/"))
+         (ada (agent-workspace--make-agent :name "ada" :role "builder" :state 'working :project "/x/"))
+         (stalls (list (list :agent linus :issue "p-1" :on "tests/run.sh all" :seconds 1320)
+                       (list :agent ada :issue "p-2" :on "make lint" :seconds 1260 :command t)))
+         (figures (list :today 32 :claimed (cons 900 2160) :working 14 :nap 6 :hand 3 :stalls stalls
+                        :bottleneck (list :role "reviewer" :ready 5 :oldest 7300)))
+         (line (agent-workspace--pulse-line figures 160 nil t))
+         (text (substring-no-properties line)))
+    (should (string-match-p "⧗ linus: stalled 22m, tests/run.sh all  ⚠ reviewers: 5 waiting, oldest 2h *\\'" text))
+    (should (memq 'warning (ensure-list (get-text-property (string-search "⧗" line) 'face line))))
+    (should (string-match-p "no progress on p-1 for 22m"
+                            (get-text-property (string-search "linus" line) 'help-echo line)))
+    ;; Too narrow for both: the stall alone.
+    (let ((narrow (substring-no-properties (agent-workspace--pulse-line figures 100 nil t))))
+      (should (string-match-p "⧗ linus: stalled 22m, tests/run.sh all *\\'" narrow))
+      (should-not (string-search "reviewers" narrow)))
+    ;; No bottleneck: the stall alone; no stall: the bottleneck alone.
+    (should (string-match-p "tests/run.sh all *\\'"
+                            (substring-no-properties
+                             (agent-workspace--pulse-line (plist-put (copy-sequence figures) :bottleneck nil) 160 nil t))))
+    (should-not (string-search "⧗" (substring-no-properties
+                                    (agent-workspace--pulse-line (plist-put (copy-sequence figures) :stalls nil) 160 nil t))))
+    ;; A long command cut short; a command run long said so on hover.
+    (let ((long (agent-workspace--pulse-stall (list :agent ada :issue "p-2" :seconds 1260 :command t
+                                                    :on (make-string 80 ?x)))))
+      (should (string-match-p "\\`⧗ ada: stalled 21m, x+…\\'" (substring-no-properties long)))
+      (should (string-match-p "much longer than it usually takes" (get-text-property 0 'help-echo long))))))
+
 (defun agent-workspace-test-pulse--figures ()
   "A pulse's figures: a crew of ada and ken (builders), rex (a reviewer,
 its hand raised), the reviewers the bottleneck, a log's hours, hands and
@@ -432,7 +468,8 @@ UI; its log not read yet, \"…\"."
          (find (lambda (id) (seq-some (lambda (c) (agent-workspace-test-pulse--child c id)) components)))
          (cell (lambda (id row column) (substring-no-properties (nth column (nth row (plist-get (funcall find id) :rows)))))))
     (should (equal (mapcar (lambda (c) (plist-get c :id)) components)
-                   '("figures" "flow-box" "you-box" "hours-box" "charts" "cost-roles-box" "cost-issues-box" "returns-box")))
+                   '("figures" "stalls-box" "flow-box" "you-box" "hours-box" "charts" "cost-roles-box" "cost-issues-box"
+                     "returns-box")))
     (should (equal (mapcar (lambda (figure) (list (plist-get figure :label) (plist-get figure :value) (plist-get figure :change)))
                            (plist-get (funcall find "figures") :figures))
                    '(("Closed today" 3 "21 in 7 days") ("Claimed → closed" "15m" "p90 40m") ("Filed → closed" "1h" "p90 8h 20m")
@@ -466,6 +503,35 @@ UI; its log not read yet, \"…\"."
     (let ((components (agent-workspace--pulse-components (plist-put (copy-sequence figures) :log nil) "p-" 100)))
       (should (equal (plist-get (seq-some (lambda (c) (agent-workspace-test-pulse--child c "hours")) components) :text)
                      "…")))))
+
+(ert-deftest agent-workspace-pulse/its-stalls-box ()
+  "The agents stalled in a box of their own, after the tiles: an agent a
+row, the longest first, its avatar and name, its issue (its prefix left
+out), for how long in the warning colour, what it's on (a command run
+long: how long it usually takes); none, a line saying so (the set time
+0: none told)."
+  (let* ((figures (agent-workspace-test-pulse--figures))
+         (agents (plist-get figures :agents))
+         (stalled (plist-put (copy-sequence figures) :stalls
+                             (list (list :agent (car agents) :issue "p-1" :on "tests/run.sh all" :seconds 1320
+                                         :usual 300 :command t)
+                                   (list :agent (nth 1 agents) :issue "p-2" :on "Read lexer.el" :seconds 1200))))
+         (box (lambda (figures) (seq-find (lambda (c) (equal (plist-get c :id) "stalls-box"))
+                                          (agent-workspace--pulse-components figures "p-" 100))))
+         (table (agent-workspace-test-pulse--child (funcall box stalled) "stalls")))
+    (should (equal (plist-get (funcall box stalled) :title) "Stalled · 2 agents"))
+    (should (equal (plist-get table :columns) '("Agent" "Issue" "For" "On")))
+    (should (equal (mapcar (lambda (row) (mapcar #'substring-no-properties row)) (plist-get table :rows))
+                   '(("▌A ada" "1" "22m" "tests/run.sh all · usually 5m") ("▌K ken" "2" "20m" "Read lexer.el"))))
+    (should (eq (get-text-property 0 'face (nth 2 (car (plist-get table :rows)))) 'warning))
+    (should (stringp (agent-ui-render (funcall box stalled) (agent-ui-context :width 100))))
+    (let ((none (funcall box figures)))
+      (should (equal (plist-get none :title) "Stalled · none"))
+      (should (equal (plist-get (agent-workspace-test-pulse--child none "stalls") :text)
+                     "None: no agent's work has stalled (20 minutes without progress)."))
+      (let ((agent-workspace-stall-minutes 0))
+        (should (string-search "is 0" (plist-get (agent-workspace-test-pulse--child (funcall box figures) "stalls")
+                                                 :text)))))))
 
 (ert-deftest agent-workspace-pulse/its-tables-lined-up ()
   "Each table of its pane drawn with its columns lined up, a row's │ where
