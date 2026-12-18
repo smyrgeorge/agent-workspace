@@ -56,6 +56,7 @@
   (require 'agent-workspace-hands)
   (require 'agent-workspace-inbox)
   (require 'agent-workspace-branches)
+  (require 'agent-workspace-reader)
   (require 'agent-workspace-messages)
   (require 'agent-workspace-handover)
   (require 'agent-workspace-panels)

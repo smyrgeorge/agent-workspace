@@ -140,6 +140,7 @@ for each request, a second one while the first still waits too.")
     agent-workspace--minimap-changed-h agent-workspace--activity-branch-h
     agent-workspace--panels-moved-h agent-workspace--branches-changed-h
     agent-workspace--room-changed-h agent-workspace--issues-changed-h
+    agent-workspace--reader-changed-h
     agent-workspace--changed-h agent-workspace--loop-created-h)
   "Its parts' own handlers:
 called first where `agent-workspace-change-functions' runs.")
@@ -192,7 +193,7 @@ called first where `agent-workspace-offer-skip-functions' runs.")
 
 (defconst agent-workspace--issues-fetched-handlers
   '(agent-workspace--issues-mine-h agent-workspace--offer-fetched-h
-    agent-workspace--room-issues-h agent-workspace--issue-view-fetched-h)
+    agent-workspace--room-issues-h agent-workspace--reader-fetched-h)
   "Its parts' own handlers:
 called first where `agent-workspace-issues-fetched-functions' runs.")
 

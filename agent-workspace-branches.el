@@ -406,14 +406,14 @@ deletes it, gr again."
 
 (defun agent-workspace-branches-quit ()
   "The branches' view closed (q):
-the stage back in the branches' place, as it was (the room alone, if b
-came from there), the cursor where it was."
+the stage back in the branches' place, as it was (the room alone, or
+the issue reader, if b came from there), the cursor where it was."
   (interactive)
   (let* ((project agent-workspace--branches-project)
          (app (or (agent-workspace--app project) (user-error "The crew's app is closed")))
          (back agent-workspace--branches-back)
          (open (agent-workspace--app-open app)))
-    (setf (agent-workspace--app-view app) (if (eq (car back) 'room) 'room 'stage))
+    (setf (agent-workspace--app-view app) (if (memq (car back) '(room reader)) (car back) 'stage))
     (agent-workspace-layout app)
     (when-let* ((window (or (and (buffer-live-p (cdr back)) (get-buffer-window (cdr back)))
                             (and open (get-buffer-window (agent-workspace-agent-buffer open)))

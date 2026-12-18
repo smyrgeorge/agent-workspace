@@ -38,8 +38,8 @@
 ;; `agent-workspace-issues-title-rows' (3) at most, cut with … past them,
 ;; without the lead it shares with its epic's ("Agent workspace: ").
 ;; Moving onto an issue in progress selects its agent.  RET on an issue (a
-;; click too) shows it below the list, between it and the minimap, as bd
-;; show has it; q there closes it (AN ISSUE, BELOW THE LIST).
+;; click too) reads it in the stage's place (reader.el); while it's shown,
+;; moving onto another issue shows that one.
 ;; Fetched again when the app opens, gr, after an agent's bd command (that
 ;; agent noted with what's fetched: the room says what it did, room.el), at
 ;; the end of each of its turns, and when the project's .beads changes, by
@@ -62,8 +62,8 @@
 (declare-function agent-workspace--project-role "agent-workspace-roles")
 (declare-function agent-workspace-roles "agent-workspace-roles")
 (declare-function agent-workspace-send "agent-workspace-session")
-(declare-function agent-workspace--minimap-window "agent-workspace-minimap")
-(declare-function agent-workspace--minimap-size "agent-workspace-minimap")
+(declare-function agent-workspace--reader-show "agent-workspace-reader")
+(declare-function agent-workspace--reader-follow-list "agent-workspace-reader")
 (defvar agent-workspace-issues-width)
 (defvar agent-workspace--roles-checked)
 
@@ -150,33 +150,6 @@ next drawn: gr)."
          (when (fboundp 'agent-workspace--issues-redraw-all)
            (agent-workspace--issues-redraw-all)))
   :group 'agent-workspace)
-
-(defcustom agent-workspace-issue-view-share 0.4
-  "The share of the app's left column an issue opened below the list takes.
-
-The share of the app's left column (the issue list, the minimap under
-it) an issue opened with RET takes, between them, a fraction: 0.4, 15
-rows of 38.  Less if the list would keep fewer than 10 rows; a longer
-issue scrolls."
-  :type 'number
-  :group 'agent-workspace)
-
-(defconst agent-workspace--issues-least-rows 10
-  "The rows the issue list keeps, an issue open below it.")
-
-(defvar agent-workspace-issue-view-mode-map (make-sparse-keymap)
-  "Keys in the issue below the list (set in agent-workspace-keys.el).")
-
-(defvar-local agent-workspace--issue-view-project nil
-  "In the issue below the list: its project.")
-(defvar-local agent-workspace--issue-view-id nil
-  "In the issue below the list: its id, in full (\"doom-pbk.196\").")
-(defvar-local agent-workspace--issue-view-data nil
-  "In the issue below the list: the issue as bd show has it, an alist;
-`error' when bd didn't answer; nil until it's fetched.")
-(defvar-local agent-workspace--issue-view-fetch nil
-  "In the issue below the list: the fetch running, a plist:
-:id, the issue's; :process, its bd show.")
 
 (defvar-local agent-workspace--issues-folded nil
   "In the issue list: its sections folded, `done' and the like.
@@ -868,12 +841,17 @@ non-nil if it's there."
 
 (defun agent-workspace--issues-moved ()
   "After a command in the issue list:
-on an issue in progress, its agent selected (its pane opens).  The
+on an issue in progress, its agent selected (its pane opens); the issue
+reader, shown, follows it (`agent-workspace--reader-follow-list').  The
 highlight follows."
   (let ((agent (get-text-property (point) 'agent-workspace-agent)))
     (when (and agent (not (eq agent (agent-workspace--app-selected
                                      (agent-workspace--app agent-workspace--issues-project)))))
       (agent-workspace-select agent)))
+  (when-let* ((issue (or (get-text-property (point) 'agent-workspace-issue)
+                         (get-text-property (point) 'agent-workspace-epic)))
+              ((fboundp 'agent-workspace--reader-follow-list)))
+    (agent-workspace--reader-follow-list agent-workspace--issues-project (plist-get issue :id)))
   (agent-workspace--issues-highlight))
 
 ;; ====== ITS COMMANDS ======
@@ -912,16 +890,16 @@ A folded section's heading counts as one: j stops on it, TAB opens it."
   (agent-workspace-issue-next (- (or n 1))))
 
 (defun agent-workspace-issue-open ()
-  "RET on an issue: it shown below the list, the cursor in it.
+  "RET on an issue: it read in the stage's place, the cursor in it.
 
-RET on an issue (one in progress too): it shown below the list, between
-it and the minimap, as bd show has it, the cursor in it; q there closes
-it.  On an epic's heading, the epic; on a section's heading, it folded
-or opened (`agent-workspace-issue-fold')."
+RET on an issue (one in progress too): it read in the stage's place
+\(`agent-workspace--reader-show'), the cursor in it; q there gives the
+stage back.  On an epic's heading, the epic; on a section's heading, it
+folded or opened (`agent-workspace-issue-fold')."
   (interactive)
   (let ((issue (or (get-text-property (point) 'agent-workspace-issue)
                    (get-text-property (point) 'agent-workspace-epic))))
-    (cond (issue (agent-workspace--issue-view-show agent-workspace--issues-project (plist-get issue :id)))
+    (cond (issue (agent-workspace--reader-show agent-workspace--issues-project (plist-get issue :id) t))
           ((get-text-property (point) 'agent-workspace-section) (agent-workspace-issue-fold)))))
 
 (defun agent-workspace-issue-click (event)
@@ -958,276 +936,6 @@ on its heading.  Kept so while the app is open, through each fetch;
                 (window (get-buffer-window (current-buffer) t)))
       (set-window-point window (point)))
     (agent-workspace--issues-highlight)))
-
-;; ====== AN ISSUE, BELOW THE LIST ======
-;; RET on an issue (a click too): it shown below the list, between it and
-;; the minimap, as bd show has it (bd show ID --json), wrapped, read-only;
-;; one at a time, RET on another showing that one there.  Laid out again
-;; (gr, a resize, R), it stays; fetched again with the list, as it is now;
-;; gone from bd (deleted), closed.  q there closes it, the list and the
-;; minimap getting their rows back.
-
-(define-derived-mode agent-workspace-issue-view-mode special-mode "Issue"
-  "An issue of a crew's, below its issue list, as bd show has it."
-  (buffer-disable-undo)
-  (setq-local truncate-lines nil
-              ;; A side window is narrower than its frame: wrapped all the same.
-              truncate-partial-width-windows nil
-              word-wrap t
-              mode-line-format nil
-              tab-line-exclude t
-              cursor-in-non-selected-windows nil
-              header-line-format '(:eval (agent-workspace--issue-view-header))))
-
-(defun agent-workspace--issue-view-buffer (project &optional make)
-  "PROJECT's issue below its list, its buffer; nil, none is open.
-MAKE: made if there's none, one of its app's own buffers."
-  (let ((root (agent-workspace--root project)))
-    (or (seq-find (lambda (buffer) (equal (buffer-local-value 'agent-workspace--issue-view-project buffer) root))
-                  (agent-workspace--app-buffers project))
-        (when make
-          (with-current-buffer (generate-new-buffer
-                                (format "*issue · %s*" (file-name-nondirectory (directory-file-name root))))
-            (agent-workspace-issue-view-mode)
-            (setq agent-workspace--issue-view-project root
-                  default-directory root)
-            (agent-workspace--app-buffer-add project (current-buffer))
-            (current-buffer))))))
-
-(defun agent-workspace--issue-view-window (project)
-  "The window showing PROJECT's issue below its list, in its app, or nil."
-  (when-let* ((app (agent-workspace--app project))
-              ((agent-workspace--shown-p app))
-              (buffer (agent-workspace--issue-view-buffer project)))
-    (get-buffer-window buffer (agent-workspace--app-frame app))))
-
-(defun agent-workspace--issue-view-rows (project)
-  "The rows PROJECT's issue below its list would take, or nil: no room.
-
-The rows PROJECT's issue below its list would take, as its left column
-is now (the list, the minimap under it, without it):
-`agent-workspace-issue-view-share' of the column, fewer if the list would
-keep fewer than `agent-workspace--issues-least-rows'.  nil under 4 (a
-frame too low), or with its list not shown.  A column of 38 rows, the
-minimap's 4 of them: 15."
-  (when-let* ((app (agent-workspace--app project))
-              ((agent-workspace--shown-p app))
-              (list (get-buffer-window (agent-workspace--issues-buffer project) (agent-workspace--app-frame app))))
-    (let* ((minimap (and (fboundp 'agent-workspace--minimap-window) (agent-workspace--minimap-window project)))
-           (rows (min (round (* agent-workspace-issue-view-share
-                                (+ (window-total-height list) (if minimap (window-total-height minimap) 0))))
-                      (- (window-total-height list) agent-workspace--issues-least-rows))))
-      (and (>= rows 4) rows))))
-
-(defun agent-workspace--issue-view-place (app)
-  "APP's issue open below its list, if it has one and there's room for it.
-
-APP's issue open below its list (RET), if it has one and there's room
-for it (`agent-workspace--issue-view-rows'): between the list and the
-minimap, drawn.  Called as APP is laid out, after the minimap's place."
-  (when-let* ((project (agent-workspace--app-project app))
-              (buffer (agent-workspace--issue-view-buffer project))
-              (rows (agent-workspace--issue-view-rows project))
-              (window (display-buffer-in-side-window
-                       buffer '((side . left) (slot . 1) (dedicated . t)
-                                (window-parameters . ((no-delete-other-windows . t)
-                                                      (mode-line-format . none) (tab-line-format . none)))))))
-    ;; Split off the minimap's window (slot 2, after it), the whole column
-    ;; giving its rows: the minimap as tall as its lines again, then this
-    ;; one ROWS tall, the list giving or taking the rest.
-    (when-let* ((minimap (and (fboundp 'agent-workspace--minimap-window)
-                              (agent-workspace--minimap-window project))))
-      (agent-workspace--minimap-size minimap project))
-    (window-preserve-size window nil nil)
-    (let ((delta (window-resizable window (- rows (window-total-height window)))))
-      (unless (zerop delta)
-        (window-resize window delta)))
-    (window-preserve-size window nil t)
-    (agent-workspace--issue-view-draw buffer)
-    window))
-
-(defun agent-workspace--issue-view-show (project id)
-  "Issue ID of PROJECT's shown below its issue list, the cursor in it.
-
-Issue ID of PROJECT's shown below its issue list (its window made, the
-app laid out again), the cursor in it; fetched (bd show), drawn as it
-comes.  One shown there before: replaced.  A user error if the frame is
-too low for it."
-  (let ((app (agent-workspace--app project)))
-    (unless (or (agent-workspace--issue-view-window project)
-                (agent-workspace--issue-view-rows project))
-      (user-error "No room for the issue below the list: the frame is too low (%d rows)"
-                  (window-total-height (frame-root-window))))
-    (with-current-buffer (agent-workspace--issue-view-buffer project t)
-      (unless (equal id agent-workspace--issue-view-id)
-        (agent-workspace--issue-view-stop)
-        (setq agent-workspace--issue-view-id id
-              agent-workspace--issue-view-data nil)))
-    (if-let* ((window (agent-workspace--issue-view-window project)))
-        (agent-workspace--issue-view-draw (window-buffer window))
-      (agent-workspace-layout app))
-    (agent-workspace--issue-view-fetch project)
-    (when-let* ((window (agent-workspace--issue-view-window project)))
-      (select-window window))))
-
-(defun agent-workspace--issue-view-stop ()
-  "The current buffer's fetch stopped (the issue below the list's)."
-  (when-let* ((fetch agent-workspace--issue-view-fetch))
-    (setq agent-workspace--issue-view-fetch nil)
-    (when (process-live-p (plist-get fetch :process))
-      (delete-process (plist-get fetch :process)))))
-
-(defun agent-workspace--issue-view-fetch (project &optional gone)
-  "PROJECT's issue below its list fetched (bd show), drawn if it changed.
-
-PROJECT's issue below its list fetched (bd show, in the background),
-drawn if it changed.  GONE non-nil (the issues just fetched have it no
-more): closed if bd has it no more either (deleted).  bd failing
-otherwise: the issue as drawn, or saying so if it has none."
-  (when-let* ((buffer (agent-workspace--issue-view-buffer project))
-              (id (buffer-local-value 'agent-workspace--issue-view-id buffer)))
-    (with-current-buffer buffer
-      (agent-workspace--issue-view-stop)
-      (let ((fetch (list :id id)))
-        (setq agent-workspace--issue-view-fetch fetch)
-        (plist-put
-         fetch :process
-         (agent-workspace--bd
-          project (list "show" id "--json")
-          (lambda (json)
-            (when (and (buffer-live-p buffer)
-                       (eq (buffer-local-value 'agent-workspace--issue-view-fetch buffer) fetch))
-              (with-current-buffer buffer
-                (setq agent-workspace--issue-view-fetch nil)
-                ;; A list of one, bd show --json's; an issue alone, too.
-                (let ((issue (and (consp json) (consp (car json)) (if (consp (caar json)) (car json) json))))
-                  (cond (issue
-                         (unless (equal issue agent-workspace--issue-view-data)
-                           (setq agent-workspace--issue-view-data issue)
-                           (agent-workspace--issue-view-draw buffer)))
-                        (gone (agent-workspace--issue-view-close project))
-                        ((not agent-workspace--issue-view-data)
-                         (setq agent-workspace--issue-view-data 'error)
-                         (agent-workspace--issue-view-draw buffer))))
-                (when (buffer-live-p buffer)
-                  (force-mode-line-update)))))))))))
-
-(defun agent-workspace--issue-view-fetched-h (project data)
-  "PROJECT's issues just fetched (DATA): its issue below the list too.
-
-PROJECT's issues just fetched (DATA): its issue below the list fetched
-again, as it is now; not among them (deleted?), closed if bd has it no
-more.  In `agent-workspace-issues-fetched-functions'."
-  (when-let* (((not (plist-get data :error)))
-              (buffer (agent-workspace--issue-view-buffer project))
-              (id (buffer-local-value 'agent-workspace--issue-view-id buffer)))
-    (agent-workspace--issue-view-fetch
-     project (not (seq-find (lambda (issue) (equal (plist-get issue :id) id)) (plist-get data :issues))))))
-
-(defun agent-workspace--issue-view-close (project)
-  "PROJECT's issue below its list closed:
-its fetch stopped, its buffer gone, its app laid out again where it's
-shown (the list and the minimap their rows back)."
-  (when-let* ((buffer (agent-workspace--issue-view-buffer project)))
-    (with-current-buffer buffer
-      (agent-workspace--issue-view-stop))
-    (let ((kill-buffer-query-functions nil))
-      (kill-buffer buffer))
-    (when-let* ((app (agent-workspace--app project))
-                ((agent-workspace--shown-p app)))
-      (with-selected-frame (agent-workspace--app-frame app)
-        (agent-workspace-layout app)))))
-
-(defun agent-workspace-issue-view-quit ()
-  "Close the issue below the list (q there), the cursor back in the list.
-The list and the minimap get their rows back."
-  (interactive)
-  (let ((project (or agent-workspace--issue-view-project
-                     (agent-workspace--app-project (agent-workspace--here-or-error)))))
-    (agent-workspace--issue-view-close project)
-    (when-let* ((window (get-buffer-window (agent-workspace--issues-buffer project))))
-      (select-window window))))
-
-(defun agent-workspace--issue-view-header ()
-  "The header line of the issue below the list: ISSUE, its id, ⟳ fetching."
-  (when agent-workspace--issue-view-id
-    (agent-workspace--percent-escaped
-     (concat " " (propertize "ISSUE" 'face 'bold) "  " (propertize agent-workspace--issue-view-id 'face 'shadow)
-             (if agent-workspace--issue-view-fetch (propertize "  ⟳" 'face 'shadow) "")))))
-
-(defun agent-workspace--issue-view-lines (text &optional face)
-  "TEXT a column in, in FACE, its lines wrapped by Emacs at its words:
-a list item's rows (\"- \", \"1. \") under its text, past its marker."
-  (mapconcat (lambda (line)
-               (string-match "\\`[ \t]*\\(?:[-*+]\\|[0-9]+[.)]\\)?[ \t]*" line)
-               (apply #'propertize line
-                      'line-prefix " " 'wrap-prefix (make-string (1+ (string-width (match-string 0 line))) ?\s)
-                      (and face (list 'face face))))
-             (split-string text "\n")
-             "\n"))
-
-(defun agent-workspace--issue-view-text (issue id)
-  "ISSUE, ID's, as the view below the list shows it: a string.
-
-ISSUE, ID's, as the view below the list shows it: its title, its type,
-status, priority and assignee, its labels; then its description,
-acceptance criteria, design and notes, each under its heading, when it
-has them.  ISSUE: bd show's alist; `error', bd didn't answer; nil, it's
-being fetched."
-  (cl-flet ((field (key)
-              (when-let* ((value (alist-get key issue))
-                          ((stringp value))
-                          ((not (string-blank-p value))))
-                (string-trim-right value))))
-    (pcase issue
-      ('nil (propertize (format "\n   Fetching %s…\n" id) 'face 'shadow))
-      ('error (propertize (format "\n   bd didn't answer: bd show %s, in the project, says why.\n" id)
-                          'face 'shadow))
-      (_
-       (concat
-        "\n"
-        (agent-workspace--issue-view-lines (or (field 'title) id) 'bold) "\n"
-        (agent-workspace--issue-view-lines
-         (concat (agent-workspace-type-glyph (alist-get 'issue_type issue) (equal (alist-get 'status issue) "closed"))
-                 " "
-                 (mapconcat #'identity
-                            (delq nil (list (field 'issue_type)
-                                            (and (field 'status) (string-replace "_" " " (field 'status)))
-                                            (and (numberp (alist-get 'priority issue))
-                                                 (format "P%d" (alist-get 'priority issue)))
-                                            (field 'assignee)))
-                            (propertize " · " 'face 'shadow))))
-        "\n"
-        (if-let* ((labels (alist-get 'labels issue)))
-            (concat (agent-workspace--issue-view-lines (string-join labels ", ") 'shadow) "\n")
-          "")
-        (mapconcat (pcase-lambda (`(,key . ,heading))
-                     (if-let* ((text (field key)))
-                         (concat "\n" (agent-workspace--issue-view-lines heading '(shadow bold)) "\n"
-                                 (agent-workspace--issue-view-lines text) "\n")
-                       ""))
-                   '((description . "DESCRIPTION") (acceptance_criteria . "ACCEPTANCE CRITERIA")
-                     (design . "DESIGN") (notes . "NOTES"))
-                   ""))))))
-
-(defun agent-workspace--issue-view-draw (buffer)
-  "BUFFER's issue drawn (the issue below the list's), as it's fetched.
-The cursor and the window's start kept where they were for the same
-issue drawn again; another, at its start."
-  (with-current-buffer buffer
-    (let* ((window (get-buffer-window buffer t))
-           (same (equal (get-text-property (point-min) 'agent-workspace-issue-view-id) agent-workspace--issue-view-id))
-           (point (if window (window-point window) (point)))
-           (start (and window (window-start window)))
-           (inhibit-read-only t))
-      (erase-buffer)
-      (insert (propertize (agent-workspace--issue-view-text agent-workspace--issue-view-data
-                                                            agent-workspace--issue-view-id)
-                          'agent-workspace-issue-view-id agent-workspace--issue-view-id))
-      (goto-char (if same (min point (point-max)) (point-min)))
-      (when window
-        (set-window-start window (if same (min start (point-max)) (point-min)) t)
-        (set-window-point window (point))))))
 
 ;; ====== GIVING ONE ======
 
@@ -1431,19 +1139,27 @@ in bd at once, its branch for it first (`agent-workspace-give-issue'):
 refused if another agent has it, or its worktree has changes not
 committed."
   (interactive)
-  (let* ((issue (or (get-text-property (point) 'agent-workspace-issue)
-                    (when-let* ((epic (get-text-property (point) 'agent-workspace-epic)))
-                      (user-error "%s is an epic: give one of its issues" (plist-get epic :id)))
-                    (user-error "No issue here")))
-         (project agent-workspace--issues-project)
-         (app (agent-workspace--app project))
+  (agent-workspace--issue-give-to
+   agent-workspace--issues-project
+   (or (get-text-property (point) 'agent-workspace-issue)
+       (when-let* ((epic (get-text-property (point) 'agent-workspace-epic)))
+         (user-error "%s is an epic: give one of its issues" (plist-get epic :id)))
+       (user-error "No issue here"))))
+
+(defun agent-workspace--issue-give-to (project issue)
+  "PROJECT's ISSUE given to an agent you pick (see `agent-workspace-issue-give').
+ISSUE: a plist, as the list has it (:id :title :type :status :role);
+ready, blocked or open."
+  (when (equal (plist-get issue :type) "epic")
+    (user-error "%s is an epic: give one of its issues" (plist-get issue :id)))
+  (let* ((app (agent-workspace--app project))
          (agents (agent-workspace--ordered project))
          (selected (agent-workspace--app-selected app))
          (agents (append (and selected (list selected))
                          (seq-filter (lambda (a) (equal (agent-workspace-agent-role a) (plist-get issue :role))) agents)
                          agents))
          (names (delete-dups (mapcar #'agent-workspace-agent-name agents))))
-    (unless (memq (plist-get issue :status) '(ready blocked))
+    (unless (memq (plist-get issue :status) '(ready blocked open))
       (user-error "%s isn't waiting for anyone" (plist-get issue :id)))
     (unless names (user-error "No agents yet: c makes one"))
     (let* ((name (completing-read (format "Give %s to: " (plist-get issue :id)) names nil t nil nil (car names)))

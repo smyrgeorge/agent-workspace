@@ -94,6 +94,8 @@
 (declare-function agent-workspace--issues-goto-agent "agent-workspace-issues")
 (declare-function agent-workspace--issues-agent-at "agent-workspace-issues")
 (declare-function agent-workspace--branches-place "agent-workspace-branches")
+(declare-function agent-workspace--reader-place "agent-workspace-reader")
+(declare-function agent-workspace--reader-holder-update "agent-workspace-reader")
 (declare-function agent-workspace--branches-agent-at "agent-workspace-branches")
 (defvar persp-mode)
 (defvar *persp-hash*)
@@ -148,7 +150,7 @@ an agent selected, a pane opened or folded.")
 (defvar agent-workspace-open-issue-function nil
   "Called with an issue's id and its project's folder to show the issue:
 the agent's, I.  nil: its id and title in the echo area.  RET in the
-issue list shows one below it (`agent-workspace-issue-open').")
+issue list reads one in the stage's place (`agent-workspace-issue-open').")
 
 (defvar agent-workspace-line-map
   (let ((map (make-sparse-keymap)))
@@ -164,7 +166,7 @@ issue list shows one below it (`agent-workspace-issue-open').")
   project            ; the crew's project
   selected           ; the selected agent
   open               ; the agent whose pane is open, or nil: every pane folded
-  (view 'stage)      ; the stage (and the room below it), the room alone, or the branches (b) in the stage's place
+  (view 'stage)      ; the stage (and the room below it), the room alone, the branches (b) or an issue (RET) in the stage's place
   last               ; the agent selected before the selected one: M-` goes back to it
   own                ; its own buffers: the issue list, the bars, the hint
   windows            ; the stage's windows, as last laid out
@@ -733,9 +735,6 @@ shown)."
     ;; The minimap: under the issue list.
     (when (fboundp 'agent-workspace--minimap-place)
       (agent-workspace--minimap-place app))
-    ;; The issue opened below the list (RET), between it and the minimap.
-    (when (fboundp 'agent-workspace--issue-view-place)
-      (agent-workspace--issue-view-place app))
     (agent-workspace--hint-draw project agents)
     ;; The room: below the stage, or all of it.
     (when (fboundp 'agent-workspace--room-place)
@@ -746,6 +745,10 @@ shown)."
            ;; The branches to merge in the stage's place (b: branches.el).
            ((and (eq (agent-workspace--app-view app) 'branches) (fboundp 'agent-workspace--branches-place))
             (agent-workspace--branches-place app base anew)
+            nil)
+           ;; An issue read in the stage's place (RET in the list: reader.el).
+           ((and (eq (agent-workspace--app-view app) 'reader) (fboundp 'agent-workspace--reader-place))
+            (agent-workspace--reader-place app base)
             nil)
            (agents
             (agent-workspace--stack base agents (agent-workspace--app-open app)))
@@ -769,8 +772,8 @@ shown)."
   "APP's stage sized again (its selection, an open pane changed):
 its windows made anew where they were, the issue list and the cursor
 kept; laid out anew when the stage isn't as it was.  Nothing while it
-isn't shown (the room alone, the branches in its place): laid out as it
-comes back."
+isn't shown (the room alone, the branches or an issue in its place):
+laid out as it comes back."
   (let ((windows (agent-workspace--app-windows app)))
     (cond
      ((not (eq (agent-workspace--app-view app) 'stage)))
@@ -1065,7 +1068,10 @@ agents working only, the others' showing no time:
   (dolist (app (seq-filter #'agent-workspace--shown-p (hash-table-values agent-workspace--apps)))
     (when-let* ((working (seq-filter #'agent-workspace-agent-since
                                      (agent-workspace-agents (agent-workspace--app-project app)))))
-      (agent-workspace--redraw-lines app working)))
+      (agent-workspace--redraw-lines app working)
+      ;; Its issue reader's holder, its turn's time.
+      (when (fboundp 'agent-workspace--reader-holder-update)
+        (agent-workspace--reader-holder-update (agent-workspace--app-project app)))))
   (agent-workspace--tick-schedule))
 
 (defun agent-workspace--tick-next ()
@@ -1555,7 +1561,7 @@ its agent selected, the cursor on what it asks."
 
 ;; THE KEYS (?)
 ;; ? opens a menu of the keys of the view it's pressed in (the bars, the
-;; issues, the issue below them, the minimap, the room, the branches, the
+;; issues, the issue reader, the minimap, the room, the branches, the
 ;; inbox: its own map's),
 ;; grouped: the view's own, then the app's it has and doesn't bind to
 ;; something else (menu.el), those of everywhere in the app with them
@@ -1569,11 +1575,21 @@ its agent selected, the cursor on what it asks."
      (agent-workspace-go . "its pane")
      (agent-workspace-toggle . "open / fold")
      ((agent-workspace-issue-next agent-workspace-issue-previous) . "next / previous issue")
-     (agent-workspace-issue-open . "the issue, below the list")
+     (agent-workspace-issue-open . "the issue, in the stage's place")
      (agent-workspace-issue-fold . "fold / open a section")
      (agent-workspace-issue-give . "give it to an agent")
      (agent-workspace-issues-refresh . "refresh")
-     (agent-workspace-issue-view-quit . "close it")
+     ((agent-workspace-reader-next agent-workspace-reader-previous) . "next / previous issue")
+     ((agent-workspace-reader-back agent-workspace-reader-forward) . "back / forward through the links")
+     (agent-workspace-reader-follow . "follow the link (on a heading, fold)")
+     (agent-workspace-reader-fold . "fold / open a section")
+     (agent-workspace-reader-comment . "comment on it")
+     (agent-workspace-reader-give . "give it to an agent")
+     (agent-workspace-reader-ask . "ask the lead about it")
+     (agent-workspace-reader-edit . "edit it")
+     (agent-workspace-reader-review . "its branch's changes")
+     (agent-workspace-reader-refresh . "refresh")
+     (agent-workspace-reader-quit . "the stage again")
      ((agent-workspace-minimap-next agent-workspace-minimap-previous) . "next / previous agent")
      (agent-workspace-minimap-select . "select its agent")
      (agent-workspace-minimap-open . "the file it's in")
@@ -1682,7 +1698,7 @@ A ROW is (KEYS LABEL) (see `agent-workspace--help-row'); a group without
 one left out.  In the issue list:
   ((\"Here\" (((\"j\" . NEXT) (\"k\" . PREVIOUS)) \"next / previous issue\")
            (((\"RET\" . OPEN) (\"l\" . OPEN) (\"o\" . OPEN))
-            \"the issue, below the list\")
+            \"the issue, in the stage's place\")
            ...)
    (\"The agent\" (((\"i\" . INTERRUPT)) \"interrupt\") ...)
    ...)
