@@ -197,9 +197,10 @@ where its work waits. It's a bar on the stage after every agent's, and it opens 
 ```
 
 - Folded, it shows the issues closed today, the median time from claimed to closed over the last 7 days, the agents
-  working, napping and with a hand raised (a state none is in is left out), and what the agents' turns cost today, if
-  it fits whole (hover it for the tokens). Its avatar is a heartbeat, the shape and size of an agent's (`▌∿` in a
-  terminal), in the text's colour rather than an agent's: its name starts in the agents' names' column.
+  working (waiting on their background work too), napping and with a hand raised (a state none is in is left out), and
+  what the agents' turns cost today, if it fits whole (hover it for the tokens). Its avatar is a heartbeat, the shape
+  and size of an agent's (`▌∿` in a terminal), in the text's colour rather than an agent's: its name starts in the
+  agents' names' column.
 - On its right, in the warning colour, after a warning sign (`⚠` in a terminal), the worst bottleneck: the role whose
   ready issues have waited longest while none of its agents is free (at the desk, done or napping). A role with no
   agent in the crew isn't one: the issue list already says nobody takes its issues. Nothing shows when no role's

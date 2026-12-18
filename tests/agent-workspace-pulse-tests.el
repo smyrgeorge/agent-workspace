@@ -148,10 +148,12 @@ on, or a label of no role, none."
 issues as the list fetched them and the crew: closed today and over the
 week, the busiest day, claimed → closed and filed → closed (median, p90:
 those never claimed out of the first), closed a day over 14 days; the
-agents working, napping, with a hand; the flow by role, the bottleneck the
-role whose ready issues wait longest with none of its agents free (not one
-whose agent is free, nor one with no agent); your hands and the longest
-waiting; the work sent back over the week, newest first."
+agents working (one waiting on its background work too: its bar's ▶),
+napping, with a hand; the flow by role (its busy agents, the one waiting
+too), the bottleneck the role whose ready issues wait longest with none
+of its agents free (not one whose agent is free, nor one with no agent);
+your hands and the longest waiting; the work sent back over the week,
+newest first."
   (with-temp-buffer
     (let* ((project (agent-workspace-test-pulse--project "figures"))
            (now (agent-workspace-test-pulse--time "2026-12-18 18:00"))
@@ -182,7 +184,8 @@ waiting; the work sent back over the week, newest first."
                        :issues (list (list :id "w-1" :title "On it"))))
            (ada (agent-workspace-test-pulse--agent "ada" "builder" 'working))
            (ken (agent-workspace-test-pulse--agent "ken" "builder" 'desk))
-           (rex (agent-workspace-test-pulse--agent "rex" "reviewer" 'working))
+           ;; Waiting on a command it left running: working, busy.
+           (rex (agent-workspace-test-pulse--agent "rex" "reviewer" 'waiting))
            (rob (agent-workspace-test-pulse--agent "rob" "reviewer" 'hand))
            (tim (agent-workspace-test-pulse--agent "tim" "tester" 'nap))
            (hands (make-hash-table :test #'eq :weakness 'key))
@@ -213,6 +216,7 @@ waiting; the work sent back over the week, newest first."
         (should (equal (mapcar #'cdr (plist-get figures :days)) '(0 0 0 1 0 0 0 0 0 0 0 3 1 3)))
         (should (equal (list (plist-get figures :working) (plist-get figures :nap) (plist-get figures :hand))
                        '(2 1 1)))
+        (should (equal (substring-no-properties (agent-workspace--pulse-states figures)) "▶2 ☾1 !1"))
         ;; The builders: ken at the desk, free; the reviewers both busy.
         (should (equal (mapcar (lambda (key) (plist-get (funcall row "builder") key))
                                '(:agents :busy :ready :working :done :waiting))

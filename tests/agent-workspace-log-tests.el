@@ -339,6 +339,23 @@ role (today, 7 days), per issue (7 days, on none too), a day over 14."
       (should (equal (plist-get hours :rows) '("ada" "bea")))
       (should (equal (last (car (plist-get hours :values)) 3) '("closed" "closed" "closed"))))))
 
+(ert-deftest agent-workspace-log/waiting-on-background-work-is-working ()
+  "An agent waiting on its background work after its turn works in its
+hours: an hour it waited most of is working, not idle."
+  (let* ((at #'agent-workspace-test-log--time)
+         (now (funcall at "2026-12-18 13:30"))
+         (entries (mapcar (pcase-lambda (`(,time ,state))
+                            (list :time (funcall at time) :kind 'state :agent "ada" :role "builder" :state state))
+                          '(("2026-12-18 13:00" desk) ("2026-12-18 11:10" waiting)
+                            ("2026-12-18 11:00" working) ("2026-12-18 10:00" desk))))
+         (hours (plist-get (agent-workspace--log-figures
+                            (append entries (list (list :time (funcall at "2026-12-18 10:00") :kind 'open)))
+                            now '("ada"))
+                           :hours)))
+    ;; 10:00 at the desk; 11:00 working, then waiting; 12:00 waiting; 13:00
+    ;; at the desk.
+    (should (equal (last (car (plist-get hours :values)) 4) '("idle" "working" "working" "idle")))))
+
 (provide 'agent-workspace-log-tests)
 
 ;;; agent-workspace-log-tests.el ends here

@@ -531,7 +531,8 @@ A plist: :today and :week, the issues closed today and over the week;
 closed and filed → closed over the week, (MEDIAN . P90) in seconds;
 :days, ((LABEL . COUNT)...) over its days, oldest first; :known, non-nil
 once its closed issues are fetched; :working, :nap, :hand, the agents
-so; :roles, the flow by role (`agent-workspace--pulse-roles');
+so (working: waiting on its background work too); :roles, the flow by
+role (`agent-workspace--pulse-roles');
 :bottleneck, the worst of them waiting, or nil; :you, (:hands N
 :longest SECONDS); :raised, the hands raised now, ((AGENT . SECONDS)...),
 the longest waiting first; :agents, the crew; :specs, PROJECT's roles,
@@ -573,7 +574,7 @@ for the turns on none, NAMES the agents whose turns they were."
           :days (mapcar (lambda (day) (cons (agent-workspace--pulse-day-label (cdr day)) (gethash (car day) counts 0)))
                         days)
           :known (plist-get inputs :known)
-          :working (seq-count (lambda (agent) (eq (agent-workspace-agent-state agent) 'working)) agents)
+          :working (seq-count (lambda (agent) (memq (agent-workspace-agent-state agent) '(working waiting))) agents)
           :nap (seq-count (lambda (agent) (eq (agent-workspace-agent-state agent) 'nap)) agents)
           :hand (length hands)
           :roles roles
