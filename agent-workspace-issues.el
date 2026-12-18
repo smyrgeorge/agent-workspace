@@ -127,7 +127,7 @@ id in full."
   "The issue list's sections folded as the app opens: their heading alone.
 
 The issue list's sections folded as the app opens, each to its heading
-and its count (\"▸ DONE TODAY  10\"): `doing' (IN PROGRESS), `ready',
+and its count (\"▸ DONE TODAY (10)\"): `doing' (IN PROGRESS), `ready',
 `blocked', `done' (DONE TODAY).  TAB on a section's heading folds it or
 opens it, and the list keeps it so while the app is open, through each
 fetch.  nil: every section open."
@@ -577,19 +577,16 @@ split by epic (`agent-workspace--by-epic'), under their headings (each
 carrying its epic), when it has one.  Ids without DATA's :prefix, the
 project's issue prefix (`agent-workspace--short-id').  Each section's
 heading carries its section (`doing', `ready', `blocked', `done'), ▾
-before it; one in FOLDED, its heading alone, ▸ before it, its count
-kept: \"▸ DONE TODAY  10\"."
+before it, its count after its name: \"▾ READY (3)\"; one in FOLDED, its
+heading alone, ▸ before it, its count kept: \"▸ DONE TODAY (10)\"."
   (let ((lines nil)
         (prefix (plist-get data :prefix)))
     (cl-flet* ((head (section title count)
                  ;; Non-nil if SECTION is open: its lines to come.
                  (push (propertize
-                        (agent-workspace--at-right (concat " "
-                                                           (propertize (if (memq section folded) "▸" "▾")
-                                                                       'face 'shadow)
-                                                           " " (propertize title 'face '(shadow bold)))
-                                                   (propertize (format "%s " count) 'face 'shadow)
-                                                   width)
+                        (concat " " (propertize (if (memq section folded) "▸" "▾") 'face 'shadow)
+                                " " (propertize title 'face '(shadow bold))
+                                " " (propertize (format "(%s)" count) 'face 'shadow))
                         'agent-workspace-section section)
                        lines)
                  (not (memq section folded)))

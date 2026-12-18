@@ -1781,7 +1781,7 @@ TODAY folded as the app opens: the-issues-sections-fold)."
 
 (defun agent-workspace-test-app--heading (section)
   "The issue list's SECTION's heading as drawn, its spaces squeezed:
-\"▸ DONE TODAY 1\"; nil, none."
+\"▸ DONE TODAY (1)\"; nil, none."
   (save-excursion
     (when (agent-workspace--issues-goto-section section)
       (string-join (split-string (buffer-substring-no-properties (point) (line-end-position))) " "))))
@@ -1805,11 +1805,11 @@ any section's heading the same (doom-pbk.204)."
         (should (eq (key-binding (kbd "TAB")) #'agent-workspace-issue-fold))
         (should (eq (key-binding (kbd "<tab>")) #'agent-workspace-issue-fold))
         (should (equal (mapcar #'agent-workspace-test-app--heading '(doing ready blocked done))
-                       '("▾ IN PROGRESS 1" "▾ READY 3" "▾ BLOCKED 1" "▸ DONE TODAY 1")))
+                       '("▾ IN PROGRESS (1)" "▾ READY (3)" "▾ BLOCKED (1)" "▸ DONE TODAY (1)")))
         (should-not (string-search "Set up" (text)))
         ;; Nothing under it: the list ends with it.
         (should (equal (string-join (split-string (car (last (split-string (text) "\n" t)))) " ")
-                       "▸ DONE TODAY 1"))
+                       "▸ DONE TODAY (1)"))
         ;; j from the last issue: DONE TODAY's heading, then nowhere further.
         (agent-workspace--issues-goto-id "p-5")
         (agent-workspace-issue-next)
@@ -1819,7 +1819,7 @@ any section's heading the same (doom-pbk.204)."
         ;; TAB on it: opened, the cursor still on it; j, its issue.
         (agent-workspace-issue-fold)
         (should (eq (at) 'done))
-        (should (equal (agent-workspace-test-app--heading 'done) "▾ DONE TODAY 1"))
+        (should (equal (agent-workspace-test-app--heading 'done) "▾ DONE TODAY (1)"))
         (should (string-search "p-0 Set up" (text)))
         (agent-workspace-issue-next)
         (should (equal (at) "p-0"))
@@ -1837,7 +1837,7 @@ any section's heading the same (doom-pbk.204)."
         ;; gone with it; j and k stop on it.
         (agent-workspace--issues-goto-section 'ready)
         (agent-workspace-issue-fold)
-        (should (equal (agent-workspace-test-app--heading 'ready) "▸ READY 3"))
+        (should (equal (agent-workspace-test-app--heading 'ready) "▸ READY (3)"))
         (dolist (gone '("builders" "Build the lexer" "for any role" "Docs"))
           (should-not (string-search gone (text))))
         (should (equal agent-workspace--issues-folded '(ready done)))
@@ -1851,7 +1851,7 @@ any section's heading the same (doom-pbk.204)."
         ;; IN PROGRESS folded: nothing under it, not even "nobody on an issue".
         (agent-workspace-issue-fold)
         (should (eq (at) 'doing))
-        (should (equal (agent-workspace-test-app--heading 'doing) "▸ IN PROGRESS 1"))
+        (should (equal (agent-workspace-test-app--heading 'doing) "▸ IN PROGRESS (1)"))
         (should-not (string-search "Fix the parser" (text)))
         ;; The list's first line a folded heading: the cursor there, drawn
         ;; anew from nowhere (its agent's issue folded away).
@@ -1877,9 +1877,9 @@ its count kept, ▸ before it; nothing folded, every line as before
                   (mapcar (lambda (line) (string-join (split-string (substring-no-properties line)) " "))
                           (agent-workspace--issues-lines project data 49 folded))))
         (should (equal (lines '(doing ready blocked done))
-                       '("▸ IN PROGRESS 1" "" "▸ READY 3" "" "▸ BLOCKED 1" "" "▸ DONE TODAY 1")))
+                       '("▸ IN PROGRESS (1)" "" "▸ READY (3)" "" "▸ BLOCKED (1)" "" "▸ DONE TODAY (1)")))
         (should (equal (length (lines nil)) (+ (length (lines '(done))) 1)))
-        (should (member "▾ DONE TODAY 1" (lines nil)))
+        (should (member "▾ DONE TODAY (1)" (lines nil)))
         ;; Each heading carries its section, a folded one too.
         (should (equal (delq nil (mapcar (lambda (line) (get-text-property 0 'agent-workspace-section line))
                                          (agent-workspace--issues-lines project data 49 '(ready))))
@@ -2563,8 +2563,8 @@ epic's title with …."
     (let* ((data (agent-workspace--issues-parse project agent-workspace-test-app--epics))
            (lines (agent-workspace--issues-lines project data 49))
            (text (agent-workspace-test-app--text lines)))
-      (should (equal (seq-take (member " ▾ READY 8" text) 18)
-                     '(" ▾ READY 8"
+      (should (equal (seq-take (member " ▾ READY (8)" text) 18)
+                     '(" ▾ READY (8)"
                        "  ⚙ builders  6"
                        "    e e-2 Modules: each one used 1"
                        "      f b-2 Sparkles P1"
@@ -2599,6 +2599,25 @@ epic's title with …."
         (should (member "    e e-1 Agent workspace: e… 3" narrow))
         (should (member "  ⚙ builders  6" narrow))))))
 
+(ert-deftest agent-workspace-app/the-issues-section-counts ()
+  "A section's heading: its name, then its count in parentheses, open or
+folded, nothing on its right, in a terminal and in the GUI.  A role
+group's heading and an epic's keep theirs where they were."
+  (agent-workspace-test-app "section-counts"
+    (agent-workspace-test-app--crew '("ada" "builder"))
+    (let ((data (agent-workspace--issues-parse project agent-workspace-test-app--epics)))
+      (dolist (gui '(nil t))
+        (cl-letf (((symbol-function 'agent-workspace--graphic-p) (lambda () gui)))
+          (let* ((lines (agent-workspace--issues-lines project data 49 '(done)))
+                 (headings (seq-filter (lambda (line) (get-text-property 0 'agent-workspace-section line)) lines)))
+            (should (equal (mapcar #'substring-no-properties headings)
+                           '(" ▾ IN PROGRESS (1)" " ▾ READY (8)" " ▾ BLOCKED (1)" " ▸ DONE TODAY (1)")))
+            (dolist (heading headings)
+              (should-not (text-property-not-all 0 (length heading) 'display nil heading)))
+            (let ((text (agent-workspace-test-app--text lines)))
+              (should (seq-some (lambda (line) (string-suffix-p " builders  6" line)) text))
+              (should (seq-some (lambda (line) (string-suffix-p " e-1 Agent workspace: enhancements 3" line)) text)))))))))
+
 (ert-deftest agent-workspace-app/nothing-after-the-edge-in-the-gui ()
   "In the GUI a line's right part ends at the window's edge, nothing after
 it: its blank at its end the line's last glyph, a stretch to the edge.  A
@@ -2627,14 +2646,13 @@ headings had it, nothing cut (doom-pbk.201)."
           (let ((line (agent-workspace--at-right "CREW" "where now" 47)))
             (should (string-suffix-p "where now" line))
             (should-not (get-text-property (1- (length line)) 'display line)))
-          ;; The issue list's headings, a section's and an epic's.
-          (let ((headings (seq-filter (lambda (line)
-                                        (or (get-text-property 0 'agent-workspace-section line)
-                                            (get-text-property 0 'agent-workspace-epic line)))
+          ;; The issue list's epics' headings (a section's has nothing on its
+          ;; right).
+          (let ((headings (seq-filter (lambda (line) (get-text-property 0 'agent-workspace-epic line))
                                       (agent-workspace--issues-lines
                                        project (agent-workspace--issues-parse project agent-workspace-test-app--epics)
                                        49))))
-            (should (length> headings 4))
+            (should (length> headings 2))
             (mapc #'ends-at-the-edge headings))
           ;; An agent's bar and its pane's header line: to the edge in its tint.
           (dolist (line (list (agent-workspace-line ada 80 nil t) (agent-workspace-line ada 80 t nil)))
@@ -2694,8 +2712,8 @@ title whole (doom-pbk.200)."
     (let* ((data (agent-workspace--issues-parse project agent-workspace-test-app--leads))
            (lines (agent-workspace--issues-lines project data 49))
            (text (agent-workspace-test-app--text lines)))
-      (should (equal (seq-take (member " ▾ READY 8" text) 16)
-                     '(" ▾ READY 8"
+      (should (equal (seq-take (member " ▾ READY (8)" text) 16)
+                     '(" ▾ READY (8)"
                        "  ⚙ builders  8"
                        "    e e-1 Agent workspace: enhancements 3"
                        "      b b-1 a bug, a title long enough to need"
@@ -2763,8 +2781,8 @@ full. A long title's second row starts under its title, as before."
            (text (agent-workspace-test-app--text lines))
            (done (mapcar (lambda (line) (replace-regexp-in-string " [0-9]+h\\'" "" line)) text)))
       (should (member " ▌A t pbk.196 on it ○" text))
-      (should (equal (seq-take (member " ▾ READY 2" text) 6)
-                     '(" ▾ READY 2"
+      (should (equal (seq-take (member " ▾ READY (2)" text) 6)
+                     '(" ▾ READY (2)"
                        "  ⚙ builders  2"
                        "    e pbk Agent workspace: enhancements 1"
                        "      b pbk.199 next"
@@ -2946,30 +2964,30 @@ open: DONE TODAY by default, the option's own otherwise (doom-pbk.204)."
                     (with-current-buffer (agent-workspace--issues-buffer project)
                       (mapcar #'agent-workspace-test-app--heading '(doing ready blocked done)))))
           (open)
-          (should (equal (headings) '("▾ IN PROGRESS 1" "▾ READY 3" "▾ BLOCKED 1" "▸ DONE TODAY 1")))
+          (should (equal (headings) '("▾ IN PROGRESS (1)" "▾ READY (3)" "▾ BLOCKED (1)" "▸ DONE TODAY (1)")))
           (with-current-buffer (agent-workspace--issues-buffer project)
             (agent-workspace--issues-goto-section 'done)
             (agent-workspace-issue-fold)
             (agent-workspace--issues-goto-section 'ready)
             (agent-workspace-issue-fold))
-          (should (equal (headings) '("▾ IN PROGRESS 1" "▸ READY 3" "▾ BLOCKED 1" "▾ DONE TODAY 1")))
+          (should (equal (headings) '("▾ IN PROGRESS (1)" "▸ READY (3)" "▾ BLOCKED (1)" "▾ DONE TODAY (1)")))
           ;; Fetched again, twice, and drawn again: as they were.
           (fetch)
           (fetch)
           (agent-workspace--issues-redraw project)
-          (should (equal (headings) '("▾ IN PROGRESS 1" "▸ READY 3" "▾ BLOCKED 1" "▾ DONE TODAY 1")))
+          (should (equal (headings) '("▾ IN PROGRESS (1)" "▸ READY (3)" "▾ BLOCKED (1)" "▾ DONE TODAY (1)")))
           (with-current-buffer (agent-workspace--issues-buffer project)
             (should (string-search "p-0 Set up" (buffer-string)))
             (should-not (string-search "Why does it crash" (buffer-string))))
           ;; Opened again: DONE TODAY folded, the rest open.
           (agent-workspace--close-app project)
           (open)
-          (should (equal (headings) '("▾ IN PROGRESS 1" "▾ READY 3" "▾ BLOCKED 1" "▸ DONE TODAY 1")))
+          (should (equal (headings) '("▾ IN PROGRESS (1)" "▾ READY (3)" "▾ BLOCKED (1)" "▸ DONE TODAY (1)")))
           ;; The option's: READY and BLOCKED folded as it opens, DONE TODAY open.
           (agent-workspace--close-app project)
           (let ((agent-workspace-issues-folded '(ready blocked)))
             (open)
-            (should (equal (headings) '("▾ IN PROGRESS 1" "▸ READY 3" "▸ BLOCKED 1" "▾ DONE TODAY 1")))))))))
+            (should (equal (headings) '("▾ IN PROGRESS (1)" "▸ READY (3)" "▸ BLOCKED (1)" "▾ DONE TODAY (1)")))))))))
 
 (ert-deftest agent-workspace-app/the-issues-drawn-again-only-changed ()
   "A fetch whose issues the list draws as they were (bd wrote what it

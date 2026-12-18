@@ -45,7 +45,7 @@ on an issue [reads it in the stage's place](#an-issue-in-the-stages-place). The 
   goes under its nearest epic, and issues of no epic come last.
 - **Blocked:** grouped by what blocks them. bd's `blocked` status counts too.
 - **Done today:** who closed each, and when. Folded when the app opens: its heading alone, with its count
-  (`▸ DONE TODAY  10`).
+  (`▸ DONE TODAY (10)`).
 - Deferred issues aren't shown, nor bd's pinned and hooked ones.
 - `TAB` on a section's heading folds the section to its heading and count (`▸`), or opens it again (`▾`). `RET` on
   a heading does the same, and `TAB` on an issue folds its section. `j` and `k` stop on a folded section's heading,
