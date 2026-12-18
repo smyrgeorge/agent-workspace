@@ -29,17 +29,18 @@
 ;; (favourites.el), then in role order (they move only as one is marked or
 ;; unmarked).  One is open, the selected agent's: its session, its line as
 ;; its header line, and its Agent UI below it, as in any session's pane
-;; (agent-ui-pane.el): its canvases, when they show something (its own, then its others: ask...), and
-;; its panels, laid out to use the room, each with a bar naming it, a bar under
-;; them, as high as they need.  Full size (V): its Agent UI may take the pane's
-;; whole room, the session keeping its last lines.  The others are folded: a
-;; one-row window each showing the agent's bar (a window can't be its header
-;; line alone).  Every pane folded: a hint below the bars.  The stage arranges
-;; itself: no border to drag; a border dragged or the frame resized, it's tiled
-;; again (sizes taken as they are after 3 layouts in 3 seconds: never a loop).
-;; Agent UI's own changes (its views fitted to what they show) are the stage's
-;; own, no border dragged; the stage takes its windows out before it lays out
-;; or tiles again, and puts them back in the open pane.
+;; (agent-ui-pane.el): its canvases, when they show something (its own,
+;; then its others: ask...), and its panels, laid out to use the room, each
+;; with a bar naming it, a bar under them, as high as they need.  Full size
+;; (V): its Agent UI may take the pane's whole room, the session keeping its
+;; last lines.  The others are folded: a one-row window each showing the
+;; agent's bar (a window can't be its header line alone).  Every pane folded: a
+;; hint below the bars.  The stage arranges itself: no border to drag; a border
+;; dragged or the frame resized, it's tiled again (sizes taken as they are
+;; after 3 layouts in 3 seconds: never a loop).  Agent UI's own changes (its
+;; views fitted to what they show) are the stage's own, no border dragged; the
+;; stage takes its windows out before it lays out or tiles again, and puts them
+;; back in the open pane.
 ;;
 ;; The stage never changes an agent's session buffer: its windows' own
 ;; parameters hide their mode line and tab line and give the open pane its

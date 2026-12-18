@@ -58,8 +58,9 @@
 ;; role's; whether it's asleep; whether it loops (loops.el); its kind when not
 ;; Claude Code; its open panels, by name, never their data), the favourites
 ;; (favourites.el: their names in the order marked, only once one was marked
-;; or unmarked; no key, its lead) and the layout; never its session, its state, its issue or its branch (its worktree keeps
-;; the one it's on: worktree.el).  Written when the crew changes
+;; or unmarked; no key, its lead) and the layout; never its session, its
+;; state, its issue or its branch (its worktree keeps the one it's on:
+;; worktree.el).  Written when the crew changes
 ;; (debounced), in a stable order (role order, then name), only if it
 ;; differs (any JSON read: an older file, one agent a line, too); its crew
 ;; closing leaves it as it was (written first, before any agent stops and
