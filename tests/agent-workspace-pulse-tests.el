@@ -5,7 +5,8 @@
 ;; agent-workspace-pulse.el: the crew's pulse.  Its figures from bd's
 ;; answers and the crew (the issues closed, claimed → closed and filed →
 ;; closed, the flow by role, the worst bottleneck, your hands, the work sent
-;; back from bd's history), its line, its bar last on the stage and in view
+;; back from bd's history, a ready issue's wait from when it became ready,
+;; its history read for its bar), its line, its bar last on the stage and in view
 ;; when the bars are more than fit, its pane opened as an agent's (RET,
 ;; TAB, a click, s), the keys acting on an agent saying it isn't one, j/k
 ;; reaching it, M-] and M-[ skipping it, its pane drawn from the stand-in
@@ -111,6 +112,12 @@ STARTED, CLOSED (\"2026-12-18 10:00\", STARTED nil: never claimed)."
   (list (cons 'event_type "label_added") (cons 'comment comment)
         (cons 'created_at (agent-workspace-test-pulse--iso time))))
 
+(defun agent-workspace-test-pulse--happened (time type &optional value)
+  "A bd history event of TYPE at TIME (\"2026-12-18 10:00\"), VALUE its new
+value as bd writes it (\"{\\\"status\\\":\\\"open\\\"}\")."
+  (list (cons 'event_type type) (cons 'new_value (or value ""))
+        (cons 'created_at (agent-workspace-test-pulse--iso time))))
+
 ;; ====== ITS FIGURES ======
 
 (ert-deftest agent-workspace-pulse/quantiles-and-times ()
@@ -179,8 +186,8 @@ newest first."
                                    (list :id "c-8" :title "Issue c-8" :labels '("build")
                                          :created (agent-workspace-test-pulse--iso "2026-12-18 16:00")
                                          :closed (agent-workspace-test-pulse--iso "2026-12-18 17:00")))
-                       ;; r-1 handed on to the reviewers at 16:00: it waits from then.
-                       :updated (list (cons "r-1" (agent-workspace-test-pulse--iso "2026-12-18 16:00")))
+                       ;; A note on r-2 at 17:00: its wait goes on.
+                       :updated (list (cons "r-2" (agent-workspace-test-pulse--iso "2026-12-18 17:00")))
                        :issues (list (list :id "w-1" :title "On it"))))
            (ada (agent-workspace-test-pulse--agent "ada" "builder" 'working))
            (ken (agent-workspace-test-pulse--agent "ken" "builder" 'desk))
@@ -191,11 +198,19 @@ newest first."
            (hands (make-hash-table :test #'eq :weakness 'key))
            (history (make-hash-table :test #'equal)))
       (puthash rob (- now 600) hands)
-      (puthash "c-3" (list "x" (list (- now 3600) "reviewer" "builder")
-                           ;; Before the week: left out.
-                           (list (agent-workspace-test-pulse--time "2026-12-01 10:00") "tester" "builder"))
+      (puthash "c-3" (list :updated "x"
+                           :returns (list (list (- now 3600) "reviewer" "builder")
+                                          ;; Before the week: left out.
+                                          (list (agent-workspace-test-pulse--time "2026-12-01 10:00") "tester" "builder")))
                history)
-      (puthash "w-1" (list "y" (list (- now 60) "tester" "builder")) history)
+      (puthash "w-1" (list :updated "y" :returns (list (list (- now 60) "tester" "builder"))) history)
+      ;; r-1 handed on to the reviewers at 16:00 (its history says): it
+      ;; waits from then.
+      (puthash "r-1" (list :updated "z"
+                           :ready (list :opened (agent-workspace-test-pulse--time "2026-12-18 10:00")
+                                        :labelled (list (cons "build" (agent-workspace-test-pulse--time "2026-12-18 10:00"))
+                                                        (cons "review" (agent-workspace-test-pulse--time "2026-12-18 16:00")))))
+               history)
       (let* ((figures (agent-workspace--pulse-figures
                        project (list :closed closed :known t :data data :agents (list ada ken rex rob tim)
                                      :hands hands :history history :now now)))
@@ -243,6 +258,100 @@ newest first."
                                 project (list :closed closed :data data :agents (list ada ken rex rob tim)
                                               :hands hands :history history :now now))
                                :bottleneck))))))
+
+(ert-deftest agent-workspace-pulse/when-a-ready-issue-became-ready ()
+  "A ready issue waits from when it became ready for its role, the latest
+of: filed, its last blocker closed, a blocks dependency dropped while its
+blocker was open, reopened, set back to open (released by its agent),
+its role's label added (handed on to it).  A note, a claim, another
+role's label, a related dependency dropped: none of them.  Its history
+unread: filed, or its last blocker closed."
+  (let* ((time #'agent-workspace-test-pulse--time)
+         (event #'agent-workspace-test-pulse--happened)
+         (label #'agent-workspace-test-pulse--event)
+         (closes (make-hash-table :test #'equal))
+         (issue (list :id "b-1" :created (agent-workspace-test-pulse--iso "2026-12-18 09:00")))
+         ;; EVENTS oldest first; bd lists the newest first.
+         (since (lambda (issue events)
+                  (agent-workspace--pulse-ready-since
+                   issue '("build") closes (and events (agent-workspace--pulse-readiness (reverse events)))))))
+    (puthash "x-1" (funcall time "2026-12-18 11:00") closes)
+    (puthash "x-2" (funcall time "2026-12-18 10:00") closes)
+    (should (= (funcall since issue nil) (funcall time "2026-12-18 09:00")))
+    ;; Blocked by x-2 till 10:00, by x-1 till 11:00; x-9 closed before the
+    ;; pulse's days.
+    (should (= (funcall since (append issue '(:blocks ("x-2" "x-1" "x-9"))) nil)
+               (funcall time "2026-12-18 11:00")))
+    (let ((events (list (funcall event "2026-12-18 09:00" "created")
+                        (funcall label "2026-12-18 09:00" "Added label: build")
+                        (funcall event "2026-12-18 12:00" "updated" "{\"notes\":\"a note\"}"))))
+      ;; A note: not ready again.
+      (should (= (funcall since issue events) (funcall time "2026-12-18 09:00")))
+      ;; Claimed at 13:00, released at 14:00.
+      (setq events (append events (list (funcall event "2026-12-18 13:00" "claimed"
+                                                 "{\"assignee\":\"ada\",\"status\":\"in_progress\"}")
+                                        (funcall event "2026-12-18 14:00" "status_changed"
+                                                 "{\"assignee\":\"\",\"status\":\"open\"}"))))
+      (should (= (funcall since issue events) (funcall time "2026-12-18 14:00")))
+      ;; Closed, reopened at 15:00.
+      (setq events (append events (list (funcall event "2026-12-18 14:30" "closed" "Done")
+                                        (funcall event "2026-12-18 15:00" "reopened"))))
+      (should (= (funcall since issue events) (funcall time "2026-12-18 15:00")))
+      ;; Another role's label: not handed on to the builders.
+      (setq events (append events (list (funcall label "2026-12-18 16:00" "Added label: review"))))
+      (should (= (funcall since issue events) (funcall time "2026-12-18 15:00")))
+      ;; Their label again, at 17:00: handed back to them.
+      (setq events (append events (list (funcall label "2026-12-18 17:00" "Added label: build"))))
+      (should (= (funcall since issue events) (funcall time "2026-12-18 17:00")))
+      ;; Its status set to blocked, then open again at 18:00.
+      (setq events (append events (list (funcall event "2026-12-18 17:30" "status_changed" "{\"status\":\"blocked\"}")
+                                        (funcall event "2026-12-18 18:00" "status_changed" "{\"status\":\"open\"}"))))
+      (should (= (funcall since issue events) (funcall time "2026-12-18 18:00"))))
+    ;; Dependencies dropped: on x-3 (open) at 12:00, ready then; on x-2,
+    ;; closed at 10:00, at 12:30, and a related one at 13:00: nothing.
+    (let ((events (list (funcall event "2026-12-18 09:00" "created")
+                        (funcall event "2026-12-18 09:00" "dependency_added" "Added dependency: b-1 blocks x-3")
+                        (funcall event "2026-12-18 09:00" "dependency_added" "Added dependency: b-1 blocks x-2")
+                        (funcall event "2026-12-18 09:00" "dependency_added" "Added dependency: b-1 related x-4")
+                        (funcall event "2026-12-18 12:00" "dependency_removed" "Removed dependency on x-3")
+                        (funcall event "2026-12-18 12:30" "dependency_removed" "Removed dependency on x-2")
+                        (funcall event "2026-12-18 13:00" "dependency_removed" "Removed dependency on x-4"))))
+      (should (equal (plist-get (agent-workspace--pulse-readiness (reverse events)) :unblocked)
+                     (list (cons "x-3" (funcall time "2026-12-18 12:00"))
+                           (cons "x-2" (funcall time "2026-12-18 12:30")))))
+      (should (= (funcall since issue events) (funcall time "2026-12-18 12:00"))))))
+
+(ert-deftest agent-workspace-pulse/its-oldest-wait-since-ready ()
+  "A role's oldest wait, on its bar and in the flow by role, from when its
+ready issues became ready: one filed at 19:49 but blocked by one closed at
+22:16 has waited 2m by 22:18, not 2h 29m; one filed at 20:48, a note on it
+at 22:00, 1h 30m: the oldest."
+  (with-temp-buffer
+    (let* ((project (agent-workspace-test-pulse--project "since-ready"))
+           (now (agent-workspace-test-pulse--time "2026-12-18 22:18"))
+           (closed (list (agent-workspace-test-pulse--closed "g-4" '("build") "2026-12-18 19:49"
+                                                             "2026-12-18 21:30" "2026-12-18 22:16")))
+           (data (list :ready (list (list :id "g-5" :role "builder" :labels '("build") :blocks '("g-4")
+                                          :created (agent-workspace-test-pulse--iso "2026-12-18 19:49"))
+                                    (list :id "m-8" :role "builder" :labels '("build")
+                                          :created (agent-workspace-test-pulse--iso "2026-12-18 20:48")))
+                       :updated (list (cons "g-5" (agent-workspace-test-pulse--iso "2026-12-18 19:51"))
+                                      (cons "m-8" (agent-workspace-test-pulse--iso "2026-12-18 22:00")))))
+           (figures (agent-workspace--pulse-figures
+                     project (list :closed closed :known t :data data
+                                   :agents (list (agent-workspace-test-pulse--agent "linus" "builder" 'working))
+                                   :hands (make-hash-table :test #'eq :weakness 'key)
+                                   :history (make-hash-table :test #'equal) :now now)))
+           (row (plist-get figures :bottleneck)))
+      (should (equal (plist-get row :role) "builder"))
+      (should (= (plist-get row :oldest) (* 90 60.0)))
+      (should (string-search "builders: 2 waiting, oldest 1h"
+                             (substring-no-properties (agent-workspace--pulse-line figures 160))))
+      (should (equal (substring-no-properties
+                      (car (last (car (plist-get (agent-workspace-test-pulse--child
+                                                  (agent-workspace--pulse-flow-box figures) "flow")
+                                                 :rows)))))
+                     "1h 30m")))))
 
 ;; ====== ITS LINE ======
 
@@ -615,8 +724,54 @@ work sent back among them; its line with them."
                                        (substring-no-properties (agent-workspace--pulse-line-of project 120)))))
               ;; Its history kept with when it last changed: read again once
               ;; that's another.
-              (should (equal (car (gethash "demo-1" (buffer-local-value 'agent-workspace--pulse-history pane)))
+              (should (equal (plist-get (gethash "demo-1" (buffer-local-value 'agent-workspace--pulse-history pane))
+                                        :updated)
                              (funcall at 1.5))))))))))
+
+(ert-deftest agent-workspace-pulse/its-bar-reads-the-ready-issues-histories ()
+  "Its pane folded, its app shown: the histories of the ready issues of a
+role read (bd history, the stand-in's), for when each became ready, and
+not the others' (sent back: once its pane opens).  One released by its
+agent an hour ago, a note on it since, has waited an hour."
+  (agent-workspace-test-with-stand-in-bd
+    (agent-workspace-test-pulse "bar-reads"
+      (agent-workspace-test-pulse--crew '("ada" "builder"))
+      (let* ((now (float-time))
+             (at (lambda (hours) (format-time-string "%Y-%m-%dT%H:%M:%SZ" (- now (* hours 3600)) t)))
+             (event (lambda (hours type value) (list :event_type type :new_value value :created_at (funcall at hours)))))
+        (agent-workspace-test-stand-in-bd-init)
+        (write-region
+         (json-serialize
+          (list :next 100
+                :issues (vector (list :id "demo-1" :title "Lex it" :status "open" :issue_type "task" :labels ["build"]
+                                      :created_at (funcall at 3) :updated_at (funcall at 0.2)
+                                      :events (vector (funcall event 3 "created" "")
+                                                      (list :event_type "label_added" :comment "Added label: build"
+                                                            :created_at (funcall at 3))
+                                                      (funcall event 2 "claimed"
+                                                               "{\"assignee\":\"ada\",\"status\":\"in_progress\"}")
+                                                      (funcall event 1 "status_changed"
+                                                               "{\"assignee\":\"\",\"status\":\"open\"}")
+                                                      (funcall event 0.2 "updated" "{\"notes\":\"a note\"}")))
+                                (list :id "demo-2" :title "Parse it" :status "closed" :issue_type "task" :labels ["review"]
+                                      :created_at (funcall at 2) :started_at (funcall at 1.5) :closed_at (funcall at 1)
+                                      :updated_at (funcall at 1)))))
+         nil ".beads/stand-in.json" nil 'silent)
+        (cl-letf (((symbol-function 'agent-workspace--issues-refresh) agent-workspace-test-pulse--refresh))
+          (agent-workspace-open t)
+          (agent-workspace--issues-refresh project)
+          (let ((pane (agent-workspace--pulse-buffer project)))
+            (should (agent-workspace-test-wait-for
+                     (lambda ()
+                       (and (buffer-local-value 'agent-workspace--pulse-closed-day pane)
+                            (gethash "demo-1" (buffer-local-value 'agent-workspace--pulse-history pane))
+                            (not (agent-workspace--pulse-reading-p pane))))))
+            (should-not (agent-workspace--pulse-shown project))
+            (should-not (gethash "demo-2" (buffer-local-value 'agent-workspace--pulse-history pane)))
+            ;; An hour since it was released, not 12 minutes since its note.
+            (let ((row (seq-find (lambda (row) (equal (plist-get row :role) "builder"))
+                                 (plist-get (agent-workspace--pulse-figures-of project t) :roles))))
+              (should (< (abs (- (plist-get row :oldest) 3600)) 60)))))))))
 
 (provide 'agent-workspace-pulse-tests)
 

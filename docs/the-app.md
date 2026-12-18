@@ -232,9 +232,13 @@ in its colour, a role as its icon and name in its colour, what's secondary muted
 - Its figures come from `bd` alone, in the background, never holding Emacs: the issue list's fetch (as the app opens,
   `gr`, after an agent's `bd` command, when `.beads` changes), and with it the issues closed over the last 14 days
   (`bd list --brief`), fetched again when one more closes or the day changes. The agents' states come from the crew.
-- A ready issue has waited since it last changed: filed, handed on, given back.
-- "Sent back" reads each issue's history (`bd history`) only while the pane is shown, three at a time, and an issue's
-  again only once it changed. While it reads, its title says how far it is.
+- A ready issue has waited since it became ready for its role, the latest of: filed, its last blocker closed (or its
+  dependency on it removed), reopened or set back to open (released by its agent), handed on to the role (its label
+  added). A note, a comment or another edit doesn't start its wait again. Until its history is read, it counts from
+  when it was filed or its last blocker closed.
+- It reads issues' histories (`bd history`) three at a time, and an issue's again only once it changed: the ready
+  issues' while the app is shown, for when each became ready; the others', for "Sent back", only while the pane is
+  shown. While it reads, "Sent back"'s title says how far it is.
 - Its hours, hands and cost come from the crew's log, which `bd` doesn't know (below).
 - It's drawn again as the agents' states change and as the issues are fetched, and only what changed. Its glyphs are
   evened as Agent UI's canvas evens them, so a table's columns line up in the GUI too.

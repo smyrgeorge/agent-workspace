@@ -432,8 +432,8 @@ most for them all (`agent-workspace--roles-checked')."
                               (plist-put (plist-put issue :epic epic)
                                          :lead (agent-workspace--issue-lead issue epic fetched))))))
       (list :issues (mapcar #'agent-workspace--issue (append (plist-get answers :all) (plist-get answers :done)))
-            ;; When each open one last changed: how long a ready one has
-            ;; waited (pulse.el). Out of the issues' plists, which the list
+            ;; When each open one last changed: its history read again
+            ;; (pulse.el). Out of the issues' plists, which the list
             ;; compares to draw again (a note changes it).
             :updated (mapcar (lambda (alist) (cons (alist-get 'id alist)
                                                    (or (alist-get 'updated_at alist) (alist-get 'created_at alist))))
