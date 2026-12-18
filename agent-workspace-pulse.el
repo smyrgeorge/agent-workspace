@@ -33,8 +33,8 @@
 ;; raised, what the agents cost today (if it fits); on its right, in the
 ;; warning colour, the worst stall (stalls.el: the agent whose work has
 ;; moved least for longest), then the worst bottleneck (the role whose
-;; ready issues wait longest while none of its agents is free), both if
-;; they fit, else the stall alone: it needs you sooner.
+;; ready issues wait longest while none of its agents is free, and when
+;; they clear), both if they fit, else the stall alone: it needs you sooner.
 ;; RET, TAB or a click opens its pane in place, as an agent's, the bars
 ;; above it; s from anywhere in the app.  It isn't an agent: the keys that
 ;; act on one say so on it (app.el's `agent-workspace--current'); j and k
@@ -45,7 +45,8 @@
 ;; their median and p90), the agents stalled (each its issue, what it's on,
 ;; for how long), the flow by role (its agents busy of all, its
 ;; issues ready, in progress and closed today, its median, its oldest
-;; waiting since it became ready; a row for you: the hands raised, the
+;; waiting since it became ready, when its issues clear at its pace, with
+;; one more agent too; a row for you: the hands raised, the
 ;; longest waiting), the agents (one a row, those that need you first:
 ;; its role, its state in words, its issue, how long it has been in its
 ;; state by the crew's log, the issues it closed and what it cost today,
@@ -134,6 +135,10 @@ or Customize while an app runs, it's laid out again at once."
 
 (defconst agent-workspace--pulse-at-once 3
   "The bd history commands the pulse runs at once.")
+
+(defconst agent-workspace--pulse-paced 3
+  "The issues a role claimed and closed over the week, at least, for its pace.
+Fewer: the pulse doesn't say when its queue clears.")
 
 (defconst agent-workspace--pulse-help
   "The crew's pulse: RET, TAB or a click opens it (s, anywhere in the app)"
@@ -563,6 +568,29 @@ Under a minute \"<1m\".  COARSE: its first unit alone, \"1h\", \"2d\"."
                                issues)))
     (cons (agent-workspace--pulse-percentile times 0.5) (agent-workspace--pulse-percentile times 0.9))))
 
+(defun agent-workspace--pulse-clears (issues agents pace)
+  "When ISSUES clear with AGENTS on them, each issue taking PACE: seconds.
+An agent takes one at a time, so they clear in ISSUES / AGENTS rounds
+\(rounded up) of PACE (a role's median claimed → closed, seconds).
+4 issues, 18 minutes each: 1 agent, 72 minutes; 2, 36; 3, 36 still."
+  (* (ceiling issues agents) pace))
+
+(defun agent-workspace--pulse-estimate (seconds)
+  "SECONDS as the pulse forecasts a time: \"~1h 10m\", \"~35m\".
+To the nearest 5 minutes, 5 at least: 72 minutes, \"~1h 10m\"."
+  (concat "~" (agent-workspace--pulse-duration (* 300 (max 1 (round seconds 300))))))
+
+(defun agent-workspace--pulse-clears-text (row)
+  "When ROW's (a role's of the flow) issues clear, in words, or nil.
+\"~1h 10m\"; with one more agent too, \"~1h 10m, ~35m with 2\"; none of
+its agents running, with one alone, \"~1h 10m with 1\"."
+  (when-let* ((parts (delq nil (list (when-let* ((seconds (plist-get row :clears)))
+                                       (agent-workspace--pulse-estimate seconds))
+                                     (when-let* ((more (plist-get row :clears-with)))
+                                       (format "%s with %d" (agent-workspace--pulse-estimate (cdr more))
+                                               (car more)))))))
+    (string-join parts ", ")))
+
 (defun agent-workspace--pulse-closed-all (closed data)
   "The closed issues the pulse counts: CLOSED (its own, over its days)
 and DATA's done today (the issue list's: closed since CLOSED was
@@ -589,7 +617,12 @@ WEEK (its first day); :oldest the seconds its oldest ready issue has
 waited by NOW, since it became ready for the role
 \(`agent-workspace--pulse-ready-since', from HISTORY, the histories
 read); :waiting, non-nil if its ready ones wait with none of its agents
-free.  A role with none of these left out."
+free; :clears, the seconds its ready and in-progress issues take to clear
+with its agents running (not asleep, not gone home) at its pace, its
+median, nil without `agent-workspace--pulse-paced' issues claimed and
+closed over the week (`agent-workspace--pulse-clears'); :clears-with,
+\(N . SECONDS) with one more, N agents, if its ready ones wait and it
+runs fewer than its max.  A role with none of these left out."
   (let (;; Each issue's role worked out once, not once a role.
         (roles (make-hash-table :test #'eq))
         (closes (make-hash-table :test #'equal)))
@@ -601,6 +634,7 @@ free.  A role with none of these left out."
      (pcase-lambda (`(,role . ,spec))
        (let* ((mine (seq-filter (lambda (agent) (equal (agent-workspace-agent-role agent) role)) agents))
               (states (mapcar #'agent-workspace-agent-state mine))
+              (running (seq-count (lambda (state) (not (memq state '(asleep home)))) states))
               (of-role (lambda (issue) (equal (gethash issue roles) role)))
               (ready (seq-filter (lambda (issue) (equal (plist-get issue :role) role)) (plist-get data :ready)))
               (working (seq-count of-role (plist-get data :doing)))
@@ -613,16 +647,23 @@ free.  A role with none of these left out."
                                                      (and history
                                                           (plist-get (gethash (plist-get issue :id) history) :ready)))))
                                    (max 0 (- now since))))
-                               ready)))
+                               ready))
+              ;; Its pace: those claimed and closed over the week.
+              (paced (seq-filter (lambda (issue) (and (funcall of-role issue) (plist-get issue :started)
+                                                      (>= (plist-get issue :closed) week)))
+                                 closed))
+              (median (car (agent-workspace--pulse-spread paced :started)))
+              (pace (and (>= (length paced) agent-workspace--pulse-paced) median))
+              (left (+ (length ready) working)))
          (when (or mine ready (> working 0) (> done 0))
            (list :role role :spec spec :members mine :agents (length mine)
                  :busy (seq-count (lambda (state) (memq state agent-workspace--pulse-busy)) states)
                  :ready (length ready) :working working :done done
-                 :median (car (agent-workspace--pulse-spread
-                               (seq-filter (lambda (issue) (and (funcall of-role issue)
-                                                                (>= (plist-get issue :closed) week)))
-                                           closed)
-                               :started))
+                 :median median
+                 :clears (and pace (> left 0) (> running 0) (agent-workspace--pulse-clears left running pace))
+                 :clears-with (and pace ready
+                                   (< running (or (plist-get spec :max) most-positive-fixnum))
+                                   (cons (1+ running) (agent-workspace--pulse-clears left (1+ running) pace)))
                  :oldest (and waits (apply #'max waits))
                  :waiting (and ready mine
                                (not (seq-some (lambda (state) (memq state agent-workspace--pulse-free)) states))
@@ -842,14 +883,25 @@ Each its glyph and count, none of them left out; nil if none."
 
 (defun agent-workspace--pulse-bottleneck (row)
   "ROW's (a role's of the flow) bottleneck in words.
-\"⚠ reviewers: 5 waiting, oldest 2h\", in the warning colour."
-  (propertize (concat (string-trim-right (agent-workspace-glyph 'bottleneck 'warning))
-                      (format " %s: %d waiting, oldest %s"
-                              (agent-workspace--pulse-plural (plist-get row :role)) (plist-get row :ready)
-                              (agent-workspace--pulse-duration (or (plist-get row :oldest) 0) t)))
-              'face 'warning
-              'help-echo (format "The worst bottleneck: the %s's ready issues wait the longest, none of its agents free"
-                                 (plist-get row :role))))
+\"⚠ reviewers: 5 waiting, oldest 2h, clears in ~1h 10m\", in the warning
+colour; when its issues clear said if its pace is known (see
+`agent-workspace--pulse-roles'), with one more agent on hover."
+  (let ((role (plist-get row :role))
+        (clears (plist-get row :clears))
+        (more (plist-get row :clears-with)))
+    (propertize (concat (string-trim-right (agent-workspace-glyph 'bottleneck 'warning))
+                        (format " %s: %d waiting, oldest %s"
+                                (agent-workspace--pulse-plural role) (plist-get row :ready)
+                                (agent-workspace--pulse-duration (or (plist-get row :oldest) 0) t))
+                        (if clears (concat ", clears in " (agent-workspace--pulse-estimate clears)) ""))
+                'face 'warning
+                'help-echo (concat (format "The worst bottleneck: the %s's ready issues wait the longest, none of its agents free"
+                                           role)
+                                   (if more
+                                       (format "; with %d %s, they'd clear in %s"
+                                               (car more) (if (= (car more) 1) role (agent-workspace--pulse-plural role))
+                                               (agent-workspace--pulse-estimate (cdr more)))
+                                     "")))))
 
 (defconst agent-workspace--pulse-stall-on 40
   "The columns its bar gives what a stalled agent is on, at most.")
@@ -1080,8 +1132,9 @@ saying so."
   "The flow by role, from FIGURES: a box, its table.
 A role a row: its icon and name in its colour (⚠ the bottleneck's), its
 agents' avatars and how many are busy, its issues ready, in progress and
-done today, its median, its oldest waiting; then your row: the hands
-raised now, the longest waiting."
+done today, its median, its oldest waiting, when its issues clear (with
+one more agent too, `agent-workspace--pulse-clears-text'); then your
+row: the hands raised now, the longest waiting."
   (let* ((rows (plist-get figures :roles))
          (specs (plist-get figures :specs))
          (bottleneck (plist-get figures :bottleneck))
@@ -1090,8 +1143,8 @@ raised now, the longest waiting."
     (agent-workspace--pulse-box
      "flow-box" (format "Flow by role · %d %s" (length rows) (if (= (length rows) 1) "role" "roles"))
      (list :type "table" :id "flow"
-           :columns '("Role" "Agents" "Ready" "Working" "Done today" "Median" "Oldest waiting")
-           :align '("left" "left" "right" "right" "right" "right" "right")
+           :columns '("Role" "Agents" "Ready" "Working" "Done today" "Median" "Oldest waiting" "Clears in")
+           :align '("left" "left" "right" "right" "right" "right" "right" "right")
            :rows (append
                   (mapcar (lambda (row)
                             (list (agent-workspace--pulse-role-label
@@ -1111,7 +1164,8 @@ raised now, the longest waiting."
                                   (if (plist-get row :oldest)
                                       (propertize (agent-workspace--pulse-duration (plist-get row :oldest))
                                                   'face (if (eq row bottleneck) 'warning 'default))
-                                    dash)))
+                                    dash)
+                                  (or (agent-workspace--pulse-clears-text row) dash)))
                           rows)
                   (list (list (propertize "you" 'face 'bold) ""
                               (pcase (plist-get you :hands)
@@ -1121,7 +1175,8 @@ raised now, the longest waiting."
                               "" "" ""
                               (if (plist-get you :longest)
                                   (propertize (agent-workspace--pulse-duration (plist-get you :longest)) 'face 'warning)
-                                dash))))))))
+                                dash)
+                              "")))))))
 
 (defun agent-workspace--pulse-state-label (agent)
   "AGENT's state as the pulse's agents table says it: its glyph, its words.

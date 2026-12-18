@@ -351,10 +351,95 @@ at 22:00, 1h 30m: the oldest."
       (should (string-search "builders: 2 waiting, oldest 1h"
                              (substring-no-properties (agent-workspace--pulse-line figures 160))))
       (should (equal (substring-no-properties
-                      (car (last (car (plist-get (agent-workspace-test-pulse--child
-                                                  (agent-workspace--pulse-flow-box figures) "flow")
-                                                 :rows)))))
+                      (nth 6 (car (plist-get (agent-workspace-test-pulse--child
+                                              (agent-workspace--pulse-flow-box figures) "flow")
+                                             :rows))))
                      "1h 30m")))))
+
+(ert-deftest agent-workspace-pulse/when-a-role-s-issues-clear ()
+  "When a role's ready and in-progress issues clear at its pace (its median
+claimed → closed over the week), its agents running each on one at a
+time: 4 issues, 1 builder, 18m each, ~1h 10m, ~35m with 2 (under its
+max, its issues waiting).  At its max, no more; none running, with one
+alone; fewer than 3 claimed and closed over the week, \"–\".  The
+bottleneck's text on the bar says it."
+  (should (= (agent-workspace--pulse-clears 4 1 1080) 4320))
+  (should (= (agent-workspace--pulse-clears 3 2 1080) 2160))
+  (should (equal (mapcar #'agent-workspace--pulse-estimate '(4320 2160 60 5400 90000))
+                 '("~1h 10m" "~35m" "~5m" "~1h 30m" "~1d 1h")))
+  (with-temp-buffer
+    (let* ((project (agent-workspace-test-pulse--project "clears"))
+           (now (agent-workspace-test-pulse--time "2026-12-18 18:00"))
+           (closed (list
+                    ;; The builders: 18m, 18m, 30m, 10m: 18m; one never claimed.
+                    (agent-workspace-test-pulse--closed "b-1" '("build") "2026-12-18 08:00" "2026-12-18 09:00" "2026-12-18 09:18")
+                    (agent-workspace-test-pulse--closed "b-2" '("build") "2026-12-17 08:00" "2026-12-17 10:00" "2026-12-17 10:18")
+                    (agent-workspace-test-pulse--closed "b-3" '("build") "2026-12-16 08:00" "2026-12-16 11:00" "2026-12-16 11:30")
+                    (agent-workspace-test-pulse--closed "b-4" '("build") "2026-12-15 08:00" "2026-12-15 12:00" "2026-12-15 12:10")
+                    (agent-workspace-test-pulse--closed "b-5" '("build") "2026-12-15 08:00" nil "2026-12-15 13:00")
+                    ;; Before the week: not its pace.
+                    (agent-workspace-test-pulse--closed "b-6" '("build") "2026-12-08 08:00" "2026-12-08 09:00" "2026-12-08 19:00")
+                    ;; The testers: 20m each.
+                    (agent-workspace-test-pulse--closed "t-1" '("test") "2026-12-18 08:00" "2026-12-18 09:00" "2026-12-18 09:20")
+                    (agent-workspace-test-pulse--closed "t-2" '("test") "2026-12-17 08:00" "2026-12-17 09:00" "2026-12-17 09:20")
+                    (agent-workspace-test-pulse--closed "t-3" '("test") "2026-12-16 08:00" "2026-12-16 09:00" "2026-12-16 09:20")
+                    ;; The investigators: 45m each.
+                    (agent-workspace-test-pulse--closed "i-1" '("investigation") "2026-12-18 08:00" "2026-12-18 09:00" "2026-12-18 09:45")
+                    (agent-workspace-test-pulse--closed "i-2" '("investigation") "2026-12-17 08:00" "2026-12-17 09:00" "2026-12-17 09:45")
+                    (agent-workspace-test-pulse--closed "i-3" '("investigation") "2026-12-16 08:00" "2026-12-16 09:00" "2026-12-16 09:45")
+                    ;; The reviewers: two alone, too few.
+                    (agent-workspace-test-pulse--closed "r-1" '("review") "2026-12-18 08:00" "2026-12-18 09:00" "2026-12-18 09:20")
+                    (agent-workspace-test-pulse--closed "r-2" '("review") "2026-12-17 08:00" "2026-12-17 09:00" "2026-12-17 09:20")))
+           (ready (lambda (id role label)
+                    (list :id id :role role :labels (list label)
+                          :created (agent-workspace-test-pulse--iso "2026-12-18 17:00"))))
+           (data (list :ready (list (plist-put (funcall ready "b-7" "builder" "build") :created
+                                               (agent-workspace-test-pulse--iso "2026-12-18 16:00"))
+                                    (funcall ready "b-8" "builder" "build") (funcall ready "b-9" "builder" "build")
+                                    (funcall ready "t-4" "tester" "test")
+                                    (funcall ready "i-4" "investigator" "investigation")
+                                    (funcall ready "i-5" "investigator" "investigation")
+                                    (funcall ready "r-3" "reviewer" "review"))
+                       :doing (list (list :id "b-10" :labels '("build"))
+                                    (list :id "t-5" :labels '("test")) (list :id "t-6" :labels '("test")))))
+           ;; One builder running, one asleep; two testers, the starter's max.
+           (agents (list (agent-workspace-test-pulse--agent "linus" "builder" 'working)
+                         (agent-workspace-test-pulse--agent "sam" "builder" 'asleep)
+                         (agent-workspace-test-pulse--agent "tess" "tester" 'working)
+                         (agent-workspace-test-pulse--agent "tom" "tester" 'working)
+                         (agent-workspace-test-pulse--agent "rex" "reviewer" 'working)))
+           (figures (agent-workspace--pulse-figures
+                     project (list :closed closed :known t :data data :agents agents
+                                   :hands (make-hash-table :test #'eq :weakness 'key)
+                                   :history (make-hash-table :test #'equal) :now now)))
+           (row (lambda (role) (seq-find (lambda (row) (equal (plist-get row :role) role))
+                                         (plist-get figures :roles))))
+           (flow (plist-get (agent-workspace-test-pulse--child (agent-workspace--pulse-flow-box figures) "flow") :rows))
+           (clears-in (lambda (role)
+                        (substring-no-properties
+                         (nth 7 (seq-find (lambda (cells) (string-search role (substring-no-properties (car cells))))
+                                          flow))))))
+      ;; The builders: 3 ready and 1 in progress, linus alone running.
+      (should (= (plist-get (funcall row "builder") :clears) (* 72 60.0)))
+      (should (equal (plist-get (funcall row "builder") :clears-with) (cons 2 (* 36 60.0))))
+      (should (equal (funcall clears-in "builder") "~1h 10m, ~35m with 2"))
+      ;; The testers at their max (2): 3 issues, 2 rounds of 20m.
+      (should (equal (funcall clears-in "tester") "~40m"))
+      ;; The investigators: none running, with one.
+      (should-not (plist-get (funcall row "investigator") :clears))
+      (should (equal (funcall clears-in "investigator") "~1h 30m with 1"))
+      ;; The reviewers: too few closed to know their pace.
+      (should (= (plist-get (funcall row "reviewer") :median) (* 20 60.0)))
+      (should (equal (funcall clears-in "reviewer") "–"))
+      ;; The bottleneck: the builders, none of them free, b-7 waiting longest.
+      (should (eq (plist-get figures :bottleneck) (funcall row "builder")))
+      (let ((line (agent-workspace--pulse-line figures 200)))
+        (should (string-search "builders: 3 waiting, oldest 2h, clears in ~1h 10m"
+                               (substring-no-properties line)))
+        (should (string-search "with 2 builders, they'd clear in ~35m"
+                               (get-text-property (string-search "builders" line) 'help-echo line))))
+      ;; Your row: nothing to clear.
+      (should (equal (substring-no-properties (nth 7 (car (last flow)))) "")))))
 
 ;; ====== ITS LINE ======
 

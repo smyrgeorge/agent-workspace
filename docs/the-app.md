@@ -193,8 +193,8 @@ The pulse is the crew's metrics, for a crew too big for its bars and the minimap
 where its work waits. It's a bar on the stage after every agent's, and it opens like an agent's pane.
 
 ```text
-▸ ▌∿ pulse · ✓32 today · ⏱15m · ▶14 ☾6 !3 · $41.20              ⚠ reviewers: 5 waiting, oldest 2h
-▸ ▌∿ pulse · ✓32 today · ⏱15m · ▶14 ☾6 !3       ⧗ linus: stalled 22m, tests/run.sh all  ⚠ reviewers: 5 waiting, oldest 2h
+▸ ▌∿ pulse · ✓32 today · ⏱15m · ▶14 ☾6 !3 · $41.20         ⚠ reviewers: 5 waiting, oldest 2h, clears in ~1h 40m
+▸ ▌∿ pulse · ✓32 today · ⏱15m · ▶14 ☾6 !3   ⧗ linus: stalled 22m, tests/run.sh all  ⚠ reviewers: 5 waiting, oldest 2h
 ```
 
 - Folded, it shows the issues closed today, the median time from claimed to closed over the last 7 days, the agents
@@ -203,9 +203,10 @@ where its work waits. It's a bar on the stage after every agent's, and it opens 
   and size of an agent's (`▌∿` in a terminal), in the text's colour rather than an agent's: its name starts in the
   agents' names' column.
 - On its right, in the warning colour, after a warning sign (`⚠` in a terminal), the worst bottleneck: the role whose
-  ready issues have waited longest while none of its agents is free (at the desk, done or napping). A role with no
-  agent in the crew isn't one: the issue list already says nobody takes its issues. Nothing shows when no role's
-  issues wait.
+  ready issues have waited longest while none of its agents is free (at the desk, done or napping), and when its issues
+  clear at its pace (below, [When a role's issues clear](#when-a-roles-issues-clear)), if it's known; hover it for when
+  they'd clear with one more agent. A role with no agent in the crew isn't one: the issue list already says nobody
+  takes its issues. Nothing shows when no role's issues wait.
 - Before it, the worst stall (`⧗` in a terminal): the agent whose work has gone longest without moving, for how long,
   and what it's on (below, [Stalls](#stalls)). It needs you sooner than the bottleneck: when both don't fit, the stall
   shows alone.
@@ -226,7 +227,7 @@ in its colour, a role as its icon and name in its colour, what's secondary muted
 |---|---|
 | The tiles | The issues closed today (and over 7 days), claimed → closed and filed → closed (median and p90, over 7 days), the hands waiting on you (the longest), what the turns cost today (their tokens) |
 | Stalled | The agents whose work has stalled, the longest first: each its avatar and name, its issue, for how long, what it's on (a command run long: how long it usually takes); none, a line saying so |
-| Flow by role | Each role, its agents' avatars and how many are busy, its issues ready, in progress and closed today, its median claimed → closed, its oldest ready issue's wait; `⚠` marks the bottleneck. Your row: the hands raised now, and how long the oldest has waited |
+| Flow by role | Each role, its agents' avatars and how many are busy, its issues ready, in progress and closed today, its median claimed → closed, its oldest ready issue's wait, when its issues clear (`~1h 10m, ~35m with 2`: with one more agent too; below); `⚠` marks the bottleneck. Your row: the hands raised now, and how long the oldest has waited |
 | Agents | Each agent, a row: its avatar and name, its role, its state in words (`working on proj-a1b`, `waiting on 1 command`), the issue it holds (its title on hover), how long it has been in its state, the issues it closed today (their ids on hover), what it cost today (its tokens on hover), whether it loops. Those that need you first (a hand raised, stuck), then those working or waiting on their background work, then the rest, each in the stage's order |
 | Waiting on you | The hands raised today and over 7 days, how long they waited for your answer (median and p90, over 7 days); the hands raised now, each its agent, what it asks and how long it has waited |
 | Who did what, hour by hour | The last 24 hours, an agent a row (its avatar and name): each hour what it spent the most of on, working (in the background too), waiting on you (a hand raised), idle (at the desk, done, napping, stuck) or closed (the crew closed, Emacs not running, the agent asleep or gone home), each its colour, drawn as blocks |
@@ -254,6 +255,24 @@ in its colour, a role as its icon and name in its colour, what's secondary muted
   columns line up in the GUI too.
 - `gr` in its pane reads it all again.
 - `agent-workspace-pulse` nil: no pulse.
+
+### When a role's issues clear
+
+The flow by role's "Clears in" says when each role's ready and in-progress issues are done at its pace, so you can tell
+whether one more agent of a role would help:
+
+- **Its pace:** its median time from claimed to closed over the last 7 days (its "Median").
+- **The estimate:** its agents running (not asleep, not gone home) each take one issue at a time, so its issues clear in
+  as many rounds of its pace as they need, rounded up: 4 issues, 1 builder and a median of 18 minutes, `~1h 10m`; 3
+  issues and 2 builders, two rounds, `~35m`. It's rounded to 5 minutes, `~` before it: an estimate.
+- **With one more agent:** when the role runs fewer agents than its `max:` (or has none) and has ready issues waiting,
+  the estimate with one more follows: `~1h 10m, ~35m with 2`. None of its agents running, that one alone: `~1h 30m
+  with 1`.
+- **Not enough history:** fewer than 3 of its issues claimed and closed over the last 7 days, or nothing left to clear:
+  `–`.
+- The bottleneck on the pulse's bar says its role's: `⚠ builders: 4 waiting, oldest 1h, clears in ~1h 10m`.
+- A pane too narrow for the table leaves the column out, as Agent UI does any column that doesn't fit, and says so
+  under it.
 
 ### Stalls
 
