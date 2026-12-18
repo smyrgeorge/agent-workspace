@@ -52,6 +52,7 @@
 (require 'agent-workspace-branches)
 (require 'agent-workspace-reader)
 (require 'agent-workspace-minimap)
+(require 'agent-workspace-pulse)
 (require 'agent-workspace-sidebar)
 
 (defconst agent-workspace-app-keys
@@ -69,7 +70,7 @@
     ("m" . agent-workspace-minimap-toggle) ("R" . agent-workspace-room-toggle)
     ("P" . agent-workspace-inbox-pause)
     ("T" . agent-workspace-talk-cycle) ("E" . agent-workspace-inbox-view)
-    ("b" . agent-workspace-branches))
+    ("b" . agent-workspace-branches) ("s" . agent-workspace-pulse-open))
   "The keys every buffer of the app has: ((KEY . COMMAND)...), `kbd' syntax.")
 
 ;; Everywhere in the app, an agent's session (insert state too) and its
@@ -123,6 +124,10 @@ an agent's session too (M-], M-[, M-\\=`)."
      ("<down>" . agent-workspace-next) ("<up>" . agent-workspace-previous)
      ("RET" . agent-workspace-go) ("<return>" . agent-workspace-go)
      ("TAB" . agent-workspace-toggle) ("<tab>" . agent-workspace-toggle))
+    ;; The crew's pulse, its pane open on the stage: TAB folds it.
+    (agent-workspace-pulse-mode-map
+     app ("TAB" . agent-workspace-toggle) ("<tab>" . agent-workspace-toggle)
+     ("gr" . agent-workspace-pulse-refresh))
     ;; The stage's hint (no agents yet; every pane folded): j/k, nowhere to
     ;; go, nothing said.
     (agent-workspace-hint-mode-map
@@ -154,7 +159,7 @@ an agent's session too (M-], M-[, M-\\=`)."
      ("x" . agent-workspace-room-stop)
      ("a" . agent-workspace-room-compose) ("#" . agent-workspace-room-compose)
      ("1" . agent-workspace-view-stage) ("2" . agent-workspace-view-room)
-     ("R" . agent-workspace-room-toggle)
+     ("R" . agent-workspace-room-toggle) ("s" . agent-workspace-pulse-open)
      ("gr" . agent-workspace-layout) ("q" . agent-workspace-leave)
      ("Q" . agent-workspace-quit) ("?" . agent-workspace-help))
     ;; The crew under treemacs: RET on a lane, the app with its agent selected.

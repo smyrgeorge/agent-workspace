@@ -103,6 +103,10 @@
 ;; share's own tests set it.
 (setq agent-workspace-issues-share nil)
 
+;; No pulse on the stage: the layouts' tests expect the agents' bars alone.
+;; The pulse's own tests set it.
+(setq agent-workspace-pulse nil)
+
 ;; The stand-in agent, as agent-shell's mock agent kind runs it.
 (defconst agent-workspace-test-stand-in (expand-file-name "stand-in.el" agent-workspace-test-dir)
   "The stand-in agent.")

@@ -90,7 +90,10 @@
     (stuck        "nf-md-alert_outline"             "⚠")
     (home         "nf-md-home_outline"              "×")
     (canvas       "nf-md-view_dashboard_outline"    "◫")
-    (branch       "nf-md-source_branch"             "⑂"))
+    (branch       "nf-md-source_branch"             "⑂")
+    (sum          "nf-md-sigma"                     "∑")
+    (timer        "nf-md-timer_outline"             "⏱")
+    (bottleneck   "nf-md-triangle"                  "▲"))
   "Each glyph: a nerd icon (GUI) and its terminal glyph.
 A role's comes from its file (icon: NERD GLYPH).")
 

@@ -251,7 +251,7 @@ These hooks are yours: the agent workspace's own handlers aren't on them, and ru
 | `agent-workspace-closing-functions` | With a project as its crew closes, before any agent stops. |
 | `agent-workspace-open-functions` | With a project as its app opens anew, until one returns non-nil. |
 | `agent-workspace-layout-functions` | With a project when its app's layout changes: an agent selected, a pane opened or folded. |
-| `agent-workspace-issues-fetched-functions` | With a project and its issues as just fetched: a plist, `:doing`, `:ready`, `:blocked`, `:done` (issue plists, for the list), `:issues` (every one as `bd` has it), `:actor` (the agent whose `bd` command led to the fetch), `:started`, `:error`. |
+| `agent-workspace-issues-fetched-functions` | With a project and its issues as just fetched: a plist, `:doing`, `:ready`, `:blocked`, `:done` (issue plists, for the list), `:issues` (every one as `bd` has it), `:updated` (when each open one last changed, `((ID . TIME)...)`), `:actor` (the agent whose `bd` command led to the fetch), `:started`, `:error`. |
 | `agent-workspace-event-given-functions` | With an agent and the event being given to it, just before its prompt is sent (or queued after its turn). |
 | `agent-workspace-context-functions` | With the agent whose session starts: a paragraph more it's told, or nil. |
 | `agent-workspace-event-text-functions` | With an event, until one returns its text as its agent is told it. |

@@ -391,7 +391,8 @@ there; what's off left out (doom-pbk.110, doom-pbk.206)."
         (should (equal (car (cdr (assoc "The agent" groups)))
                        '((("i" . agent-workspace-interrupt-here)) "interrupt")))
         (should (equal (line (cdr (assoc "Hands" groups))) "a next hand · A answer it"))
-        (should (string-prefix-p "c new agent or crew · b branches to merge · 1/2 the stage / the room · R the room under the stage"
+        (should (string-prefix-p (concat "c new agent or crew · b branches to merge · s the crew's pulse · "
+                                         "1/2 the stage / the room · R the room under the stage")
                                  (line (cdr (assoc "The app" groups)))))
         ;; ? itself: the menu it opens.
         (should-not (string-search "?" (line (mapcan (lambda (group) (copy-sequence (cdr group))) groups)))))
@@ -408,6 +409,10 @@ there; what's off left out (doom-pbk.110, doom-pbk.206)."
         (should (string-match-p "gr lay the app out again" app)))
       ;; The bars: TAB.
       (should (string-match-p "TAB open / fold" (car (help agent-workspace-bar-mode-map))))
+      ;; The pulse's pane: TAB folds it, gr reads it again.
+      (let ((here (car (help agent-workspace-pulse-mode-map))))
+        (should (string-match-p "TAB open / fold" here))
+        (should (string-match-p "gr read it again" here)))
       ;; The issues: gr refreshes there.
       (pcase-let ((`(,here ,app) (help agent-workspace-issues-mode-map)))
         (should (string-match-p "RET/l/o the issue, in the stage's place" here))

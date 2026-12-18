@@ -62,6 +62,7 @@
   (require 'agent-workspace-panels)
   (require 'agent-workspace-activity)
   (require 'agent-workspace-minimap)
+  (require 'agent-workspace-pulse)
   (require 'agent-workspace-sidebar)
   (require 'agent-workspace-loops)
   (require 'agent-workspace-saved)

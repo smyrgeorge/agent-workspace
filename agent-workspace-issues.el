@@ -80,9 +80,10 @@
 
 Called with a project and its issues as just fetched (a plist: :doing
 :ready :blocked :done, issue plists, for the list; :issues, every one as bd
-has it, the open ones and those done today; :actor, the agent whose bd
-command led to the fetch, its name; :started, when the fetch began, a
-`float-time'; :error).")
+has it, the open ones and those done today; :updated, when each open one
+last changed, ((ID . TIME)...), TIME as bd writes it; :actor, the agent
+whose bd command led to the fetch, its name; :started, when the fetch
+began, a `float-time'; :error).")
 
 (defvar-local agent-workspace--issues-project nil "In the issue list: its project.")
 (defvar-local agent-workspace--issues-data nil
@@ -431,6 +432,12 @@ most for them all (`agent-workspace--roles-checked')."
                               (plist-put (plist-put issue :epic epic)
                                          :lead (agent-workspace--issue-lead issue epic fetched))))))
       (list :issues (mapcar #'agent-workspace--issue (append (plist-get answers :all) (plist-get answers :done)))
+            ;; When each open one last changed: how long a ready one has
+            ;; waited (pulse.el). Out of the issues' plists, which the list
+            ;; compares to draw again (a note changes it).
+            :updated (mapcar (lambda (alist) (cons (alist-get 'id alist)
+                                                   (or (alist-get 'updated_at alist) (alist-get 'created_at alist))))
+                             (plist-get answers :all))
             :doing (mapcar epic-and-lead (seq-filter (lambda (issue) (eq (plist-get issue :status) 'in_progress)) all))
             :ready (funcall by-priority
                             (mapcar (lambda (issue)

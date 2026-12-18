@@ -161,7 +161,7 @@ called first where `agent-workspace-moving-functions' runs.")
     agent-workspace--crew-state-h agent-workspace--loop-state-h
     agent-workspace--panels-state-h agent-workspace--offer-state-h
     agent-workspace--branches-turn-end-h agent-workspace--inbox-state-h
-    agent-workspace--room-state-h)
+    agent-workspace--room-state-h agent-workspace--pulse-state-h)
   "Its parts' own handlers:
 called first where `agent-workspace-state-change-functions' runs.")
 
@@ -193,7 +193,8 @@ called first where `agent-workspace-offer-skip-functions' runs.")
 
 (defconst agent-workspace--issues-fetched-handlers
   '(agent-workspace--issues-mine-h agent-workspace--offer-fetched-h
-    agent-workspace--room-issues-h agent-workspace--reader-fetched-h)
+    agent-workspace--room-issues-h agent-workspace--reader-fetched-h
+    agent-workspace--pulse-fetched-h)
   "Its parts' own handlers:
 called first where `agent-workspace-issues-fetched-functions' runs.")
 

@@ -71,6 +71,9 @@
 (declare-function agent-ui-session-canvases "agent-ui-agent")
 (declare-function evil-normalize-keymaps "ext:evil-core")
 (declare-function agent-workspace-agent-panels "agent-workspace-panels")
+(declare-function agent-workspace--pulse-line-of "agent-workspace-pulse")
+(declare-function agent-workspace--pulse-show "agent-workspace-pulse")
+(defvar agent-workspace--pulse-help)
 (defvar agent-ui-focus-questions)
 
 ;; ====== VARIABLES ======
@@ -123,15 +126,15 @@ Set in agent-workspace-keys.el.")
           (agent-workspace--app-buffer-add (agent-workspace-agent-project agent) (current-buffer))
           (current-buffer)))))
 
-(defun agent-workspace--clickable (line map &optional header)
+(defun agent-workspace--clickable (line map &optional header help)
   "LINE with MAP on it (a click selects its agent), hovered as `hl-line'.
 
 LINE with MAP on it (a click selects its agent), hovered as `hl-line',
-saying so where its text says nothing else on hover (its context's usage,
-its panels); its buttons (a raised hand's) keep their own.  HEADER: LINE
-is a header line's (MAP its local-map too, as a header line's clicks
-need); a buffer's (a bar's), MAP over the buffer's own keys, never in
-their place."
+saying so (or HELP) where its text says nothing else on hover (its
+context's usage, its panels); its buttons (a raised hand's) keep their
+own.  HEADER: LINE is a header line's (MAP its local-map too, as a header
+line's clicks need); a buffer's (a bar's), MAP over the buffer's own
+keys, never in their place."
   (let ((line (copy-sequence line))
         (pos 0))
     (while (< pos (length line))
@@ -144,21 +147,27 @@ their place."
             (while (< at next)
               (let ((end (or (next-single-property-change at 'help-echo line next) next)))
                 (unless (get-text-property at 'help-echo line)
-                  (put-text-property at end 'help-echo "Select this agent: its pane opens (mouse-3: its actions)"
+                  (put-text-property at end 'help-echo
+                                     (or help "Select this agent: its pane opens (mouse-3: its actions)")
                                      line))
                 (setq at end)))))
         (setq pos next)))
     line))
 
 (defun agent-workspace--bar-draw (window)
-  "WINDOW's bar drawn again, as wide as WINDOW."
+  "WINDOW's bar drawn again, as wide as WINDOW: its agent's, or the pulse's."
   (with-current-buffer (window-buffer window)
     (agent-workspace--in-drawing-frame
-      (when-let* ((agent agent-workspace--bar-of))
+      (when-let* ((line (cond (agent-workspace--bar-of
+                               (agent-workspace--clickable
+                                (agent-workspace-line agent-workspace--bar-of (window-body-width window) nil t)
+                                agent-workspace-line-map))
+                              (agent-workspace--pulse-of
+                               (agent-workspace--clickable
+                                (agent-workspace--pulse-line-of agent-workspace--pulse-of
+                                                                (window-body-width window) nil t)
+                                agent-workspace-line-map nil agent-workspace--pulse-help)))))
         (let* ((inhibit-read-only t)
-               (line (agent-workspace--clickable
-                      (agent-workspace-line agent (window-body-width window) nil t)
-                      agent-workspace-line-map))
                (tint (plist-get (seq-find (lambda (f) (and (consp f) (plist-get f :background)))
                                           (let ((f (get-text-property 0 'face line)))
                                             (if (and (consp f) (keywordp (car f))) (list f) f)))
@@ -341,14 +350,25 @@ the window had (a window's wins over its buffer's)."
   (set-window-margins window 0 0)
   (agent-workspace--bar-draw window))
 
+(defun agent-workspace--stack-entries (agents rows)
+  "What the stage stacks in ROWS rows: AGENTS, then :pulse if it's on.
+The pulse always in view: AGENTS more than fit with it, those past the
+rows left out (a crew of 30 in 25 rows: its first 24, then the pulse).
+Its project's pulse off (`agent-workspace--pulse-on-p'): AGENTS."
+  (if (and agents (agent-workspace--pulse-on-p (agent-workspace-agent-project (car agents))))
+      (append (seq-take agents (max 0 (1- rows))) (list :pulse))
+    agents))
+
 (defun agent-workspace--stack (area agents open)
   "AGENTS' panes stacked in window AREA, all folded but OPEN's.
 
 AGENTS' panes stacked in window AREA, all folded but OPEN's (its side
-area in it, or full size): their windows."
+area in it, or full size): their windows.  The pulse's last, if it's
+on (`agent-workspace--stack-entries'): OPEN :pulse, its pane."
   (let* ((window-min-height 1)
          (window-resize-pixelwise t)       ; else a split's pixels round to lines
-         (sizes (agent-workspace--sizes agents open (window-total-height area)))
+         (entries (agent-workspace--stack-entries agents (window-total-height area)))
+         (sizes (agent-workspace--sizes entries open (window-total-height area)))
          (any-open (cl-some (lambda (entry) (> (cdr entry) agent-workspace--folded-rows)) sizes))
          ;; A row: a line and the divider below it (if any: a pixel or so).
          (line (+ (frame-char-height (window-frame area)) (window-bottom-divider-width area)))
@@ -377,6 +397,9 @@ area in it, or full size): their windows."
                          (dolist (parameter '(header-line-format mode-line-format tab-line-format))
                            (set-window-parameter w parameter 'none))
                          (set-window-parameter w 'agent-workspace-side nil))
+                        ((eq agent :pulse)
+                         (agent-workspace--pulse-show w (agent-workspace-agent-project (car agents))
+                                                      (> rows agent-workspace--folded-rows)))
                         ((<= rows agent-workspace--folded-rows)
                          (agent-workspace--show-bar w agent))
                         (t
@@ -384,7 +407,7 @@ area in it, or full size): their windows."
                          ;; Its Agent UI below its session, after the panes
                          ;; are split (its views aren't the stage's to size).
                          (push (cons w agent) open-panes)))
-                  (set-window-parameter w 'agent-workspace-pane (and (not (eq agent :hint)) agent))
+                  (set-window-parameter w 'agent-workspace-pane (and (agent-workspace-agent-p agent) agent))
                   (push w windows)
                   (if next (setq w next) (cl-return))))
     (pcase-dolist (`(,window . ,agent) open-panes)

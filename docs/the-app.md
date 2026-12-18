@@ -128,7 +128,7 @@ then is read anew.
 ## The stage
 
 The stage is beside the issues, above the room. Every agent has a pane there, in role order. The selected agent's pane
-is open, and the others are folded to a bar.
+is open, and the others are folded to a bar. After them comes [the crew's pulse](#the-pulse), a bar of its own.
 
 - An open pane shows the agent's session. Below it is its
   [Agent UI](https://github.com/smyrgeorge/agent-ui/blob/main/docs/canvas.md#in-the-sessions-pane), as in any
@@ -151,6 +151,48 @@ is open, and the others are folded to a bar.
 - In a window under 90 columns, a line keeps only the name, the state, the buttons, the context and the panels.
 - The stage arranges itself: drag a border, or resize the frame, and it's tiled again.
 
+## The pulse
+
+The pulse is the crew's metrics, for a crew too big for its bars and the minimap to tell how it does as a whole, and
+where its work waits. It's a bar on the stage after every agent's, and it opens like an agent's pane.
+
+```text
+▸ ∑ pulse · ✓32 today · ⏱15m · ▶14 ☾6 !3                        ▲ reviewers: 5 waiting, oldest 2h
+```
+
+- Folded, it shows the issues closed today, the median time from claimed to closed over the last 7 days, and the
+  agents working, napping and with a hand raised (a state none is in is left out). `∑` and no avatar: it isn't an
+  agent.
+- On its right, in the warning colour, the worst bottleneck: the role whose ready issues have waited longest while none
+  of its agents is free (at the desk, done or napping). A role with no agent in the crew isn't one: the issue list
+  already says nobody takes its issues. Nothing shows when no role's issues wait.
+- It's always the last bar, and always in view: when the agents' bars are more than fit, it keeps the stage's last
+  row, and the agents past the rows left are left out.
+- `RET`, `TAB` or a click on its bar opens its pane in place, the bars above it, its line as the pane's header line.
+  `s` opens it from anywhere in the app. `TAB` in it folds it again; selecting an agent folds it too.
+- `j` and `k` on the bars reach it: after the last agent, before the first. `M-]` and `M-[` skip it.
+- It isn't an agent: on its bar or in its pane, the keys that act on one (`i`, `K`, `r`, `Z`, `X`, `e`, `d`, `M`, `I`,
+  `L`, `#`, `v`, `V`) say so, and do nothing. `a` and `A` go to the next raised hand.
+
+Its pane, drawn with Agent UI's components:
+
+| Part | What it shows |
+|---|---|
+| The figures | The issues closed today and over 7 days, the busiest day, claimed → closed and filed → closed (median and p90, over 7 days) |
+| Flow by role | Each role's agents (busy of all), its issues ready, in progress and closed today, its median claimed → closed, its oldest ready issue's wait; `▲` marks the bottleneck. Your row: the hands raised now, and how long the oldest has waited |
+| Closed a day | The issues closed each day, the last 14, as bars |
+| Sent back | The issues returned over the last 7 days to a role that had them before (a reviewer's back to its builder), from their labels' changes in `bd`'s history: when, the issue, from which role to which |
+
+- Its figures come from `bd` alone, in the background, never holding Emacs: the issue list's fetch (as the app opens,
+  `gr`, after an agent's `bd` command, when `.beads` changes), and with it the issues closed over the last 14 days
+  (`bd list --brief`), fetched again when one more closes or the day changes. The agents' states come from the crew.
+- A ready issue has waited since it last changed: filed, handed on, given back.
+- "Sent back" reads each issue's history (`bd history`) only while the pane is shown, three at a time, and an issue's
+  again only once it changed. While it reads, its title says how far it is.
+- It's drawn again as the agents' states change and as the issues are fetched, and only what changed.
+- `gr` in its pane reads it all again.
+- `agent-workspace-pulse` nil: no pulse.
+
 ## Keys
 
 The app's keys are plain Emacs bindings in its buffers' maps (`agent-workspace-keymaps`). Every view has the app's
@@ -169,8 +211,9 @@ agent's canvas have keys of their own only.
 | `TAB` | the issues | Fold the section, or open it (on its heading); on an issue, fold its section |
 | `t` | the issues | Give the issue to an agent, on a [branch of its own](agents.md#its-branches): now if it's free, after its turn if it's working |
 | `gr` | the issues | Read the issues again |
-| `j` / `k` | a bar | The next / previous agent, the cursor in its pane |
+| `j` / `k` | a bar | The next / previous agent, the cursor in its pane; after the last, [the pulse](#the-pulse) |
 | `RET` / `TAB` | a bar | Its pane / open or fold it |
+| `TAB` / `gr` | the pulse | Fold it / read it again |
 | `j` / `k` | the minimap | The next / previous lane |
 | `RET` / `o` / `d` | the minimap | Its agent's pane / the file it's in, or was last in / its branch's changes |
 | `c` | anywhere | A new agent, or the agents a [crew](roles.md#crews) lacks; on a ready issue, an agent for it |
@@ -181,6 +224,7 @@ agent's canvas have keys of their own only.
 | `e` | anywhere | Change its name, colour, role, permission mode or model |
 | `d` / `M` | anywhere | Its [branch](agents.md#its-branches)'s changes / merge its branch |
 | `b` | anywhere | The [branches waiting to be merged](#the-branches-to-merge), in the stage's place (`q` back) |
+| `s` | anywhere | [The crew's pulse](#the-pulse): its pane open on the stage, the cursor in it |
 | `v` | anywhere | Its Agent UI, the cursor in its first view; there, the next view |
 | `V` | anywhere | Its Agent UI full size, the session keeping its last lines; again: back |
 | `I` | anywhere | Its issue |
@@ -200,8 +244,9 @@ agent's canvas have keys of their own only.
 | `q` / `Q` | anywhere | Leave / close |
 | `?` | anywhere | [A menu of the keys of where you are](#the-keys-menu), a key in it running its command |
 
-"Anywhere" is the issues, the issue read in the stage's place, the bars, the minimap and the branches' view. The agent
-a key acts on is the one you're on: the issue's, the bar's, the lane's, the branch's, else the selected one.
+"Anywhere" is the issues, the issue read in the stage's place, the bars, the pulse, the minimap and the branches' view.
+The agent a key acts on is the one you're on: the issue's, the bar's, the lane's, the branch's, else the selected one.
+On the pulse, a key that acts on an agent says it isn't one. The room's feed has `s` too.
 
 "Everywhere" is every window of the app, in its frame: anywhere's, the room and its compose line, the events, an
 agent's session (no prefix, in insert state too) and its canvas and panels. Elsewhere, a popup in the app's frame
@@ -218,10 +263,10 @@ app's frame, its full width, in columns.
 
 | Column | Its keys |
 |---|---|
-| Here | The view's own: `j` / `k`, `RET`, `TAB`, `t`, `gr` in the issues; `n` / `p`, `l` / `r`, `RET`, `TAB`, `c`, `t`, `#`, `e`, `d`, `gr`, `q` in the issue; `j` / `k`, `RET`, `o`, `d` in the minimap |
+| Here | The view's own: `j` / `k`, `RET`, `TAB`, `t`, `gr` in the issues; `n` / `p`, `l` / `r`, `RET`, `TAB`, `c`, `t`, `#`, `e`, `d`, `gr`, `q` in the issue; `j` / `k`, `RET`, `o`, `d` in the minimap; `TAB`, `gr` in the pulse |
 | The agent | `i`, `r`, `Z`, `K`, `X`, `e`, `d`, `M`, `I`, `L`, `v`, `V`, `#` |
 | Hands | `a`, `A` |
-| The app | `c`, `b`, `1` / `2`, `R`, `m`, `M-]` / `M-[`, `` M-` ``, `f`, `P`, `E`, `T`, `gr`, `gR`, `q`, `Q` |
+| The app | `c`, `b`, `s`, `1` / `2`, `R`, `m`, `M-]` / `M-[`, `` M-` ``, `f`, `P`, `E`, `T`, `gr`, `gR`, `q`, `Q` |
 
 A key in it does what it does there, on the issue or agent you're on. `q`, `?` or `C-g` close it; `q` again then does
 what `q` does there (leave the app, the stage again in the branches and the issue). Its keys are read from the view's

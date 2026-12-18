@@ -97,6 +97,10 @@
 (declare-function agent-workspace--reader-place "agent-workspace-reader")
 (declare-function agent-workspace--reader-holder-update "agent-workspace-reader")
 (declare-function agent-workspace--branches-agent-at "agent-workspace-branches")
+(declare-function agent-workspace--pulse-open "agent-workspace-pulse")
+(declare-function agent-workspace--pulse-redraw "agent-workspace-pulse")
+(declare-function agent-workspace--pulse-toggle "agent-workspace-pulse")
+(defvar agent-workspace-pulse)
 (defvar persp-mode)
 (defvar *persp-hash*)
 (defvar +workspaces-main)
@@ -188,6 +192,14 @@ issue list reads one in the stage's place (`agent-workspace-issue-open').")
 (defvar agent-workspace--closing nil
   "Non-nil while an app closes (its workspace killed by it).")
 
+(defvar agent-workspace--pulse-opened (make-hash-table :test #'eq :weakness 'key)
+  "The apps whose pulse's pane is open on the stage (pulse.el): an app to t.
+Its agents' panes all folded then.  Kept out of the app's struct: an app
+made before a reload has its slots as they were.")
+
+(defvar-local agent-workspace--pulse-of nil
+  "In the pulse's bar and its pane (pulse.el): its project's root.")
+
 ;; ====== ITS STATE ======
 
 (defun agent-workspace-frame-p (&optional frame)
@@ -257,6 +269,23 @@ the stage's order, which never changes."
   (let ((frame (agent-workspace--app-frame app)))
     (and (frame-live-p frame)
          (equal (frame-parameter frame 'agent-workspace) (agent-workspace--app-project app)))))
+
+(defun agent-workspace--pulse-on-p (project)
+  "Non-nil if PROJECT's app has a pulse on its stage:
+`agent-workspace-pulse' on, and agents on the stage (its last bar)."
+  (and (bound-and-true-p agent-workspace-pulse)
+       (agent-workspace-agents project)
+       (fboundp 'agent-workspace--pulse-open)))
+
+(defun agent-workspace--pulse-open-p (app)
+  "Non-nil if APP's pulse's pane is the one open on its stage."
+  (and (gethash app agent-workspace--pulse-opened)
+       (agent-workspace--pulse-on-p (agent-workspace--app-project app))))
+
+(defun agent-workspace--stage-open (app)
+  "What's open on APP's stage: an agent's pane, :pulse (its pulse's), or nil."
+  (or (agent-workspace--app-open app)
+      (and (agent-workspace--pulse-open-p app) :pulse)))
 
 (defun agent-workspace--own-window-p (window app)
   "Non-nil if WINDOW is one of APP's own:
@@ -636,6 +665,9 @@ files, its agents' order, checked once a second at most
     (list (frame-width) (frame-height) (agent-workspace--app-view app)
           (agent-workspace--ordered (agent-workspace--app-project app))
           open
+          ;; Its pulse: on, its pane open.
+          (and (agent-workspace--pulse-on-p (agent-workspace--app-project app))
+               (if (agent-workspace--pulse-open-p app) 'open 'folded))
           (mapcar (lambda (agent) (buffer-live-p (agent-workspace-agent-buffer agent)))
                   (agent-workspace-agents (agent-workspace--app-project app)))
           ;; Its open pane's Agent UI: its views, full size.
@@ -654,13 +686,18 @@ above the echo area."
 (defun agent-workspace--settle (app agents)
   "APP's selection among AGENTS:
 the selected agent gone (or none yet), the first selected, its pane
-open; an open pane whose agent went, none.  Full size only while its
-pane is the open one, with something to show."
+open (unless the pulse's is); an open pane whose agent went, none; an
+agent's pane open, the pulse's folded.  Full size only while its pane
+is the open one, with something to show."
   (unless (memq (agent-workspace--app-selected app) agents)
     (setf (agent-workspace--app-selected app) (car agents)
-          (agent-workspace--app-open app) (car agents)))
+          ;; The pulse's pane open: it stays.
+          (agent-workspace--app-open app) (unless (agent-workspace--pulse-open-p app) (car agents))))
   (unless (memq (agent-workspace--app-open app) agents)
     (setf (agent-workspace--app-open app) nil))
+  ;; An agent's pane open: the pulse's folded.
+  (when (agent-workspace--app-open app)
+    (remhash app agent-workspace--pulse-opened))
   (let ((full (agent-workspace--app-full app)))
     (unless (and full (eq full (agent-workspace--app-open app)) (agent-workspace-agent-tabs full))
       (setf (agent-workspace--app-full app) nil))))
@@ -751,7 +788,7 @@ shown)."
             (agent-workspace--reader-place app base)
             nil)
            (agents
-            (agent-workspace--stack base agents (agent-workspace--app-open app)))
+            (agent-workspace--stack base agents (agent-workspace--stage-open app)))
            (t (set-window-buffer base (agent-workspace--hint-buffer project))
               (dolist (parameter '(header-line-format mode-line-format tab-line-format))
                 (set-window-parameter base parameter 'none))
@@ -801,7 +838,7 @@ laid out as it comes back."
         (if (not agents)
             (agent-workspace-layout app)
           (setf (agent-workspace--app-windows app)
-                (agent-workspace--stack first agents (agent-workspace--app-open app)))
+                (agent-workspace--stack first agents (agent-workspace--stage-open app)))
           (setf (agent-workspace--app-plan app) (agent-workspace--plan app)
                 (agent-workspace--app-sizes app) (agent-workspace--sizes-now (selected-frame))
                 (agent-workspace--app-others app) (agent-workspace--others app))
@@ -830,6 +867,9 @@ files checked once a second at most (`agent-workspace--roles-checked')."
         (when agent-workspace--bar-of
           (agent-workspace--bar-draw window))
         (force-mode-line-update)))
+    ;; Its pulse: its bar, its pane (pulse.el).
+    (when (fboundp 'agent-workspace--pulse-redraw)
+      (agent-workspace--pulse-redraw app))
     (agent-workspace--issues-redraw (agent-workspace--app-project app))
     (agent-workspace--tally-said app)))
 
@@ -1191,6 +1231,7 @@ The agent selected before it, another, APP's last: M-\\=` goes back to it."
   (when-let* ((before (agent-workspace--app-selected app))
               ((not (eq before agent))))
     (setf (agent-workspace--app-last app) before))
+  (remhash app agent-workspace--pulse-opened)
   (setf (agent-workspace--app-selected app) agent
         (agent-workspace--app-open app) agent))
 
@@ -1236,8 +1277,11 @@ its crew's app opened, its pane open, the cursor in it."
 (defun agent-workspace--current ()
   "The agent the command is about:
 the bar's, the pane's, the issue's, the minimap's lane's or the branch's
-at point, the canvas's or panel's, else the selected one."
+at point, the canvas's or panel's, else the selected one.  On the
+pulse's bar or pane, a user error: it isn't an agent."
   (or (buffer-local-value 'agent-workspace--bar-of (current-buffer))
+      (and agent-workspace--pulse-of
+           (user-error "The pulse isn't an agent: that key acts on an agent's bar or pane"))
       (agent-workspace-buffer-agent)
       (get-text-property (point) 'agent-workspace-minimap-agent)
       (and (fboundp 'agent-workspace--issues-agent-at) (agent-workspace--issues-agent-at))
@@ -1248,21 +1292,35 @@ at point, the canvas's or panel's, else the selected one."
       (user-error "No agent here")))
 
 (defun agent-workspace--step (n)
-  "The agent N after the current one, in the stage's order (wrapping)."
-  (let* ((agent (agent-workspace--current))
-         (agents (agent-workspace--ordered (agent-workspace-agent-project agent)))
-         (i (or (cl-position agent agents) 0)))
-    (nth (mod (+ i n) (length agents)) agents)))
+  "The agent N after the current one, in the stage's order (wrapping).
+Its pulse, last, among them (:pulse), when it's on: from it, or to it."
+  (let* ((root agent-workspace--pulse-of)
+         (agent (unless root (agent-workspace--current)))
+         (project (or root (agent-workspace-agent-project agent)))
+         (agents (agent-workspace--ordered project))
+         (stops (if (agent-workspace--pulse-on-p project) (append agents (list :pulse)) agents))
+         (i (or (cl-position (or agent :pulse) stops) 0)))
+    (nth (mod (+ i n) (length stops)) stops)))
+
+(defun agent-workspace--select-stop (stop project)
+  "STOP on PROJECT's stage selected, the cursor in its pane:
+an agent, or :pulse (its pane opened)."
+  (if (eq stop :pulse)
+      (agent-workspace--pulse-open (agent-workspace--app project) t)
+    (agent-workspace-select stop t)))
 
 ;; ====== THE COMMANDS ======
 
 (defun agent-workspace-next (&optional n)
-  "The next agent (N: that many) selected, the cursor in its pane."
+  "The next agent (N: that many) selected, the cursor in its pane.
+The pulse after the last (j on the bars)."
   (interactive "p")
-  (agent-workspace-select (agent-workspace--step (or n 1)) t))
+  (let ((project (or agent-workspace--pulse-of (agent-workspace-agent-project (agent-workspace--current)))))
+    (agent-workspace--select-stop (agent-workspace--step (or n 1)) project)))
 
 (defun agent-workspace-previous (&optional n)
-  "The previous agent (N: that many back) selected, the cursor in its pane."
+  "The previous agent (N: that many back) selected, the cursor in its pane.
+The pulse before the first (k on the bars)."
   (interactive "p")
   (agent-workspace-next (- (or n 1))))
 
@@ -1297,15 +1355,23 @@ M-\\=` anywhere in the app, an agent's session too."
       (message "No agent selected before this one"))))
 
 (defun agent-workspace-go ()
-  "The agent here selected, the cursor in its pane."
+  "The agent here selected, the cursor in its pane (on the pulse, its pane)."
   (interactive)
-  (agent-workspace-select (agent-workspace--current) t))
+  (if agent-workspace--pulse-of
+      (agent-workspace--pulse-open (agent-workspace--app agent-workspace--pulse-of) t)
+    (agent-workspace-select (agent-workspace--current) t)))
 
 (defun agent-workspace-toggle ()
-  "Open the agent's pane (it's selected), or fold it (every pane folded)."
+  "Open the agent's pane (it's selected), or fold it (every pane folded).
+On the pulse, its pane."
   (interactive)
-  (let* ((agent (agent-workspace--current))
-         (app (agent-workspace--app (agent-workspace-agent-project agent))))
+  (if agent-workspace--pulse-of
+      (agent-workspace--pulse-toggle (agent-workspace--app agent-workspace--pulse-of))
+    (agent-workspace--toggle-agent (agent-workspace--current))))
+
+(defun agent-workspace--toggle-agent (agent)
+  "AGENT's pane opened (it's selected), or folded (every pane folded)."
+  (let ((app (agent-workspace--app (agent-workspace-agent-project agent))))
     (if (eq (agent-workspace--app-open app) agent)
         (progn (setf (agent-workspace--app-open app) nil)
                (agent-workspace--run-hook agent-workspace--layout-handlers 'agent-workspace-layout-functions (agent-workspace--app-project app))
@@ -1316,10 +1382,14 @@ M-\\=` anywhere in the app, an agent's session too."
 
 (defun agent-workspace-line-click (event)
   "A click (EVENT) on an agent's line (a bar, a header line):
-it's selected, the cursor in its pane."
+it's selected, the cursor in its pane.  On the pulse's, its pane."
   (interactive "e")
-  (when-let* ((agent (agent-workspace--window-agent (posn-window (event-start event)))))
-    (agent-workspace-select agent t)))
+  (let ((window (posn-window (event-start event))))
+    (if-let* (((window-live-p window))
+              (root (buffer-local-value 'agent-workspace--pulse-of (window-buffer window))))
+        (agent-workspace--pulse-open (agent-workspace--app root) t)
+      (when-let* ((agent (agent-workspace--window-agent window)))
+        (agent-workspace-select agent t)))))
 
 (defun agent-workspace-line-menu (event)
   "A right click (EVENT) on an agent's line: its actions, as a menu."
@@ -1590,6 +1660,7 @@ its agent selected, the cursor on what it asks."
      (agent-workspace-reader-review . "its branch's changes")
      (agent-workspace-reader-refresh . "refresh")
      (agent-workspace-reader-quit . "the stage again")
+     (agent-workspace-pulse-refresh . "read it again")
      ((agent-workspace-minimap-next agent-workspace-minimap-previous) . "next / previous agent")
      (agent-workspace-minimap-select . "select its agent")
      (agent-workspace-minimap-open . "the file it's in")
@@ -1631,6 +1702,7 @@ its agent selected, the cursor on what it asks."
     ("The app"
      (agent-workspace-new-here . "new agent or crew")
      (agent-workspace-branches . "branches to merge")
+     (agent-workspace-pulse-open . "the crew's pulse")
      ((agent-workspace-view-stage agent-workspace-view-room) . "the stage / the room")
      (agent-workspace-room-toggle . "the room under the stage")
      (agent-workspace-minimap-toggle . "minimap")

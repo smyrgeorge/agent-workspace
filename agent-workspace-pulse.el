@@ -1,0 +1,893 @@
+;;; agent-workspace-pulse.el --- The crew's pulse: how its work flows  -*- lexical-binding: t; -*-
+
+;; Copyright (C) 2026 Yorgos S.
+
+;; Author: Yorgos S.  <https://github.com/smyrgeorge>
+;; Assisted-by: Claude:claude-opus-5-5
+;; URL: https://github.com/smyrgeorge/agent-workspace
+
+;; This file is not part of GNU Emacs.
+
+;; This program is free software; you can redistribute it and/or modify
+;; it under the terms of the GNU General Public License as published by
+;; the Free Software Foundation, either version 3 of the License, or
+;; (at your option) any later version.
+
+;; This program is distributed in the hope that it will be useful,
+;; but WITHOUT ANY WARRANTY; without even the implied warranty of
+;; MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+;; GNU General Public License for more details.
+
+;; You should have received a copy of the GNU General Public License
+;; along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+;;; Commentary:
+
+;; The crew's pulse: how the crew does as a whole, and where its work
+;; waits, for a crew too big for its bars and the minimap to tell.
+;;
+;; A bar on the stage after every agent's, always in view: the stage's last
+;; row when the bars are more than fit (stage.el).  "∑ pulse", an icon and
+;; no avatar: folded, the issues closed today, the median time from claimed
+;; to closed (the last 7 days), the agents working, napping and with a hand
+;; raised; on its right, in the warning colour, the worst bottleneck: the
+;; role whose ready issues wait longest while none of its agents is free.
+;; RET, TAB or a click opens its pane in place, as an agent's, the bars
+;; above it; s from anywhere in the app.  It isn't an agent: the keys that
+;; act on one say so on it (app.el's `agent-workspace--current'); j and k
+;; on the bars reach it, M-] and M-[ skip it.
+;;
+;; Its pane, drawn with Agent UI's components: the figures (closed today
+;; and over 7 days, the busiest day, claimed → closed and filed → closed,
+;; their median and p90), the flow by role (its agents busy of all, its
+;; issues ready, in progress and closed today, its median, its oldest
+;; waiting; a row for you: the hands raised, the longest waiting), the
+;; issues closed a day over the last 14, and those sent back to a role that
+;; had them before (their labels going back, in bd's history) over the last
+;; 7.
+;;
+;; From bd alone, in the background, never holding Emacs: the issue list's
+;; fetch (issues.el, as it opens, gr, after an agent's bd command, when
+;; .beads changes) and with it the issues closed over 14 days (bd list,
+;; again when one more closed or the day changed); while its pane is shown,
+;; bd history of the issues changed in the last 7 days, each read again only
+;; once it changed.  The agents' states from the crew, a hand's time as it's
+;; raised.  `agent-workspace-pulse' nil: no pulse.
+
+;;; Code:
+
+(require 'cl-lib)
+(require 'seq)
+(require 'subr-x)
+(require 'agent-workspace)
+(require 'agent-workspace-core)
+(require 'agent-workspace-app)
+(require 'agent-workspace-look)
+(require 'agent-workspace-stage)
+(require 'agent-workspace-issues)
+(require 'agent-workspace-reader)
+
+;; Defined in its other parts, loaded with it (agent-workspace-parts.el).
+(declare-function agent-workspace-label-role "agent-workspace-handover")
+(declare-function agent-workspace-roles "agent-workspace-roles")
+(defvar agent-workspace--roles-checked)
+
+(declare-function agent-ui-render "agent-ui-core")
+(declare-function agent-ui-context "agent-ui-core")
+(declare-function agent-ui-window-columns "agent-ui-core")
+(declare-function agent-ui-even-glyphs "agent-ui-core")
+
+;; ====== VARIABLES ======
+
+(defcustom agent-workspace-pulse t
+  "Non-nil: a crew's app shows its pulse, a bar on the stage, last.
+
+Non-nil: a crew's app shows its pulse, a bar on the stage after every
+agent's (its last row when they're more than fit): the issues closed
+today, the median time from claimed to closed, the agents working,
+napping and with a hand raised, the worst bottleneck.  RET, TAB or s
+opens its pane: the crew's metrics.  nil: no pulse.  Set with `setopt'
+or Customize while an app runs, it's laid out again at once."
+  :type 'boolean
+  :initialize #'custom-initialize-default
+  :set (lambda (symbol value)
+         (set-default symbol value)
+         (when (fboundp 'agent-workspace--pulse-relayout-all)
+           (agent-workspace--pulse-relayout-all)))
+  :group 'agent-workspace)
+
+(defconst agent-workspace--pulse-days 14
+  "The days the pulse's chart shows, today the last: closed a day.")
+
+(defconst agent-workspace--pulse-week 7
+  "The days its figures, medians and issues sent back count, today the last.")
+
+(defconst agent-workspace--pulse-free '(desk done nap)
+  "An agent's states in which it's free to take an issue.")
+
+(defconst agent-workspace--pulse-busy '(working hand waiting stuck)
+  "An agent's states in which it's busy (its others: free, or not there).")
+
+(defconst agent-workspace--pulse-at-once 3
+  "The bd history commands the pulse runs at once.")
+
+(defconst agent-workspace--pulse-help
+  "The crew's pulse: RET, TAB or a click opens it (s, anywhere in the app)"
+  "What the pulse's line says on hover, where its parts say nothing else.")
+
+(defvar agent-workspace-pulse-mode-map (make-sparse-keymap)
+  "Keys in the pulse's pane (set in agent-workspace-keys.el).")
+
+(defvar agent-workspace--pulse-hands (make-hash-table :test #'eq :weakness 'key)
+  "When each agent's hand was raised: an agent to a `float-time'.")
+
+;; In the pulse's pane's buffer: its data, its bar's too.
+(defvar-local agent-workspace--pulse-closed nil
+  "In the pulse's pane: the issues closed over its days, as last fetched.
+Plists (`agent-workspace--pulse-closed-plist'); nil before they've come.")
+(defvar-local agent-workspace--pulse-closed-day nil
+  "In the pulse's pane: the day its closed issues were fetched, \"2026-12-18\".")
+(defvar-local agent-workspace--pulse-fetch nil
+  "In the pulse's pane: its bd list running, or nil.")
+(defvar-local agent-workspace--pulse-again nil
+  "In the pulse's pane: a fetch asked for while one ran: done once it's over.")
+(defvar-local agent-workspace--pulse-history nil
+  "In the pulse's pane: the issues' histories read, a table:
+an issue's id to (UPDATED . RETURNS), UPDATED when it last changed as bd
+writes it (read again once it's another), RETURNS its work sent back
+\(`agent-workspace--pulse-returns').")
+(defvar-local agent-workspace--pulse-queue nil
+  "In the pulse's pane: the histories to read, ((ID . UPDATED)...).")
+(defvar-local agent-workspace--pulse-reading nil
+  "In the pulse's pane: its bd history commands running.")
+(defvar-local agent-workspace--pulse-total 0
+  "In the pulse's pane: the histories this reading has to read, all told.")
+(defvar-local agent-workspace--pulse-kept nil
+  "In the pulse's pane: its figures as last worked out, its bar's too.
+See the function `agent-workspace--pulse-figures'.")
+(defvar-local agent-workspace--pulse-drawn nil
+  "In the pulse's pane: what it shows, (WIDTH GRAPHIC COMPONENTS):
+drawn again only when that changes.")
+(defvar-local agent-workspace--pulse-header nil
+  "In the pulse's pane: its header line as made, (WIDTH . TEXT).")
+(defvar-local agent-workspace--pulse-soon nil
+  "In the pulse's pane: its drawing to come (a timer), histories coming in.")
+
+;; ====== ITS BUFFERS ======
+
+(define-derived-mode agent-workspace-pulse-mode special-mode "Pulse"
+  "The crew's pulse: its metrics, in its pane on the stage."
+  ;; Drawn again and again: no undo kept of it.
+  (buffer-disable-undo)
+  (setq-local truncate-lines t
+              mode-line-format nil
+              tab-line-exclude t
+              cursor-in-non-selected-windows nil))
+
+(defun agent-workspace--pulse-find (project mode)
+  "PROJECT's pulse's buffer in MODE (its pane's or its bar's), if it's made."
+  (let ((root (agent-workspace--root project)))
+    (seq-find (lambda (buffer)
+                (and (equal (buffer-local-value 'agent-workspace--pulse-of buffer) root)
+                     (eq (buffer-local-value 'major-mode buffer) mode)))
+              (agent-workspace--app-buffers project))))
+
+(defun agent-workspace--pulse-buffer (project)
+  "PROJECT's pulse's pane (made the first time): its data too."
+  (or (agent-workspace--pulse-find project 'agent-workspace-pulse-mode)
+      (let ((root (agent-workspace--root project)))
+        (with-current-buffer (generate-new-buffer
+                              (format "*pulse · %s*" (file-name-nondirectory (directory-file-name root))))
+          (agent-workspace-pulse-mode)
+          (setq agent-workspace--pulse-of root
+                default-directory root
+                agent-workspace--pulse-history (make-hash-table :test #'equal))
+          (agent-workspace--app-buffer-add project (current-buffer))
+          (current-buffer)))))
+
+(defun agent-workspace--pulse-bar-buffer (project)
+  "PROJECT's pulse's bar (made the first time): a bar, its keys a bar's."
+  (or (agent-workspace--pulse-find project 'agent-workspace-bar-mode)
+      (let ((root (agent-workspace--root project)))
+        (with-current-buffer (generate-new-buffer
+                              (format " *bar · pulse · %s*" (file-name-nondirectory (directory-file-name root))))
+          (agent-workspace-bar-mode)
+          (setq agent-workspace--pulse-of root)
+          (agent-workspace--app-buffer-add project (current-buffer))
+          (current-buffer)))))
+
+(defun agent-workspace--pulse-shown (project)
+  "PROJECT's pulse's pane, if a window of its app shows it."
+  (when-let* ((app (agent-workspace--app project))
+              ((agent-workspace--shown-p app))
+              (buffer (agent-workspace--pulse-find project 'agent-workspace-pulse-mode))
+              ((get-buffer-window buffer (agent-workspace--app-frame app))))
+    buffer))
+
+;; ====== ITS DATA ======
+
+(defun agent-workspace--pulse-closed-plist (alist)
+  "BD's ALIST of a closed issue as the pulse keeps it: a plist.
+:id, :title, :labels, :assignee; :created, :started (claimed), :closed,
+`float-time's (nil when it has none); :updated, as bd writes it."
+  (list :id (alist-get 'id alist) :title (or (alist-get 'title alist) "")
+        :labels (alist-get 'labels alist) :assignee (alist-get 'assignee alist)
+        :created (agent-workspace--reader-time (alist-get 'created_at alist))
+        :started (agent-workspace--reader-time (alist-get 'started_at alist))
+        :closed (agent-workspace--reader-time (alist-get 'closed_at alist))
+        :updated (alist-get 'updated_at alist)))
+
+(defun agent-workspace--pulse-day (time)
+  "TIME's day (a `float-time', nil now), here: \"2026-12-18\"."
+  (format-time-string "%Y-%m-%d" time))
+
+(defun agent-workspace--pulse-days-to (now n)
+  "The N days to NOW's, oldest first: ((DAY . NOON)...).
+DAY as `agent-workspace--pulse-day' writes it, NOON its noon, a
+`float-time'.  3 days to the 18th: the 16th, the 17th, the 18th."
+  (let ((today (decode-time now)))
+    (cl-loop for back from (1- n) downto 0
+             collect (let ((noon (float-time (encode-time (list 0 0 12 (- (nth 3 today) back) (nth 4 today)
+                                                                (nth 5 today) nil -1 nil)))))
+                       (cons (agent-workspace--pulse-day noon) noon)))))
+
+(defun agent-workspace--pulse-fetch (buffer)
+  "The issues closed over the pulse's days fetched again, BUFFER its pane's:
+bd, in the background; then drawn.  Asked while a fetch runs, once it's
+done.  bd failing, what it had kept."
+  (with-current-buffer buffer
+    (if (process-live-p agent-workspace--pulse-fetch)
+        (setq agent-workspace--pulse-again t)
+      (let ((project agent-workspace--pulse-of)
+            (day (agent-workspace--pulse-day nil)))
+        (setq agent-workspace--pulse-again nil
+              agent-workspace--pulse-fetch
+              (agent-workspace--bd
+               project
+               ;; A day more than its days: bd's day may be another time zone's.
+               (list "list" "--json" "--brief" "--status" "closed" "--closed-after"
+                     (car (car (agent-workspace--pulse-days-to (float-time) (1+ agent-workspace--pulse-days))))
+                     "--limit" "0")
+               (lambda (json)
+                 (when (buffer-live-p buffer)
+                   (with-current-buffer buffer
+                     (setq agent-workspace--pulse-fetch nil)
+                     (unless (eq json 'error)
+                       (setq agent-workspace--pulse-closed (mapcar #'agent-workspace--pulse-closed-plist json)
+                             agent-workspace--pulse-closed-day day))
+                     (if agent-workspace--pulse-again
+                         (agent-workspace--pulse-fetch buffer)
+                       (agent-workspace--pulse-changed project)))))))))))
+
+(defun agent-workspace--pulse-stale-p (buffer data)
+  "Non-nil if BUFFER's closed issues (the pulse's pane's) need fetching again:
+none yet, fetched another day, or DATA (the issues just fetched) has one
+done today they lack."
+  (with-current-buffer buffer
+    (or (not (equal agent-workspace--pulse-closed-day (agent-workspace--pulse-day nil)))
+        (let ((ids (make-hash-table :test #'equal)))
+          (dolist (issue agent-workspace--pulse-closed)
+            (puthash (plist-get issue :id) t ids))
+          (seq-some (lambda (issue) (not (gethash (plist-get issue :id) ids))) (plist-get data :done))))))
+
+(defun agent-workspace--pulse-fetched-h (project data)
+  "PROJECT's issues just fetched (DATA): its pulse drawn again.
+Its issues closed over its days fetched again if one more closed (or the
+day changed).  In `agent-workspace-issues-fetched-functions'."
+  (when-let* (((not (plist-get data :error)))
+              ((agent-workspace--app project))
+              ((agent-workspace--pulse-on-p project)))
+    (let ((buffer (agent-workspace--pulse-buffer project)))
+      (when (agent-workspace--pulse-stale-p buffer data)
+        (agent-workspace--pulse-fetch buffer))
+      (agent-workspace--pulse-changed project))))
+
+(defun agent-workspace--pulse-state-h (agent old new)
+  "AGENT's state changed from OLD to NEW: when its hand was raised kept.
+In `agent-workspace-state-change-functions'."
+  (cond ((and (eq new 'hand) (not (eq old 'hand)))
+         (puthash agent (float-time) agent-workspace--pulse-hands))
+        ((eq old 'hand) (remhash agent agent-workspace--pulse-hands))))
+
+;; ====== SENT BACK ======
+
+(defun agent-workspace--pulse-returns (project events)
+  "The times an issue's work went back to a role that had it before.
+From EVENTS (bd history's, the issue's): ((TIME FROM TO)...), oldest
+first, TIME a `float-time', FROM the role it was with, TO the role whose
+label it was given again (a label of PROJECT's roles').  Labels build,
+then review, then build again: one, from reviewer to builder."
+  (let (roles returns)
+    (dolist (event (agent-workspace--reader-by-time events))
+      (when-let* ((comment (alist-get 'comment event))
+                  ((stringp comment))
+                  ((string-match "\\`Added label: \\(.+\\)\\'" comment))
+                  (role (agent-workspace-label-role project (match-string 1 comment)))
+                  ((not (equal role (car roles)))))
+        (when (member role roles)
+          (push (list (agent-workspace--reader-time (alist-get 'created_at event)) (car roles) role) returns))
+        (push role roles)))
+    (nreverse returns)))
+
+(defun agent-workspace--pulse-to-read (project closed data since)
+  "The issues whose history says what was sent back since SINCE, a `float-time'.
+\((ID . UPDATED)...): those of CLOSED (the pulse's) closed since, and the
+open ones of DATA (the issues as fetched) changed since, each with a
+label of one of PROJECT's roles."
+  (let ((open (seq-keep (lambda (issue)
+                          (when-let* (((not (eq (plist-get issue :status) 'closed)))
+                                      (updated (alist-get (plist-get issue :id) (plist-get data :updated)
+                                                          nil nil #'equal))
+                                      (time (agent-workspace--reader-time updated))
+                                      ((>= time since))
+                                      ((agent-workspace--issue-role project (plist-get issue :labels))))
+                            (cons (plist-get issue :id) updated)))
+                        (plist-get data :issues)))
+        (done (seq-keep (lambda (issue)
+                          (when (and (plist-get issue :closed) (>= (plist-get issue :closed) since)
+                                     (agent-workspace--issue-role project (plist-get issue :labels)))
+                            (cons (plist-get issue :id) (or (plist-get issue :updated) ""))))
+                        closed)))
+    (append done open)))
+
+(defun agent-workspace--pulse-read (buffer)
+  "The histories BUFFER's pulse (its pane's) lacks read: bd, in the background.
+Those of the issues changed over its week (function
+`agent-workspace--pulse-to-read')
+not read since they last changed; the others forgotten.  While its pane is
+shown."
+  (with-current-buffer buffer
+    (when-let* ((project agent-workspace--pulse-of)
+                (data (buffer-local-value 'agent-workspace--issues-data (agent-workspace--issues-buffer project)))
+                ((not (plist-get data :error))))
+      (let* ((since (cdr (car (agent-workspace--pulse-days-to (float-time) agent-workspace--pulse-week))))
+             ;; From the week's first day's start, not its noon.
+             (since (- since (* 12 3600)))
+             (issues (agent-workspace--pulse-to-read project agent-workspace--pulse-closed data since))
+             (table agent-workspace--pulse-history)
+             ;; Being read: not again.
+             (reading (mapcar (lambda (process) (process-get process 'agent-workspace-pulse-issue))
+                              (seq-filter #'process-live-p agent-workspace--pulse-reading))))
+        (dolist (id (hash-table-keys table))
+          (unless (assoc id issues)
+            (remhash id table)))
+        (setq agent-workspace--pulse-queue
+              (seq-remove (lambda (issue) (or (equal (car (gethash (car issue) table)) (cdr issue))
+                                              (member (car issue) reading)))
+                          issues)
+              agent-workspace--pulse-total (+ (length agent-workspace--pulse-queue)
+                                                (length (seq-filter #'process-live-p agent-workspace--pulse-reading))))
+        (agent-workspace--pulse-read-next buffer)))))
+
+(defun agent-workspace--pulse-read-next (buffer)
+  "The next histories in BUFFER's queue (its pulse's pane's) read.
+`agent-workspace--pulse-at-once' at once, while its pane is shown; each
+drawn as it comes (in a moment: once for a few)."
+  (with-current-buffer buffer
+    (setq agent-workspace--pulse-reading (seq-filter #'process-live-p agent-workspace--pulse-reading))
+    (let ((project agent-workspace--pulse-of))
+      (while (and agent-workspace--pulse-queue
+                  (< (length agent-workspace--pulse-reading) agent-workspace--pulse-at-once)
+                  (agent-workspace--pulse-shown project))
+        (pcase-let* ((`(,id . ,updated) (pop agent-workspace--pulse-queue))
+                     (process
+                      (agent-workspace--bd
+                       project (list "history" id "--events" "--json")
+                       (lambda (json)
+                         (when (buffer-live-p buffer)
+                           (with-current-buffer buffer
+                             ;; bd failing (its database locked): read again next time.
+                             (unless (eq json 'error)
+                               (puthash id (cons updated (agent-workspace--pulse-returns project json))
+                                        agent-workspace--pulse-history))
+                             (agent-workspace--pulse-read-next buffer)
+                             (agent-workspace--pulse-draw-soon buffer)))))))
+          (process-put process 'agent-workspace-pulse-issue id)
+          (push process agent-workspace--pulse-reading))))))
+
+(defun agent-workspace--pulse-reading-p (buffer)
+  "Non-nil while BUFFER's pulse (its pane's) reads histories.
+\(DONE . ALL): how many of this reading's it has read."
+  (with-current-buffer buffer
+    (let ((left (+ (length agent-workspace--pulse-queue)
+                   (length (seq-filter #'process-live-p agent-workspace--pulse-reading)))))
+      (and (> left 0) (cons (max 0 (- agent-workspace--pulse-total left)) agent-workspace--pulse-total)))))
+
+;; ====== ITS FIGURES ======
+
+(defun agent-workspace--pulse-percentile (values p)
+  "VALUES' quantile P, VALUES numbers, P 0.5 their median; nil for none.
+Between the two nearest, as numpy's: (1 2 3 4) at 0.5 is 2.5, at 0.9 3.7."
+  (when values
+    (let* ((sorted (vconcat (sort (copy-sequence values) #'<)))
+           (at (* p (1- (length sorted))))
+           (below (floor at))
+           (above (min (1+ below) (1- (length sorted)))))
+      (+ (aref sorted below) (* (- at below) (- (aref sorted above) (aref sorted below)))))))
+
+(defun agent-workspace--pulse-duration (seconds &optional coarse)
+  "SECONDS as the pulse says a time: \"15m\", \"1h 4m\", \"9h\", \"2d 3h\".
+Under a minute \"<1m\".  COARSE: its first unit alone, \"1h\", \"2d\"."
+  (let ((m (round seconds 60)))
+    (cond ((< m 1) "<1m")
+          ((< m 60) (format "%dm" m))
+          ((< m 1440) (if (or coarse (zerop (% m 60)))
+                          (format "%dh" (/ m 60))
+                        (format "%dh %dm" (/ m 60) (% m 60))))
+          (t (let ((h (/ m 60)))
+               (if (or coarse (zerop (% h 24)))
+                   (format "%dd" (/ h 24))
+                 (format "%dd %dh" (/ h 24) (% h 24))))))))
+
+(defun agent-workspace--pulse-spread (issues from)
+  "ISSUES' times from FROM (`:started' or `:created') to closed:
+\(MEDIAN . P90) in seconds, or nil if none has both."
+  (when-let* ((times (seq-keep (lambda (issue)
+                                 (when-let* ((start (plist-get issue from))
+                                             (end (plist-get issue :closed)))
+                                   (max 0 (- end start))))
+                               issues)))
+    (cons (agent-workspace--pulse-percentile times 0.5) (agent-workspace--pulse-percentile times 0.9))))
+
+(defun agent-workspace--pulse-closed-all (closed data)
+  "The closed issues the pulse counts: CLOSED (its own, over its days)
+and DATA's done today (the issue list's: closed since CLOSED was
+fetched), each once."
+  (let ((ids (make-hash-table :test #'equal)))
+    (dolist (issue closed)
+      (puthash (plist-get issue :id) t ids))
+    (append closed
+            (seq-keep (lambda (issue)
+                        (unless (gethash (plist-get issue :id) ids)
+                          (list :id (plist-get issue :id) :title (plist-get issue :title)
+                                :labels (plist-get issue :labels) :assignee (plist-get issue :assignee)
+                                :created (agent-workspace--reader-time (plist-get issue :created))
+                                :closed (agent-workspace--reader-time (plist-get issue :closed)))))
+                      (plist-get data :done)))))
+
+(defun agent-workspace--pulse-roles (project data agents closed today week now)
+  "The flow by PROJECT's role: a plist each, in its roles' order.
+:role its name; :agents and :busy its AGENTS, all and busy; :ready,
+:working and :done its issues ready, in progress (DATA's, the issue
+list's) and closed TODAY (of CLOSED); :median claimed → closed over the
+WEEK (its first day); :oldest the seconds its oldest ready issue has
+waited (since it last changed) by NOW; :waiting, non-nil if its ready
+ones wait with none of its agents free.  A role with none of these left
+out."
+  (let ((updated (plist-get data :updated))
+        ;; Each issue's role worked out once, not once a role.
+        (roles (make-hash-table :test #'eq)))
+    (dolist (issue (append closed (plist-get data :doing)))
+      (puthash issue (agent-workspace--issue-role project (plist-get issue :labels)) roles))
+    (seq-keep
+     (pcase-lambda (`(,role . ,_))
+       (let* ((mine (seq-filter (lambda (agent) (equal (agent-workspace-agent-role agent) role)) agents))
+              (states (mapcar #'agent-workspace-agent-state mine))
+              (of-role (lambda (issue) (equal (gethash issue roles) role)))
+              (ready (seq-filter (lambda (issue) (equal (plist-get issue :role) role)) (plist-get data :ready)))
+              (working (seq-count of-role (plist-get data :doing)))
+              (done (seq-count (lambda (issue) (and (funcall of-role issue)
+                                                    (equal (agent-workspace--pulse-day (plist-get issue :closed)) today)))
+                               closed))
+              (waits (seq-keep (lambda (issue)
+                                 (when-let* ((since (agent-workspace--reader-time
+                                                     (or (alist-get (plist-get issue :id) updated nil nil #'equal)
+                                                         (plist-get issue :created)))))
+                                   (max 0 (- now since))))
+                               ready)))
+         (when (or mine ready (> working 0) (> done 0))
+           (list :role role :agents (length mine)
+                 :busy (seq-count (lambda (state) (memq state agent-workspace--pulse-busy)) states)
+                 :ready (length ready) :working working :done done
+                 :median (car (agent-workspace--pulse-spread
+                               (seq-filter (lambda (issue) (and (funcall of-role issue)
+                                                                (>= (plist-get issue :closed) week)))
+                                           closed)
+                               :started))
+                 :oldest (and waits (apply #'max waits))
+                 :waiting (and ready mine
+                               (not (seq-some (lambda (state) (memq state agent-workspace--pulse-free)) states))
+                               t)))))
+     (agent-workspace-roles project))))
+
+(defun agent-workspace--pulse-figures (project inputs)
+  "PROJECT's pulse's figures from INPUTS, a plist: what its bar and pane show.
+
+INPUTS: :closed, the issues closed over its days; :known, non-nil once
+they're fetched; :data, the issues as the list last fetched them;
+:agents, the crew; :hands, when each hand was raised (a table);
+:history, the histories read (a table, see
+`agent-workspace--pulse-history'); :reading, (DONE . ALL) while it reads
+them; :now, a `float-time'.
+
+A plist: :today and :week, the issues closed today and over the week;
+:busiest, its busiest day (LABEL . COUNT); :claimed and :filed, claimed →
+closed and filed → closed over the week, (MEDIAN . P90) in seconds;
+:days, ((LABEL . COUNT)...) over its days, oldest first; :known, non-nil
+once its closed issues are fetched; :working, :nap, :hand, the agents
+so; :roles, the flow by role (`agent-workspace--pulse-roles');
+:bottleneck, the worst of them waiting, or nil; :you, (:hands N
+:longest SECONDS); :returns, the work sent back over the week, ((TIME ID
+TITLE FROM TO)...), newest first; :reading, as INPUTS has it."
+  (let* ((agent-workspace--roles-checked (or agent-workspace--roles-checked t))
+         (now (plist-get inputs :now))
+         (data (plist-get inputs :data))
+         (agents (plist-get inputs :agents))
+         (closed (seq-filter (lambda (issue) (plist-get issue :closed))
+                             (agent-workspace--pulse-closed-all (plist-get inputs :closed) data)))
+         (today (agent-workspace--pulse-day now))
+         (days (agent-workspace--pulse-days-to now agent-workspace--pulse-days))
+         (week-days (last days agent-workspace--pulse-week))
+         ;; The week's first day, from its start.
+         (week (- (cdr (car week-days)) (* 12 3600)))
+         (in-week (seq-filter (lambda (issue) (>= (plist-get issue :closed) week)) closed))
+         (counts (make-hash-table :test #'equal))
+         (roles (agent-workspace--pulse-roles project data agents closed today week now))
+         (hands (seq-filter (lambda (agent) (eq (agent-workspace-agent-state agent) 'hand)) agents))
+         (titles (make-hash-table :test #'equal)))
+    (dolist (issue closed)
+      (cl-incf (gethash (agent-workspace--pulse-day (plist-get issue :closed)) counts 0)))
+    (dolist (issue (append (plist-get data :issues) closed))
+      (puthash (plist-get issue :id) (plist-get issue :title) titles))
+    (list :today (gethash today counts 0)
+          :week (length in-week)
+          :busiest (let ((best (seq-reduce (lambda (best day)
+                                             (if (> (gethash (car day) counts 0) (gethash (car best) counts 0)) day best))
+                                           week-days (car week-days))))
+                     (and (> (gethash (car best) counts 0) 0)
+                          (cons (agent-workspace--pulse-day-label (cdr best)) (gethash (car best) counts))))
+          :claimed (agent-workspace--pulse-spread in-week :started)
+          :filed (agent-workspace--pulse-spread in-week :created)
+          :days (mapcar (lambda (day) (cons (agent-workspace--pulse-day-label (cdr day)) (gethash (car day) counts 0)))
+                        days)
+          :known (plist-get inputs :known)
+          :working (seq-count (lambda (agent) (eq (agent-workspace-agent-state agent) 'working)) agents)
+          :nap (seq-count (lambda (agent) (eq (agent-workspace-agent-state agent) 'nap)) agents)
+          :hand (length hands)
+          :roles roles
+          :bottleneck (car (seq-sort-by (lambda (row) (or (plist-get row :oldest) 0)) #'>
+                                        (seq-filter (lambda (row) (plist-get row :waiting)) roles)))
+          :you (list :hands (length hands)
+                     :longest (and hands
+                                   (apply #'max (mapcar (lambda (agent)
+                                                          (- now (or (gethash agent (plist-get inputs :hands)) now)))
+                                                        hands))))
+          :returns (when-let* ((history (plist-get inputs :history)))
+                     (seq-sort-by #'car #'>
+                                  (cl-loop for id being the hash-keys of history using (hash-values entry)
+                                           append (cl-loop for (time from to) in (cdr entry)
+                                                           when (and time (>= time week))
+                                                           collect (list time id (gethash id titles "") from to)))))
+          :reading (plist-get inputs :reading))))
+
+(defun agent-workspace--pulse-day-label (time)
+  "TIME's day as the pulse names it: \"Tue 15\"."
+  (format "%s %d" (format-time-string "%a" time) (nth 3 (decode-time time))))
+
+(defun agent-workspace--pulse-inputs (project)
+  "What PROJECT's pulse's figures are worked out from, now.
+INPUTS for `agent-workspace--pulse-figures'.  Hands raised before it saw
+them taken as raised now."
+  (let ((buffer (agent-workspace--pulse-buffer project))
+        (agents (agent-workspace-agents project))
+        (now (float-time)))
+    (dolist (agent agents)
+      (when (and (eq (agent-workspace-agent-state agent) 'hand)
+                 (not (gethash agent agent-workspace--pulse-hands)))
+        (puthash agent now agent-workspace--pulse-hands)))
+    (with-current-buffer buffer
+      (list :closed agent-workspace--pulse-closed
+            :known (and agent-workspace--pulse-closed-day t)
+            :data (buffer-local-value 'agent-workspace--issues-data (agent-workspace--issues-buffer project))
+            :agents agents :hands agent-workspace--pulse-hands :history agent-workspace--pulse-history
+            :reading (agent-workspace--pulse-reading-p buffer) :now now))))
+
+(defun agent-workspace--pulse-figures-of (project &optional again)
+  "PROJECT's pulse's figures, as last worked out; AGAIN (or none yet), now."
+  (with-current-buffer (agent-workspace--pulse-buffer project)
+    (or (and (not again) agent-workspace--pulse-kept)
+        (setq agent-workspace--pulse-kept
+              (agent-workspace--pulse-figures project (agent-workspace--pulse-inputs project))))))
+
+;; ====== ITS LINE ======
+
+(defun agent-workspace--pulse-plural (role)
+  "ROLE's agents, said of them all: \"reviewers\"; \"security\" as it is."
+  (if (string-match-p "[sy]\\'" role) role (concat role "s")))
+
+(defun agent-workspace--pulse-states (figures)
+  "FIGURES' agents working, napping and with a hand raised: \"▶14 ☾6 !3\".
+Each its glyph and count, none of them left out; nil if none."
+  (let ((parts (cl-loop for (key glyph face words) in '((:working working nil "working")
+                                                        (:nap nap shadow "napping")
+                                                        (:hand hand warning "with a hand raised"))
+                        for n = (plist-get figures key)
+                        when (> n 0)
+                        collect (propertize (concat (string-trim-right (agent-workspace-glyph glyph face))
+                                                    (propertize (number-to-string n) 'face face))
+                                            'help-echo (format "%d %s %s" n (if (= n 1) "agent" "agents") words)))))
+    (and parts (string-join parts " "))))
+
+(defun agent-workspace--pulse-bottleneck (row)
+  "ROW's (a role's of the flow) bottleneck in words.
+\"▲ reviewers: 5 waiting, oldest 2h\", in the warning colour."
+  (propertize (concat (string-trim-right (agent-workspace-glyph 'bottleneck 'warning))
+                      (format " %s: %d waiting, oldest %s"
+                              (agent-workspace--pulse-plural (plist-get row :role)) (plist-get row :ready)
+                              (agent-workspace--pulse-duration (or (plist-get row :oldest) 0) t)))
+              'face 'warning
+              'help-echo (format "The worst bottleneck: the %s's ready issues wait the longest, none of its agents free"
+                                 (plist-get row :role))))
+
+(defun agent-workspace--pulse-line (figures width &optional open folded)
+  "The pulse's line from FIGURES, WIDTH columns.
+Its pane's header line (OPEN: its pane the open one, tinted brighter) or
+its bar (FOLDED: ▸): \"▸ ∑ pulse · ✓32 today · ⏱15m · ▶14 ☾6 !3\", on
+its right the worst bottleneck (`agent-workspace--pulse-bottleneck'),
+nothing when none waits."
+  (let* ((sep (propertize " · " 'face 'agent-workspace-label))
+         (claimed (plist-get figures :claimed))
+         (states (agent-workspace--pulse-states figures))
+         (bottleneck (plist-get figures :bottleneck))
+         (left (concat (if folded "▸" "▾") " "
+                       (agent-workspace-glyph 'sum)
+                       (propertize "pulse" 'face 'bold)
+                       sep
+                       (propertize (concat (string-trim-right (agent-workspace-glyph 'done 'success))
+                                           (format "%d today" (plist-get figures :today)))
+                                   'help-echo "The issues closed today")
+                       (if claimed
+                           (concat sep (propertize (concat (string-trim-right (agent-workspace-glyph 'timer))
+                                                           (agent-workspace--pulse-duration (car claimed)))
+                                                   'help-echo "Claimed → closed: the median over the last 7 days"))
+                         "")
+                       (if states (concat sep states) "")))
+         (right (concat (if bottleneck (agent-workspace--pulse-bottleneck bottleneck) "") " "))
+         (line (agent-workspace--at-right left right width t)))
+    (agent-ui-even-glyphs (agent-workspace--tint line 'shadow (if open 0.3 0.14)))))
+
+(defun agent-workspace--pulse-line-of (project width &optional open folded)
+  "PROJECT's pulse's line, WIDTH columns, its figures as last worked out.
+See `agent-workspace--pulse-line' (OPEN, FOLDED)."
+  (agent-workspace--pulse-line (agent-workspace--pulse-figures-of project) width open folded))
+
+(defun agent-workspace--pulse-header-line ()
+  "The pulse's pane's header line: its line (in its window's width).
+Made again once its figures change (`agent-workspace--pulse-redraw')."
+  (when-let* ((project agent-workspace--pulse-of))
+    (let ((width (window-total-width)))
+      (if (eql (car agent-workspace--pulse-header) width)
+          (cdr agent-workspace--pulse-header)
+        (cdr (setq agent-workspace--pulse-header
+                   (cons width (agent-workspace--percent-escaped
+                                (agent-workspace--clickable
+                                 (agent-workspace--pulse-line-of project width t nil)
+                                 agent-workspace-line-map t agent-workspace--pulse-help)))))))))
+
+;; ====== ITS PANE ======
+
+(defun agent-workspace--pulse-components (figures prefix)
+  "The pulse's pane from FIGURES, as Agent UI's components (plists).
+The figures (stats), the flow by role (a table, your row last), closed a
+day (a bar chart), sent back (a table).  PREFIX: the project's issue
+prefix, left out of the ids."
+  (let* ((known (plist-get figures :known))
+         (dash "–")
+         (spread (lambda (pair) (if pair (agent-workspace--pulse-duration (car pair)) (if known dash "…"))))
+         (p90 (lambda (pair) (and pair (concat "p90 " (agent-workspace--pulse-duration (cdr pair))))))
+         (busiest (plist-get figures :busiest))
+         (bottleneck (plist-get figures :bottleneck))
+         (you (plist-get figures :you))
+         (returns (plist-get figures :returns))
+         (reading (plist-get figures :reading)))
+    (list
+     (list :type "stats" :id "figures"
+           :figures (list (list :label "Closed today" :value (plist-get figures :today))
+                          (list :label "Closed, 7 days" :value (if known (plist-get figures :week) "…"))
+                          (append (list :label "Busiest day" :value (if busiest (cdr busiest) (if known dash "…")))
+                                  (and busiest (list :change (car busiest) :good "none")))
+                          (append (list :label "Claimed → closed" :value (funcall spread (plist-get figures :claimed)))
+                                  (when-let* ((text (funcall p90 (plist-get figures :claimed))))
+                                    (list :change text :good "none")))
+                          (append (list :label "Filed → closed" :value (funcall spread (plist-get figures :filed)))
+                                  (when-let* ((text (funcall p90 (plist-get figures :filed))))
+                                    (list :change text :good "none")))))
+     (list :type "table" :id "flow" :title "Flow by role"
+           :columns '("Role" "Agents" "Ready" "Working" "Done today" "Median" "Oldest waiting")
+           :align '("left" "right" "right" "right" "right" "right" "right")
+           :rows (append
+                  (mapcar (lambda (row)
+                            (list (if (eq row bottleneck)
+                                      (concat (string-trim-right (agent-workspace-glyph 'bottleneck)) " "
+                                              (plist-get row :role))
+                                    (plist-get row :role))
+                                  (if (> (plist-get row :agents) 0)
+                                      (format "%d/%d" (plist-get row :busy) (plist-get row :agents))
+                                    "none")
+                                  (plist-get row :ready) (plist-get row :working) (plist-get row :done)
+                                  (if (plist-get row :median) (agent-workspace--pulse-duration (plist-get row :median)) dash)
+                                  (if (plist-get row :oldest) (agent-workspace--pulse-duration (plist-get row :oldest)) dash)))
+                          (plist-get figures :roles))
+                  (list (list "you" "" (pcase (plist-get you :hands)
+                                         (0 "no hands") (1 "1 hand") (n (format "%d hands" n)))
+                              "" "" ""
+                              (if (plist-get you :longest) (agent-workspace--pulse-duration (plist-get you :longest)) dash)))))
+     (list :type "chart" :id "days" :title (format "Closed a day, the last %d days" agent-workspace--pulse-days)
+           :kind "bar" :labels (mapcar #'car (plist-get figures :days)) :values (mapcar #'cdr (plist-get figures :days)))
+     (let ((title (format "Sent back, the last %d days%s" agent-workspace--pulse-week
+                          (if reading (format " (reading bd's history: %d of %d)" (car reading) (cdr reading)) ""))))
+       (if returns
+           (list :type "table" :id "returns" :title title :nowrap t
+                 :columns '("When" "Issue" "From → to" "Title")
+                 :rows (mapcar (pcase-lambda (`(,time ,id ,title ,from ,to))
+                                 (list (format-time-string "%a %H:%M" time)
+                                       (substring-no-properties (agent-workspace--short-id id prefix))
+                                       (format "%s → %s" from to) title))
+                               returns))
+         (list :type "text" :id "returns" :title title :face "muted"
+               :text (cond (reading "…")
+                           ((not known) "…")
+                           (t (format "Nothing sent back in the last %d days." agent-workspace--pulse-week)))))))))
+
+(defun agent-workspace--pulse-context (window)
+  "The context Agent UI draws the pulse's pane in, for WINDOW."
+  (let ((frame (window-frame window)))
+    (agent-ui-context :width (max 20 (agent-ui-window-columns window))
+                      :graphic (display-graphic-p frame)
+                      :colors (display-color-cells frame)
+                      :char-width (window-font-width window)
+                      :line-height (window-font-height window))))
+
+(defun agent-workspace--pulse-draw (buffer)
+  "BUFFER's pulse (its pane's) drawn, if a window shows it and it changed.
+Its components (`agent-workspace--pulse-components') from its figures as
+last worked out, drawn by Agent UI in its window's width, a blank line
+between them; the cursor and the window's start kept."
+  (with-current-buffer buffer
+    (when-let* ((window (get-buffer-window buffer t)))
+      (agent-workspace--in-drawing-frame
+        (let* ((project agent-workspace--pulse-of)
+               (components (agent-workspace--pulse-components (agent-workspace--pulse-figures-of project)
+                                                              (agent-workspace--reader-prefix project)))
+               (ctx (agent-workspace--pulse-context window))
+               (drawn (list (plist-get ctx :width) (plist-get ctx :graphic) components)))
+          (unless (equal drawn agent-workspace--pulse-drawn)
+            (let ((inhibit-read-only t)
+                  (point (window-point window))
+                  (start (window-start window)))
+              (erase-buffer)
+              (insert "\n" (mapconcat (lambda (component) (agent-ui-render component ctx)) components "\n\n") "\n")
+              (setq agent-workspace--pulse-drawn drawn)
+              (goto-char (min point (point-max)))
+              (set-window-start window (min start (point-max)) t)
+              (set-window-point window (point)))))))))
+
+(defun agent-workspace--pulse-draw-soon (buffer)
+  "BUFFER's pulse (its pane's) worked out and drawn again in a moment:
+once for a few histories coming in."
+  (with-current-buffer buffer
+    (unless (timerp agent-workspace--pulse-soon)
+      (setq agent-workspace--pulse-soon
+            (run-at-time 0.3 nil (lambda ()
+                                   (when (buffer-live-p buffer)
+                                     (with-current-buffer buffer
+                                       (setq agent-workspace--pulse-soon nil))
+                                     (when-let* ((app (agent-workspace--app
+                                                       (buffer-local-value 'agent-workspace--pulse-of buffer))))
+                                       (agent-workspace--pulse-redraw app)))))))))
+
+;; ====== DRAWN AGAIN ======
+
+(defun agent-workspace--pulse-redraw (app)
+  "APP's pulse's figures worked out again, drawn again where it's shown:
+its bar, its pane's header line and its pane (only if what it shows
+changed).  Called as APP is drawn again (app.el's `agent-workspace--redraw')."
+  (when-let* ((project (agent-workspace--app-project app))
+              ((agent-workspace--pulse-on-p project))
+              ((agent-workspace--shown-p app))
+              (pane (agent-workspace--pulse-buffer project)))
+    (agent-workspace--pulse-figures-of project t)
+    (with-current-buffer pane
+      (setq agent-workspace--pulse-header nil))
+    (dolist (window (window-list (agent-workspace--app-frame app) 'nomini))
+      (let ((buffer (window-buffer window)))
+        (cond ((eq buffer pane)
+               (agent-workspace--pulse-draw pane)
+               (force-mode-line-update))
+              ((equal (buffer-local-value 'agent-workspace--pulse-of buffer) project)
+               (agent-workspace--bar-draw window)))))))
+
+(defun agent-workspace--pulse-changed (project)
+  "PROJECT's pulse's data changed: drawn again.
+Its pane shown, the histories it lacks read."
+  (when-let* ((app (agent-workspace--app project)))
+    (agent-workspace--pulse-redraw app)
+    (when-let* ((pane (agent-workspace--pulse-shown project)))
+      (agent-workspace--pulse-read pane))))
+
+(defun agent-workspace--pulse-relayout-all ()
+  "Every app shown laid out again (`agent-workspace-pulse' set)."
+  (dolist (app (hash-table-values agent-workspace--apps))
+    (when (agent-workspace--shown-p app)
+      (with-selected-frame (agent-workspace--app-frame app)
+        (agent-workspace-layout app)))))
+
+;; ====== ON THE STAGE ======
+
+(defun agent-workspace--pulse-show (window project open)
+  "PROJECT's pulse in WINDOW, on its stage (stage.el's `agent-workspace--stack').
+OPEN: its pane, its line its header line, the histories it lacks read;
+else its bar."
+  (set-window-dedicated-p window nil)
+  (set-window-parameter window 'agent-workspace-side nil)
+  (set-window-display-table window nil)
+  (dolist (parameter '(mode-line-format tab-line-format))
+    (set-window-parameter window parameter 'none))
+  (set-window-fringes window 0 0)
+  (set-window-margins window 0 0)
+  (if (not open)
+      (progn (set-window-buffer window (agent-workspace--pulse-bar-buffer project))
+             (set-window-parameter window 'header-line-format 'none)
+             (agent-workspace--bar-draw window))
+    (let ((buffer (agent-workspace--pulse-buffer project)))
+      (set-window-buffer window buffer)
+      (set-window-parameter window 'header-line-format '(:eval (agent-workspace--pulse-header-line)))
+      (agent-workspace--pulse-draw buffer)
+      (agent-workspace--pulse-read buffer))))
+
+(defun agent-workspace--pulse-open (app &optional go)
+  "APP's pulse's pane opened on its stage, its agents' panes folded.
+The stage shown if something was in its place (the room alone, the
+branches, an issue); the issues closed over its days fetched if it has
+none yet.  GO: the cursor in its pane."
+  (let ((project (agent-workspace--app-project app)))
+    (unless (bound-and-true-p agent-workspace-pulse)
+      (user-error "The pulse is off: agent-workspace-pulse"))
+    (unless (agent-workspace-agents project)
+      (user-error "No agents yet: c makes one"))
+    (puthash app t agent-workspace--pulse-opened)
+    (setf (agent-workspace--app-open app) nil)
+    (agent-workspace--run-hook agent-workspace--layout-handlers 'agent-workspace-layout-functions project)
+    (let ((buffer (agent-workspace--pulse-buffer project)))
+      (unless (or (buffer-local-value 'agent-workspace--pulse-closed buffer)
+                  (process-live-p (buffer-local-value 'agent-workspace--pulse-fetch buffer)))
+        (agent-workspace--pulse-fetch buffer))
+      (with-selected-frame (if (agent-workspace--shown-p app) (agent-workspace--app-frame app) (selected-frame))
+        (if (eq (agent-workspace--app-view app) 'stage)
+            (agent-workspace--retile app)
+          (setf (agent-workspace--app-view app) 'stage)
+          (agent-workspace-layout app))
+        (agent-workspace--redraw app)
+        (when-let* ((go)
+                    (window (get-buffer-window buffer)))
+          (select-window window))))))
+
+(defun agent-workspace--pulse-toggle (app)
+  "APP's pulse's pane opened (the cursor in it), or folded (every pane folded)."
+  (if (not (agent-workspace--pulse-open-p app))
+      (agent-workspace--pulse-open app (not (derived-mode-p 'agent-workspace-issues-mode)))
+    (remhash app agent-workspace--pulse-opened)
+    (agent-workspace--run-hook agent-workspace--layout-handlers 'agent-workspace-layout-functions
+                               (agent-workspace--app-project app))
+    (agent-workspace--retile app)
+    (when-let* ((window (get-buffer-window (agent-workspace--pulse-bar-buffer (agent-workspace--app-project app)))))
+      (select-window window))))
+
+(defun agent-workspace-pulse-open ()
+  "The crew's pulse, its pane open on the stage, the cursor in it (s).
+Its metrics: the issues closed, how long they take, the flow by role,
+where the work waits, what was sent back."
+  (interactive)
+  (agent-workspace--pulse-open (agent-workspace--here-or-error) t))
+
+(defun agent-workspace-pulse-refresh ()
+  "The crew's pulse read again: its issues, those closed over its days (gr)."
+  (interactive)
+  (let* ((app (agent-workspace--here-or-error))
+         (project (agent-workspace--app-project app)))
+    (agent-workspace--pulse-fetch (agent-workspace--pulse-buffer project))
+    (agent-workspace--issues-refresh project)))
+
+(provide 'agent-workspace-pulse)
+
+;;; agent-workspace-pulse.el ends here

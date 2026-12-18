@@ -38,6 +38,8 @@ ready issues by themselves, hand work on to each other through the issues, and w
   (`#ada fix the test`).
 - **Raised hands answered from one place**: a permission or a question, as buttons, across the crew.
 - **A minimap**: what each agent did, minute by minute, and the files two agents change (a merge conflict later).
+- **The crew's pulse**: a bar after the agents' with the issues closed, how long they take and the worst bottleneck;
+  its pane the flow by role, closed a day, and the work sent back.
 - **Branches to merge**: each with its commits ahead and behind, and whether it merges cleanly, merged with one key.
 - **Agents asking each other**, through an inbox, as data: on, ask you first, or off.
 - **An inbox for events from outside**: a script, CI or a timer sends one, delivered when its agent is free.
@@ -192,8 +194,8 @@ ran a command by its processes, not by what its shell says. The crew is saved pe
 ## Documentation
 
 - [Getting started](docs/getting-started.md)
-- [The app](docs/the-app.md): opening it, the issues, the stage, the keys, the minimap, the crew under treemacs, the
-  room, raised hands, the branches to merge
+- [The app](docs/the-app.md): opening it, the issues, the stage, the pulse, the keys, the minimap, the crew under
+  treemacs, the room, raised hands, the branches to merge
 - [Agents](docs/agents.md): making one, its worktree, its states, its branches, what you do to one, its panels, the
   saved crew
 - [Roles and crews](docs/roles.md): role files, the starters, crew files, agents other than Claude Code
