@@ -327,8 +327,9 @@ role (today, 7 days), per issue (7 days, on none too), a day over 14."
       (should (equal (plist-get hands :answered) (cons 1200.0 3120.0))))
     (let ((usage (plist-get figures :usage)))
       (should (equal (plist-get usage :today) '(3000 . 1.75)))
-      (should (equal (plist-get usage :roles) '(("builder" 1000 0.5 6000 2.5) ("reviewer" 2000 1.25 2000 1.25))))
-      (should (equal (plist-get usage :issues) '(("p-1" 6000 2.5) ("p-2" 2000 1.0) (nil 0 0.25))))
+      (should (equal (plist-get usage :roles) '(("builder" 1000 0.5 6000 2.5 ("ada"))
+                                                 ("reviewer" 2000 1.25 2000 1.25 ("bea")))))
+      (should (equal (plist-get usage :issues) '(("p-1" 6000 2.5 ("ada")) ("p-2" 2000 1.0 ("bea")) (nil 0 0.25 ("bea")))))
       (should (equal (plist-get usage :days) '(("2026-12-15" . 2.0) ("2026-12-18" . 1.75))))
       (should (equal (plist-get usage :currency) "USD")))
     ;; Today's alone, from the newest: tokens, cost, its currency.

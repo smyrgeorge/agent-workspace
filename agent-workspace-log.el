@@ -475,10 +475,11 @@ today and over the last 7 days, the time they took to be answered over
 these (a hand ended by its crew closing, its agent stopped or stuck,
 not answered);
 :usage, (:today (TOKENS . COST) :roles ((ROLE TOKENS-TODAY COST-TODAY
-TOKENS COST)...) :issues ((ISSUE TOKENS COST)...) :days ((DAY . COST)...)
-:currency \"USD\"): today's, by role (today and over 7 days), per issue
-over 7 days (the costliest first; nil the turns on none), a day over 14
-days (DAY \"2026-12-18\")."
+TOKENS COST NAMES)...) :issues ((ISSUE TOKENS COST NAMES)...) :days ((DAY
+. COST)...) :currency \"USD\"): today's, by role (today and over 7 days),
+per issue over 7 days (the costliest first; nil the turns on none), a day
+over 14 days (DAY \"2026-12-18\"); NAMES the agents whose turns they
+were, in the order they came."
   (let* ((chronological (reverse entries))
          (names (agent-workspace--log-names chronological))
          (name-of (lambda (name) (gethash name names name)))
@@ -563,13 +564,19 @@ days (DAY \"2026-12-18\")."
                    (if cell (setcdr cell (+ (cdr cell) cost)) (push (cons (car day) cost) days))))
                (when (>= time week)
                  (let ((cell (or (assoc (plist-get entry :issue) issues)
-                                 (car (push (list (plist-get entry :issue) 0 0) issues)))))
+                                 (car (push (list (plist-get entry :issue) 0 0 nil) issues))))
+                       (name (funcall name-of (plist-get entry :agent))))
                    (cl-incf (nth 1 cell) tokens)
-                   (cl-incf (nth 2 cell) cost))
+                   (cl-incf (nth 2 cell) cost)
+                   (unless (member name (nth 3 cell))
+                     (setcar (nthcdr 3 cell) (append (nth 3 cell) (list name)))))
                  (let ((cell (or (assoc (plist-get entry :role) roles)
-                                 (car (push (list (plist-get entry :role) 0 0 0 0) roles)))))
+                                 (car (push (list (plist-get entry :role) 0 0 0 0 nil) roles))))
+                       (name (funcall name-of (plist-get entry :agent))))
                    (cl-incf (nth 3 cell) tokens)
                    (cl-incf (nth 4 cell) cost)
+                   (unless (member name (nth 5 cell))
+                     (setcar (nthcdr 5 cell) (append (nth 5 cell) (list name))))
                    (when (>= time today)
                      (cl-incf (nth 1 cell) tokens)
                      (cl-incf (nth 2 cell) cost)

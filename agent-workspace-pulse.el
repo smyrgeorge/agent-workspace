@@ -63,6 +63,7 @@
 (require 'cl-lib)
 (require 'seq)
 (require 'subr-x)
+(require 'svg)
 (require 'agent-workspace)
 (require 'agent-workspace-core)
 (require 'agent-workspace-app)
@@ -81,6 +82,9 @@
 (declare-function agent-ui-context "agent-ui-core")
 (declare-function agent-ui-window-columns "agent-ui-core")
 (declare-function agent-ui-even-glyphs "agent-ui-core")
+(declare-function agent-ui-svg-image "agent-ui-core")
+(declare-function agent-ui-color "agent-ui-core")
+(declare-function agent-ui-background "agent-ui-core")
 
 ;; ====== VARIABLES ======
 
@@ -452,7 +456,8 @@ fetched), each once."
 
 (defun agent-workspace--pulse-roles (project data agents closed today week now)
   "The flow by PROJECT's role: a plist each, in its roles' order.
-:role its name; :agents and :busy its AGENTS, all and busy; :ready,
+:role its name, :spec its role (its icon, its colour); :members its
+AGENTS, :agents and :busy how many, all and busy; :ready,
 :working and :done its issues ready, in progress (DATA's, the issue
 list's) and closed TODAY (of CLOSED); :median claimed → closed over the
 WEEK (its first day); :oldest the seconds its oldest ready issue has
@@ -465,7 +470,7 @@ out."
     (dolist (issue (append closed (plist-get data :doing)))
       (puthash issue (agent-workspace--issue-role project (plist-get issue :labels)) roles))
     (seq-keep
-     (pcase-lambda (`(,role . ,_))
+     (pcase-lambda (`(,role . ,spec))
        (let* ((mine (seq-filter (lambda (agent) (equal (agent-workspace-agent-role agent) role)) agents))
               (states (mapcar #'agent-workspace-agent-state mine))
               (of-role (lambda (issue) (equal (gethash issue roles) role)))
@@ -481,7 +486,7 @@ out."
                                    (max 0 (- now since))))
                                ready)))
          (when (or mine ready (> working 0) (> done 0))
-           (list :role role :agents (length mine)
+           (list :role role :spec spec :members mine :agents (length mine)
                  :busy (seq-count (lambda (state) (memq state agent-workspace--pulse-busy)) states)
                  :ready (length ready) :working working :done done
                  :median (car (agent-workspace--pulse-spread
@@ -515,12 +520,14 @@ closed and filed → closed over the week, (MEDIAN . P90) in seconds;
 once its closed issues are fetched; :working, :nap, :hand, the agents
 so; :roles, the flow by role (`agent-workspace--pulse-roles');
 :bottleneck, the worst of them waiting, or nil; :you, (:hands N
-:longest SECONDS); :returns, the work sent back over the week, ((TIME ID
+:longest SECONDS); :raised, the hands raised now, ((AGENT . SECONDS)...),
+the longest waiting first; :agents, the crew; :specs, PROJECT's roles,
+\((NAME . SPEC)...); :returns, the work sent back over the week, ((TIME ID
 TITLE FROM TO)...), newest first; :reading, as INPUTS has it; :log,
 :spent and :log-reading, as INPUTS has them; :cost-days, ((LABEL .
 COST)...) over its days; :costs, the 10 issues that
-cost the most over the week, ((ID TITLE TOKENS COST)...), ID nil for
-the turns on none."
+cost the most over the week, ((ID TITLE TOKENS COST NAMES)...), ID nil
+for the turns on none, NAMES the agents whose turns they were."
   (let* ((agent-workspace--roles-checked (or agent-workspace--roles-checked t))
          (now (plist-get inputs :now))
          (data (plist-get inputs :data))
@@ -559,6 +566,12 @@ the turns on none."
           :roles roles
           :bottleneck (car (seq-sort-by (lambda (row) (or (plist-get row :oldest) 0)) #'>
                                         (seq-filter (lambda (row) (plist-get row :waiting)) roles)))
+          :agents agents
+          :specs (agent-workspace-roles project)
+          :raised (seq-sort-by #'cdr #'>
+                               (mapcar (lambda (agent)
+                                         (cons agent (- now (or (gethash agent (plist-get inputs :hands)) now))))
+                                       hands))
           :you (list :hands (length hands)
                      :longest (and hands
                                    (apply #'max (mapcar (lambda (agent)
@@ -578,7 +591,8 @@ the turns on none."
                        (mapcar (lambda (day) (cons (agent-workspace--pulse-day-label (cdr day))
                                                    (or (cdr (assoc (car day) costs)) 0)))
                                days))
-          :costs (mapcar (pcase-lambda (`(,id ,tokens ,cost)) (list id (and id (gethash id titles "")) tokens cost))
+          :costs (mapcar (pcase-lambda (`(,id ,tokens ,cost ,names))
+                           (list id (and id (gethash id titles "")) tokens cost names))
                          (seq-take (plist-get (plist-get (plist-get inputs :log) :usage) :issues) 10)))))
 
 (defun agent-workspace--pulse-day-label (time)
@@ -651,7 +665,7 @@ Each its glyph and count, none of them left out; nil if none."
 
 (defun agent-workspace--pulse-bottleneck (row)
   "ROW's (a role's of the flow) bottleneck in words.
-\"▲ reviewers: 5 waiting, oldest 2h\", in the warning colour."
+\"⚠ reviewers: 5 waiting, oldest 2h\", in the warning colour."
   (propertize (concat (string-trim-right (agent-workspace-glyph 'bottleneck 'warning))
                       (format " %s: %d waiting, oldest %s"
                               (agent-workspace--pulse-plural (plist-get row :role)) (plist-get row :ready)
@@ -660,13 +674,37 @@ Each its glyph and count, none of them left out; nil if none."
               'help-echo (format "The worst bottleneck: the %s's ready issues wait the longest, none of its agents free"
                                  (plist-get row :role))))
 
+(defconst agent-workspace--pulse-beat
+  '((0.08 . 0.55) (0.32 . 0.55) (0.42 . 0.3) (0.52 . 0.8) (0.62 . 0.18) (0.72 . 0.55) (0.92 . 0.55))
+  "The pulse's avatar's heartbeat: its points, shares of its width and height.")
+
+(defun agent-workspace--pulse-avatar ()
+  "The pulse's avatar, two columns as an agent's (`agent-workspace-agent-avatar').
+In the GUI a heartbeat cut out of a box in the text's colour (no agent's:
+it isn't one), the shape of an agent's; in a terminal ▌∿."
+  (let ((text (concat (propertize "▌" 'face 'shadow) (propertize "∿" 'face 'bold))))
+    (if (not (and (agent-workspace--graphic-p) (image-type-available-p 'svg)
+                  (fboundp 'agent-ui-svg-image)))
+        text
+      (let* ((cw (frame-char-width)) (lh (frame-char-height))
+             (w (* 2 cw))
+             (bg (agent-ui-background))
+             (svg (svg-create w lh)))
+        (svg-rectangle svg 1 1 (- w 2) (- lh 2) :rx 3.5 :fill (agent-ui-color 'default))
+        (svg-polyline svg (mapcar (pcase-lambda (`(,x . ,y)) (cons (+ 1 (* x (- w 2))) (* y lh)))
+                                  agent-workspace--pulse-beat)
+                      :fill "none" :stroke bg :stroke-width (max 1.4 (/ lh 11.0))
+                      :stroke-linejoin "round" :stroke-linecap "round")
+        (propertize text 'display (agent-ui-svg-image svg))))))
+
 (defun agent-workspace--pulse-line (figures width &optional open folded)
   "The pulse's line from FIGURES, WIDTH columns.
 Its pane's header line (OPEN: its pane the open one, tinted brighter) or
-its bar (FOLDED: ▸): \"▸ ∑ pulse · ✓32 today · ⏱15m · ▶14 ☾6 !3 ·
-$12.40\", what the agents cost today only if it fits whole; on its right
-the worst bottleneck (`agent-workspace--pulse-bottleneck'), nothing when
-none waits."
+its bar (FOLDED: ▸): \"▸ ∿ pulse · ✓32 today · ⏱15m · ▶14 ☾6 !3 ·
+$12.40\", its avatar (`agent-workspace--pulse-avatar') and name where an
+agent's bar has its own, what the agents cost today only if it fits
+whole; on its right the worst bottleneck
+\(`agent-workspace--pulse-bottleneck'), nothing when none waits."
   (let* ((sep (propertize " · " 'face 'agent-workspace-label))
          (claimed (plist-get figures :claimed))
          (states (agent-workspace--pulse-states figures))
@@ -678,7 +716,7 @@ none waits."
                                                                (agent-workspace--pulse-money (nth 1 spent) (nth 2 spent))
                                                                (agent-workspace--pulse-tokens (nth 0 spent)))))))
          (left (concat (if folded "▸" "▾") " "
-                       (agent-workspace-glyph 'sum)
+                       (agent-workspace--pulse-avatar) " "
                        (propertize "pulse" 'face 'bold)
                        sep
                        (propertize (concat (string-trim-right (agent-workspace-glyph 'done 'success))
@@ -717,158 +755,302 @@ Made again once its figures change (`agent-workspace--pulse-redraw')."
 
 ;; ====== ITS PANE ======
 
+;; ITS LOOK
+;; As agent-workflow's run pane: its figures as tiles on top, each part in a
+;; box titled with what it is and how many (Agent UI's panel); the agents
+;; as their avatars and names in their colours, the roles their icons and
+;; names in theirs, what's secondary muted.
+
 (defconst agent-workspace--pulse-hour-states
   '(:working "success" :waiting\ on\ you "warning" :idle "muted" :closed "faint")
   "The colours of an agent's hours in the pulse's heatmap (Agent UI's).")
 
-(defun agent-workspace--pulse-you-component (figures)
-  "Waiting on you, from FIGURES: Agent UI's stats.
+(defun agent-workspace--pulse-box (id title &rest children)
+  "A box: Agent UI's panel ID, TITLE in its border, CHILDREN (nil left out)."
+  (list :id id :type "panel" :title title :children (delq nil children)))
+
+(defun agent-workspace--pulse-agent (name agents)
+  "The agent named NAME among AGENTS (the crew), or nil."
+  (seq-find (lambda (agent) (equal (agent-workspace-agent-name agent) name)) agents))
+
+(defun agent-workspace--pulse-agent-label (name agents)
+  "The agent NAME as the pulse names it: its avatar, its name in its colour.
+One of AGENTS (the crew); one gone from it, its name muted, where an
+avatar and its blank would be: \"▌A ada\", \"   ken\"."
+  (if-let* ((agent (agent-workspace--pulse-agent name agents)))
+      (concat (agent-workspace-agent-avatar agent) " " (agent-workspace-agent-name-text agent))
+    (concat "   " (propertize name 'face 'shadow))))
+
+(defun agent-workspace--pulse-avatars (names agents)
+  "NAMES' avatars (of AGENTS, the crew), a blank between them: \"▌A ▌K\".
+One gone from the crew, its name muted."
+  (mapconcat (lambda (name)
+               (if-let* ((agent (agent-workspace--pulse-agent name agents)))
+                   (agent-workspace-agent-avatar agent)
+                 (propertize name 'face 'shadow)))
+             names " "))
+
+(defun agent-workspace--pulse-role-label (role specs &optional mark)
+  "ROLE (its name) as the pulse names it: its icon and name in its colour.
+Its SPECS (the project's roles, (NAME . SPEC)...) say them (its file's
+icon: and colour:); one not there, its name alone.  MARK: after it (the
+bottleneck's ⚠)."
+  (if-let* ((spec (cdr (assoc role specs))))
+      (let ((face (when-let* ((colour (plist-get spec :colour))
+                              (face (progn (require 'ansi-color)
+                                           (intern (concat "ansi-color-" colour))))
+                              ((facep face)))
+                    (list :foreground (face-foreground face nil t))))
+            (icon (plist-get spec :icon)))
+        (concat (agent-workspace-glyph (cons (and icon (concat "nf-" (string-remove-prefix "nf-" icon)))
+                                             (or (plist-get spec :glyph) "▶"))
+                                       face)
+                (propertize role 'face (if face (list face 'bold) 'bold))
+                (or mark "")))
+    (concat (or role "–") (or mark ""))))
+
+(defun agent-workspace--pulse-tiles (figures)
+  "FIGURES on top of the pulse's pane, as tiles (Agent UI's stats).
+The issues closed today (and over 7 days), claimed → closed and filed →
+closed (median, p90), the hands waiting on you (the longest), what the
+turns cost today (its tokens).  The agents busy are the flow's, and
+the bar's."
+  (let* ((known (plist-get figures :known))
+         (spread (lambda (label pair)
+                   (append (list :label label :good "none"
+                                 :value (if pair (agent-workspace--pulse-duration (car pair)) (if known "–" "…")))
+                           (and pair (list :change (concat "p90 " (agent-workspace--pulse-duration (cdr pair))))))))
+         (hands (plist-get (plist-get figures :you) :hands))
+         (longest (plist-get (plist-get figures :you) :longest))
+         (spent (plist-get figures :spent)))
+    (list :type "stats" :id "figures"
+          :figures (list (list :label "Closed today" :value (plist-get figures :today) :good "none"
+                               :face (if (> (plist-get figures :today) 0) "success" "muted")
+                               :change (if known (format "%d in 7 days" (plist-get figures :week)) "…"))
+                         (funcall spread "Claimed → closed" (plist-get figures :claimed))
+                         (funcall spread "Filed → closed" (plist-get figures :filed))
+                         (append (list :label "Waiting on you" :value hands :good "none"
+                                       :face (if (> hands 0) "warning" "muted"))
+                                 (and longest (list :change (concat "longest " (agent-workspace--pulse-duration longest)))))
+                         (append (list :label "Spent today" :good "none"
+                                       :value (agent-workspace--pulse-money (or (nth 1 spent) 0) (nth 2 spent)))
+                                 (and spent (> (nth 0 spent) 0)
+                                      (list :change (concat (agent-workspace--pulse-tokens (nth 0 spent)) " tokens"))))))))
+
+(defun agent-workspace--pulse-flow-box (figures)
+  "The flow by role, from FIGURES: a box, its table.
+A role a row: its icon and name in its colour (⚠ the bottleneck's), its
+agents' avatars and how many are busy, its issues ready, in progress and
+done today, its median, its oldest waiting; then your row: the hands
+raised now, the longest waiting."
+  (let* ((rows (plist-get figures :roles))
+         (specs (plist-get figures :specs))
+         (bottleneck (plist-get figures :bottleneck))
+         (you (plist-get figures :you))
+         (dash (propertize "–" 'face 'shadow)))
+    (agent-workspace--pulse-box
+     "flow-box" (format "Flow by role · %d %s" (length rows) (if (= (length rows) 1) "role" "roles"))
+     (list :type "table" :id "flow"
+           :columns '("Role" "Agents" "Ready" "Working" "Done today" "Median" "Oldest waiting")
+           :align '("left" "left" "right" "right" "right" "right" "right")
+           :rows (append
+                  (mapcar (lambda (row)
+                            (list (agent-workspace--pulse-role-label
+                                   (plist-get row :role) specs
+                                   (and (eq row bottleneck)
+                                        (concat " " (string-trim-right (agent-workspace-glyph 'bottleneck 'warning)))))
+                                  (if (plist-get row :members)
+                                      (concat (agent-workspace--pulse-avatars
+                                               (mapcar #'agent-workspace-agent-name (plist-get row :members))
+                                               (plist-get row :members))
+                                              " "
+                                              (propertize (format "%d/%d" (plist-get row :busy) (plist-get row :agents))
+                                                          'face 'shadow))
+                                    (propertize "none" 'face 'shadow))
+                                  (plist-get row :ready) (plist-get row :working) (plist-get row :done)
+                                  (if (plist-get row :median) (agent-workspace--pulse-duration (plist-get row :median)) dash)
+                                  (if (plist-get row :oldest)
+                                      (propertize (agent-workspace--pulse-duration (plist-get row :oldest))
+                                                  'face (if (eq row bottleneck) 'warning 'default))
+                                    dash)))
+                          rows)
+                  (list (list (propertize "you" 'face 'bold) ""
+                              (pcase (plist-get you :hands)
+                                (0 (propertize "no hands" 'face 'shadow))
+                                (1 (propertize "1 hand" 'face 'warning))
+                                (n (propertize (format "%d hands" n) 'face 'warning)))
+                              "" "" ""
+                              (if (plist-get you :longest)
+                                  (propertize (agent-workspace--pulse-duration (plist-get you :longest)) 'face 'warning)
+                                dash))))))))
+
+(defun agent-workspace--pulse-you-box (figures)
+  "Waiting on you, from FIGURES: a box.
 The hands raised today and over 7 days, how long they waited for an
-answer (median, p90), the longest waiting now."
+answer (median, p90); the hands raised now, each its agent, what it
+asks, how long it has waited."
   (let* ((log (plist-get figures :log))
          (hands (plist-get log :hands))
          (answered (plist-get hands :answered))
-         (longest (plist-get (plist-get figures :you) :longest))
-         (unknown (if log "–" "…")))
-    (list :type "stats" :id "you" :title "Waiting on you"
-          :figures (list (list :label "Hands today" :value (if log (plist-get hands :today) "…"))
-                         (list :label "Hands, 7 days" :value (if log (plist-get hands :week) "…"))
-                         (append (list :label "Answered in"
-                                       :value (if answered (agent-workspace--pulse-duration (car answered)) unknown))
-                                 (and answered (list :change (concat "p90 " (agent-workspace--pulse-duration (cdr answered)))
-                                                     :good "none")))
-                         (append (list :label "Waiting now"
-                                       :value (if longest (agent-workspace--pulse-duration longest) "–"))
-                                 (when-let* ((n (plist-get (plist-get figures :you) :hands))
-                                             ((> n 0)))
-                                   (list :change (format "%d %s" n (if (= n 1) "hand" "hands")) :good "none")))))))
+         (raised (plist-get figures :raised))
+         (agents (plist-get figures :agents)))
+    (agent-workspace--pulse-box
+     "you-box" (format "Waiting on you · %s"
+                       (pcase (length raised) (0 "no hands now") (1 "1 hand now") (n (format "%d hands now" n))))
+     (list :type "stats" :id "you"
+           :figures (list (list :label "Raised today" :value (if log (plist-get hands :today) "…") :good "none")
+                          (list :label "Raised, 7 days" :value (if log (plist-get hands :week) "…") :good "none")
+                          (append (list :label "Answered in" :good "none"
+                                        :value (if answered (agent-workspace--pulse-duration (car answered)) (if log "–" "…")))
+                                  (and answered (list :change (concat "p90 " (agent-workspace--pulse-duration (cdr answered))))))))
+     (when raised
+       (list :type "table" :id "hands" :columns '("Agent" "Asks" "Waiting") :nowrap t
+             :align '("left" "left" "right")
+             :rows (mapcar (pcase-lambda (`(,agent . ,seconds))
+                             (list (agent-workspace--pulse-agent-label (agent-workspace-agent-name agent) agents)
+                                   (agent-workspace-state-text agent)
+                                   (propertize (agent-workspace--pulse-duration seconds) 'face 'warning)))
+                           raised))))))
 
-(defun agent-workspace--pulse-hours-component (figures)
-  "Who did what hour by hour, from FIGURES: Agent UI's heatmap.
-An agent a row, the last 24 hours its columns, a cell what it spent the
-most of that hour on: working, waiting on you, idle, or closed (the
-crew closed, the agent asleep or gone home)."
-  (let ((hours (plist-get (plist-get figures :log) :hours))
-        (title (format "Who did what, hour by hour%s"
-                       (if (plist-get figures :log-reading) " (reading the log…)" ""))))
-    (if (seq-some (lambda (row) (seq-some #'identity row)) (plist-get hours :values))
-        (list :type "heatmap" :id "hours" :title title
-              :rows (plist-get hours :rows) :columns (plist-get hours :columns)
-              :values (plist-get hours :values) :states agent-workspace--pulse-hour-states)
-      (list :type "text" :id "hours" :title title :face "muted"
-            :text (if (plist-get figures :log) "Nothing logged in the last 24 hours." "…")))))
+(defun agent-workspace--pulse-hours (figures width)
+  "Who did what hour by hour, from FIGURES, drawn as text WIDTH wide.
+Agent UI's heatmap as text (its blocks, in a terminal as in the GUI): an
+agent a row, its avatar and name in its colour, the last 24 hours its
+columns, each hour's cell what it spent the most of it on (working,
+waiting on you, idle, closed: `agent-workspace--pulse-hour-states'), a
+legend under them; nil if nothing's logged."
+  (when-let* ((hours (plist-get (plist-get figures :log) :hours))
+              ((seq-some (lambda (row) (seq-some #'identity row)) (plist-get hours :values))))
+    (agent-ui-render (list :type "heatmap"
+                           :rows (mapcar (lambda (name) (agent-workspace--pulse-agent-label name (plist-get figures :agents)))
+                                         (plist-get hours :rows))
+                           :columns (plist-get hours :columns) :values (plist-get hours :values)
+                           :states agent-workspace--pulse-hour-states)
+                     (agent-ui-context :width (max 20 width)))))
 
-(defun agent-workspace--pulse-cost-components (figures prefix)
-  "The tokens and cost, from FIGURES: Agent UI's components.
-By role (a table: today, and over 7 days, then all of them), per issue
-\(a table: the 10 that cost the most over 7 days, PREFIX left out of
-their ids), a day over 14 days (a bar chart)."
+(defun agent-workspace--pulse-hours-box (figures width)
+  "Who did what hour by hour, from FIGURES: a box WIDTH wide, its text.
+See `agent-workspace--pulse-hours'."
+  (agent-workspace--pulse-box
+   "hours-box" (format "Who did what · the last 24 hours%s" (if (plist-get figures :log-reading) " · reading the log…" ""))
+   (if-let* ((text (agent-workspace--pulse-hours figures (- width 4))))
+       (list :type "text" :id "hours" :text text)
+     (list :type "text" :id "hours" :face "muted"
+           :text (if (plist-get figures :log) "Nothing logged in the last 24 hours." "…")))))
+
+(defun agent-workspace--pulse-charts (figures)
+  "Closed a day and cost a day, from FIGURES: two boxes side by side, bars.
+The last 14 days each; their titles the busiest day, the cost over them."
+  (let* ((busiest (plist-get figures :busiest))
+         (currency (plist-get (plist-get (plist-get figures :log) :usage) :currency))
+         (total (apply #'+ (mapcar #'cdr (plist-get figures :cost-days)))))
+    (list :type "panel" :id "charts" :layout "row" :border :false
+          :children
+          (list (agent-workspace--pulse-box
+                 "days-box" (concat (format "Closed a day · %d days" agent-workspace--pulse-days)
+                                    (if busiest (format " · busiest %s: %d" (car busiest) (cdr busiest)) ""))
+                 (list :type "chart" :id "days" :kind "bar"
+                       :labels (mapcar #'car (plist-get figures :days)) :values (mapcar #'cdr (plist-get figures :days))))
+                (agent-workspace--pulse-box
+                 "cost-days-box" (format "Cost a day · %s in %d days"
+                                         (agent-workspace--pulse-money total currency) agent-workspace--pulse-days)
+                 (list :type "chart" :id "cost-days" :kind "bar"
+                       :labels (mapcar #'car (plist-get figures :cost-days))
+                       :values (mapcar (lambda (day) (/ (round (* 100 (cdr day))) 100.0))
+                                       (plist-get figures :cost-days))))))))
+
+(defun agent-workspace--pulse-cost-boxes (figures prefix)
+  "The tokens and cost, from FIGURES: two boxes.
+By role (a table: its agents' avatars, today, over 7 days, then all of
+them), per issue (a table: the 10 that cost the most over 7 days, the
+avatars of the agents whose turns they were, PREFIX left out of their
+ids)."
   (let* ((usage (plist-get (plist-get figures :log) :usage))
          (currency (plist-get usage :currency))
          (money (lambda (cost) (agent-workspace--pulse-money cost currency)))
          (roles (plist-get usage :roles))
-         (reading (if (plist-get figures :log-reading) " (reading the log…)" "")))
+         (agents (plist-get figures :agents))
+         (specs (plist-get figures :specs))
+         (reading (if (plist-get figures :log-reading) " · reading the log…" ""))
+         (none (lambda (id) (list :type "text" :id id :face "muted"
+                                  :text (if usage "No turns logged in the last 7 days." "…")))))
     (list
-     (if roles
-         (list :type "table" :id "cost-roles" :title (concat "Tokens and cost by role" reading)
-               :columns '("Role" "Tokens today" "Cost today" "Tokens, 7 days" "Cost, 7 days")
-               :align '("left" "right" "right" "right" "right")
-               :rows (append
-                      (mapcar (pcase-lambda (`(,role ,tokens-today ,cost-today ,tokens ,cost))
-                                (list (or role "–") (agent-workspace--pulse-tokens tokens-today)
-                                      (funcall money cost-today) (agent-workspace--pulse-tokens tokens)
-                                      (funcall money cost)))
-                              roles)
-                      (list (list "all" (agent-workspace--pulse-tokens (apply #'+ (mapcar #'cadr roles)))
-                                  (funcall money (apply #'+ (mapcar #'caddr roles)))
-                                  (agent-workspace--pulse-tokens (apply #'+ (mapcar #'cadddr roles)))
-                                  (funcall money (apply #'+ (mapcar (lambda (row) (nth 4 row)) roles)))))))
-       (list :type "text" :id "cost-roles" :title (concat "Tokens and cost by role" reading) :face "muted"
-             :text (if usage "No turns logged in the last 7 days." "…")))
-     (if-let* ((costs (plist-get figures :costs)))
-         (list :type "table" :id "cost-issues" :title "Cost per issue, the last 7 days" :nowrap t
-               :columns '("Issue" "Tokens" "Cost" "Title")
-               :align '("left" "right" "right" "left")
-               :rows (mapcar (pcase-lambda (`(,id ,title ,tokens ,cost))
-                               (list (if id (substring-no-properties (agent-workspace--short-id id prefix)) "–")
-                                     (agent-workspace--pulse-tokens tokens) (funcall money cost)
-                                     (if id title "on no issue")))
-                             costs))
-       (list :type "text" :id "cost-issues" :title "Cost per issue, the last 7 days" :face "muted"
-             :text (if usage "No turns logged in the last 7 days." "…")))
-     (list :type "chart" :id "cost-days"
-           :title (format "Cost a day, the last %d days (%s)" agent-workspace--pulse-days (or currency "USD"))
-           :kind "bar" :labels (mapcar #'car (plist-get figures :cost-days))
-           :values (mapcar (lambda (day) (/ (round (* 100 (cdr day))) 100.0)) (plist-get figures :cost-days))))))
+     (agent-workspace--pulse-box
+      "cost-roles-box"
+      (concat "Tokens and cost by role"
+              (if roles (format " · %s today" (funcall money (apply #'+ (mapcar #'caddr roles)))) "")
+              reading)
+      (if roles
+          (list :type "table" :id "cost-roles"
+                :columns '("Role" "Agents" "Tokens today" "Cost today" "Tokens, 7 days" "Cost, 7 days")
+                :align '("left" "left" "right" "right" "right" "right")
+                :rows (append
+                       (mapcar (pcase-lambda (`(,role ,tokens-today ,cost-today ,tokens ,cost ,names))
+                                 (list (agent-workspace--pulse-role-label role specs)
+                                       (agent-workspace--pulse-avatars names agents)
+                                       (agent-workspace--pulse-tokens tokens-today) (funcall money cost-today)
+                                       (agent-workspace--pulse-tokens tokens) (funcall money cost)))
+                               roles)
+                       (list (list (propertize "all" 'face 'bold) ""
+                                   (agent-workspace--pulse-tokens (apply #'+ (mapcar #'cadr roles)))
+                                   (funcall money (apply #'+ (mapcar #'caddr roles)))
+                                   (agent-workspace--pulse-tokens (apply #'+ (mapcar #'cadddr roles)))
+                                   (funcall money (apply #'+ (mapcar (lambda (row) (nth 4 row)) roles)))))))
+        (funcall none "cost-roles")))
+     (agent-workspace--pulse-box
+      "cost-issues-box" "Cost per issue · the last 7 days"
+      (if-let* ((costs (plist-get figures :costs)))
+          (list :type "table" :id "cost-issues" :nowrap t
+                :columns '("Issue" "Agents" "Tokens" "Cost" "Title")
+                :align '("left" "left" "right" "right" "left")
+                :rows (mapcar (pcase-lambda (`(,id ,title ,tokens ,cost ,names))
+                                (list (if id (substring-no-properties (agent-workspace--short-id id prefix))
+                                        (propertize "–" 'face 'shadow))
+                                      (agent-workspace--pulse-avatars names agents)
+                                      (agent-workspace--pulse-tokens tokens) (funcall money cost)
+                                      (if id title (propertize "on no issue" 'face 'shadow))))
+                              costs))
+        (funcall none "cost-issues"))))))
 
-(defun agent-workspace--pulse-components (figures prefix)
+(defun agent-workspace--pulse-returns-box (figures prefix)
+  "The work sent back over the week, from FIGURES: a box, its table.
+When, the issue (PREFIX left out of its id), from which role to which
+\(their icons and colours), its title."
+  (let ((returns (plist-get figures :returns))
+        (reading (plist-get figures :reading))
+        (specs (plist-get figures :specs)))
+    (agent-workspace--pulse-box
+     "returns-box" (format "Sent back · the last %d days%s" agent-workspace--pulse-week
+                           (if reading (format " · reading bd's history: %d of %d" (car reading) (cdr reading)) ""))
+     (if returns
+         (list :type "table" :id "returns" :nowrap t
+               :columns '("When" "Issue" "From → to" "Title")
+               :rows (mapcar (pcase-lambda (`(,time ,id ,title ,from ,to))
+                               (list (propertize (format-time-string "%a %H:%M" time) 'face 'shadow)
+                                     (substring-no-properties (agent-workspace--short-id id prefix))
+                                     (concat (agent-workspace--pulse-role-label from specs) " → "
+                                             (agent-workspace--pulse-role-label to specs))
+                                     title))
+                             returns))
+       (list :type "text" :id "returns" :face "muted"
+             :text (if (or reading (not (plist-get figures :known)))
+                       "…"
+                     (format "Nothing sent back in the last %d days." agent-workspace--pulse-week)))))))
+
+(defun agent-workspace--pulse-components (figures prefix &optional width)
   "The pulse's pane from FIGURES, as Agent UI's components (plists).
-The figures (stats), the flow by role (a table, your row last), waiting
-on you (stats), who did what hour by hour (a heatmap), closed a day (a
-bar chart), the tokens and cost (by role, per issue, a day), sent back
-\(a table).  PREFIX: the project's issue prefix, left out of the ids."
-  (let* ((known (plist-get figures :known))
-         (dash "–")
-         (spread (lambda (pair) (if pair (agent-workspace--pulse-duration (car pair)) (if known dash "…"))))
-         (p90 (lambda (pair) (and pair (concat "p90 " (agent-workspace--pulse-duration (cdr pair))))))
-         (busiest (plist-get figures :busiest))
-         (bottleneck (plist-get figures :bottleneck))
-         (you (plist-get figures :you))
-         (returns (plist-get figures :returns))
-         (reading (plist-get figures :reading)))
-    (append
-     (list
-      (list :type "stats" :id "figures"
-            :figures (list (list :label "Closed today" :value (plist-get figures :today))
-                           (list :label "Closed, 7 days" :value (if known (plist-get figures :week) "…"))
-                           (append (list :label "Busiest day" :value (if busiest (cdr busiest) (if known dash "…")))
-                                   (and busiest (list :change (car busiest) :good "none")))
-                           (append (list :label "Claimed → closed" :value (funcall spread (plist-get figures :claimed)))
-                                   (when-let* ((text (funcall p90 (plist-get figures :claimed))))
-                                     (list :change text :good "none")))
-                           (append (list :label "Filed → closed" :value (funcall spread (plist-get figures :filed)))
-                                   (when-let* ((text (funcall p90 (plist-get figures :filed))))
-                                     (list :change text :good "none")))))
-      (list :type "table" :id "flow" :title "Flow by role"
-            :columns '("Role" "Agents" "Ready" "Working" "Done today" "Median" "Oldest waiting")
-            :align '("left" "right" "right" "right" "right" "right" "right")
-            :rows (append
-                   (mapcar (lambda (row)
-                             (list (if (eq row bottleneck)
-                                       (concat (string-trim-right (agent-workspace-glyph 'bottleneck)) " "
-                                               (plist-get row :role))
-                                     (plist-get row :role))
-                                   (if (> (plist-get row :agents) 0)
-                                       (format "%d/%d" (plist-get row :busy) (plist-get row :agents))
-                                     "none")
-                                   (plist-get row :ready) (plist-get row :working) (plist-get row :done)
-                                   (if (plist-get row :median) (agent-workspace--pulse-duration (plist-get row :median)) dash)
-                                   (if (plist-get row :oldest) (agent-workspace--pulse-duration (plist-get row :oldest)) dash)))
-                           (plist-get figures :roles))
-                   (list (list "you" "" (pcase (plist-get you :hands)
-                                          (0 "no hands") (1 "1 hand") (n (format "%d hands" n)))
-                               "" "" ""
-                               (if (plist-get you :longest) (agent-workspace--pulse-duration (plist-get you :longest)) dash)))))
-      (agent-workspace--pulse-you-component figures)
-      (agent-workspace--pulse-hours-component figures)
-      (list :type "chart" :id "days" :title (format "Closed a day, the last %d days" agent-workspace--pulse-days)
-            :kind "bar" :labels (mapcar #'car (plist-get figures :days)) :values (mapcar #'cdr (plist-get figures :days))))
-     (agent-workspace--pulse-cost-components figures prefix)
-     (list
-      (let ((title (format "Sent back, the last %d days%s" agent-workspace--pulse-week
-                           (if reading (format " (reading bd's history: %d of %d)" (car reading) (cdr reading)) ""))))
-        (if returns
-            (list :type "table" :id "returns" :title title :nowrap t
-                  :columns '("When" "Issue" "From → to" "Title")
-                  :rows (mapcar (pcase-lambda (`(,time ,id ,title ,from ,to))
-                                  (list (format-time-string "%a %H:%M" time)
-                                        (substring-no-properties (agent-workspace--short-id id prefix))
-                                        (format "%s → %s" from to) title))
-                                returns))
-          (list :type "text" :id "returns" :title title :face "muted"
-                :text (cond (reading "…")
-                            ((not known) "…")
-                            (t (format "Nothing sent back in the last %d days." agent-workspace--pulse-week))))))))))
+Its tiles on top (`agent-workspace--pulse-tiles'), then its boxes: the
+flow by role, waiting on you, who did what hour by hour (drawn WIDTH
+wide, 100 if nil), closed and cost a day side by side, the tokens and
+cost by role and per issue, sent back.  PREFIX: the project's issue
+prefix, left out of the ids."
+  (append (list (agent-workspace--pulse-tiles figures)
+                (agent-workspace--pulse-flow-box figures)
+                (agent-workspace--pulse-you-box figures)
+                (agent-workspace--pulse-hours-box figures (or width 100))
+                (agent-workspace--pulse-charts figures))
+          (agent-workspace--pulse-cost-boxes figures prefix)
+          (list (agent-workspace--pulse-returns-box figures prefix))))
 
 (defun agent-workspace--pulse-context (window)
   "The context Agent UI draws the pulse's pane in, for WINDOW."
@@ -883,21 +1065,27 @@ bar chart), the tokens and cost (by role, per issue, a day), sent back
   "BUFFER's pulse (its pane's) drawn, if a window shows it and it changed.
 Its components (`agent-workspace--pulse-components') from its figures as
 last worked out, drawn by Agent UI in its window's width, a blank line
-between them; the cursor and the window's start kept."
+between them, its glyphs evened as Agent UI's canvas does (a nerd icon
+drawn wider than its column pushed the rest of its table's row right:
+`agent-ui-even-glyphs'); the cursor and the window's start kept.  An
+avatar changed alone (its badge, dimmed), drawn again too."
   (with-current-buffer buffer
     (when-let* ((window (get-buffer-window buffer t)))
       (agent-workspace--in-drawing-frame
         (let* ((project agent-workspace--pulse-of)
-               (components (agent-workspace--pulse-components (agent-workspace--pulse-figures-of project)
-                                                              (agent-workspace--reader-prefix project)))
                (ctx (agent-workspace--pulse-context window))
+               (components (agent-workspace--pulse-components (agent-workspace--pulse-figures-of project)
+                                                              (agent-workspace--reader-prefix project)
+                                                              (plist-get ctx :width)))
                (drawn (list (plist-get ctx :width) (plist-get ctx :graphic) components)))
-          (unless (equal drawn agent-workspace--pulse-drawn)
+          (unless (equal-including-properties drawn agent-workspace--pulse-drawn)
             (let ((inhibit-read-only t)
                   (point (window-point window))
                   (start (window-start window)))
               (erase-buffer)
-              (insert "\n" (mapconcat (lambda (component) (agent-ui-render component ctx)) components "\n\n") "\n")
+              (insert "\n" (agent-ui-even-glyphs
+                            (mapconcat (lambda (component) (agent-ui-render component ctx)) components "\n\n"))
+                      "\n")
               (setq agent-workspace--pulse-drawn drawn)
               (goto-char (min point (point-max)))
               (set-window-start window (min start (point-max)) t)

@@ -157,15 +157,17 @@ The pulse is the crew's metrics, for a crew too big for its bars and the minimap
 where its work waits. It's a bar on the stage after every agent's, and it opens like an agent's pane.
 
 ```text
-▸ ∑ pulse · ✓32 today · ⏱15m · ▶14 ☾6 !3 · $41.20               ▲ reviewers: 5 waiting, oldest 2h
+▸ ▌∿ pulse · ✓32 today · ⏱15m · ▶14 ☾6 !3 · $41.20              ⚠ reviewers: 5 waiting, oldest 2h
 ```
 
 - Folded, it shows the issues closed today, the median time from claimed to closed over the last 7 days, the agents
   working, napping and with a hand raised (a state none is in is left out), and what the agents' turns cost today, if
-  it fits whole (hover it for the tokens). `∑` and no avatar: it isn't an agent.
-- On its right, in the warning colour, the worst bottleneck: the role whose ready issues have waited longest while none
-  of its agents is free (at the desk, done or napping). A role with no agent in the crew isn't one: the issue list
-  already says nobody takes its issues. Nothing shows when no role's issues wait.
+  it fits whole (hover it for the tokens). Its avatar is a heartbeat, the shape and size of an agent's (`▌∿` in a
+  terminal), in the text's colour rather than an agent's: its name starts in the agents' names' column.
+- On its right, in the warning colour, after a warning sign (`⚠` in a terminal), the worst bottleneck: the role whose
+  ready issues have waited longest while none of its agents is free (at the desk, done or napping). A role with no
+  agent in the crew isn't one: the issue list already says nobody takes its issues. Nothing shows when no role's
+  issues wait.
 - It's always the last bar, and always in view: when the agents' bars are more than fit, it keeps the stage's last
   row, and the agents past the rows left are left out.
 - `RET`, `TAB` or a click on its bar opens its pane in place, the bars above it, its line as the pane's header line.
@@ -174,18 +176,19 @@ where its work waits. It's a bar on the stage after every agent's, and it opens 
 - It isn't an agent: on its bar or in its pane, the keys that act on one (`i`, `K`, `r`, `Z`, `X`, `e`, `d`, `M`, `I`,
   `L`, `#`, `v`, `V`) say so, and do nothing. `a` and `A` go to the next raised hand.
 
-Its pane, drawn with Agent UI's components:
+Its pane, drawn with Agent UI's components as agent-workflow's run pane is: its figures as tiles on top, then each
+part in a box titled with what it is and how many (`Flow by role · 3 roles`). An agent shows as its avatar and its name
+in its colour, a role as its icon and name in its colour, what's secondary muted.
 
 | Part | What it shows |
 |---|---|
-| The figures | The issues closed today and over 7 days, the busiest day, claimed → closed and filed → closed (median and p90, over 7 days) |
-| Flow by role | Each role's agents (busy of all), its issues ready, in progress and closed today, its median claimed → closed, its oldest ready issue's wait; `▲` marks the bottleneck. Your row: the hands raised now, and how long the oldest has waited |
-| Waiting on you | The hands raised today and over 7 days, how long they waited for your answer (median and p90, over 7 days), and the longest waiting now |
-| Who did what, hour by hour | The last 24 hours, an agent a row: each hour what it spent the most of on, working (in the background too), waiting on you (a hand raised), idle (at the desk, done, napping, stuck) or closed (the crew closed, Emacs not running, the agent asleep or gone home), each its colour |
-| Closed a day | The issues closed each day, the last 14, as bars |
-| Tokens and cost by role | Each role's tokens and cost today and over 7 days, then all of them |
-| Cost per issue | The 10 issues whose turns cost the most over 7 days, and the turns on none |
-| Cost a day | What the turns cost each day, the last 14, as bars |
+| The tiles | The issues closed today (and over 7 days), claimed → closed and filed → closed (median and p90, over 7 days), the hands waiting on you (the longest), what the turns cost today (their tokens) |
+| Flow by role | Each role, its agents' avatars and how many are busy, its issues ready, in progress and closed today, its median claimed → closed, its oldest ready issue's wait; `⚠` marks the bottleneck. Your row: the hands raised now, and how long the oldest has waited |
+| Waiting on you | The hands raised today and over 7 days, how long they waited for your answer (median and p90, over 7 days); the hands raised now, each its agent, what it asks and how long it has waited |
+| Who did what, hour by hour | The last 24 hours, an agent a row (its avatar and name): each hour what it spent the most of on, working (in the background too), waiting on you (a hand raised), idle (at the desk, done, napping, stuck) or closed (the crew closed, Emacs not running, the agent asleep or gone home), each its colour, drawn as blocks |
+| Closed a day, cost a day | Side by side, the last 14 days each, as bars: the issues closed (the busiest day in its title), what the turns cost |
+| Tokens and cost by role | Each role, the avatars of its agents whose turns they were, its tokens and cost today and over 7 days, then all of them |
+| Cost per issue | The 10 issues whose turns cost the most over 7 days, and the turns on none, each with the avatars of the agents whose turns they were |
 | Sent back | The issues returned over the last 7 days to a role that had them before (a reviewer's back to its builder), from their labels' changes in `bd`'s history: when, the issue, from which role to which |
 
 - Its figures come from `bd` alone, in the background, never holding Emacs: the issue list's fetch (as the app opens,
@@ -195,7 +198,8 @@ Its pane, drawn with Agent UI's components:
 - "Sent back" reads each issue's history (`bd history`) only while the pane is shown, three at a time, and an issue's
   again only once it changed. While it reads, its title says how far it is.
 - Its hours, hands and cost come from the crew's log, which `bd` doesn't know (below).
-- It's drawn again as the agents' states change and as the issues are fetched, and only what changed.
+- It's drawn again as the agents' states change and as the issues are fetched, and only what changed. Its glyphs are
+  evened as Agent UI's canvas evens them, so a table's columns line up in the GUI too.
 - `gr` in its pane reads it all again.
 - `agent-workspace-pulse` nil: no pulse.
 
