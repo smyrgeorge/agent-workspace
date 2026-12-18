@@ -74,6 +74,35 @@ now; only the last minutes kept; the lane oldest first."
       (should (= (length (plist-get (agent-workspace-activity ada) :minutes)) 1))
       (should (equal (plist-get (agent-workspace-activity ada) :location) '("/elsewhere/b.el" . 1))))))
 
+(ert-deftest agent-workspace-activity/its-waits-on-its-background-work ()
+  "Its waits on its background work after its turn, from its state: each
+minute of one run in its lane (a minute it read in too, both), up to now
+while it waits; ended, kept until its minutes pass, then forgotten."
+  (let* ((agent-workspace--crews (make-hash-table :test #'equal))
+         (agent-workspace--activity (make-hash-table :test #'eq :weakness 'key))
+         (project (agent-workspace-test-activity--project))
+         (ada (agent-workspace-test-activity--agent project "ada"))
+         (now 6000000.0)
+         (minute (lambda (n) (+ now (* 60 n))))
+         (tail (lambda (n) (last (agent-workspace-activity-lane ada) n))))
+    (cl-letf (((symbol-function 'float-time) (lambda (&rest _) now)))
+      (agent-workspace-test-activity--tool ada "read")
+      (setq now (+ now 30))
+      (agent-workspace--set-state ada 'done)
+      (agent-workspace--set-state ada 'waiting)
+      (should (equal (funcall tail 2) '(nil (read run))))
+      (setq now (funcall minute 2))
+      (should (equal (funcall tail 4) '(nil (read run) (run) (run))))
+      ;; No longer waiting: its minutes kept, the next none.
+      (agent-workspace--set-state ada 'desk)
+      (setq now (funcall minute 1))
+      (should (equal (funcall tail 5) '(nil (read run) (run) (run) nil)))
+      ;; Its minutes passed: forgotten as it waits again.
+      (setq now (funcall minute 30))
+      (agent-workspace--set-state ada 'waiting)
+      (should (= (length (plist-get (agent-workspace-activity ada) :waits)) 1))
+      (should (equal (funcall tail 2) '(nil (run)))))))
+
 (ert-deftest agent-workspace-activity/no-git-on-emacs-s-thread ()
   "A turn's end, and a napping loop's look with nothing ready, run no git
 Emacs waits for: what the turn changed is worked out in the background

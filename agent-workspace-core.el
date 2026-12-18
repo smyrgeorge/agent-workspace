@@ -160,7 +160,7 @@ called first where `agent-workspace-closing-functions' runs.")
 called first where `agent-workspace-moving-functions' runs.")
 
 (defconst agent-workspace--state-change-handlers
-  '(agent-workspace--background-state-h
+  '(agent-workspace--background-state-h agent-workspace--activity-state-h
     agent-workspace--crew-state-h agent-workspace--loop-state-h
     agent-workspace--panels-state-h agent-workspace--offer-state-h
     agent-workspace--branches-turn-end-h agent-workspace--inbox-state-h

@@ -422,8 +422,8 @@ order.
 
 - Each lane starts with the agent's avatar and its role's icon (`▶` for a role without one). The icon is dimmed with the
   avatar: waking, asleep, gone home. Hover either for the agent's name and role, `ada · builder`.
-- A cell is a minute. It shows what the agent did most then: `!` asked you, `✎` edited, `▶` ran a command, `⌕` read and
-  searched. `·` means nothing.
+- A cell is a minute. It shows what the agent did most then: `!` asked you, `✎` edited, `▶` ran a command (or waited
+  on its [background work](agents.md#waiting-on-its-background-work)), `⌕` read and searched. `·` means nothing.
 - After the bar comes the agent's state. While it works, the file and line it's in this turn follow. While its hand is
   raised, what it asks you follows. Otherwise (before its turn touches a file, done, at the desk), its state is in
   words, dimmed; waiting, what on: `⧖ 2 commands`.

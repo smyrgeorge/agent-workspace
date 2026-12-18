@@ -31,7 +31,9 @@
 ;; project); a hand raised (asked you).  Kept in memory, for the last
 ;; `agent-workspace-activity-minutes' minutes, a minute a bucket of what it
 ;; did; and where it was last, and when: where it is in its turn while it
-;; works (`agent-workspace-activity-where').  Never saved.
+;; works (`agent-workspace-activity-where').  Its waits on its background
+;; work after its turn (the waiting state), from its state's changes: each
+;; minute of one counts as a command run, work in its lane.  Never saved.
 ;;
 ;; Each agent's changed files: the files it writes (agent-shell's
 ;; file-write), and at its turn's end and whenever its branch changes its
@@ -68,7 +70,8 @@ a plist, :minutes ((MINUTE . KINDS)...), the latest first, MINUTE a
 minute's number (`float-time' / 60), KINDS what it did then (read, edit,
 run, asked); :location (FILE . LINE), where it was last, in this turn or
 one before; :located, when (a `float-time'); :changed, the files it
-changed (relative to its worktree).")
+changed (relative to its worktree); :waits ((START . END)...), its waits
+on its background work, the latest first, END nil while it waits.")
 
 (defconst agent-workspace--tool-kinds
   '(("read" . read) ("search" . read) ("fetch" . read) ("think" . read)
@@ -103,6 +106,23 @@ FILE relative to its worktree; its old minutes forgotten."
       (setq activity (plist-put (plist-put activity :location location) :located (float-time))))
     (puthash agent activity agent-workspace--activity)
     (agent-workspace--changed agent 'activity)))
+
+(defun agent-workspace--activity-state-h (agent old new)
+  "AGENT's state changed from OLD to NEW: its waits on its background work.
+A wait starts as it waits (NEW `waiting') and ends as it no longer does;
+those ended before its kept minutes forgotten.  In
+`agent-workspace-state-change-functions'."
+  (when (or (eq new 'waiting) (eq old 'waiting))
+    (let* ((activity (agent-workspace-activity agent))
+           (now (float-time))
+           (since (* 60 (- (agent-workspace--minute now) agent-workspace-activity-minutes -1)))
+           (waits (seq-filter (lambda (wait) (or (null (cdr wait)) (>= (cdr wait) since)))
+                              (plist-get activity :waits))))
+      (when (and (eq old 'waiting) waits (null (cdar waits)))
+        (setcdr (car waits) now))
+      (when (eq new 'waiting)
+        (push (cons now nil) waits))
+      (puthash agent (plist-put activity :waits waits) agent-workspace--activity))))
 
 (defun agent-workspace-activity-where (agent)
   "Where AGENT is in its turn:
@@ -296,11 +316,21 @@ can't conflict with itself."
 
 AGENT's last `agent-workspace-activity-minutes' minutes up to NOW (a
 `float-time'), the oldest first: what it did in each (a list of kinds, nil
-for none)."
-  (let ((minute (agent-workspace--minute now))
-        (minutes (plist-get (agent-workspace-activity agent) :minutes)))
+for none).  A minute it waited on its background work in, run too:
+\(read run), (run)."
+  (let* ((now (or now (float-time)))
+         (minute (agent-workspace--minute now))
+         (activity (agent-workspace-activity agent))
+         (minutes (plist-get activity :minutes))
+         (waits (plist-get activity :waits)))
     (cl-loop for m from (- minute agent-workspace-activity-minutes -1) to minute
-             collect (cdr (assq m minutes)))))
+             for kinds = (cdr (assq m minutes))
+             collect (if (and (not (memq 'run kinds))
+                              (seq-some (lambda (wait) (and (< (car wait) (* 60 (1+ m)))
+                                                            (>= (or (cdr wait) now) (* 60 m))))
+                                        waits))
+                         (append kinds '(run))
+                       kinds))))
 
 (provide 'agent-workspace-activity)
 

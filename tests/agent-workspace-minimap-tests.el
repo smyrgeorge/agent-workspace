@@ -490,6 +490,45 @@ before's file; its first file then \(doom-pbk.129)."
           (agent-workspace-test-minimap--tool ada "read" "README" 3)
           (should (string-suffix-p "README:3" (lane))))))))
 
+(ert-deftest agent-workspace-minimap/waiting-on-its-background-work ()
+  "An agent waiting on its background work after its turn works: a ▶
+each minute it waits (over its turn's read), not ·, its lane drawn again
+as minutes pass; after the bar what it waits on, dimmed: ⧖ 1 command.
+No longer waiting: those minutes kept, the next ·."
+  (agent-workspace-test-minimap "waiting"
+    (let* ((ada (agent-workspace-create :role "builder" :name "ada"))
+           ;; A minute's start: its cells don't move on as the seconds go.
+           (now (* 60 (ffloor (/ (float-time) 60))))
+           (minutes agent-workspace-activity-minutes))
+      (cl-letf (((symbol-function 'float-time) (lambda (&rest _) now))
+                ((symbol-function 'agent-workspace--turn-branch) #'ignore)
+                ((symbol-function 'agent-workspace--branch-sync) #'ignore))
+        (cl-flet* ((lane () (agent-workspace--minimap-lane ada 80))
+                   (cells () (let* ((lane (substring-no-properties (lane)))
+                                    (bar (string-search "│" lane)))
+                               (substring lane (- bar 1 minutes) (1- bar)))))
+          ;; Its turn: a read, then its command left running as it ends.
+          (agent-workspace-test-minimap--turn ada)
+          (agent-workspace-test-minimap--tool ada "read" "README" 1)
+          (setq now (+ now 30))
+          (agent-workspace--set-state ada 'done)
+          (puthash ada (list :commands 1 :after 'done) agent-workspace--background)
+          (agent-workspace--set-state ada 'waiting)
+          (should (equal (cells) (concat (make-string (1- minutes) ?·) "▶")))
+          (setq now (+ now 180))
+          (should (equal (cells) (concat (make-string (- minutes 4) ?·) "▶▶▶▶")))
+          (should (agent-workspace--minimap-busy-p project))
+          ;; What it waits on, dimmed.
+          (let ((lane (lane)))
+            (should (string-match-p "│ ⧖ +1 command\\'" (substring-no-properties lane)))
+            (should (eq (get-text-property (1- (length lane)) 'face lane) 'shadow)))
+          ;; Its command over: those minutes kept.
+          (agent-workspace--background-forget ada)
+          (agent-workspace--set-state ada 'done)
+          (setq now (+ now 120))
+          (should (equal (cells) (concat (make-string (- minutes 6) ?·) "▶▶▶▶··")))
+          (should-not (string-search "command" (lane))))))))
+
 (ert-deftest agent-workspace-minimap/each-agent-s-role ()
   "Each agent's role's icon right after its avatar, on its lane or its quiet
 line: in its colour, dimmed while it is (not shadow); its name and role on

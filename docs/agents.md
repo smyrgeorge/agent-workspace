@@ -145,6 +145,8 @@ work, so its processes say it.
   (your prompt, or the one its background work wakes it for) makes it working, and that turn's end looks again.
 - While it waits, its [loop](working-together.md#loops) takes no issue, but a message or an event reaches it, as one
   at the desk.
+- Waiting is work: it counts as working in the tally (`▶`), in [the pulse](the-app.md#the-pulse)'s `▶` and its
+  hours, and in the [minimap](the-app.md#the-minimap), a `▶` each minute it waits. Its bar still says what on.
 
 | Option | Default | What it does |
 |---|---|---|
