@@ -19,7 +19,7 @@ ready issues by themselves, hand work on to each other through the issues, and w
 ## Features
 
 - **A crew on one project**, each agent with a name, a role, a colour and a state, in one app: the issues, a stage
-  with a pane per agent, and a room.
+  with a pane per agent (your favourites first, `M-*` going through them), and a room.
 - **A worktree per agent, a branch per piece of work**, named after its issue (`fix/demo-a1b-lexer-escapes`). Your
   checkout stays yours: you review and merge each branch, or the crew's reviewer does.
 - **Roles as Markdown files**: what an agent may do without asking, what it may never do, its model, permission mode,

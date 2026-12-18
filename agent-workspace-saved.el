@@ -44,6 +44,9 @@
 ;;         ]
 ;;       }
 ;;     ],
+;;     "favourites": [
+;;       "ada"
+;;     ],
 ;;     "layout": {
 ;;       "view": "stage",
 ;;       ...
@@ -53,8 +56,9 @@
 ;;
 ;; What each agent is (its name, role, colour; its model and mode when not its
 ;; role's; whether it's asleep; whether it loops (loops.el); its kind when not
-;; Claude Code; its open panels, by name, never their data) and the layout;
-;; never its session, its state, its issue or its branch (its worktree keeps
+;; Claude Code; its open panels, by name, never their data), the favourites
+;; (favourites.el: their names in the order marked, only once one was marked
+;; or unmarked; no key, its lead) and the layout; never its session, its state, its issue or its branch (its worktree keeps
 ;; the one it's on: worktree.el).  Written when the crew changes
 ;; (debounced), in a stable order (role order, then name), only if it
 ;; differs (any JSON read: an older file, one agent a line, too); its crew
@@ -98,6 +102,9 @@
 (declare-function agent-workspace-room-post "agent-workspace-room")
 (declare-function agent-workspace-set-panels "agent-workspace-panels")
 (declare-function agent-workspace-worktree-ensure "agent-workspace-worktree")
+(declare-function agent-workspace--favourites-load "agent-workspace-favourites")
+(declare-function agent-workspace--favourites-redraw "agent-workspace-favourites")
+(declare-function agent-workspace--favourites-saved "agent-workspace-favourites")
 (defvar agent-workspace-kinds)
 
 ;; ====== VARIABLES ======
@@ -209,7 +216,8 @@ them."
 (defun agent-workspace-crew-read (project &optional peek)
   "Read PROJECT's crew.json (JSON, never evaluated):
 \(CREW . PROBLEMS), CREW a plist (:agents, a list of agent plists that
-are right, :layout) as the code takes them (symbols where it takes
+are right, :favourites if it says, a list of names, :layout) as the code
+takes them (symbols where it takes
 symbols, false and null nil), nil without a file or with one that isn't
 JSON or isn't a crew; PROBLEMS, each \"crew.json: what\". An agent entry
 that's wrong is left out, said by its place and name. PEEK: only looked
@@ -220,6 +228,7 @@ changed by hand still isn't written)."
       (let* ((problems nil)
              (agents nil)
              (left-out nil)
+             (favourites nil)
              (layout nil)
              ;; Not JSON: t, or the line where it isn't.
              (not-json nil)
@@ -248,7 +257,7 @@ changed by hand still isn't written)."
             (setq layout :wrong))
            (t
             (cl-loop for key in data by #'cddr
-                     unless (memq key '(:version :agents :layout))
+                     unless (memq key '(:version :agents :favourites :layout))
                      do (problem "unknown key %s: ignored"
                                  (agent-workspace--crew-json (substring (symbol-name key) 1))))
             (seq-do-indexed
@@ -264,6 +273,13 @@ changed by hand still isn't written)."
                        (push entry left-out))
                    (push (agent-workspace--crew-entry-read entry) agents))))
              (plist-get data :agents))
+            ;; Said, even empty: exactly those (an older file's none: its lead).
+            (when (plist-member data :favourites)
+              (let ((json (plist-get data :favourites)))
+                (if (and (vectorp json) (seq-every-p #'agent-workspace-name-valid-p json))
+                    (setq favourites (list :favourites (delete-dups (append json nil))))
+                  (problem "its favourites %s aren't a list of agents' names: ignored"
+                           (agent-workspace--crew-json json)))))
             (let ((json (plist-get data :layout)))
               (cond ((null json))
                     ((not (and (consp json) (keywordp (car json))))
@@ -271,6 +287,7 @@ changed by hand still isn't written)."
                     (t (setq layout (agent-workspace--crew-layout-read json #'problem))))))))
         (cons (unless (eq layout :wrong)
                 (append (list :agents (nreverse agents) :layout layout)
+                        favourites
                         (and left-out (list :left-out (nreverse left-out)))))
               (nreverse problems))))))
 
@@ -482,11 +499,25 @@ not running too."
          (entries (append entries
                           (seq-remove (lambda (entry) (and (consp entry) (member (plist-get entry :name) names)))
                                       (gethash (agent-workspace--root project) agent-workspace--crew-left-out))))
-         (app (and (fboundp 'agent-workspace--app) (agent-workspace--app project))))
+         (app (and (fboundp 'agent-workspace--app) (agent-workspace--app project)))
+         (favourites (if (fboundp 'agent-workspace--favourites-saved)
+                         (agent-workspace--favourites-saved project)
+                       :lead)))
     (concat (agent-workspace--crew-json-pretty
-             (list :version 2
-                   :agents (vconcat entries)
-                   :layout (agent-workspace--crew-layout project app (plist-get kept :layout))))
+             (append (list :version 2
+                           :agents (vconcat entries))
+                     ;; Only once one was marked or unmarked (none: its lead),
+                     ;; each one of the crew's.
+                     (unless (eq favourites :lead)
+                       (list :favourites
+                             (vconcat (seq-filter
+                                       (lambda (name)
+                                         (seq-find (lambda (entry)
+                                                     (and (consp entry) (keywordp (car entry))
+                                                          (equal (plist-get entry :name) name)))
+                                                   entries))
+                                       favourites))))
+                     (list :layout (agent-workspace--crew-layout project app (plist-get kept :layout)))))
             "\n")))
 
 (defun agent-workspace-crew-saved (project)
@@ -567,7 +598,7 @@ In `agent-workspace-change-functions'."
       (remhash (agent-workspace--root project) agent-workspace--crew-closed)
       (unless agent-workspace--crew-loading
         (agent-workspace--crew-keep project agent))))
-  (when (or (memq what '(created renamed colour role settings loop forgotten))
+  (when (or (memq what '(created renamed colour role settings loop favourite forgotten))
             ;; A panel opened or closed; not one closing as its crew closes
             ;; (the agent out of it already): crew.json keeps what was open.
             (and (eq what 'panels)
@@ -584,6 +615,7 @@ crew.json, started as its app opens."
            (others (seq-remove (lambda (entry) (equal (plist-get entry :name) (agent-workspace-agent-name agent)))
                                (plist-get crew :agents))))
       (puthash (agent-workspace--root project) (plist-get crew :left-out) agent-workspace--crew-left-out)
+      (agent-workspace--favourites-load project crew)
       (when others
         (puthash (agent-workspace--root project) (plist-put (copy-sequence crew) :agents others)
                  agent-workspace--crew-kept)))))
@@ -703,6 +735,9 @@ its layout applied."
       (puthash (agent-workspace--root project) t agent-workspace--crew-closed))
     (when crew
       (puthash (agent-workspace--root project) (plist-get crew :left-out) agent-workspace--crew-left-out))
+    ;; Before any agent is in the crew: its stage in their order from its
+    ;; first bar.
+    (agent-workspace--favourites-load project crew)
     (when entries
       (let ((agent-workspace--crew-loading t))
         ;; All in the crew, its layout set (its talk switch), before any
@@ -747,7 +782,7 @@ off set."
 an agent added there is started, one taken out forgotten (each asked
 first); a colour changed applied, its panels as listed (opened, closed;
 an asleep one's when it wakes), its loop turned off, or on (asked
-first)."
+first); its favourites as it says (none said: its lead)."
   (interactive)
   (let* ((app (agent-workspace--here-or-error))
          (project (agent-workspace--app-project app)))
@@ -790,6 +825,8 @@ first)."
             (when (y-or-n-p (format "Forget %s, gone from %s (its worktree kept)? " (agent-workspace-agent-name agent)
                                     (agent-workspace--crew-file-name)))
               (agent-workspace-forget agent 'keep)))))
+      (when (agent-workspace--favourites-load project crew)
+        (agent-workspace--favourites-redraw project))
       (agent-workspace--crew-save-soon project))))
 
 (provide 'agent-workspace-saved)

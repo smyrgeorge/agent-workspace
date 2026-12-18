@@ -439,8 +439,9 @@ reopening never starts work by itself, waking one does."
 ;; the next; o moving it to the stage's place and back,
 ;; `agent-workspace-issue-view-place' where it's read first; q closing
 ;; it); - the stage
-;; (agent-workspace-stage.el): every agent a pane, in role order; the selected
-;; one's open (its session; below it its Agent UI, as in any session's pane
+;; (agent-workspace-stage.el): every agent a pane, its favourites first (in
+;; the order marked: a star before their names), then in role order; the
+;; selected one's open (its session; below it its Agent UI, as in any session's pane
 ;; (agent-ui-pane.el): its canvases (its own, ask...) and panels laid out to
 ;; use the room; v into them (again: the next), V Agent UI taking the whole
 ;; pane; a question there takes no focus, its hand says it), the others folded
@@ -484,7 +485,8 @@ reopening never starts work by itself, waking one does."
 ;;                branches to merge (see ITS BRANCHES), v its
 ;;                Agent UI (the cursor there; again: the next view), V
 ;;                Agent UI full size (again: back), I its issue, L its
-;;                loop on or off, a the next raised hand, A answer it, f + a
+;;                loop on or off, * mark or unmark a favourite (first on the
+;;                stage), a the next raised hand, A answer it, f + a
 ;;                letter the agent whose name starts with it, gr lay the app
 ;;                out again, gR read crew.json again, q leave, Q close, ? the
 ;;                keys of where you are (its own first), then the app's
@@ -496,10 +498,11 @@ reopening never starts work by itself, waking one does."
 ;;   its panels
 ;;   everywhere   M-] / M-[ the next / previous agent on the stage (from the
 ;;                selected one, in its bars' order), M-` the one selected
-;;                before it (again: back), the cursor in its pane: in each of
-;;                the above, an agent's session too (`agent-workspace-mode-map');
-;;                M-] / M-[ not in a terminal, where they start its escape
-;;                sequences
+;;                before it (again: back), M-* the next favourite (from the
+;;                selected one, in the order marked, wrapping), the cursor in
+;;                its pane: in each of the above, an agent's session too
+;;                (`agent-workspace-mode-map'); M-] / M-[ not in a terminal,
+;;                where they start its escape sequences
 
 ;; WHAT AN AGENT IS TOLD
 (defcustom agent-workspace-system-prompt t
@@ -529,7 +532,7 @@ Bind it in `agent-shell-mode-map': (define-key agent-shell-mode-map
 the rest of the agent workspace is loaded; ? lists them there.")
 
 (defvar agent-workspace-mode-map (make-sparse-keymap)
-  "The app's keys everywhere in it, an agent's session too: M-], M-[, M-\\=`.
+  "The app's keys everywhere in it, a session too: M-], M-[, M-\\=`, M-*.
 On in every buffer while `agent-workspace-mode' is, each key bound only
 in the app's own windows, in its frame.  Its keys are bound once the rest
 of the agent workspace is loaded (agent-workspace-keys.el).")

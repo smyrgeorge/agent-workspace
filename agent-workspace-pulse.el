@@ -76,6 +76,7 @@
 ;; Defined in its other parts, loaded with it (agent-workspace-parts.el).
 (declare-function agent-workspace-label-role "agent-workspace-handover")
 (declare-function agent-workspace-roles "agent-workspace-roles")
+(declare-function agent-workspace--favourites "agent-workspace-favourites")
 (defvar agent-workspace--roles-checked)
 
 (declare-function agent-ui-render "agent-ui-core")
@@ -697,13 +698,14 @@ it isn't one), the shape of an agent's; in a terminal ▌∿."
                       :stroke-linejoin "round" :stroke-linecap "round")
         (propertize text 'display (agent-ui-svg-image svg))))))
 
-(defun agent-workspace--pulse-line (figures width &optional open folded)
+(defun agent-workspace--pulse-line (figures width &optional open folded gutter)
   "The pulse's line from FIGURES, WIDTH columns.
 Its pane's header line (OPEN: its pane the open one, tinted brighter) or
 its bar (FOLDED: ▸): \"▸ ∿ pulse · ✓32 today · ⏱15m · ▶14 ☾6 !3 ·
 $12.40\", its avatar (`agent-workspace--pulse-avatar') and name where an
-agent's bar has its own, what the agents cost today only if it fits
-whole; on its right the worst bottleneck
+agent's bar has its own (GUTTER: two blanks before its name, as the agents'
+names have with a favourite's star among them), what the agents cost today
+only if it fits whole; on its right the worst bottleneck
 \(`agent-workspace--pulse-bottleneck'), nothing when none waits."
   (let* ((sep (propertize " · " 'face 'agent-workspace-label))
          (claimed (plist-get figures :claimed))
@@ -717,6 +719,7 @@ whole; on its right the worst bottleneck
                                                                (agent-workspace--pulse-tokens (nth 0 spent)))))))
          (left (concat (if folded "▸" "▾") " "
                        (agent-workspace--pulse-avatar) " "
+                       (if gutter "  " "")
                        (propertize "pulse" 'face 'bold)
                        sep
                        (propertize (concat (string-trim-right (agent-workspace-glyph 'done 'success))
@@ -738,7 +741,8 @@ whole; on its right the worst bottleneck
 (defun agent-workspace--pulse-line-of (project width &optional open folded)
   "PROJECT's pulse's line, WIDTH columns, its figures as last worked out.
 See `agent-workspace--pulse-line' (OPEN, FOLDED)."
-  (agent-workspace--pulse-line (agent-workspace--pulse-figures-of project) width open folded))
+  (agent-workspace--pulse-line (agent-workspace--pulse-figures-of project) width open folded
+                               (and (fboundp 'agent-workspace--favourites) (agent-workspace--favourites project) t)))
 
 (defun agent-workspace--pulse-header-line ()
   "The pulse's pane's header line: its line (in its window's width).

@@ -89,7 +89,8 @@ last: on a bar it reads as an error."
 or mode), `issue', `branch' (the one its worktree is on), `panels' (one
 opened or closed), `canvas' (one of its Agent UI canvases closed or
 emptied), `loop' (turned on or off), `session' (a new one started),
-`forgotten', `closed' (its crew closed).")
+`favourite' (marked or unmarked), `forgotten', `closed' (its crew
+closed).")
 
 (defvar agent-workspace-closing-functions nil
   "Called with a project as its crew closes, before any agent stops.")
@@ -135,6 +136,7 @@ for each request, a second one while the first still waits too.")
 (defconst agent-workspace--change-handlers
   '(agent-workspace--panels-changed-h agent-workspace--names-changed-h
     agent-workspace--headers-stale agent-workspace--crew-panels-h
+    agent-workspace--favourites-changed-h
     agent-workspace--crew-changed-h agent-workspace--loop-changed-h
     agent-workspace--sidebar-changed-h
     agent-workspace--minimap-changed-h agent-workspace--activity-branch-h
@@ -169,7 +171,8 @@ called first where `agent-workspace-state-change-functions' runs.")
 
 (defconst agent-workspace--renamed-handlers
   '(agent-workspace--messages-renamed-h agent-workspace--inbox-renamed-h
-    agent-workspace--bd-renamed-h agent-workspace--log-renamed-h)
+    agent-workspace--bd-renamed-h agent-workspace--log-renamed-h
+    agent-workspace--favourites-renamed-h)
   "Its parts' own handlers:
 called first where `agent-workspace-renamed-functions' runs.")
 

@@ -33,8 +33,8 @@
 ;; agent's own session, the same after a prefix of yours:
 ;; `agent-workspace-session-map' (bind it in `agent-shell-mode-map').
 ;; Everywhere in the app, a session too, no prefix: M-] and M-[ between
-;; the agents on the stage, M-` the one selected before
-;; (`agent-workspace-mode-map').
+;; the agents on the stage, M-` the one selected before, M-* the next
+;; favourite (`agent-workspace-mode-map').
 
 ;;; Code:
 
@@ -62,7 +62,7 @@
     ("Z" . agent-workspace-sleep-here) ("e" . agent-workspace-edit)
     ("d" . agent-workspace-review-here) ("M" . agent-workspace-merge-here)
     ("v" . agent-workspace-panels-here) ("V" . agent-workspace-full-here) ("I" . agent-workspace-issue-here)
-    ("L" . agent-workspace-loop-here)
+    ("L" . agent-workspace-loop-here) ("*" . agent-workspace-favourite-here)
     ("a" . agent-workspace-next-hand) ("A" . agent-workspace-answer) ("f" . agent-workspace-jump)
     ("gr" . agent-workspace-layout) ("gR" . agent-workspace-crew-reload) ("q" . agent-workspace-leave)
     ("Q" . agent-workspace-quit) ("?" . agent-workspace-help)
@@ -79,17 +79,18 @@
 ;; bound only in the app's own windows, in its frame; elsewhere a key is
 ;; what it was (yours: `next-buffer'...).  M-] and M-[ only in a graphical
 ;; frame: in a terminal they're ESC ] and ESC [, which start its escape
-;; sequences (a mouse click, focus, OSC), bound read as keys.
+;; sequences (a mouse click, focus, OSC), bound read as keys.  ESC * starts
+;; none.
 (defconst agent-workspace--stage-keys
   '(("M-]" agent-workspace-stage-next graphic) ("M-[" agent-workspace-stage-previous graphic)
-    ("M-`" agent-workspace-last))
+    ("M-`" agent-workspace-last) ("M-*" agent-workspace-favourite-next))
   "The app's keys everywhere in it: ((KEY COMMAND GRAPHIC)...).
 GRAPHIC non-nil: in a graphical frame only.")
 
 (defun agent-workspace-app-commands ()
   "The commands every buffer of the app has keys for: ? tells them apart.
 Its views' (`agent-workspace-app-keys'), then those of everywhere in it,
-an agent's session too (M-], M-[, M-\\=`)."
+an agent's session too (M-], M-[, M-\\=`, M-*)."
   (append (mapcar #'cdr agent-workspace-app-keys)
           (mapcar #'cadr agent-workspace--stage-keys)))
 

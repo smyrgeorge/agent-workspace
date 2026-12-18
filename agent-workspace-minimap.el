@@ -66,6 +66,7 @@
 (declare-function agent-workspace-activity-lane "agent-workspace-activity")
 (declare-function agent-workspace-activity-where "agent-workspace-activity")
 (declare-function agent-workspace-conflicts "agent-workspace-activity")
+(declare-function agent-workspace--stage-ordered "agent-workspace-favourites")
 (declare-function agent-workspace-main-branch "agent-workspace-worktree")
 (declare-function agent-workspace-review "agent-workspace-worktree")
 (defvar agent-workspace-activity-minutes)
@@ -587,10 +588,10 @@ WIDTH wide."
   "PROJECT's minimap, WIDTH columns, up to NOW:
 \(LANES . UNDER), its lanes (an agent's, a conflict's) and the lines
 under them: none, a line saying so with no agents."
-  (let ((agents (agent-workspace--ordered project))
+  (let ((agents (agent-workspace--stage-ordered project))
         (conflicts (agent-workspace-conflicts project)))
-    ;; Every agent a lane, in the crew's order, its cells (a quiet one's all
-    ;; ·).
+    ;; Every agent a lane, in the stage's order (its favourites first), its
+    ;; cells (a quiet one's all ·).
     (cons (append (mapcar (lambda (agent) (agent-workspace--minimap-lane agent width now)) agents)
                   (mapcar (lambda (conflict) (agent-workspace--minimap-conflict conflict width)) conflicts))
           (unless agents
@@ -654,7 +655,7 @@ it's shown."
 (defun agent-workspace--minimap-changed-h (agent what)
   "AGENT did something, or its state changed (WHAT):
 its minimap drawn again soon.  In `agent-workspace-change-functions'."
-  (when (memq what '(activity state created forgotten renamed colour role closed))
+  (when (memq what '(activity state created forgotten renamed colour role favourite closed))
     (agent-workspace--minimap-soon (agent-workspace-agent-project agent))))
 
 

@@ -9,7 +9,9 @@
 ;; nothing started), the crew started again from it (fresh, asleep ones
 ;; asleep, one that can't start saying why, the layout as it was), read again
 ;; by hand; a crew round-trips. An agent's open panels in it by name, kept as
-;; the crew closes, opened again with it. In throwaway git repositories;
+;; the crew closes, opened again with it. Its favourites: none said, its
+;; lead (an older file, as the doom project's, opened as it was); said once
+;; marked or unmarked, even none, kept across a restart, read again by hand. In throwaway git repositories;
 ;; sessions are plain buffers (no agent runs).
 ;; run.sh: slow (~45 s: stand-in sessions).
 
@@ -50,6 +52,7 @@ tests were written; test-agent-workspace-loops.el tests the default."
             (agent-workspace--crew-timers (make-hash-table :test #'equal))
             (agent-workspace--crew-closed (make-hash-table :test #'equal))
             (agent-workspace--crew-kept (make-hash-table :test #'equal))
+            (agent-workspace--favourites (make-hash-table :test #'equal))
             (started nil))
        (ignore started)
        (agent-workspace-test-frame-size 160 40)
@@ -103,6 +106,9 @@ crew's JSON (a broken file written by a test)."
                             "\n ")
                   ""))
               "]"
+              (if (plist-member data :favourites)
+                  (concat ",\n \"favourites\": " (agent-workspace--crew-json (plist-get data :favourites)))
+                "")
               (if (plist-member data :layout)
                   (concat ",\n \"layout\": " (agent-workspace--crew-json (plist-get data :layout)))
                 "")
@@ -1257,6 +1263,179 @@ nor touched: no crew started from it, nothing written beside it."
       (should (equal (directory-files (file-name-directory old) nil directory-files-no-dot-files-regexp)
                      '("crew.el")))
       (should (equal (with-temp-buffer (insert-file-contents old) (buffer-string)) text)))))
+
+;; ====== FAVOURITES ======
+
+(defconst agent-workspace-test-saved--older-crew "{
+  \"version\": 2,
+  \"agents\": [
+    {
+      \"name\": \"linus\",
+      \"role\": \"builder\",
+      \"colour\": \"blue\",
+      \"loop\": true
+    },
+    {
+      \"name\": \"ada\",
+      \"role\": \"lead\",
+      \"colour\": \"white\"
+    },
+    {
+      \"name\": \"grace\",
+      \"role\": \"maintainer\",
+      \"colour\": \"cyan\",
+      \"loop\": true
+    }
+  ],
+  \"layout\": {
+    \"view\": \"stage\",
+    \"room\": \"closed\",
+    \"selected\": \"ada\",
+    \"open\": true,
+    \"minimap\": true,
+    \"talk\": \"on\",
+    \"sources_off\": []
+  }
+}
+"
+  "A crew.json from before favourites: the doom project's, as it was then.")
+
+(ert-deftest agent-workspace-saved/an-older-crew-file-its-lead-a-favourite ()
+  "A crew.json without favourites (version 2, the doom project's: linus the
+builder and grace the maintainer looping, ada the lead): opened as it was,
+no warning, nothing lost; ada, the lead, a favourite, first on the stage,
+nothing marked; written again, no favourites in it, the same crew."
+  (agent-workspace-test-saved "older-favourites"
+    (let ((agent-workspace-loop t)
+          (agent-workspace--talk (make-hash-table :test #'equal))
+          (agent-workspace--sources-off (make-hash-table :test #'equal))
+          (agent-workspace--minimap-shown (make-hash-table :test #'equal))
+          (agent-workspace--room-bottom (make-hash-table :test #'equal))
+          (warnings nil))
+      (make-directory (expand-file-name ".agent-workspace/roles" project) t)
+      (write-region "---\ndescription: changes the libraries\n---\nMaintain them.\n" nil
+                    (expand-file-name ".agent-workspace/roles/maintainer.md" project))
+      (agent-workspace-test-saved--write project agent-workspace-test-saved--older-crew)
+      (let ((read (agent-workspace-crew-read project)))
+        (should (equal read
+                       '((:agents ((:name "linus" :role "builder" :colour "blue" :loop t)
+                                   (:name "ada" :role "lead" :colour "white")
+                                   (:name "grace" :role "maintainer" :colour "cyan" :loop t))
+                          :layout (:view stage :room closed :selected "ada" :open t :minimap t :talk on
+                                   :sources-off nil)))))
+        ;; Its loops' looks and its watch on .beads not here (see
+        ;; its-loops-read-again).
+        (cl-letf (((symbol-function 'agent-workspace--loop-soon) #'ignore)
+                  ((symbol-function 'agent-workspace--loop-watch-update) #'ignore)
+                  ((symbol-function 'display-warning) (lambda (_type message &rest _) (push message warnings))))
+          (let* ((app (agent-workspace-open t))
+                 (ada (agent-workspace-agent "ada" project)))
+            (should-not warnings)
+            (should (equal (mapcar (lambda (agent)
+                                     (list (agent-workspace-agent-name agent) (agent-workspace-agent-role agent)
+                                           (agent-workspace-agent-colour agent) (agent-workspace-agent-loop agent)
+                                           (agent-workspace-agent-state agent)))
+                                   (agent-workspace--ordered project))
+                           '(("linus" "builder" "blue" t desk) ("ada" "lead" "white" nil desk)
+                             ("grace" "maintainer" "cyan" t desk))))
+            (should (eq (agent-workspace--favourites-saved project) :lead))
+            (should (equal (agent-workspace--favourites project) (list ada)))
+            (should (equal (mapcar #'agent-workspace-agent-name (agent-workspace--stage-ordered project))
+                           '("ada" "linus" "grace")))
+            (should (eq (agent-workspace--app-selected app) ada))
+            (should (eq (agent-workspace--app-open app) ada))
+            (should (eq (agent-workspace--talk-switch project) 'on))
+            (should (agent-workspace-minimap-shown-p project))
+            (should-not (agent-workspace--room-bottom-p project))))
+        ;; Written again: no favourites, the same crew.
+        (agent-workspace-crew-save project)
+        (should-not (string-search "favourites" (agent-workspace-test-saved--file project)))
+        (should (equal (agent-workspace-crew-read project) read))))))
+
+(ert-deftest agent-workspace-saved/favourites-kept ()
+  "Nothing marked: no favourites in crew.json.  One marked (*): written, the
+lead's name first, it after; the lead unmarked, it alone; none, an empty
+list.  Each kept as the crew closes and opens again (this Emacs's state
+gone: crew.json's), the lead unmarked staying so."
+  (agent-workspace-test-saved "favourites-kept"
+    (cl-flet ((mark (agent)
+                (with-current-buffer (agent-workspace--bar-buffer agent)
+                  (agent-workspace-favourite-here)))
+              (again ()
+                (with-current-buffer (agent-workspace--issues-buffer project)
+                  (agent-workspace-quit))
+                (should-not (agent-workspace-agents project))
+                (clrhash agent-workspace--favourites)
+                (agent-workspace-open t)
+                (mapcar #'agent-workspace-agent-name (agent-workspace--stage-ordered project)))
+              (said ()
+                (let ((text (agent-workspace-test-saved--file project)))
+                  (and (string-match "\"favourites\": \\(.*\\),\n" text) (match-string 1 text)))))
+      (agent-workspace-open t)
+      (agent-workspace-create :role "builder" :name "ada")
+      (agent-workspace-create :role "lead" :name "lea")
+      (agent-workspace-create :role "builder" :name "ken")
+      (should-not (said))
+      (mark (agent-workspace-agent "ken" project))
+      (should (equal (said) "[\"lea\", \"ken\"]"))
+      (should (equal (again) '("lea" "ken" "ada")))
+      (mark (agent-workspace-agent "lea" project))
+      (should (equal (said) "[\"ken\"]"))
+      (should (equal (again) '("ken" "ada" "lea")))
+      (mark (agent-workspace-agent "ken" project))
+      (should (equal (said) "[]"))
+      (should (equal (again) '("ada" "ken" "lea")))
+      (should-not (agent-workspace--favourites project)))))
+
+(ert-deftest agent-workspace-saved/favourites-read ()
+  "crew.json's favourites: a list of agents' names, in the order marked; a
+name of none of its agents kept as read, left out once written; not a
+list of names, said and ignored (its lead then)."
+  (agent-workspace-test-saved "favourites-read"
+    (agent-workspace-test-saved--write project "{\"version\": 2,
+ \"agents\": [{\"name\": \"ada\", \"role\": \"builder\"}, {\"name\": \"lea\", \"role\": \"lead\"}],
+ \"favourites\": [\"ada\", \"bob\", \"ada\"]}
+")
+    (should (equal (agent-workspace-crew-read project)
+                   '((:agents ((:name "ada" :role "builder") (:name "lea" :role "lead")) :layout nil
+                      :favourites ("ada" "bob")))))
+    (agent-workspace-open t)
+    (should (equal (mapcar #'agent-workspace-agent-name (agent-workspace--favourites project)) '("ada")))
+    (agent-workspace-crew-save project)
+    (should (string-search "\"favourites\": [\"ada\"]" (agent-workspace-test-saved--file project)))
+    (dolist (wrong '("\"ada\"" "[\"ada\", 3]" "[\"Ada\"]" "null"))
+      (agent-workspace-test-saved--write
+       project (format "{\"agents\": [{\"name\": \"ada\", \"role\": \"builder\"}], \"favourites\": %s}\n" wrong))
+      (should (equal (agent-workspace-crew-read project)
+                     (list '(:agents ((:name "ada" :role "builder")) :layout nil)
+                           (format "crew.json: its favourites %s aren't a list of agents' names: ignored"
+                                   (agent-workspace--crew-json
+                                    (json-parse-string wrong :array-type 'array :null-object nil)))))))))
+
+(ert-deftest agent-workspace-saved/favourites-read-again ()
+  "gR: the favourites crew.json says now, the stage in their order; none
+said, its lead again."
+  (agent-workspace-test-saved "favourites-reload"
+    (agent-workspace-open t)
+    (agent-workspace-create :role "builder" :name "ada")
+    (agent-workspace-create :role "lead" :name "lea")
+    (agent-workspace-create :role "builder" :name "ken")
+    (cl-flet ((reload (favourites)
+                (agent-workspace-test-saved--write
+                 project (format "{\"version\": 2,
+ \"agents\": [{\"name\": \"ada\", \"role\": \"builder\", \"colour\": \"blue\"},
+  {\"name\": \"lea\", \"role\": \"lead\", \"colour\": \"white\"},
+  {\"name\": \"ken\", \"role\": \"builder\", \"colour\": \"green\"}]%s}
+" favourites))
+                (with-current-buffer (agent-workspace--issues-buffer project)
+                  (agent-workspace-crew-reload))
+                (mapcar (lambda (window) (agent-workspace-agent-name (window-parameter window 'agent-workspace-pane)))
+                        (seq-filter (lambda (window) (agent-workspace-agent-p (window-parameter window 'agent-workspace-pane)))
+                                    (window-list nil 'nomini (frame-first-window))))))
+      (should (equal (reload ", \"favourites\": [\"ken\", \"ada\"]") '("ken" "ada" "lea")))
+      (should (equal (agent-workspace--favourite-names project) '("ken" "ada")))
+      (should (equal (reload "") '("lea" "ada" "ken")))
+      (should (eq (agent-workspace--favourites-saved project) :lead)))))
 
 (provide 'agent-workspace-saved-tests)
 

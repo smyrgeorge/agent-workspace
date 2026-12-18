@@ -137,8 +137,9 @@ then is read anew.
 
 ## The stage
 
-The stage is beside the issues, above the room. Every agent has a pane there, in role order. The selected agent's pane
-is open, and the others are folded to a bar. After them comes [the crew's pulse](#the-pulse), a bar of its own.
+The stage is beside the issues, above the room. Every agent has a pane there: your [favourites](#favourites) first, then
+the others in role order. The selected agent's pane is open, and the others are folded to a bar. After them comes
+[the crew's pulse](#the-pulse), a bar of its own.
 
 - An open pane shows the agent's session. Below it is its
   [Agent UI](https://github.com/smyrgeorge/agent-ui/blob/main/docs/canvas.md#in-the-sessions-pane), as in any
@@ -150,7 +151,8 @@ is open, and the others are folded to a bar. After them comes [the crew's pulse]
 - A question in Agent UI doesn't take your cursor: the agent raises its hand instead.
 - `q` in a view closes it. A view also goes when the agent clears it, or once you've answered the question on `ask`.
   With no view left, the session takes the whole pane again.
-- A folded agent's bar shows its avatar, name, role, state and how long it's been working. While it works, its state
+- A folded agent's bar shows its avatar, name, role, state and how long it's been working, a star before a
+  favourite's name. While it works, its state
   is its role's icon, then its issue: `⚙ demo-1` (the icon alone on no issue). While it
   [waits on its background work](agents.md#waiting-on-its-background-work), what on: `⧖ 2 commands`. It shows `↻`
   while it loops, `✉2` while two events wait for it, and `◫2` when it has two panels open.
@@ -160,6 +162,29 @@ is open, and the others are folded to a bar. After them comes [the crew's pulse]
 - A raised hand tints the line in the warning colour, its options as buttons ([Raised hands](#raised-hands)).
 - In a window under 90 columns, a line keeps only the name, the state, the buttons, the context and the panels.
 - The stage arranges itself: drag a border, or resize the frame, and it's tiled again.
+
+### Favourites
+
+The agents you talk to most come first, and a key goes through them. `*` on an agent's bar marks it a favourite, and
+again unmarks it: anywhere in the app, the agent you're on, and in its session after your prefix.
+
+```text
+▸ ▌A ★ ada · lead · ○ at the desk
+▸ ▌K ★ ken · builder · ⚙ demo-4 · 3m
+▸ ▌L   lin · builder · ○ at the desk
+```
+
+- Favourites come first on the stage, in the order you marked them, then the others in role order. The minimap,
+  `j` / `k` and `M-]` / `M-[` follow the stage.
+- A favourite's bar and header line have a star before its name (`★` in a terminal). The other agents' names, and the
+  pulse's, keep the same column. A crew with no favourite has no blank there.
+- `M-*`, anywhere in the app and in an agent's session (insert state too), goes to the next favourite, the cursor in its
+  session; again, the one after, and after the last, the first. From an agent that isn't one, the first. It works in a
+  terminal too.
+- Until you mark or unmark one, the crew's lead (an agent whose role [leads](roles.md)) is a favourite. Unmark it, and it
+  stays unmarked.
+- [`crew.json`](agents.md#the-saved-crew) keeps them, once you've marked or unmarked one, across a restart of the crew
+  and of Emacs. An agent you forget drops out; one you rename stays.
 
 ## The pulse
 
@@ -266,10 +291,12 @@ agent's canvas have keys of their own only.
 | `V` | anywhere | Its Agent UI full size, the session keeping its last lines; again: back |
 | `I` | anywhere | Its issue |
 | `L` | anywhere | Its [loop](working-together.md#loops) on or off: once free, it takes the next ready issue by itself |
+| `*` | anywhere | Mark it a [favourite](#favourites), first on the stage, or unmark it |
 | `a` / `A` | anywhere | The next [raised hand](#raised-hands) / answer it |
 | `f` + a letter | anywhere | The agent whose name starts with it |
 | `M-]` / `M-[` | everywhere | The next / previous agent on the stage, from the selected one, in its bars' order, the cursor in its session |
 | `` M-` `` | everywhere | The agent selected before this one; again: back |
+| `M-*` | everywhere | The next [favourite](#favourites), from the selected one, in the order marked, wrapping, the cursor in its session |
 | `#` | anywhere | Talk to it in the room |
 | `1` / `2` | anywhere | The stage / the room alone |
 | `R` | anywhere | Open or close the room under the stage ([The room](#the-room)) |
@@ -289,8 +316,8 @@ On the pulse, a key that acts on an agent says it isn't one. The room's feed has
 agent's session (no prefix, in insert state too) and its canvas and panels. Elsewhere, a popup in the app's frame
 included, these keys are what they were (yours, Emacs's). They're in `agent-workspace-mode-map`. In a terminal, `M-]`
 and `M-[` are `ESC ]` and `ESC [`, which start the terminal's escape sequences (a mouse click, focus, a colour's
-answer): the app leaves them unbound there, `` M-` `` still its own; in a session, your prefix's `]` and `[` do the
-same.
+answer): the app leaves them unbound there, `` M-` `` and `M-*` still its own; in a session, your prefix's `]` and `[`
+do the same.
 
 ### The keys' menu
 
@@ -301,9 +328,9 @@ app's frame, its full width, in columns.
 | Column | Its keys |
 |---|---|
 | Here | The view's own: `j` / `k`, `RET`, `TAB`, `t`, `gr` in the issues; `n` / `p`, `l` / `r`, `RET`, `TAB`, `c`, `t`, `#`, `e`, `d`, `gr`, `o`, `q` in the issue; `j` / `k`, `RET`, `o`, `d` in the minimap; `TAB`, `gr` in the pulse |
-| The agent | `i`, `r`, `Z`, `K`, `X`, `e`, `d`, `M`, `I`, `L`, `v`, `V`, `#` |
+| The agent | `i`, `r`, `Z`, `K`, `X`, `e`, `d`, `M`, `I`, `L`, `*`, `v`, `V`, `#` |
 | Hands | `a`, `A` |
-| The app | `c`, `b`, `s`, `1` / `2`, `R`, `m`, `M-]` / `M-[`, `` M-` ``, `f`, `P`, `E`, `T`, `gr`, `gR`, `q`, `Q` |
+| The app | `c`, `b`, `s`, `1` / `2`, `R`, `m`, `M-]` / `M-[`, `` M-` ``, `M-*`, `f`, `P`, `E`, `T`, `gr`, `gR`, `q`, `Q` |
 
 A key in it does what it does there, on the issue or agent you're on. `q`, `?` or `C-g` close it; `q` again then does
 what `q` does there (leave the app, the stage again in the branches, close the issue). Its keys are read from the view's
@@ -323,7 +350,7 @@ The app's keys work in an agent's own session too, after a prefix you bind to `a
 |---|---|
 | `C-c w` + a key | The app's key, for this agent |
 | `C-c w ]` / `C-c w [` | The next / previous agent |
-| `M-]` / `M-[` / `` M-` `` | As in the app, without the prefix: the next / previous agent on the stage / the one selected before |
+| `M-]` / `M-[` / `` M-` `` / `M-*` | As in the app, without the prefix: the next / previous agent on the stage / the one selected before / the next favourite |
 | `C-c w TAB` | Open or fold its pane |
 | `v` / `V` (in its canvas or panels, on the stage) | As in the app |
 | A click on a tab (its canvas or a panel full size) | Show it |
@@ -342,7 +369,7 @@ The app's keys work in an agent's own session too, after a prefix you bind to `a
 
 ### With evil
 
-The package binds no Vim states. `M-]`, `M-[` and `` M-` `` need none: evil's states don't bind them, so they work
+The package binds no Vim states. `M-]`, `M-[`, `` M-` `` and `M-*` need none: evil's states don't bind them, so they work
 in every state, insert state too. To have the app's keys in evil's normal and motion states, over evil's own (`c`,
 `q`, `j`, `k`), bind each view's keys there once they're bound (`agent-workspace-keymap-bindings`), and type in the
 compose line in insert state:

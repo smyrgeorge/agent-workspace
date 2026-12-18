@@ -101,6 +101,7 @@
 (declare-function agent-workspace--pulse-open "agent-workspace-pulse")
 (declare-function agent-workspace--pulse-redraw "agent-workspace-pulse")
 (declare-function agent-workspace--pulse-toggle "agent-workspace-pulse")
+(declare-function agent-workspace--stage-ordered "agent-workspace-favourites")
 (defvar agent-workspace-pulse)
 (defvar persp-mode)
 (defvar *persp-hash*)
@@ -244,7 +245,8 @@ b/doom\". Chosen as its app is made, kept while it's open."
 
 (defun agent-workspace--ordered (project)
   "PROJECT's agents in role order (the roles' order), then as they were made:
-the stage's order, which never changes."
+the crew's order, which never changes.  The stage has its favourites
+first (`agent-workspace--stage-ordered')."
   (let ((roles (mapcar #'car (agent-workspace-roles project))))
     (seq-sort-by (lambda (agent) (or (cl-position (agent-workspace-agent-role agent) roles :test #'equal)
                                      (length roles)))
@@ -664,7 +666,7 @@ files, its agents' order, checked once a second at most
   (let ((open (agent-workspace--app-open app))
         (agent-workspace--roles-checked (or agent-workspace--roles-checked t)))
     (list (frame-width) (frame-height) (agent-workspace--app-view app)
-          (agent-workspace--ordered (agent-workspace--app-project app))
+          (agent-workspace--stage-ordered (agent-workspace--app-project app))
           open
           ;; Its pulse: on, its pane open.
           (and (agent-workspace--pulse-on-p (agent-workspace--app-project app))
@@ -736,7 +738,7 @@ shown)."
          (project (agent-workspace--app-project app))
          ;; Its agents' order, each bar's glyphs: role files checked once.
          (agent-workspace--roles-checked (or agent-workspace--roles-checked t))
-         (agents (agent-workspace--ordered project))
+         (agents (agent-workspace--stage-ordered project))
          (was (window-buffer (selected-window)))
          ;; Shown anew (opened, come back to), not laid out again where it was.
          (anew (not (agent-workspace--shown-p app)))
@@ -828,7 +830,7 @@ laid out as it comes back."
              (point (window-point was))
              ;; Its agents' order, each bar's glyphs: role files checked once.
              (agent-workspace--roles-checked (or agent-workspace--roles-checked t))
-             (agents (agent-workspace--ordered (agent-workspace--app-project app)))
+             (agents (agent-workspace--stage-ordered (agent-workspace--app-project app)))
              (first (car windows))
              ;; Its open pane shown again where it was.
              (agent-workspace--pane-places (agent-workspace--pane-places (selected-frame))))
@@ -1085,7 +1087,12 @@ its session new); not for what it did (the minimap's).  In
          (setf (agent-workspace--app-open app) nil))))
     (when (and (not agent-workspace--closing) (agent-workspace--shown-p app))
       (with-selected-frame (agent-workspace--app-frame app)
-        (cond ((or (memq what '(created forgotten session renamed))
+        (cond ((eq what 'favourite)
+               ;; The stage in its new order, every line's star (a crew's
+               ;; first favourite: a blank before every other name).
+               (agent-workspace--retile app)
+               (agent-workspace--redraw app))
+              ((or (memq what '(created forgotten session renamed))
                    (not (equal (agent-workspace--plan app) (agent-workspace--app-plan app))))
                (agent-workspace--retile app)
                ;; Its role changed: the issue list too (whom its roles' issues
@@ -1301,7 +1308,7 @@ Its pulse, last, among them (:pulse), when it's on: from it, or to it."
   (let* ((root agent-workspace--pulse-of)
          (agent (unless root (agent-workspace--current)))
          (project (or root (agent-workspace-agent-project agent)))
-         (agents (agent-workspace--ordered project))
+         (agents (agent-workspace--stage-ordered project))
          (stops (if (agent-workspace--pulse-on-p project) (append agents (list :pulse)) agents))
          (i (or (cl-position (or agent :pulse) stops) 0)))
     (nth (mod (+ i n) (length stops)) stops)))
@@ -1335,7 +1342,7 @@ app, an agent's session too.  None selected: the first."
   (interactive "p")
   (let* ((n (or n 1))
          (app (agent-workspace--here-or-error))
-         (agents (or (agent-workspace--ordered (agent-workspace--app-project app))
+         (agents (or (agent-workspace--stage-ordered (agent-workspace--app-project app))
                      (user-error "No agent on the stage: c makes one")))
          (i (or (cl-position (agent-workspace--app-selected app) agents)
                 (if (< n 0) 0 -1))))
@@ -1408,6 +1415,7 @@ it's selected, the cursor in its pane.  On the pulse's, its pane."
                                    '(("Interrupt" . agent-workspace-interrupt-here)
                                      ("Sleep or wake" . agent-workspace-sleep-here)
                                      ("Loop on or off" . agent-workspace-loop-here)
+                                     ("Favourite or not" . agent-workspace-favourite-here)
                                      ("Restart fresh" . agent-workspace-restart-here)
                                      ("Kill (gone home)" . agent-workspace-kill-here)
                                      ("Forget (out of the crew)..." . agent-workspace-forget-here)
@@ -1442,7 +1450,7 @@ hold and asked (`agent-workspace-forget').  The next agent selected."
   (interactive)
   (let* ((agent (agent-workspace--current))
          (name (agent-workspace-agent-name agent))
-         (agents (agent-workspace--ordered (agent-workspace-agent-project agent)))
+         (agents (agent-workspace--stage-ordered (agent-workspace-agent-project agent)))
          (next (or (cadr (memq agent agents)) (car (remq agent agents))))
          (go (not (derived-mode-p 'agent-workspace-issues-mode))))
     (when (y-or-n-p (pcase (agent-workspace-agent-state agent)
@@ -1613,7 +1621,7 @@ done): a plain one."
   (let* ((app (agent-workspace--here-or-error))
          (c (downcase (read-char "Agent's initial: ")))
          (agent (seq-find (lambda (agent) (eq (aref (agent-workspace-agent-name agent) 0) c))
-                          (agent-workspace--ordered (agent-workspace--app-project app)))))
+                          (agent-workspace--stage-ordered (agent-workspace--app-project app)))))
     (if agent
         (agent-workspace-select agent (not (derived-mode-p 'agent-workspace-issues-mode)))
       (message "No agent's name starts with %c" c))))
@@ -1623,7 +1631,7 @@ done): a plain one."
 its agent selected, the cursor on what it asks."
   (interactive)
   (let* ((app (agent-workspace--here-or-error))
-         (agents (agent-workspace--ordered (agent-workspace--app-project app)))
+         (agents (agent-workspace--stage-ordered (agent-workspace--app-project app)))
          (from (1+ (or (cl-position (agent-workspace--app-selected app) agents) -1)))
          (agent (seq-find (lambda (agent) (eq (agent-workspace-agent-state agent) 'hand))
                           (append (nthcdr from agents) (seq-take agents from)))))
@@ -1639,7 +1647,7 @@ its agent selected, the cursor on what it asks."
 ;; inbox: its own map's),
 ;; grouped: the view's own, then the app's it has and doesn't bind to
 ;; something else (menu.el), those of everywhere in the app with them
-;; (M-], M-[, M-`).  The keys are read from the view's map, so a
+;; (M-], M-[, M-`, M-*).  The keys are read from the view's map, so a
 ;; key bound elsewhere shows, and one a view lacks isn't listed; each
 ;; command once, its keys joined (j/k), named as below.  What's off stays
 ;; out: P and E without the inbox, T while agents don't talk.
@@ -1698,6 +1706,7 @@ its agent selected, the cursor on what it asks."
      (agent-workspace-merge-here . "merge")
      (agent-workspace-issue-here . "its issue")
      (agent-workspace-loop-here . "loop")
+     (agent-workspace-favourite-here . "favourite or not")
      (agent-workspace-panels-here . "canvas, panels")
      (agent-workspace-full-here . "full size")
      (agent-workspace-talk . "talk to it in the room"))
@@ -1713,6 +1722,7 @@ its agent selected, the cursor on what it asks."
      (agent-workspace-minimap-toggle . "minimap")
      ((agent-workspace-stage-next agent-workspace-stage-previous) . "next / previous agent on the stage")
      (agent-workspace-last . "the agent selected before")
+     (agent-workspace-favourite-next . "the next favourite")
      (agent-workspace-jump . "+ a letter: the agent with that initial")
      (agent-workspace-inbox-pause . "pause events")
      (agent-workspace-inbox-view . "the events waiting")
@@ -1793,7 +1803,8 @@ INTERRUPT `agent-workspace-interrupt-here'."
 (defun agent-workspace--help-map ()
   "The keymap of the view ? is pressed in, the app's everywhere keys with it.
 Its major mode's, or an agent's session's prefix map; then
-`agent-workspace-mode-map's (M-], M-[, M-\\=`: in a terminal, M-\\=` alone)."
+`agent-workspace-mode-map's (M-], M-[, M-\\=`, M-*: in a terminal, M-\\=`
+and M-*)."
   (make-composed-keymap (delq nil (list (if (derived-mode-p 'agent-shell-mode)
                                             agent-workspace-session-map
                                           (current-local-map))

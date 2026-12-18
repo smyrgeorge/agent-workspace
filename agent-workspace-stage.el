@@ -25,10 +25,11 @@
 
 ;; The stage: the app's centre, every agent a pane.
 ;;
-;; Every agent has a pane, in role order (they never move).  One is open, the
-;; selected agent's: its session, its line as its header line, and its Agent
-;; UI below it, as in any session's pane (agent-ui-pane.el): its
-;; canvases, when they show something (its own, then its others: ask...), and
+;; Every agent has a pane: its favourites first, in the order marked
+;; (favourites.el), then in role order (they move only as one is marked or
+;; unmarked).  One is open, the selected agent's: its session, its line as
+;; its header line, and its Agent UI below it, as in any session's pane
+;; (agent-ui-pane.el): its canvases, when they show something (its own, then its others: ask...), and
 ;; its panels, laid out to use the room, each with a bar naming it, a bar under
 ;; them, as high as they need.  Full size (V): its Agent UI may take the pane's
 ;; whole room, the session keeping its last lines.  The others are folded: a

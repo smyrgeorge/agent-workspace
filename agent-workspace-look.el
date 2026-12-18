@@ -68,6 +68,7 @@
 (declare-function agent-workspace--tab-name "agent-workspace-stage")
 (declare-function agent-workspace--ask-key "agent-workspace-hands")
 (declare-function agent-workspace--background-words "agent-workspace-background")
+(declare-function agent-workspace--favourite-mark "agent-workspace-favourites")
 ;; agent-shell's own, internal: guarded.
 (declare-function agent-shell-subscribe-to "agent-shell")
 (declare-function agent-shell--context-usage-face "agent-shell-usage")
@@ -86,6 +87,7 @@
     (waiting      "nf-md-timer_sand"                "⧖")
     (nap          "nf-md-weather_night"             "☾")
     (loop         "nf-md-autorenew"                 "↻")
+    (favourite    "nf-md-star"                      "★")
     (asleep       "nf-md-power_sleep"               "⏻")
     (stuck        "nf-md-alert_outline"             "⚠")
     (home         "nf-md-home_outline"              "×")
@@ -445,14 +447,17 @@ too, makes the line a cut one to Emacs, its arrow in the right fringe."
 (defun agent-workspace-line (agent width &optional open folded tabs)
   "AGENT's line, WIDTH columns:
 its pane's header line (OPEN: its pane is the open one, tinted brighter)
-or its bar (FOLDED: ▸).  TABS (its canvas and panels', one shown full
-size in its pane) at its right, for its mode, model and branch."
+or its bar (FOLDED: ▸).  A star before its name if it's a favourite, a
+blank as wide if another is (`agent-workspace--favourite-mark').  TABS
+\(its canvas and panels', one shown full size in its pane) at its right,
+for its mode, model and branch."
   (let* ((hand (eq (agent-workspace-agent-state agent) 'hand))
          (sep (propertize " · " 'face 'agent-workspace-label))
          (narrow (< width 90))
          (time (agent-workspace-time agent))
          (left (concat (if folded "▸" "▾") " "
                        (agent-workspace-agent-avatar agent) " "
+                       (if (fboundp 'agent-workspace--favourite-mark) (agent-workspace--favourite-mark agent) "")
                        (agent-workspace-agent-name-text agent)
                        (if (agent-workspace-agent-loop agent)
                            (concat " " (propertize (string-trim-right (agent-workspace-glyph 'loop))
