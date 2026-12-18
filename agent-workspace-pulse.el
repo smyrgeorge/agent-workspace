@@ -1019,7 +1019,9 @@ Made again once its figures change (`agent-workspace--pulse-redraw')."
 ;; As agent-workflow's run pane: its figures as tiles on top, each part in a
 ;; box titled with what it is and how many (Agent UI's panel); the agents
 ;; as their avatars and names in their colours, the roles their icons and
-;; names in theirs, what's secondary muted.
+;; names in theirs, what's secondary muted.  A table as wide as its box
+;; (Agent UI's fill), its line under the header reaching the border: its
+;; text column widened, a table of figures the room spread.
 
 (defconst agent-workspace--pulse-hour-states
   '(:working "success" :waiting\ on\ you "warning" :idle "muted" :closed "faint")
@@ -1108,7 +1110,7 @@ saying so."
     (agent-workspace--pulse-box
      "stalls-box" (format "Stalled · %s" (pcase (length stalls) (0 "none") (1 "1 agent") (n (format "%d agents" n))))
      (if stalls
-         (list :type "table" :id "stalls" :nowrap t
+         (list :type "table" :id "stalls" :nowrap t :fill "On"
                :columns '("Agent" "Issue" "For" "On")
                :align '("left" "left" "right" "left")
                :rows (mapcar (lambda (stall)
@@ -1135,14 +1137,15 @@ agents' avatars and how many are busy, its issues ready, in progress and
 done today, its median, its oldest waiting, when its issues clear (with
 one more agent too, `agent-workspace--pulse-clears-text').  The hands
 raised are Waiting on you's (`agent-workspace--pulse-you-box'), not a
-row here: issues, not hands, are ready."
+row here: issues, not hands, are ready.  As wide as its box, the room
+spread over its columns."
   (let* ((rows (plist-get figures :roles))
          (specs (plist-get figures :specs))
          (bottleneck (plist-get figures :bottleneck))
          (dash (propertize "–" 'face 'shadow)))
     (agent-workspace--pulse-box
      "flow-box" (format "Flow by role · %d %s" (length rows) (if (= (length rows) 1) "role" "roles"))
-     (list :type "table" :id "flow"
+     (list :type "table" :id "flow" :fill t
            :columns '("Role" "Agents" "Ready" "Working" "Done today" "Median" "Oldest waiting" "Clears in")
            :align '("left" "left" "right" "right" "right" "right" "right" "right")
            :rows (mapcar (lambda (row)
@@ -1197,7 +1200,7 @@ hover), its loop.  The log not read yet, \"…\" for what it says."
                         (if (plist-get figures :log-reading) " · reading the log…" ""))
      (if (not rows)
          (list :type "text" :id "crew" :face "muted" :text "No agents in the crew.")
-       (list :type "table" :id "crew" :nowrap t
+       (list :type "table" :id "crew" :nowrap t :fill "State"
              :columns '("Agent" "Role" "State" "Issue" "In state" "Closed today" "Cost today" "Loop")
              :align '("left" "left" "left" "left" "right" "right" "right" "left")
              :rows (mapcar
@@ -1257,7 +1260,7 @@ asks, how long it has waited."
                                         :value (if answered (agent-workspace--pulse-duration (car answered)) (if log "–" "…")))
                                   (and answered (list :change (concat "p90 " (agent-workspace--pulse-duration (cdr answered))))))))
      (when raised
-       (list :type "table" :id "hands" :columns '("Agent" "Asks" "Waiting") :nowrap t
+       (list :type "table" :id "hands" :columns '("Agent" "Asks" "Waiting") :nowrap t :fill "Asks"
              :align '("left" "left" "right")
              :rows (mapcar (pcase-lambda (`(,agent . ,seconds))
                              (list (agent-workspace--pulse-agent-label (agent-workspace-agent-name agent) agents)
@@ -1334,7 +1337,7 @@ ids)."
               (if roles (format " · %s today" (funcall money (apply #'+ (mapcar #'caddr roles)))) "")
               reading)
       (if roles
-          (list :type "table" :id "cost-roles"
+          (list :type "table" :id "cost-roles" :fill t
                 :columns '("Role" "Agents" "Tokens today" "Cost today" "Tokens, 7 days" "Cost, 7 days")
                 :align '("left" "left" "right" "right" "right" "right")
                 :rows (append
@@ -1353,7 +1356,7 @@ ids)."
      (agent-workspace--pulse-box
       "cost-issues-box" "Cost per issue · the last 7 days"
       (if-let* ((costs (plist-get figures :costs)))
-          (list :type "table" :id "cost-issues" :nowrap t
+          (list :type "table" :id "cost-issues" :nowrap t :fill "Title"
                 :columns '("Issue" "Agents" "Tokens" "Cost" "Title")
                 :align '("left" "left" "right" "right" "left")
                 :rows (mapcar (pcase-lambda (`(,id ,title ,tokens ,cost ,names))
@@ -1376,7 +1379,7 @@ When, the issue (PREFIX left out of its id), from which role to which
      "returns-box" (format "Sent back · the last %d days%s" agent-workspace--pulse-week
                            (if reading (format " · reading bd's history: %d of %d" (car reading) (cdr reading)) ""))
      (if returns
-         (list :type "table" :id "returns" :nowrap t
+         (list :type "table" :id "returns" :nowrap t :fill "Title"
                :columns '("When" "Issue" "From → to" "Title")
                :rows (mapcar (pcase-lambda (`(,time ,id ,title ,from ,to))
                                (list (propertize (format-time-string "%a %H:%M" time) 'face 'shadow)

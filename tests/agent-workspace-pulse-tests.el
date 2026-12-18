@@ -749,6 +749,28 @@ wider than its column in the GUI pushed its row right)."
           (agent-workspace--pulse-open app t)
           (should (seq-some (lambda (text) (string-search "Flow by role" text)) evened)))))))
 
+(ert-deftest agent-workspace-pulse/its-tables-fill-their-boxes ()
+  "Each boxed table of its pane as wide as its box, its line under the
+header reaching the border (they stopped two thirds across, the rest of
+each row blank): a table of figures its room spread, one with a column
+of text that one widened."
+  (let* ((figures (agent-workspace-test-pulse--figures))
+         (figures (plist-put (copy-sequence figures) :stalls
+                             (list (list :agent (car (plist-get figures :agents)) :issue "p-1" :on "Read lexer.el"
+                                         :seconds 1320))))
+         (components (agent-workspace--pulse-components figures "p-" 140))
+         (find (lambda (id) (seq-some (lambda (c) (agent-workspace-test-pulse--child c id)) components))))
+    (pcase-dolist (`(,box ,table ,fill) '(("stalls-box" "stalls" "On") ("flow-box" "flow" t) ("crew-box" "crew" "State")
+                                          ("you-box" "hands" "Asks") ("cost-roles-box" "cost-roles" t)
+                                          ("cost-issues-box" "cost-issues" "Title") ("returns-box" "returns" "Title")))
+      (should (equal (plist-get (funcall find table) :fill) fill))
+      (let ((lines (split-string (substring-no-properties
+                                  (agent-ui-render (funcall find box) (agent-ui-context :width 140)))
+                                 "\n")))
+        (dolist (line lines)
+          (should (= (string-width line) 140)))
+        (should (seq-some (lambda (line) (string-match-p "\\`│ ─[─┼]*─ │\\'" line)) lines))))))
+
 (ert-deftest agent-workspace-pulse/its-bar-lined-up-with-the-agents ()
   "Its bar's name in the agents' names' column: its avatar as wide as
 theirs, two columns (▌∿ in a terminal; in the GUI an image the size of

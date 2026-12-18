@@ -221,7 +221,7 @@ where its work waits. It's a bar on the stage after every agent's, and it opens 
 
 Its pane, drawn with Agent UI's components as agent-workflow's run pane is: its figures as tiles on top, then each
 part in a box titled with what it is and how many (`Flow by role · 3 roles`). An agent shows as its avatar and its name
-in its colour, a role as its icon and name in its colour, what's secondary muted.
+in its colour, a role as its icon and name in its colour, what's secondary muted. Each table is as wide as its box.
 
 | Part | What it shows |
 |---|---|
