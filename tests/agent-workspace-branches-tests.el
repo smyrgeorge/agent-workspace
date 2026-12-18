@@ -336,6 +336,27 @@ alone again."
     (should (eq (agent-workspace--app-view (agent-workspace--app project)) 'room))
     (should-not (get-buffer-window (agent-workspace-test-branches--view project)))))
 
+(ert-deftest agent-workspace-branches/killed-closes-as-q ()
+  "The view killed (C-x k, any `kill-buffer'): closed as q closes it, the
+stage back as it was, the cursor where it was; b again works them out anew."
+  (agent-workspace-test-branches "killed"
+    (agent-workspace-test-branches--crew)
+    (agent-workspace-open t)
+    (let ((app (agent-workspace--app project))
+          (laid-out (agent-workspace-test-branches--windows))
+          (from (window-buffer (selected-window))))
+      (agent-workspace-branches)
+      (let ((view (agent-workspace-test-branches--view project)))
+        (with-current-buffer view (kill-current-buffer))
+        (agent-workspace-test-due-timers)
+        (should-not (buffer-live-p view)))
+      (should (eq (agent-workspace--app-view app) 'stage))
+      (should (equal (agent-workspace-test-branches--windows) laid-out))
+      (should (eq (window-buffer (selected-window)) from))
+      (agent-workspace-branches)
+      (should (eq (window-buffer (selected-window)) (agent-workspace-test-branches--view project)))
+      (should (string-search "feat/demo-6-tokens-numbers" (with-current-buffer (window-buffer) (buffer-string)))))))
+
 ;; ====== ITS KEYS ======
 
 (require 'magit nil t)

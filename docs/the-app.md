@@ -79,7 +79,8 @@ A burst of changes reads them once, a second after the last. A project whose iss
 
 `RET` on an issue, or a click, reads it below the issue list, between it and the minimap, the stage as it was: 40% of
 the left column (`agent-workspace-issue-view-share`), the list keeping 10 rows at least. A longer issue scrolls. `q`
-closes it, the list getting its rows back and the cursor going back to where it was.
+closes it, the list getting its rows back and the cursor going back to where it was. Killing its buffer (`C-x k`,
+`kill-buffer`) closes it as `q` does, in either place.
 
 `o` moves it to the stage's place, as `b` shows the branches: the issue list, the minimap and the room stay where they
 were, and the agents go on working. `o` there moves it back below the list, and `q` gives the stage back. The issues
@@ -206,7 +207,8 @@ where its work waits. It's a bar on the stage after every agent's, and it opens 
 - It's always the last bar, and always in view: when the agents' bars are more than fit, it keeps the stage's last
   row, and the agents past the rows left are left out.
 - `RET`, `TAB` or a click on its bar opens its pane in place, the bars above it, its line as the pane's header line.
-  `s` opens it from anywhere in the app. `TAB` in it folds it again; selecting an agent folds it too.
+  `s` opens it from anywhere in the app. `TAB` in it folds it again; selecting an agent or killing its pane's buffer
+  folds it too.
 - `j` and `k` on the bars reach it: after the last agent, before the first. `M-]` and `M-[` skip it.
 - It isn't an agent: on its bar or in its pane, the keys that act on one (`i`, `K`, `r`, `Z`, `X`, `e`, `d`, `M`, `I`,
   `L`, `#`, `v`, `V`) say so, and do nothing. `a` and `A` go to the next raised hand.
@@ -564,7 +566,7 @@ the room, on its agent's bar and on its pane's header line.
 ## The branches to merge
 
 `b` in the app lists every branch waiting to be merged, in the stage's place. The issues, the minimap and the room
-stay. `q` gives the stage back.
+stay. `q` gives the stage back, as killing its buffer does.
 
 ![The branches to merge, in the stage's place: each agent's branch, ahead and behind, whether it merges cleanly, its agent's state](images/branches.png)
 

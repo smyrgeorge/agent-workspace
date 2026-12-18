@@ -963,6 +963,47 @@ In `agent-ui-changed-hook'."
   (unless (agent-ui-canvas-shows-p (current-buffer))
     (agent-workspace--canvas-gone (current-buffer))))
 
+;; ====== A VIEW CLOSED OR KILLED ======
+;; A view of the app's (the issue reader, the branches, the pulse's pane)
+;; closed with q, or killed however (C-x k, `kill-buffer'): the app laid
+;; out again, the cursor back where it was before it opened. Killed, once
+;; the kill is done (Emacs has put another buffer in its window by then, or
+;; deleted it), and only if the app is still open: its own file gives the
+;; app's view back first, in the view's `kill-buffer-hook'.
+
+(defun agent-workspace--view-closed (app back)
+  "APP laid out again, a view of its closed: the cursor back in BACK.
+BACK, the buffer the cursor was in as the view opened (the issue list,
+where RET was); gone or not shown, the open pane's agent's session, else
+the issue list."
+  (let ((open (agent-workspace--app-open app)))
+    (agent-workspace-layout app)
+    (when-let* ((window (or (and (buffer-live-p back) (get-buffer-window back))
+                            (and open (get-buffer-window (agent-workspace-agent-buffer open)))
+                            (get-buffer-window (agent-workspace--issues-buffer (agent-workspace--app-project app))))))
+      (select-window window))))
+
+(defun agent-workspace--view-killed (app back)
+  "A view of APP's, the current buffer, killed: APP laid out again after.
+Once the kill is done: the cursor, if it was in the view, back in BACK
+\(see `agent-workspace--view-closed').  Called from its
+`kill-buffer-hook', APP's view given back."
+  (run-at-time 0 nil #'agent-workspace--view-killed-later app back
+               (eq (window-buffer (selected-window)) (current-buffer))))
+
+(defun agent-workspace--view-killed-later (app back focused)
+  "APP laid out again, a view of its killed; FOCUSED, the cursor in BACK.
+If APP is still open and shown, in its frame; while the minibuffer is
+active, once it isn't (tried again every half second)."
+  (when (and (eq (agent-workspace--app (agent-workspace--app-project app)) app)
+             (agent-workspace--shown-p app))
+    (if (active-minibuffer-window)
+        (run-at-time 0.5 nil #'agent-workspace--view-killed-later app back focused)
+      (with-selected-frame (agent-workspace--app-frame app)
+        (if focused
+            (agent-workspace--view-closed app back)
+          (agent-workspace-layout app))))))
+
 
 ;; ====== A FRAME RESIZED, A BORDER DRAGGED ======
 

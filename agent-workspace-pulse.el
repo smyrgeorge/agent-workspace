@@ -172,7 +172,19 @@ drawn again only when that changes.")
   (setq-local truncate-lines t
               mode-line-format nil
               tab-line-exclude t
-              cursor-in-non-selected-windows nil))
+              cursor-in-non-selected-windows nil)
+  (add-hook 'kill-buffer-hook #'agent-workspace--pulse-killed-h nil t))
+
+(defun agent-workspace--pulse-killed-h ()
+  "The pulse's pane killed (C-x k, any `kill-buffer'): folded as TAB folds it.
+The cursor, if it was in it, on its bar.  Nothing while its app closes,
+or it's folded.  In its `kill-buffer-hook'."
+  (when-let* ((app (agent-workspace--app agent-workspace--pulse-of))
+              ((agent-workspace--pulse-open-p app))
+              (project (agent-workspace--app-project app)))
+    (remhash app agent-workspace--pulse-opened)
+    (agent-workspace--run-hook agent-workspace--layout-handlers 'agent-workspace-layout-functions project)
+    (agent-workspace--view-killed app (agent-workspace--pulse-bar-buffer project))))
 
 (defun agent-workspace--pulse-find (project mode)
   "PROJECT's pulse's buffer in MODE (its pane's or its bar's), if it's made."

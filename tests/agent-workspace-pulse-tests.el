@@ -513,6 +513,30 @@ M-] and M-[ skip it."
                               (key-binding (kbd "M-["))))
         (should (eq (window-buffer) (agent-workspace-agent-buffer ken)))))))
 
+(ert-deftest agent-workspace-pulse/its-pane-killed-folds-it ()
+  "Its pane killed (C-x k, any `kill-buffer'): folded as TAB folds it,
+the cursor on its bar; RET there opens it again, drawn anew."
+  (agent-workspace-test-pulse "killed"
+    (agent-workspace-test-pulse--crew '("ada" "builder") '("ken" "builder"))
+    (let ((app (agent-workspace-open t))
+          (bar " *bar · pulse · killed*")
+          (pane "*pulse · killed*"))
+      (select-window (get-buffer-window bar))
+      (with-current-buffer bar (call-interactively (key-binding (kbd "RET"))))
+      (let ((buffer (get-buffer pane)))
+        (should (eq (window-buffer) buffer))
+        (with-current-buffer buffer (kill-current-buffer))
+        (agent-workspace-test-due-timers)
+        (should-not (buffer-live-p buffer)))
+      (should-not (agent-workspace--pulse-open-p app))
+      (should (equal (agent-workspace-test-pulse--stage)
+                     (list " *bar · ada · killed*" " *bar · ken · killed*" bar "*stage · killed*")))
+      (should (eq (window-buffer) (get-buffer bar)))
+      (with-current-buffer bar (call-interactively (key-binding (kbd "RET"))))
+      (should (eq (window-buffer) (get-buffer pane)))
+      (with-current-buffer pane
+        (should (string-search "Closed today" (buffer-string)))))))
+
 (ert-deftest agent-workspace-pulse/the-agent-keys-say-it-isn-t-one ()
   "On its bar or in its pane, the keys that act on an agent say it isn't
 one, and do nothing; ?'s menu has s, the crew's pulse."

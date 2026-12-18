@@ -1363,14 +1363,6 @@ window it selects stays selected)."
   "The timers due run, not redisplay (in batch it resizes the frame)."
   (dotimes (_ 3) (accept-process-output nil 0.02)))
 
-(defun agent-workspace-test-app--due-timers ()
-  "The timers due now run (and those they start for now), as Emacs runs
-them, without waiting: a wait gives the batch frame its own size back."
-  (dotimes (_ 5)
-    (dolist (timer (copy-sequence timer-list))
-      (when (and (memq timer timer-list) (time-less-p (timer--time timer) nil))
-        (timer-event-handler timer)))))
-
 (ert-deftest agent-workspace-app/its-agent-ui-in-its-pane ()
   "An agent with a canvas and two panels: its Agent UI below its session in
 its open pane, as in any session's pane (agent-ui-pane.el): every
@@ -1553,7 +1545,7 @@ its pane."
           (let ((ask (agent-workspace-test-app--other-canvas-show ada "ask" '(:type "confirm" :id "q1" :question "Push?"))))
             (should (seq-set-equal-p (agent-workspace-test-app--views) (list canvas ask tests logs)))
             (should-not (buffer-local-value 'agent-ui-focus-questions ask))
-            (agent-workspace-test-app--due-timers)
+            (agent-workspace-test-due-timers)
             (should (eq (selected-window) issues))
             ;; v: each in turn.
             (select-window (agent-workspace-test-app--side))
@@ -1566,7 +1558,7 @@ its pane."
             ;; Answered (its button's answer): the question leaves its canvas,
             ;; emptied it's killed, its view gone.
             (agent-ui-update "q1" '(:answered "proceed") :canvas ask)
-            (agent-workspace-test-app--due-timers)
+            (agent-workspace-test-due-timers)
             (should-not (buffer-live-p ask))
             (should (seq-set-equal-p (agent-workspace-test-app--views) (list canvas tests logs)))))
         ;; ken's only view, an ask canvas: killed, its Agent UI gone, its
@@ -1575,7 +1567,7 @@ its pane."
         (let ((ask (agent-workspace-test-app--other-canvas-show ken "ask" '(:type "confirm" :id "q2" :question "Deploy?"))))
           (should (equal (agent-workspace-test-app--views) (list ask)))
           (agent-workspace-test-app--in (agent-workspace-test-app--side) (kill-current-buffer))
-          (agent-workspace-test-app--due-timers)
+          (agent-workspace-test-due-timers)
           (should (equal (agent-workspace-test-app--stage)
                          '("*issues · others*" " *bar · ada · others*" "ken · builder"))))))))
 
@@ -2608,6 +2600,98 @@ says why it doesn't move."
               (should (string-prefix-p "No room below the issue list"
                                        (cadr (should-error (agent-workspace-reader-move) :type 'user-error)))))
             (should (eq (agent-workspace--app-view app) 'reader))))))))
+
+(ert-deftest agent-workspace-app/the-reader-killed-closes-as-q ()
+  "The issue reader killed (C-x k, any `kill-buffer'): closed as q closes
+it, the cursor where RET was.  Below the list: the list its rows back, the
+stage as it was.  In the stage's place: the stage back; RET again reads an
+issue there, anew.  Read from the branches (b): the branches back.  b from
+it, then it killed: the branches' q gives the stage back, not an empty
+reader.  Killed while the app isn't shown: nothing laid out where you
+are, the stage there as it's shown again."
+  (agent-workspace-test-with-stand-in-bd
+    (agent-workspace-test-app "killed"
+      (pcase-let ((`(,ada) (agent-workspace-test-app--crew '("ada" "builder"))))
+        (agent-workspace-test-app--stand-in-issues agent-workspace-test-app--below)
+        (let* ((agent-workspace-minimap t)
+               (app (agent-workspace-open t))
+               (issues (get-buffer "*issues · killed*"))
+               (before (agent-workspace-test-app--left))
+               (left (mapcar #'car before))
+               (open (lambda (id)
+                       (let ((list (agent-workspace-test-app--list project)))
+                         (select-window list)
+                         (with-current-buffer issues
+                           (agent-workspace--issues-goto-id id)
+                           (set-window-point list (point))
+                           (agent-workspace-issue-open)))
+                       (get-buffer "*issue · killed*")))
+               ;; C-x k in it, then what Emacs runs after the command.
+               (kill (lambda (buffer)
+                       (select-window (get-buffer-window buffer))
+                       (with-current-buffer buffer
+                         (kill-current-buffer))
+                       (agent-workspace-test-due-timers)
+                       (should-not (buffer-live-p buffer))))
+               (stage (lambda () (get-buffer-window (agent-workspace-agent-buffer ada)))))
+          (with-current-buffer issues
+            (setq agent-workspace--issues-data (agent-workspace-test-app--below-data project agent-workspace-test-app--below))
+            (agent-workspace--issues-redraw project))
+          ;; Below the list: the list its rows back, the cursor in it.
+          (funcall kill (funcall open "b-1"))
+          (should (eq (agent-workspace--app-view app) 'stage))
+          (should (equal (agent-workspace-test-app--left) before))
+          (should (funcall stage))
+          (should (eq (window-buffer (selected-window)) issues))
+          (let ((agent-workspace-issue-view-place 'stage))
+            ;; In the stage's place: the stage back, the cursor in the list.
+            (funcall kill (funcall open "b-1"))
+            (should (eq (agent-workspace--app-view app) 'stage))
+            (should (funcall stage))
+            (should (equal (mapcar #'car (agent-workspace-test-app--left)) left))
+            (should (eq (window-buffer (selected-window)) issues))
+            ;; RET again: read there, anew.
+            (let ((buffer (funcall open "b-2")))
+              (should (eq (agent-workspace--app-view app) 'reader))
+              (should (eq (window-buffer (selected-window)) buffer))
+              (should (equal (buffer-local-value 'agent-workspace--reader-id buffer) "b-2"))
+              (funcall kill buffer))
+            ;; Read from the branches: the branches back, the cursor in the list.
+            (agent-workspace-branches)
+            (funcall kill (funcall open "b-1"))
+            (should (eq (agent-workspace--app-view app) 'branches))
+            (should (get-buffer-window (agent-workspace--branches-find project)))
+            (should (eq (window-buffer (selected-window)) issues))
+            (with-current-buffer (agent-workspace--branches-find project)
+              (agent-workspace-branches-quit))
+            ;; b from it, then it killed: nothing laid out; the branches' q,
+            ;; the stage back.
+            (let ((buffer (funcall open "b-1")))
+              (select-window (get-buffer-window buffer))
+              (agent-workspace-branches)
+              (let ((windows (agent-workspace-test-app--windows)))
+                (kill-buffer buffer)
+                (agent-workspace-test-due-timers)
+                (should (equal (agent-workspace-test-app--windows) windows))))
+            (should (eq (agent-workspace--app-view app) 'branches))
+            (with-current-buffer (agent-workspace--branches-find project)
+              (agent-workspace-branches-quit))
+            (should (eq (agent-workspace--app-view app) 'stage))
+            (should (funcall stage))
+            (should-not (get-buffer "*issue · killed*"))
+            ;; Killed while the app isn't shown: nothing laid out where you
+            ;; are; shown again, the stage.
+            (let ((buffer (funcall open "b-1")))
+              (agent-workspace-leave t)
+              (let ((windows (agent-workspace-test-app--windows)))
+                (kill-buffer buffer)
+                (agent-workspace-test-due-timers)
+                (should (equal (agent-workspace-test-app--windows) windows))
+                (should-not (agent-workspace-frame-p))))
+            (should (eq (agent-workspace--app-view app) 'stage))
+            (agent-workspace-open t)
+            (should (funcall stage))
+            (should-not (get-buffer "*issue · killed*"))))))))
 
 (ert-deftest agent-workspace-app/the-issues-types-in-the-gui ()
   "In the GUI, an issue's type is the Beads panel's icon, in its colour,

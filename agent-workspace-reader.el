@@ -31,7 +31,8 @@
 ;; shows the branches (the list, the minimap and the room staying, the agents
 ;; going on working), and back: the issues opened after it are read where it
 ;; was moved to.  `agent-workspace-issue-view-place' says where the first is
-;; read.  In the stage's place, q gives the stage back.
+;; read.  In the stage's place, q gives the stage back.  Its buffer killed
+;; (`kill-buffer') closes it as q does, in either place.
 ;;
 ;; While it's shown, in either place, the list's cursor moving onto another
 ;; issue (j, k) shows that one, as a mail reader does; n and p there go to
@@ -202,7 +203,8 @@ Kept across issues.")
               agent-workspace--reader-where (if (eq agent-workspace-issue-view-place 'stage) 'stage 'below)
               agent-workspace--reader-folded (copy-sequence agent-workspace--reader-folded-first)
               agent-workspace--reader-cache (make-hash-table :test #'equal)
-              header-line-format '(:eval (agent-workspace--reader-header))))
+              header-line-format '(:eval (agent-workspace--reader-header)))
+  (add-hook 'kill-buffer-hook #'agent-workspace--reader-killed-h nil t))
 
 (defun agent-workspace--reader-find (project)
   "PROJECT's issue reader, if it's been made."
@@ -1304,19 +1306,25 @@ Below the list: the list gets its rows back.  In the stage's place: the
 stage back, as it was (the room alone, or the branches, if RET came from
 there)."
   (interactive)
-  (let* ((project agent-workspace--reader-project)
-         (app (or (agent-workspace--app project) (user-error "The crew's app is closed")))
-         (came agent-workspace--reader-came-from)
-         (open (agent-workspace--app-open app)))
+  (let ((app (or (agent-workspace--app agent-workspace--reader-project) (user-error "The crew's app is closed")))
+        (came agent-workspace--reader-came-from))
     (agent-workspace--reader-stop)
     (setq agent-workspace--reader-below nil)
     (when (eq (agent-workspace--app-view app) 'reader)
       (setf (agent-workspace--app-view app) (agent-workspace--reader-view-back came)))
-    (agent-workspace-layout app)
-    (when-let* ((window (or (and (buffer-live-p (cdr came)) (get-buffer-window (cdr came)))
-                            (and open (get-buffer-window (agent-workspace-agent-buffer open)))
-                            (get-buffer-window (agent-workspace--issues-buffer project)))))
-      (select-window window))))
+    (agent-workspace--view-closed app (cdr came))))
+
+(defun agent-workspace--reader-killed-h ()
+  "The issue reader killed (C-x k, any `kill-buffer'): closed as q closes it.
+Below the list, the list gets its rows back; in the stage's place, what
+RET came from is back.  The cursor, if it was in it, where RET was.  Its
+fetch stopped.  Nothing while its app closes.  In its `kill-buffer-hook'."
+  (agent-workspace--reader-stop)
+  (when-let* ((app (agent-workspace--app agent-workspace--reader-project))
+              ((or agent-workspace--reader-below (eq (agent-workspace--app-view app) 'reader))))
+    (when (eq (agent-workspace--app-view app) 'reader)
+      (setf (agent-workspace--app-view app) (agent-workspace--reader-view-back agent-workspace--reader-came-from)))
+    (agent-workspace--view-killed app (cdr agent-workspace--reader-came-from))))
 
 (defun agent-workspace-reader-move ()
   "The issue moved to the other place (o): below the list, or the stage's.

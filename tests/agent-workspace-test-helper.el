@@ -188,6 +188,14 @@ Timers, redisplay and processes run meanwhile.  Its value, or nil."
       (agent-workspace-test--pump 0.05))
     value))
 
+(defun agent-workspace-test-due-timers ()
+  "The timers due now run (and those they start for now), as Emacs runs
+them, without waiting: a wait gives the batch frame its own size back."
+  (dotimes (_ 5)
+    (dolist (timer (copy-sequence timer-list))
+      (when (and (memq timer timer-list) (time-less-p (timer--time timer) nil))
+        (timer-event-handler timer)))))
+
 (defun agent-workspace-test-sleep (seconds)
   "Let SECONDS pass, timers and processes running."
   (let ((end (+ (float-time) seconds)))

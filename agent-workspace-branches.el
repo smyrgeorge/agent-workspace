@@ -54,7 +54,7 @@
 (declare-function agent-workspace--branch-notes "agent-workspace-worktree")
 (declare-function agent-workspace--git "agent-workspace-worktree")
 (declare-function agent-workspace--git-lines "agent-workspace-worktree")
-(declare-function agent-workspace--issues-buffer "agent-workspace-issues")
+(declare-function agent-workspace--reader-find "agent-workspace-reader")
 (declare-function agent-workspace--worktree-agent-name "agent-workspace-worktree")
 (declare-function agent-workspace--worktrees "agent-workspace-worktree")
 (declare-function agent-workspace-agent-branches "agent-workspace-worktree")
@@ -182,7 +182,8 @@ the app's view b came from, the buffer the cursor was in.")
               tab-line-exclude t
               cursor-in-non-selected-windows nil
               header-line-format '(:eval (agent-workspace--branches-header)))
-  (add-hook 'post-command-hook #'agent-workspace--branches-highlight nil t))
+  (add-hook 'post-command-hook #'agent-workspace--branches-highlight nil t)
+  (add-hook 'kill-buffer-hook #'agent-workspace--branches-killed-h nil t))
 
 (defun agent-workspace--branches-find (project)
   "PROJECT's branches' view, if it's been made."
@@ -410,15 +411,28 @@ the stage back in the branches' place, as it was (the room alone, or
 the issue reader, if b came from there), the cursor where it was."
   (interactive)
   (let* ((project agent-workspace--branches-project)
-         (app (or (agent-workspace--app project) (user-error "The crew's app is closed")))
-         (back agent-workspace--branches-back)
-         (open (agent-workspace--app-open app)))
-    (setf (agent-workspace--app-view app) (if (memq (car back) '(room reader)) (car back) 'stage))
-    (agent-workspace-layout app)
-    (when-let* ((window (or (and (buffer-live-p (cdr back)) (get-buffer-window (cdr back)))
-                            (and open (get-buffer-window (agent-workspace-agent-buffer open)))
-                            (get-buffer-window (agent-workspace--issues-buffer project)))))
-      (select-window window))))
+         (app (or (agent-workspace--app project) (user-error "The crew's app is closed"))))
+    (setf (agent-workspace--app-view app) (agent-workspace--branches-view-back project agent-workspace--branches-back))
+    (agent-workspace--view-closed app (cdr agent-workspace--branches-back))))
+
+(defun agent-workspace--branches-view-back (project back)
+  "PROJECT's app's view q gives back from the branches, b come from BACK.
+\(VIEW . BUFFER), see `agent-workspace--branches-back': the room alone;
+the issue reader, unless it was killed since; else the stage."
+  (pcase (car back)
+    ('room 'room)
+    ((and 'reader (guard (agent-workspace--reader-find project))) 'reader)
+    (_ 'stage)))
+
+(defun agent-workspace--branches-killed-h ()
+  "The branches' view killed (C-x k, any `kill-buffer'): closed as q closes it.
+The cursor, if it was in it, where b was.  Nothing while its app closes,
+or it isn't the app's view.  In its `kill-buffer-hook'."
+  (when-let* ((project agent-workspace--branches-project)
+              (app (agent-workspace--app project))
+              ((eq (agent-workspace--app-view app) 'branches)))
+    (setf (agent-workspace--app-view app) (agent-workspace--branches-view-back project agent-workspace--branches-back))
+    (agent-workspace--view-killed app (cdr agent-workspace--branches-back))))
 
 (defun agent-workspace-branches-next (&optional n)
   "The next branch in the view (N: that many; back if negative)."
