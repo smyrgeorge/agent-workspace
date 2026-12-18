@@ -58,6 +58,11 @@
 ;;   leads: true                     it runs the crew from its shell
 ;;                                   (bin/agent-workspace give, wake, sleep,
 ;;                                   loop): true or false (default)
+;;   repositories: agent-ui: ~/dev/agent-ui
+;;                                   other repositories its work changes,
+;;                                   each LABEL: PATH: an issue labelled
+;;                                   LABEL gets its agent a worktree of PATH
+;;                                   (repositories.el); a YAML list too
 ;;   icon: md-hammer ⚙               a nerd icon (GUI), a glyph (terminal)
 ;;   colour: blue                    its agents' colour, while it's free
 ;;   ---
@@ -67,11 +72,13 @@
 ;; project's main checkout), {main-branch}, {name} (the agent's), {project}
 ;; (the main checkout's folder name), {command} (bin/agent-workspace's full
 ;; path: lead.md's Bash({command}:*)), {agent-workflow} (agent-workflow's
-;; command, once it's loaded: lead.md's Bash({agent-workflow}:*)), and what
-;; other packages add (`agent-workspace-role-placeholders'), filled in as
-;; its session starts (session.el, ITS ROLE, FILLED IN): the reviewer's
-;; Bash(git -C {main} merge --no-ff *).  A tools or deny entry naming one
-;; with no value is left out.
+;; command, once it's loaded: lead.md's Bash({agent-workflow}:*)),
+;; {worktree:NAME} (its worktree of its repository NAME, the folder's name of
+;; one of its repositories:), and what other packages add
+;; (`agent-workspace-role-placeholders'), filled in as its session starts
+;; (session.el, ITS ROLE, FILLED IN): the reviewer's Bash(git -C {main}
+;; merge --no-ff *).  A tools or deny entry naming one with no value is left
+;; out.
 ;;
 ;; There's no worktree key: every agent has its own (worktree.el).  A
 ;; problem names the file and line: an error leaves the role out, a warning
@@ -79,9 +86,11 @@
 ;; description (or an empty one), a name (its file's) not a lowercase
 ;; letter then lowercase letters, digits or -, a name: not its file's, a
 ;; tools or deny entry not Tool or Tool(pattern), a mode, max or colour not
-;; one there is, a leads neither true nor false.  Warnings: an unknown key, a
-;; key given twice, a model not one there is, an icon no nerd icon, a tools
-;; or deny {word} not a placeholder, a tool both allowed and denied, no
+;; one there is, a leads neither true nor false, a repositories item not
+;; LABEL: PATH, or two of them in folders of the same name.  Warnings: an
+;; unknown key, a key given twice, a model not one there is, an icon no nerd
+;; icon, a tools or deny {word} not a placeholder, or {worktree:NAME} naming
+;; none of its repositories, a tool both allowed and denied, no
 ;; instructions, a talks-to, hands-to or returns-to naming no role of the
 ;; project's (or its own).  M-x agent-workspace-check-roles lists them all.
 
@@ -95,6 +104,8 @@
 
 ;; Defined in its other parts, loaded with it (agent-workspace-parts.el).
 (defvar agent-workspace-role-placeholders)
+(defvar agent-workspace--placeholder-regexp)
+(declare-function agent-workspace--placeholder-function "agent-workspace-session")
 
 ;; ====== VARIABLES ======
 
@@ -117,7 +128,7 @@ They replace the project's and the starters of the same name."
 
 (defconst agent-workspace--role-keys
   '("name" "description" "kind" "tools" "deny" "model" "mode" "labels" "talks-to" "hands-to" "returns-to"
-    "max" "leads" "icon" "colour" "color")
+    "max" "leads" "repositories" "icon" "colour" "color")
   "A role file's keys (color as Claude Code's agents spell it).")
 
 (defvar agent-workspace--roles-quiet nil
@@ -209,7 +220,8 @@ VALUE, a permission mode as Claude Code names it or in kebab-case
   (let ((id (replace-regexp-in-string "-\\([a-z]\\)" (lambda (m) (upcase (substring m 1))) value)))
     (car (member id agent-workspace-modes))))
 
-(defconst agent-workspace--role-list-keys '("tools" "deny" "labels" "talks-to" "hands-to" "returns-to")
+(defconst agent-workspace--role-list-keys
+  '("tools" "deny" "labels" "talks-to" "hands-to" "returns-to" "repositories")
   "A role file's keys holding a list.")
 
 (defun agent-workspace--tool-p (entry)
@@ -230,11 +242,38 @@ mcp__server__tool too)."
 that aren't placeholders (`agent-workspace-role-placeholders'), without
 their braces."
   (let ((start 0) words)
-    (while (string-match "{\\([a-z-]+\\)}" entry start)
-      (unless (assoc (match-string 1 entry) agent-workspace-role-placeholders)
-        (push (match-string 1 entry) words))
-      (setq start (match-end 0)))
+    (while (string-match agent-workspace--placeholder-regexp entry start)
+      (let ((word (match-string 1 entry)))
+        (setq start (match-end 0))
+        (unless (save-match-data (agent-workspace--placeholder-function word))
+          (push word words))))
     (nreverse words)))
+
+(defun agent-workspace--placeholders-shown ()
+  "The placeholders, as a problem lists them: \"{main}, ..., {worktree:NAME}\"."
+  (mapconcat (lambda (one)
+               (concat "{" (car one) (if (string-suffix-p ":" (car one)) "NAME" "") "}"))
+             agent-workspace-role-placeholders ", "))
+
+(defun agent-workspace--worktree-names (entry)
+  "The repositories' names ENTRY (a tools or deny entry) names in {worktree:NAME}."
+  (let ((start 0) names)
+    (while (string-match "{worktree:\\([^{}\n]+\\)}" entry start)
+      (push (match-string 1 entry) names)
+      (setq start (match-end 0)))
+    (nreverse names)))
+
+(defun agent-workspace--role-repository (item)
+  "ITEM, an entry of a role file's repositories:, as a plist, or nil.
+\"agent-ui: ~/dev/agent-ui\" is (:label \"agent-ui\" :name \"agent-ui\"
+:path \"~/dev/agent-ui\"); nil if it isn't LABEL: PATH, or its path
+names no folder."
+  (when (string-match "\\`\\([^:[:space:]]+\\):[ \t]+\\(.+\\)\\'" item)
+    (let* ((label (match-string 1 item))
+           (path (agent-workspace--role-unquote (string-trim (match-string 2 item))))
+           (name (file-name-nondirectory (directory-file-name path))))
+      (unless (member name '("" "." ".." "~"))
+        (list :label label :name name :path path)))))
 
 (defun agent-workspace--model-p (model)
   "Non-nil if MODEL is one Claude Code takes:
@@ -330,7 +369,10 @@ hands-to and returns-to: ((KEY (ITEM . LINE)...)...)."
          (case-fold-search nil)
          (role (list :name name :file file))
          (problems nil)
-         (lines nil))
+         (lines nil)
+         ;; Its tools and deny's {worktree:NAME}: ((KEY (NAME ENTRY . LINE)...)...),
+         ;; checked once its repositories are known.
+         (worktrees nil))
     (cl-flet ((problem (level n format &rest args)
                 (let ((what (apply #'format format args)))
                   (push (list level (format "%s:%d: %s" shown n what) file n what) problems))))
@@ -352,18 +394,39 @@ hands-to and returns-to: ((KEY (ITEM . LINE)...)...)."
                (pcase key
                  ((or "tools" "deny" "labels" "talks-to" "hands-to" "returns-to")
                   (when (member key '("tools" "deny"))
+                    (setf (alist-get key worktrees nil nil #'equal) nil)
                     (dolist (item value)
                       (if (not (agent-workspace--tool-p (car item)))
                           (problem 'error (cdr item) "%s %s: not a tool, Tool or Tool(pattern)"
                                    key (car item))
                         (dolist (word (agent-workspace--unknown-placeholders (car item)))
                           (problem 'warning (cdr item) "%s %s: {%s} isn't one of %s: left as it is"
-                                   key (car item) word
-                                   (mapconcat (lambda (one) (concat "{" (car one) "}"))
-                                              agent-workspace-role-placeholders ", "))))))
+                                   key (car item) word (agent-workspace--placeholders-shown)))
+                        (dolist (repository (agent-workspace--worktree-names (car item)))
+                          (push (cons repository item) (alist-get key worktrees nil nil #'equal))))))
                   (when (member key '("talks-to" "hands-to" "returns-to"))
                     (push (cons key value) lines))
                   (setq role (plist-put role (intern (concat ":" key)) (mapcar #'car value))))
+                 ("repositories"
+                  (let (repositories)
+                    (dolist (item value)
+                      (let* ((repository (agent-workspace--role-repository (car item)))
+                             (same (and repository
+                                        (seq-find (lambda (other)
+                                                    (equal (plist-get other :name) (plist-get repository :name)))
+                                                  repositories))))
+                        (cond
+                         ((not repository)
+                          (problem 'error (cdr item)
+                                   "repositories %s: not LABEL: PATH, a label then its repository's folder (agent-ui: ~/dev/agent-ui)"
+                                   (car item)))
+                         ((and same (not (equal (directory-file-name (plist-get same :path))
+                                                (directory-file-name (plist-get repository :path)))))
+                          (problem 'error (cdr item)
+                                   "repositories %s: %s is the name of %s's folder too: their worktrees would share a folder"
+                                   (car item) (plist-get repository :name) (plist-get same :path)))
+                         (t (push repository repositories)))))
+                    (setq role (plist-put role :repositories (nreverse repositories)))))
                  ("name"
                   (unless (equal value name)
                     (problem 'error n "its name is %s, its file's %s: they must agree" value name)))
@@ -415,6 +478,12 @@ hands-to and returns-to: ((KEY (ITEM . LINE)...)...)."
             (when (member tool (plist-get role :deny))
               (problem 'warning (or (cdr (assoc "deny" seen)) 1)
                        "%s both allowed (tools) and denied (deny): denied" tool)))
+          (pcase-dolist (`(,key . ,named) worktrees)
+            (pcase-dolist (`(,repository ,entry . ,n) (reverse named))
+              (unless (seq-find (lambda (one) (equal (plist-get one :name) repository))
+                                (plist-get role :repositories))
+                (problem 'warning n "%s %s: {worktree:%s} names none of its repositories: left out"
+                         key entry repository))))
           ;; Its model and mode, by its kind: Claude Code's checked, its
           ;; mode as Claude Code names it (accept-edits: acceptEdits);
           ;; another's against its own, when known (warned: they change

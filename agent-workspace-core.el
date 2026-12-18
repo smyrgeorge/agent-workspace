@@ -143,7 +143,8 @@ for each request, a second one while the first still waits too.")
     agent-workspace--panels-moved-h agent-workspace--branches-changed-h
     agent-workspace--room-changed-h agent-workspace--issues-changed-h
     agent-workspace--reader-changed-h agent-workspace--log-changed-h
-    agent-workspace--changed-h agent-workspace--loop-created-h)
+    agent-workspace--changed-h agent-workspace--loop-created-h
+    agent-workspace--repositories-changed-h)
   "Its parts' own handlers:
 called first where `agent-workspace-change-functions' runs.")
 
@@ -165,7 +166,8 @@ called first where `agent-workspace-moving-functions' runs.")
     agent-workspace--panels-state-h agent-workspace--offer-state-h
     agent-workspace--branches-turn-end-h agent-workspace--inbox-state-h
     agent-workspace--room-state-h agent-workspace--log-state-h
-    agent-workspace--stalls-state-h agent-workspace--pulse-state-h)
+    agent-workspace--stalls-state-h agent-workspace--pulse-state-h
+    agent-workspace--repositories-state-h)
   "Its parts' own handlers:
 called first where `agent-workspace-state-change-functions' runs.")
 
@@ -1115,7 +1117,7 @@ session not started, it's stuck saying why, in the crew."
       (agent-workspace--start-then
        agent (and (or prompt issue)
                   (lambda (agent)
-                    (agent-workspace-send agent (or prompt (agent-workspace-issue-prompt issue issue-title))
+                    (agent-workspace-send agent (or prompt (agent-workspace--issue-prompt-to agent issue issue-title))
                                           :submit t))))
       agent)))
 
@@ -1154,6 +1156,16 @@ Return FUNCTION's value."
 (defun agent-workspace-issue-prompt (issue &optional title)
   "Your message giving an agent ISSUE (with its TITLE)."
   (if title (format "Work on %s: %s" issue title) (format "Work on %s" issue)))
+
+(declare-function agent-workspace--repositories-prompt "agent-workspace-repositories")
+
+(defun agent-workspace--issue-prompt-to (agent issue &optional title)
+  "Your message giving AGENT ISSUE (with its TITLE).
+`agent-workspace-issue-prompt''s, then where its worktrees of other
+repositories are, if it gets any (repositories.el): \"Work on proj-a1b:
+Lexer\\n\\nIts changes to other repositories go in your worktrees of
+them...\"."
+  (concat (agent-workspace-issue-prompt issue title) (agent-workspace--repositories-prompt agent issue)))
 
 ;; ====== WHAT YOU DO TO ONE ======
 

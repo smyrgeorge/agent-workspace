@@ -1132,7 +1132,7 @@ back)."
     (error
      (agent-workspace--bd-give-back agent id)
      (signal (car err) (cdr err))))
-  (agent-workspace-send agent (agent-workspace-issue-prompt id title) :submit t))
+  (agent-workspace-send agent (agent-workspace--issue-prompt-to agent id title) :submit t))
 
 (declare-function agent-workspace--ready-given "agent-workspace-handover")
 

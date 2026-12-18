@@ -51,9 +51,11 @@
 ;;
 ;;   status {} -> {"ok": true, "project", "agents": [{"name", "role",
 ;;        "state", "words" (as its bar says them), "time" (its turn's),
-;;        "loop", "issue", "issue_title", "branch", "worktree", "changed"
-;;        (its files), "asking" ({"kind", "title", "words"}: its raised
-;;        hand), "events" (waiting for it)}...], "conflicts": [{"file",
+;;        "loop", "issue", "issue_title", "branch", "worktree",
+;;        "repositories" ([{"name", "repository", "worktree", "branch"}...]:
+;;        its worktrees of other repositories), "changed" (its files),
+;;        "asking" ({"kind", "title", "words"}: its raised hand), "events"
+;;        (waiting for it)}...], "conflicts": [{"file",
 ;;        "agents"}...] (the minimap's ⚠), "offers": [{"issue", "title",
 ;;        "to", "role"}...] (the room's, still standing), "talk"}
 ;;   give {"issue": "proj-a1b", "to": "grace"} -> {"ok": true, "name", ...,
@@ -89,6 +91,7 @@
 ;; Defined in its other parts, loaded with it (agent-workspace-parts.el).
 (declare-function agent-workspace-crew-make "agent-workspace-crews")
 (declare-function agent-workspace-no-crew-reason "agent-workspace-worktree")
+(declare-function agent-workspace-agent-repositories "agent-workspace-repositories")
 (declare-function agent-workspace-pool-name "agent-workspace-new")
 
 (declare-function agent-workspace-inbox-add "agent-workspace-inbox")
@@ -246,6 +249,13 @@ the reply, a plist."
           :worktree (agent-workspace--request-or-null
                      (and (agent-workspace-agent-worktree agent)
                           (directory-file-name (agent-workspace-agent-worktree agent))))
+          :repositories (vconcat (mapcar (lambda (worktree)
+                                           (list :name (plist-get worktree :name)
+                                                 :repository (directory-file-name (plist-get worktree :repository))
+                                                 :worktree (directory-file-name (plist-get worktree :worktree))
+                                                 :branch (agent-workspace--request-or-null
+                                                          (plist-get worktree :branch))))
+                                         (agent-workspace-agent-repositories agent)))
           :changed (vconcat (plist-get activity :changed))
           :asking (if (and ask (eq (agent-workspace-agent-state agent) 'hand))
                       (list :kind (symbol-name (plist-get ask :kind))

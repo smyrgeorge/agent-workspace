@@ -374,8 +374,43 @@ agent-workflow loaded), or a {word} in its instructions, isn't."
     (should role)
     (should (member "Bash(ls {mian}:*)" (plist-get role :tools)))
     (should (equal (agent-workspace-test-roles--messages problems)
-                   '((warning "tester.md:3: tools Bash(ls {mian}:*): {mian} isn't one of {main}, {main-branch}, {name}, {project}, {command}, {agent-workflow}: left as it is")
-                     (warning "tester.md:4: deny Bash(git -C {name}-{where} push): {where} isn't one of {main}, {main-branch}, {name}, {project}, {command}, {agent-workflow}: left as it is"))))))
+                   '((warning "tester.md:3: tools Bash(ls {mian}:*): {mian} isn't one of {main}, {main-branch}, {name}, {project}, {command}, {agent-workflow}, {worktree:NAME}: left as it is")
+                     (warning "tester.md:4: deny Bash(git -C {name}-{where} push): {where} isn't one of {main}, {main-branch}, {name}, {project}, {command}, {agent-workflow}, {worktree:NAME}: left as it is"))))))
+
+(ert-deftest agent-workspace-roles/its-other-repositories ()
+  "repositories: its other repositories, each LABEL: PATH, a YAML list or
+inline: a plist each, :name its folder's.  {worktree:NAME} in tools or
+deny names one of them, else it's warned about.  An item not LABEL: PATH,
+or two folders of the same name: errors, the role left out."
+  (pcase-let ((`(,role . ,problems)
+               (agent-workspace-test-roles--read
+                (concat "---\ndescription: d\n"
+                        "tools: Edit({worktree:agent-ui}/**), Bash(git -C {worktree:agent-flow} add:*)\n"
+                        "deny: Bash(git -C {worktree:agent-ui} push)\n"
+                        "repositories:\n  - agent-ui: ~/dev/agent-ui\n  - ui-docs: \"~/dev/agent-ui/\"\n"
+                        "  - flow: ../agent-workflow\n"
+                        "---\nDo.\n"))))
+    (should (equal (plist-get role :repositories)
+                   '((:label "agent-ui" :name "agent-ui" :path "~/dev/agent-ui")
+                     (:label "ui-docs" :name "agent-ui" :path "~/dev/agent-ui/")
+                     (:label "flow" :name "agent-workflow" :path "../agent-workflow"))))
+    (should (equal (mapcar (lambda (problem) (list (car problem) (nth 3 problem) (nth 4 problem))) problems)
+                   '((warning 3 "tools Bash(git -C {worktree:agent-flow} add:*): {worktree:agent-flow} names none of its repositories: left out")))))
+  (pcase-let ((`(,role . ,problems)
+               (agent-workspace-test-roles--read
+                "---\ndescription: d\nrepositories: agent-ui: ~/dev/agent-ui, flow: ~/dev/agent-workflow\n---\nDo.\n")))
+    (should (equal (mapcar (lambda (one) (plist-get one :label)) (plist-get role :repositories))
+                   '("agent-ui" "flow")))
+    (should-not problems))
+  (pcase-let ((`(,role . ,problems)
+               (agent-workspace-test-roles--read
+                (concat "---\ndescription: d\nrepositories:\n  - ~/dev/agent-ui\n"
+                        "  - ui: ~/dev/agent-ui\n  - other: ~/src/agent-ui\n---\nDo.\n"))))
+    (should-not role)
+    ;; Their words, with paths: not cut at their last / as the others are.
+    (should (equal (mapcar (lambda (problem) (list (car problem) (nth 3 problem) (nth 4 problem))) problems)
+                   '((error 4 "repositories ~/dev/agent-ui: not LABEL: PATH, a label then its repository's folder (agent-ui: ~/dev/agent-ui)")
+                     (error 6 "repositories other: ~/src/agent-ui: agent-ui is the name of ~/dev/agent-ui's folder too: their worktrees would share a folder"))))))
 
 ;; ====== THE STARTERS ======
 

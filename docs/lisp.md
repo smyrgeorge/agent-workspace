@@ -128,6 +128,9 @@ raised), `done`, `waiting` (on its background work), `nap` (napping), `stuck`, `
 | `(agent-workspace-branch NAME)` | The branch the agent NAME rests on: `"agent/NAME"`. |
 | `(agent-workspace-main-branch PROJECT)` | The branch PROJECT's main checkout is on, or its commit. |
 | `(agent-workspace-worktree-directory PROJECT NAME ROLE)` | The worktree of the agent NAME of ROLE: `.agent-shell/worktrees/ROLE-NAME`. |
+| `(agent-workspace-agent-repositories AGENT)` | Its worktrees of other repositories, there now: a plist each, `:name` (its repository's folder's), `:repository`, `:worktree`, `:branch`. |
+| `(agent-workspace-repository-worktree AGENT NAME)` | Its worktree of its role's repository NAME, where it is or will be; nil if its role lists none so named. |
+| `(agent-workspace-repositories-directory PROJECT NAME ROLE)` | Where the agent NAME of ROLE has its worktrees of other repositories: `.agent-shell/repositories/ROLE-NAME`. |
 | `(agent-workspace-no-crew-reason &optional DIRECTORY)` | Why DIRECTORY's project can have no crew (not a git repository, no commit yet), or nil if it can. |
 | `(agent-workspace-conflicts &optional PROJECT)` | The files of PROJECT's crew changed on two branches or more: `((FILE AGENT...)...)`, the minimap's `⚠`. |
 
@@ -172,7 +175,9 @@ raised), `done`, `waiting` (on its background work), `nap` (napping), `stuck`, `
 
 What a role may name in braces, filled in as its agent's session starts ([What it may name](roles.md#what-it-may-name)),
 is `agent-workspace-role-placeholders` *(variable)*: an alist of a name and a function of the agent, returning its value
-(a string, not quoted) or nil (a `tools` or `deny` entry naming it is then left out). Add your own, or a package's:
+(a string, not quoted) or nil (a `tools` or `deny` entry naming it is then left out). A name ending in a colon takes an
+argument, `{NAME:ARG}`, its function called with the agent and ARG, as `worktree:` is (`{worktree:agent-ui}`). Add your
+own, or a package's:
 
 ```elisp
 (with-eval-after-load 'agent-workspace-session

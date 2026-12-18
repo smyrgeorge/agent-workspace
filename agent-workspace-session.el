@@ -242,7 +242,9 @@ own default."
 ;; that's on, {name} the agent's name, {project} the main checkout's folder
 ;; name, {command} bin/agent-workspace's full path (`agent-workspace-command'),
 ;; {agent-workflow} agent-workflow's command (bin/agent-workflow), once that
-;; package is loaded; and what other packages add
+;; package is loaded, {worktree:NAME} the agent's worktree of its role's
+;; repository NAME (repositories.el: where it is or goes, whatever its
+;; issue); and what other packages add
 ;; (`agent-workspace-role-placeholders'). Each is filled in, shell-quoted, as
 ;; its session starts. A rule then names the exact command, with no * where
 ;; git's own options go (-c, --exec-path: they'd run anything without a
@@ -253,6 +255,7 @@ own default."
 ;; is. Any other {word} is left as it is.
 
 (declare-function agent-workspace-main-branch "agent-workspace-worktree")
+(declare-function agent-workspace--worktree-placeholder "agent-workspace-repositories")
 
 (defvar agent-workspace-role-placeholders
   `(("main" . ,(lambda (agent) (directory-file-name (agent-workspace-agent-project agent))))
@@ -267,17 +270,35 @@ own default."
     ;; agent runs.
     ("agent-workflow" . ,(lambda (_agent)
                            (when-let* ((command (bound-and-true-p agent-workflow-command)))
-                             (abbreviate-file-name command)))))
+                             (abbreviate-file-name command))))
+    ("worktree:" . agent-workspace--worktree-placeholder))
   "What a role's tools, deny and instructions may name in braces.
 Each entry is (NAME . FUNCTION): {NAME} in a role is what FUNCTION
 returns, called with the agent whose session starts: a string, not
 quoted, or nil when it has none (a tools or deny entry naming it is
-then left out).  A package adds its own:
+then left out).  A NAME ending in a colon takes an argument: {NAME:ARG},
+FUNCTION called with the agent and ARG ({worktree:agent-ui}).  A package
+adds its own:
 
   (add-to-list \\='agent-workspace-role-placeholders
                (cons \"my-tool\" (lambda (_agent) my-tool-command)))
 
 See ITS ROLE, FILLED IN, in agent-workspace-session.el.")
+
+(defconst agent-workspace--placeholder-regexp "{\\([a-z-]+\\(?::[^{}\n]+\\)?\\)}"
+  "A placeholder in a role: {NAME}, or {NAME:ARG}; its word the 1st group.")
+
+(defun agent-workspace--placeholder-function (word)
+  "The function of the agent giving the placeholder WORD's value, or nil.
+WORD as it's in braces: \"main\", or a placeholder taking an argument
+with it, \"worktree:agent-ui\" (`agent-workspace-role-placeholders').
+nil if it's none of them."
+  (if-let* ((placeholder (assoc word agent-workspace-role-placeholders)))
+      (cdr placeholder)
+    (when-let* (((string-match "\\`\\([a-z-]+:\\)\\(.+\\)\\'" word))
+                (argument (match-string 2 word))
+                (placeholder (assoc (match-string 1 word) agent-workspace-role-placeholders)))
+      (lambda (agent) (funcall (cdr placeholder) agent argument)))))
 
 (defun agent-workspace--shell-quote (value)
   "VALUE quoted for a shell, a home folder's ~/ before it kept.
@@ -300,15 +321,15 @@ naming one with no value left out."
                  ;; value: nil, left out.
                  (catch 'none
                    (replace-regexp-in-string
-                    "{\\([a-z-]+\\)}"
+                    agent-workspace--placeholder-regexp
                     ;; replace-match runs on the match data REP leaves: a
                     ;; value's lookup mustn't change it.
                     (lambda (match)
                       (let ((word (match-string 1 match)))
                         (save-match-data
-                          (if-let* ((placeholder (assoc word agent-workspace-role-placeholders)))
+                          (if-let* ((value-of (agent-workspace--placeholder-function word)))
                               (or (with-memoization (alist-get word values nil nil #'equal)
-                                    (when-let* ((value (funcall (cdr placeholder) agent)))
+                                    (when-let* ((value (funcall value-of agent)))
                                       (agent-workspace--shell-quote value)))
                                   (if entry (throw 'none nil) match))
                             match))))

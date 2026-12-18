@@ -67,6 +67,7 @@ Write the tests first, then run them.
 | `hands-to` | Where its finished issues [go](working-together.md#work-handed-on-through-issues): roles in order, the first the crew has an agent of; `any`: every role with labels, the agent choosing | The same |
 | `returns-to` | Where work goes back (changes asked, a test failing), to the one who made it | The same |
 | `leads` | `true`: its agents run the crew from their shell ([The lead](working-together.md#the-lead)). Default `false` | Neither `true` nor `false`: an error |
+| `repositories` | Other repositories its work changes, each `LABEL: PATH`: an issue labelled LABEL gets its agent a worktree of PATH ([Other repositories](#other-repositories)). A comma-separated line, or a YAML list | An item not `LABEL: PATH`, or two in folders of the same name: an error |
 | `icon` | A nerd icon (`md-NAME` or `cod-NAME`) for the GUI, then a glyph for a terminal | Not a nerd icon: a warning |
 | `colour` (or `color`) | Its agents' colour, while no other agent has it: `blue`, `magenta`, `green`, `yellow`, `cyan`, `red`, `white` or `black` | Another: an error |
 
@@ -87,6 +88,7 @@ the front matter, are added to its agents' system prompt, after what every crew'
 | `{project}` | The main checkout's folder name |
 | `{command}` | `bin/agent-workspace`, its full path (`agent-workspace-command`) |
 | `{agent-workflow}` | [agent-workflow](https://github.com/smyrgeorge/agent-workflow)'s `bin/agent-workflow`, once it's loaded: its path as every session is told it (`~/` for your home folder) |
+| `{worktree:NAME}` | The agent's worktree of its role's repository NAME, its folder's name ([Other repositories](#other-repositories)): `~/` for your home folder |
 
 They're filled in shell-quoted, so a rule names the exact command, as the reviewer's do:
 `Bash(git -C {main} merge --no-ff *)`. The lead's `Bash({command}:*)` lets it run the crew's command without asking,
@@ -98,6 +100,34 @@ function of the agent whose session starts returning its value, not quoted, or n
 
 A `*` before a git command's subcommand (`Bash(git -C * merge *)`) would allow git's own options there too, and `-c`
 runs anything without a prompt. Any other `{word}` is left as it is, with a warning.
+
+### Other repositories
+
+A role whose work changes repositories besides the project lists them, each with the label that selects it:
+
+```markdown
+---
+description: changes the libraries
+labels: agent-ui, agent-workflow
+repositories:
+  - agent-ui: ~/dev/agent-ui
+  - agent-workflow: ~/dev/agent-workflow
+tools: Read({worktree:agent-ui}/**), Edit({worktree:agent-ui}/**), Bash(git -C {worktree:agent-ui} commit:*)
+---
+Change the libraries in your worktrees of them.
+```
+
+- Each item is a label, a colon, then the repository's folder: its main checkout, `~/` for your home folder, a relative
+  one from the project's main checkout. Inline too: `repositories: agent-ui: ~/dev/agent-ui, agent-workflow:
+  ~/dev/agent-workflow`.
+- An agent of the role given an issue with that label gets its own worktree of that repository, on the issue's branch
+  ([Its worktrees of other repositories](agents.md#its-worktrees-of-other-repositories)). Several labels may name one
+  repository, and one label several. A label needn't be one of the role's `labels`: an issue you give it (`t`) brings
+  its repositories too.
+- `{worktree:NAME}` in `tools`, `deny` and the instructions is the agent's worktree of the repository whose folder is
+  NAME (`agent-ui`), where it is or will be: its rules hold for whichever issue it works on. It's written with `~/` for
+  your home folder, as Claude Code reads a `Read` or `Edit` rule's path. One naming none of the role's repositories
+  leaves out its `tools` or `deny` entry, with a warning.
 
 ### Where roles live
 
@@ -124,8 +154,9 @@ runs anything without a prompt. Any other `{word}` is left as it is, with a warn
   letters, digits or `-`.
 - A file with a mistake is left out (the [picker](agents.md#making-one) lists it, refused), and a warning names its
   file and line. Mistakes are a front matter missing or not closed, a line of it that isn't a key, a `name` that isn't
-  its file's, a `kind`, `mode`, `max` or `colour` that isn't one there is, a `leads` that isn't `true` or `false`, and a
-  `tools` or `deny` entry that isn't `Tool` or `Tool(pattern)`.
+  its file's, a `kind`, `mode`, `max` or `colour` that isn't one there is, a `leads` that isn't `true` or `false`, a
+  `tools` or `deny` entry that isn't `Tool` or `Tool(pattern)`, and a `repositories` item that isn't `LABEL: PATH`, or
+  two in folders of the same name.
 - Some problems are only warned about, and the role is kept:
   - an unknown key, or one given twice (the last is used);
   - a Claude Code role's `model` that isn't `inherit`, one of `agent-workspace-models`, or a model's id (`claude-...`);
@@ -133,7 +164,8 @@ runs anything without a prompt. Any other `{word}` is left as it is, with a warn
     `mode` other than the one its kind asks in;
   - another kind's `model` or `mode` not one of its `:models` or `:modes`;
   - an `icon` that isn't a nerd icon;
-  - a `{word}` in `tools` or `deny` that isn't one of the placeholders (it's left as it is);
+  - a `{word}` in `tools` or `deny` that isn't one of the placeholders (it's left as it is), or a `{worktree:NAME}`
+    naming none of its repositories (its entry is left out);
   - a tool both allowed and denied (it's denied);
   - no instructions;
   - a `talks-to`, `hands-to` or `returns-to` naming no role of the project's, or its own.

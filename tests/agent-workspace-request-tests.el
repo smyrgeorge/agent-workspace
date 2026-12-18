@@ -184,8 +184,8 @@ changed; sam, a builder asleep."
 
 (ert-deftest agent-workspace-request/status ()
   "status: each agent of the crew in the stage's order: its state and its
-words as its bar says them, its turn's time, loop, issue, branch, worktree,
-changed files, its raised hand, the events waiting for it; then the files
+words as its bar says them, its turn's time, loop, issue, branch, worktree, its
+worktrees of other repositories (none here), changed files, its raised hand, the events waiting for it; then the files
 two agents changed (the minimap's ⚠), the room's offers still standing (not
 one whose issue isn't ready any more, nor one for another role now) and the
 talk setting. From an agent's shell too, any role's."
@@ -209,15 +209,18 @@ talk setting. From an agent's shell too, any role's."
                        (list (list :name "sam" :role "builder" :state "asleep" :words "asleep" :time :null
                                    :loop :false :issue :null :issue_title :null :branch "agent/sam"
                                    :worktree (expand-file-name ".agent-shell/worktrees/builder-sam" project)
+                                   :repositories nil
                                    :changed nil :asking :null :events 0)
                              (list :name "ada" :role "builder" :state "working" :words "demo-1"
                                    :time "5m" :loop t :issue "demo-1" :issue_title "the lexer"
                                    :branch "task/demo-1-the-lexer"
                                    :worktree (expand-file-name ".agent-shell/worktrees/builder-ada" project)
+                                   :repositories nil
                                    :changed '("src/lexer.el" "README") :asking :null :events 0)
                              (list :name "linus" :role "reviewer" :state "hand" :words "wants to run npm install"
                                    :time "40s" :loop :false :issue :null :issue_title :null :branch "agent/linus"
                                    :worktree (expand-file-name ".agent-shell/worktrees/reviewer-linus" project)
+                                   :repositories nil
                                    :changed '("src/lexer.el")
                                    :asking '(:kind "permission" :title "npm install" :words "wants to run npm install")
                                    :events 2))))

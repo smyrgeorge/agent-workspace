@@ -143,6 +143,9 @@ The crew as it is. It works from any shell, an agent's too.
              "loop": true, "issue": "demo-a1b", "issue_title": "Lexer: string escapes",
              "branch": "feat/demo-a1b-lexer-string-escapes",
              "worktree": "/home/you/src/demo/.agent-shell/worktrees/builder-ada",
+             "repositories": [{"name": "agent-ui", "repository": "/home/you/dev/agent-ui",
+                               "worktree": "/home/you/src/demo/.agent-shell/repositories/builder-ada/agent-ui",
+                               "branch": "feat/demo-a1b-lexer-string-escapes"}],
              "changed": ["src/lexer.el", "tests/lexer-test.el"], "asking": null, "events": 0},
             {"name": "sam", "role": "investigator", "state": "hand", "words": "wants to run npm install", ...,
              "asking": {"kind": "permission", "title": "npm install", "words": "wants to run npm install"}}],
@@ -159,6 +162,7 @@ The crew as it is. It works from any shell, an agent's too.
 | `loop` | Whether it loops |
 | `issue`, `issue_title` | The issue it works on, or null |
 | `branch`, `worktree` | The branch its worktree is on, and its worktree |
+| `repositories` | Its worktrees of other repositories ([Its worktrees of other repositories](agents.md#its-worktrees-of-other-repositories)): each its `name` (its repository's folder's), its `repository`, its `worktree` and the `branch` it's on (null: none) |
 | `changed` | The files it changed: its branch's and uncommitted |
 | `asking` | Its raised hand, or null: `kind` (`permission`, `question`...), `title`, `words` |
 | `events` | How many events wait for it |

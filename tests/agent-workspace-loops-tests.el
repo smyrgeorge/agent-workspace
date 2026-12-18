@@ -712,6 +712,36 @@ mended, it goes on and takes the next issue (doom-pbk.60)."
             (should (agent-workspace-test-loops--wait (lambda () (equal (agent-workspace-test-loops--status project one) "closed"))))
             (should (member '("note" . "▶ goes on: its role, tester, has labels again") (agent-workspace-test-loops--room project "tia")))))))))
 
+(ert-deftest agent-workspace-loops/a-worktree-of-another-repository ()
+  "A looping agent whose role lists another repository takes an issue
+labelled for it: a worktree of it on the issue's branch, its prompt saying
+where; the issue closed with nothing committed there, it's removed, said."
+  (agent-workspace-test-with-four-starters
+    (agent-workspace-test-loops--with-crew "other-repository"
+      (let ((lib (file-name-as-directory (expand-file-name "awl/other-repository-lib" agent-workspace-test-tmp)))
+            (file (expand-file-name ".agent-workspace/roles/tester.md" project)))
+        (when (file-exists-p lib) (delete-directory lib t))
+        (make-directory lib t)
+        (let ((default-directory lib)) (agent-workspace-test-loops--repository))
+        (setq lib (file-name-as-directory (file-truename lib)))
+        (make-directory (file-name-directory file) t)
+        (write-region (format "---\nname: tester\ndescription: tests\nlabels: test\nrepositories: lib: %s\n---\nTest.\n" lib)
+                      nil file)
+        (let* ((one (agent-workspace-test-loops--issue project "close: the lexer" "test,lib" 2))
+               (dir (expand-file-name ".agent-shell/repositories/tester-tia/other-repository-lib" project))
+               (tia (agent-workspace-create :role "tester" :name "tia" :kind 'mock)))
+          (should (agent-workspace-test-loops--wait (lambda () (eq (agent-workspace-agent-state tia) 'desk)) 20))
+          (agent-workspace-loop-set tia t)
+          (agent-workspace-test-loops--all-in (list tia) 'nap)
+          (should (equal (agent-workspace-test-loops--status project one) "closed"))
+          (should (equal (agent-workspace-test-loops--prompts "tia")
+                         (list (format "Work on %s: close: the lexer\n\nIts changes to other repositories go in your worktrees of them, each on its branch: %s's at %s."
+                                       one (abbreviate-file-name (directory-file-name lib)) (abbreviate-file-name dir)))))
+          (should-not (file-exists-p dir))
+          (should (member (cons "note" (format "removed its worktree of other-repository-lib: %s holds nothing main hasn't"
+                                               (agent-workspace-issue-branch one "task" "close: the lexer")))
+                          (agent-workspace-test-loops--room project "tia"))))))))
+
 ;; ====== AN ISSUE YOU GIVE ======
 
 (ert-deftest agent-workspace-loops/an-issue-you-give-is-never-taken ()

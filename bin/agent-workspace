@@ -29,7 +29,8 @@
 #                                "agents": [{"name", "role", "state",
 #                                "words", "time", "loop", "issue",
 #                                "issue_title", "branch", "worktree",
-#                                "changed", "asking", "events"}...],
+#                                "repositories", "changed", "asking",
+#                                "events"}...],
 #                                "conflicts": [{"file", "agents"}...],
 #                                "offers": [{"issue", "title", "to",
 #                                "role"}...], "talk"}

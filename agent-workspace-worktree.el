@@ -49,6 +49,10 @@
 
 ;; Defined in its other parts, loaded with it (agent-workspace-parts.el).
 (declare-function agent-workspace-send "agent-workspace-session")
+(declare-function agent-workspace--repositories-given "agent-workspace-repositories")
+(declare-function agent-workspace--repositories-go "agent-workspace-repositories")
+(declare-function agent-workspace--repositories-move "agent-workspace-repositories")
+(declare-function agent-workspace--repositories-move-blocker "agent-workspace-repositories")
 
 ;; ====== VARIABLES ======
 
@@ -280,8 +284,9 @@ with AGENT's name.  Its folder and branch are set in AGENT."
 
 (defun agent-workspace-worktree-move-blocker (agent name role)
   "Why AGENT's worktree can't move to the folder of NAME and ROLE, or nil:
-a folder there already (a forgotten agent's, kept), or renamed, its
-resting branch agent/NAME there already."
+a folder there already (a forgotten agent's, kept; its worktrees of
+other repositories' too), or renamed, its resting branch agent/NAME there
+already."
   (let* ((project (agent-workspace-agent-project agent))
          (old (agent-workspace-agent-worktree agent))
          (dir (agent-workspace-worktree-directory project name role))
@@ -289,6 +294,7 @@ resting branch agent/NAME there already."
     (cond ((and (file-exists-p dir)
                 (not (and old (file-exists-p old) (equal (file-truename old) (file-truename dir)))))
            (format "%s is there already" (file-relative-name (directory-file-name dir) project)))
+          ((agent-workspace--repositories-move-blocker agent name role))
           ((and (not (equal name (agent-workspace-agent-name agent)))
                 (agent-workspace--branch-p (agent-workspace-branch name)))
            (format "the branch %s is there already" (agent-workspace-branch name))))))
@@ -298,9 +304,10 @@ resting branch agent/NAME there already."
 
 AGENT's worktree moved to the folder of NAME and ROLE, the branch it rests
 on renamed after NAME (agent/NAME; those of its work keep their names, now
-NAME's), its lock's reason too (AGENT renamed, given ROLE, meanwhile).  The
-branch it's on is kept.  Its session must not run.  git failing midway: what
-was done put back, its worktree locked again, AGENT as it was, the error
+NAME's), its lock's reason too (AGENT renamed, given ROLE, meanwhile); its
+worktrees of other repositories with it (repositories.el).  The branch it's
+on is kept.  Its session must not run.  git failing midway: what was done
+put back, its worktree locked again, AGENT as it was, the error
 signalled."
   (let* ((project (agent-workspace-agent-project agent))
          (old (agent-workspace-agent-worktree agent))
@@ -323,7 +330,9 @@ signalled."
               (agent-workspace--git "branch" "-m" old-rest rest)
               (setq renamed t))
             (dolist (branch noted)
-              (agent-workspace--branch-note project branch name))))
+              (agent-workspace--branch-note project branch name)))
+          ;; Last: failing, it puts back its own.
+          (agent-workspace--repositories-move agent name role))
       (error
         ;; Put back, its lock too: AGENT's slots are as they were.
        (when renamed (condition-case nil (agent-workspace--git "branch" "-m" rest old-rest) (error nil)))
@@ -660,14 +669,20 @@ THAT CAN'T EDIT)."
 
 AGENT's worktree on the branch of ISSUE, of TYPE, titled TITLE
 \(`agent-workspace--issue-branch-for'), made from the main checkout's
-branch if need be; none for it: at rest, on agent/NAME."
+branch if need be; none for it: at rest, on agent/NAME.  Then its
+worktrees of the other repositories ISSUE's labels name, on its branch
+there (repositories.el): each checked first, nothing changed if one
+can't be had."
   (let ((branch (agent-workspace--issue-branch-for agent issue type title))
-        (project (agent-workspace-agent-project agent)))
+        (project (agent-workspace-agent-project agent))
+        (repositories (agent-workspace--repositories-go agent issue type title)))
     (cond (branch
            (agent-workspace-branch-open agent branch (agent-workspace-main-branch project)))
           ((not (equal (agent-workspace--worktree-head (agent-workspace-agent-worktree agent))
                        (agent-workspace-branch (agent-workspace-agent-name agent))))
-           (agent-workspace-rest agent)))))
+           (agent-workspace-rest agent)))
+    (when repositories
+      (funcall repositories))))
 
 (defun agent-workspace-issue-branch-open (agent issue &optional type title)
   "AGENT given ISSUE.
@@ -677,13 +692,15 @@ were last fetched, issues.el), titled TITLE: its worktree on the issue's
 branch (`agent-workspace-issue-branch': TYPE/ID-SLUG), made from the main
 checkout's branch as it is then, or checked out again (the issue given
 back, whatever its branch's words); for an agent that can't edit, only one
-there already (see NO BRANCH FOR ONE THAT CAN'T EDIT).  Now, or if AGENT is
-working, as its next turn starts (the issue's prompt, queued).  A user error
-if it can't be now \(`agent-workspace-branch-open').  Nothing without its
-worktree."
+there already (see NO BRANCH FOR ONE THAT CAN'T EDIT); its worktrees of the
+other repositories ISSUE's labels name with it (repositories.el: its labels
+asked of bd now).  Now, or if AGENT is working, as its next turn starts (the
+issue's prompt, queued).  A user error if it can't be now
+\(`agent-workspace-branch-open').  Nothing without its worktree."
   (when (agent-workspace--worktree-live agent)
     (let* ((project (agent-workspace-agent-project agent))
            (type (or type (and (fboundp 'agent-workspace-issue-type) (agent-workspace-issue-type project issue)))))
+      (agent-workspace--repositories-given agent issue)
       (if (agent-workspace--in-turn-p agent)
           (puthash agent (list issue type title) agent-workspace--branch-next)
         (remhash agent agent-workspace--branch-next)

@@ -202,6 +202,43 @@ out for such an agent: a reviewer reviews there.
 - An agent whose worktree has uncommitted changes can't take an issue: you're told which branch has them.
 - A branch it leaves holding nothing (a question answered, an investigation) is deleted.
 
+### Its worktrees of other repositories
+
+A role whose work changes repositories besides the project lists them, each with the label that selects it
+([Other repositories](roles.md#other-repositories)). An agent of that role given an issue with one of those labels gets
+a worktree of that repository too, as it has its own:
+
+- It's `.agent-shell/repositories/maintainer-grace/agent-ui` in the project: its role and name, then the repository's
+  folder name. `.agent-shell/` stays out of git, so it's outside every repository's files.
+- It's on the issue's branch, named as its own (`feat/demo-a1b-lexer-string-escapes`): made from the branch the
+  repository's checkout is on (`main`), or found again with its work. It's locked, with the agent's name as the reason.
+- It comes with the issue's branch: at once, or as the issue starts its next turn. There's one per repository: the next
+  issue naming it moves it to that issue's branch. The branch it leaves is deleted if it holds nothing `main` hasn't,
+  else kept, and the room says so.
+- The issue's first prompt says where each one is:
+
+  ```
+  Work on demo-a1b: Lexer: string escapes
+
+  Its changes to other repositories go in your worktrees of them, each on its branch:
+  ~/dev/agent-ui's at ~/src/demo/.agent-shell/repositories/maintainer-grace/agent-ui.
+  ```
+
+  `agent-workspace status` lists them with its own worktree ([status](command-line.md#status)).
+- The issue isn't given, and nothing changes, when one can't be had: its repository isn't there, its worktree has
+  uncommitted changes on another branch, or the issue's branch is checked out elsewhere. A branch another agent of the
+  crew has is taken from it if that agent is at rest with nothing uncommitted there: its worktree of the repository is
+  removed, and the branch kept.
+- An agent that can't edit gets one only where the issue's branch is there already.
+- Once the issue is no longer its (closed, handed on, given back; as its turn ends, if it's in one), and when it's
+  forgotten, each worktree holding nothing its repository's `main` hasn't and nothing uncommitted is removed, its branch
+  deleted: `grace removed its worktree of agent-ui: feat/demo-a1b-… holds nothing main hasn't`. One holding work stays,
+  and the room says so once: `grace keeps its worktree of agent-ui, ~/…: feat/demo-a1b-… holds commits main hasn't`.
+  Merged later, it goes at the next change.
+- Renaming the agent or changing its role moves them with its worktree.
+
+Nothing is merged or pushed in those repositories: that's yours, or its role's.
+
 ### Merging
 
 - `d` and `M` take the branch the agent is on, or ask which when others of its branches hold work (a looping agent's

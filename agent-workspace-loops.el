@@ -465,8 +465,8 @@ it waits for that turn's end, said once, then looks again."
   "AGENT given its issue, as t gives one: \"Work on ID: TITLE\".
 Not sent, a failure."
   (condition-case err
-      (agent-workspace-send agent (agent-workspace-issue-prompt (agent-workspace-agent-issue agent)
-                                                                (agent-workspace-agent-issue-title agent))
+      (agent-workspace-send agent (agent-workspace--issue-prompt-to agent (agent-workspace-agent-issue agent)
+                                                                   (agent-workspace-agent-issue-title agent))
                             :submit t)
     (error (agent-workspace--loop-failed agent (concat "its prompt: " (error-message-string err))))))
 
