@@ -38,8 +38,8 @@
 ;; `agent-workspace-issues-title-rows' (3) at most, cut with … past them,
 ;; without the lead it shares with its epic's ("Agent workspace: ").
 ;; Moving onto an issue in progress selects its agent.  RET on an issue (a
-;; click too) reads it in the stage's place (reader.el); while it's shown,
-;; moving onto another issue shows that one.
+;; click too) reads it below the list, or in the stage's place (reader.el:
+;; o moves it); while it's shown, moving onto another issue shows that one.
 ;; Fetched again when the app opens, gr, after an agent's bd command (that
 ;; agent noted with what's fetched: the room says what it did, room.el), at
 ;; the end of each of its turns, and when the project's .beads changes, by
@@ -895,12 +895,13 @@ A folded section's heading counts as one: j stops on it, TAB opens it."
   (agent-workspace-issue-next (- (or n 1))))
 
 (defun agent-workspace-issue-open ()
-  "RET on an issue: it read in the stage's place, the cursor in it.
+  "RET on an issue: it read below the list, the cursor in it.
 
-RET on an issue (one in progress too): it read in the stage's place
-\(`agent-workspace--reader-show'), the cursor in it; q there gives the
-stage back.  On an epic's heading, the epic; on a section's heading, it
-folded or opened (`agent-workspace-issue-fold')."
+RET on an issue (one in progress too): it read below the list, or in
+the stage's place (`agent-workspace--reader-show': where
+`agent-workspace-issue-view-place' says, then where o there moved it),
+the cursor in it; q there closes it.  On an epic's heading, the epic; on
+a section's heading, it folded or opened (`agent-workspace-issue-fold')."
   (interactive)
   (let ((issue (or (get-text-property (point) 'agent-workspace-issue)
                    (get-text-property (point) 'agent-workspace-epic))))

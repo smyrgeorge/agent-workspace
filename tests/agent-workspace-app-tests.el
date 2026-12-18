@@ -386,7 +386,7 @@ there; what's off left out (doom-pbk.110, doom-pbk.206)."
                         (cdr (assoc "Here" groups))))
         (should (member '((("RET" . agent-workspace-issue-open) ("l" . agent-workspace-issue-open)
                            ("o" . agent-workspace-issue-open))
-                          "the issue, in the stage's place")
+                          "read the issue")
                         (cdr (assoc "Here" groups))))
         (should (equal (car (cdr (assoc "The agent" groups)))
                        '((("i" . agent-workspace-interrupt-here)) "interrupt")))
@@ -415,18 +415,18 @@ there; what's off left out (doom-pbk.110, doom-pbk.206)."
         (should (string-match-p "gr read it again" here)))
       ;; The issues: gr refreshes there.
       (pcase-let ((`(,here ,app) (help agent-workspace-issues-mode-map)))
-        (should (string-match-p "RET/l/o the issue, in the stage's place" here))
+        (should (string-match-p "RET/l/o read the issue" here))
         (should (string-match-p "t give it to an agent" here))
         (should (string-match-p "gr refresh" here))
         (should-not (string-match-p "gr" app))
         (should (eq (lookup-key agent-workspace-issues-mode-map (kbd "gr")) #'agent-workspace-issues-refresh)))
-      ;; The issue reader: its own keys; q the stage again, not leave; c, t,
-      ;; #, e, d its own, not the agent's.
+      ;; The issue reader: its own keys; o moves it, q closes it, not leave;
+      ;; c, t, #, e, d its own, not the agent's.
       (pcase-let ((`(,here ,app) (help agent-workspace-reader-mode-map)))
         (dolist (row '("n/p next / previous issue" "l/r back / forward through the links"
                        "RET follow the link (on a heading, fold)" "TAB fold / open a section" "c comment on it"
                        "t give it to an agent" "# ask the lead about it" "e edit it" "d its branch's changes"
-                       "gr refresh" "q the stage again"))
+                       "gr refresh" "o below the list / in the stage's place" "q close it"))
           (should (string-search row here)))
         (should-not (string-match-p "q leave" app))
         (should-not (string-match-p "c new agent or crew" app))
@@ -2143,8 +2143,9 @@ terminal's size again once it's redisplayed: a test's waits.)"
                                    (window-list nil 'nomini)))))
 
 (ert-deftest agent-workspace-app/ret-reads-the-issue-in-the-stage-s-place ()
-  "RET on an issue: it read in the stage's place, the cursor in it; the
-list, the minimap and the room stay, nothing opens below the list.  Its
+  "RET on an issue, `agent-workspace-issue-view-place' `stage': it read in
+the stage's place, the cursor in it; the list, the minimap and the room
+stay, nothing opens below the list.  Its
 header line its type, id, title and badges; its labels, its sections as
 Markdown (a list item's rows under its text), its acceptance criteria as
 boxes, counted.  The list's cursor moving (j, k): the reader follows, the
@@ -2156,6 +2157,7 @@ the list."
       (pcase-let ((`(,ada) (agent-workspace-test-app--crew '("ada" "builder"))))
         (agent-workspace-test-app--stand-in-issues agent-workspace-test-app--below)
         (let* ((agent-workspace-minimap t)
+               (agent-workspace-issue-view-place 'stage)
                (app (agent-workspace-open t))
                (left (mapcar #'car (agent-workspace-test-app--left)))
                (list (agent-workspace-test-app--list project)))
@@ -2284,7 +2286,7 @@ r-3 closed in it."
      :close_reason "Done" :closed_at "2026-12-18T09:00:00Z")))
 
 (ert-deftest agent-workspace-app/the-reader-s-header-story-links-and-keys ()
-  "The reader: its holder (an agent of the crew), the roles it went
+  "The reader, in the stage's place: its holder (an agent of the crew), the roles it went
 through, its epic's progress; its story, bd's events, its note and its
 comment in time order, with names; its branch and links folded to a line,
 TAB opening them; an id, a URL, path:line and a commit in its text links,
@@ -2305,7 +2307,8 @@ gives it, d its branch's changes."
                                          "commit" "-q" "-m" "Parse the headers")
           (agent-workspace-test-app--git "checkout" "-q" "main")
           (agent-workspace-test-app--stand-in-issues (agent-workspace-test-app--reader-issues commit))
-          (let* ((app (agent-workspace-open t))
+          (let* ((agent-workspace-issue-view-place 'stage)
+                 (app (agent-workspace-open t))
                  (buffer (agent-workspace--reader-show project "r-1" t))
                  (window (get-buffer-window buffer))
                  (text (lambda () (with-current-buffer buffer (buffer-substring-no-properties (point-min) (point-max)))))
@@ -2429,6 +2432,181 @@ gives it, d its branch's changes."
             (with-current-buffer buffer (agent-workspace-reader-ask))
             (should (equal (with-current-buffer (agent-workspace--compose-buffer project) (buffer-string))
                            "#lena r-1: "))
+            (should (eq (agent-workspace--app-view app) 'reader))))))))
+
+(ert-deftest agent-workspace-app/ret-reads-the-issue-below-the-list ()
+  "RET on an issue, `agent-workspace-issue-view-place' below (its
+default): it read below the list, between it and the minimap, its share
+of the column taken from the list, the cursor in it; the stage as it
+was.  The same reader as in the stage's place: its header line (id,
+badges), its labels, its sections, at its window's width; its keys.  The
+list's cursor moving (j, k): it follows, the cursor staying in the list.
+Laid out again: still there.  q: closed, the list its rows back, the
+cursor in it."
+  (should (eq (default-value 'agent-workspace-issue-view-place) 'below))
+  (agent-workspace-test-with-stand-in-bd
+    (agent-workspace-test-app "below"
+      (pcase-let ((`(,ada) (agent-workspace-test-app--crew '("ada" "builder"))))
+        (agent-workspace-test-app--stand-in-issues agent-workspace-test-app--below)
+        (let* ((agent-workspace-minimap t)
+               (app (agent-workspace-open t))
+               (before (agent-workspace-test-app--left))
+               (rows (round (* 0.4 (apply #'+ (mapcar #'cadr before)))))
+               (list (agent-workspace-test-app--list project)))
+          (should (equal (mapcar #'car before) '("*issues · below*" "*minimap · below*")))
+          (with-current-buffer "*issues · below*"
+            (setq agent-workspace--issues-data (agent-workspace-test-app--below-data project agent-workspace-test-app--below))
+            (agent-workspace--issues-redraw project)
+            (select-window list)
+            (agent-workspace--issues-goto-id "b-1")
+            (set-window-point list (point))
+            (agent-workspace-issue-open))
+          (let* ((buffer (get-buffer "*issue · below*"))
+                 (window (get-buffer-window buffer))
+                 (fetched (lambda (id)
+                            (prog1 (agent-workspace-test-wait-for
+                                    (lambda () (and (equal (buffer-local-value 'agent-workspace--reader-id buffer) id)
+                                                    (not (buffer-local-value 'agent-workspace--reader-fetch buffer))
+                                                    (not (buffer-local-value 'agent-workspace--reader-soon buffer))
+                                                    (consp (plist-get (buffer-local-value 'agent-workspace--reader-data
+                                                                                          buffer)
+                                                                      :issue)))))
+                              ;; The wait gave the batch frame its own size back.
+                              (let ((selected (window-buffer (selected-window))))
+                                (agent-workspace-test-frame-size 220 40)
+                                (agent-workspace-layout app)
+                                (select-window (get-buffer-window selected)))
+                              (setq window (get-buffer-window buffer)
+                                    list (agent-workspace-test-app--list project))))))
+            ;; Below the list, its share of the column from the list; the stage as it was.
+            (should (eq (agent-workspace--app-view app) 'stage))
+            (should (eq (selected-window) window))
+            (should (eq (window-parameter window 'window-side) 'left))
+            (should (equal (agent-workspace-test-app--left)
+                           `(("*issues · below*" ,(- (cadr (car before)) rows))
+                             ("*issue · below*" ,rows)
+                             ,(cadr before))))
+            (should (get-buffer-window (agent-workspace-agent-buffer ada)))
+            (should (get-buffer-window (agent-workspace--room-buffer project)))
+            (should (funcall fetched "b-1"))
+            ;; The same reader: its header line, labels, sections, keys.
+            (with-current-buffer buffer
+              (should buffer-read-only)
+              (let ((header (agent-workspace-test-app--reader-header window)))
+                (dolist (part '("b-1" "[f feature]" "[P1 high]" "[○ open]"))
+                  (should (string-search part header))))
+              (let ((text (buffer-substring-no-properties (point-min) (point-max))))
+                (dolist (part '("Build the lexer" "[build · for the builders] [lexer]" "▾ Description"
+                                "The lexer, so the parser has tokens." "▾ Design" "▾ Acceptance · 1 of 2"
+                                "□ It lexes every file of the tests." "▾ Notes" "▾ Story" "filed it"))
+                  (should (string-search part text)))
+                ;; As wide as its window allows.
+                (should (<= (apply #'max (mapcar #'string-width (split-string text "\n")))
+                            (window-body-width window))))
+              (pcase-dolist (`(,key . ,command)
+                             '(("n" . agent-workspace-reader-next) ("l" . agent-workspace-reader-back)
+                               ("TAB" . agent-workspace-reader-fold) ("RET" . agent-workspace-reader-follow)
+                               ("c" . agent-workspace-reader-comment) ("t" . agent-workspace-reader-give)
+                               ("e" . agent-workspace-reader-edit) ("o" . agent-workspace-reader-move)
+                               ("q" . agent-workspace-reader-quit)))
+                (should (eq (key-binding (kbd key)) command))))
+            ;; The list's cursor on b-2: the reader follows it, the cursor in the list.
+            (select-window list)
+            (with-current-buffer "*issues · below*"
+              (agent-workspace--issues-goto-id "b-2")
+              (set-window-point list (point))
+              (agent-workspace--issues-moved))
+            (should (eq (selected-window) list))
+            (should (equal (buffer-local-value 'agent-workspace--reader-id buffer) "b-2"))
+            (should (funcall fetched "b-2"))
+            (should (string-search "b-2" (agent-workspace-test-app--reader-header window)))
+            ;; Laid out again: still there.
+            (agent-workspace-layout app)
+            (should (equal (mapcar #'car (agent-workspace-test-app--left))
+                           '("*issues · below*" "*issue · below*" "*minimap · below*")))
+            ;; q: closed, the list its rows back, the cursor where RET was pressed.
+            (select-window (get-buffer-window buffer))
+            (with-current-buffer buffer
+              (agent-workspace-reader-quit))
+            (should (eq (agent-workspace--app-view app) 'stage))
+            (should-not (get-buffer-window buffer))
+            (should (agent-workspace-test-app--left-back project))
+            (should (eq (window-buffer (selected-window)) (get-buffer "*issues · below*")))))))))
+
+(ert-deftest agent-workspace-app/o-moves-the-issue-between-its-places ()
+  "o in the issue read below the list: the same issue in the stage's
+place, the cursor in it, the list its rows back.  o again: below the
+list, the stage back.  Moved, the issues opened after it are read there:
+q, then RET on another, in the stage's place.  A frame too low for it
+below the list: RET reads it in the stage's place, saying so; o there
+says why it doesn't move."
+  (agent-workspace-test-with-stand-in-bd
+    (agent-workspace-test-app "move"
+      (pcase-let ((`(,ada) (agent-workspace-test-app--crew '("ada" "builder"))))
+        (agent-workspace-test-app--stand-in-issues agent-workspace-test-app--below)
+        (let* ((app (agent-workspace-open t))
+               (open (lambda (id)
+                       (let ((list (agent-workspace-test-app--list project)))
+                         (select-window list)
+                         (with-current-buffer (window-buffer list)
+                           (agent-workspace--issues-goto-id id)
+                           (set-window-point list (point))
+                           (agent-workspace-issue-open)))))
+               (left (lambda () (mapcar #'car (agent-workspace-test-app--left))))
+               (stage (lambda () (get-buffer-window (agent-workspace-agent-buffer ada)))))
+          (with-current-buffer "*issues · move*"
+            (setq agent-workspace--issues-data (agent-workspace-test-app--below-data project agent-workspace-test-app--below))
+            (agent-workspace--issues-redraw project))
+          (funcall open "b-1")
+          (let ((buffer (get-buffer "*issue · move*")))
+            (should (equal (funcall left) '("*issues · move*" "*issue · move*")))
+            (should (funcall stage))
+            ;; o: in the stage's place, the same issue, the cursor in it.
+            (with-current-buffer buffer
+              (agent-workspace-reader-move))
+            (should (eq (agent-workspace--app-view app) 'reader))
+            (should (eq (window-buffer (selected-window)) buffer))
+            (should-not (window-parameter (selected-window) 'window-side))
+            (should (equal (funcall left) '("*issues · move*")))
+            (should-not (funcall stage))
+            (should (equal (buffer-local-value 'agent-workspace--reader-id buffer) "b-1"))
+            ;; o again: below the list, the stage back, the cursor in it.
+            (with-current-buffer buffer
+              (agent-workspace-reader-move))
+            (should (eq (agent-workspace--app-view app) 'stage))
+            (should (equal (funcall left) '("*issues · move*" "*issue · move*")))
+            (should (eq (window-buffer (selected-window)) buffer))
+            (should (funcall stage))
+            ;; Moved to the stage's place, then closed: RET on another reads it there.
+            (with-current-buffer buffer
+              (agent-workspace-reader-move)
+              (agent-workspace-reader-quit))
+            (should (eq (agent-workspace--app-view app) 'stage))
+            (should-not (get-buffer-window buffer))
+            (should (eq (window-buffer (selected-window)) (get-buffer "*issues · move*")))
+            (funcall open "b-2")
+            (should (eq (agent-workspace--app-view app) 'reader))
+            (should (eq (window-buffer (selected-window)) buffer))
+            (should (equal (buffer-local-value 'agent-workspace--reader-id buffer) "b-2"))
+            ;; Back below the list for the next, closed.
+            (with-current-buffer buffer
+              (agent-workspace-reader-move)
+              (agent-workspace-reader-quit))
+            (should (equal (funcall left) '("*issues · move*")))
+            ;; A frame too low for it below the list: in the stage's place, saying so.
+            (agent-workspace-test-frame-size 220 12)
+            (agent-workspace-layout app)
+            (let ((said nil))
+              (cl-letf (((symbol-function 'message)
+                         (lambda (format &rest args)
+                           (when format (push (apply #'format-message format args) said)))))
+                (funcall open "b-1"))
+              (should (seq-find (lambda (text) (string-prefix-p "No room below the issue list" text)) said)))
+            (should (eq (agent-workspace--app-view app) 'reader))
+            (should (eq (window-buffer (selected-window)) buffer))
+            (with-current-buffer buffer
+              (should (string-prefix-p "No room below the issue list"
+                                       (cadr (should-error (agent-workspace-reader-move) :type 'user-error)))))
             (should (eq (agent-workspace--app-view app) 'reader))))))))
 
 (ert-deftest agent-workspace-app/the-issues-types-in-the-gui ()

@@ -37,7 +37,8 @@ work beside them, and the room, under the stage once `R` opens it there.
 ## The issues
 
 The issues are on the left, grouped by where they stand. Moving onto an issue in progress selects its agent. `RET`
-on an issue [reads it in the stage's place](#an-issue-in-the-stages-place). The [minimap](#the-minimap) is under them.
+on an issue [reads it below the list](#an-issue-below-the-list-or-in-the-stages-place). The [minimap](#the-minimap)
+is under them.
 
 - **In progress:** each with the agent on it.
 - **Ready:** grouped by the role they're for (a role whose labels they have), then by epic. A role nobody in the crew
@@ -74,16 +75,25 @@ They're read with `bd`, in the background: when the app opens, on `gr`, after an
 each turn, and when the project's `.beads` changes, whoever changed it (you in a shell, an agent of another session).
 A burst of changes reads them once, a second after the last. A project whose issues Beads doesn't track says so there.
 
-### An issue, in the stage's place
+### An issue, below the list or in the stage's place
 
-`RET` on an issue, or a click, reads it in the stage's place, as `b` shows the branches: the issue list, the minimap
-and the room stay where they were, and the agents go on working. `q` gives the stage back, the cursor where it was.
+`RET` on an issue, or a click, reads it below the issue list, between it and the minimap, the stage as it was: 40% of
+the left column (`agent-workspace-issue-view-share`), the list keeping 10 rows at least. A longer issue scrolls. `q`
+closes it, the list getting its rows back and the cursor going back to where it was.
 
-- While it's shown, moving in the list (`j`, `k`) shows the issue the cursor is on, as a mail reader does. The cursor
-  stays in the list, and the issue is read with `bd` once it rests there.
+`o` moves it to the stage's place, as `b` shows the branches: the issue list, the minimap and the room stay where they
+were, and the agents go on working. `o` there moves it back below the list, and `q` gives the stage back. The issues
+you open after it are read where you moved it, while the app is open. `agent-workspace-issue-view-place` says where
+the first one is read: `below` the list (the default) or `stage`. A frame too low for it below the list reads it in
+the stage's place.
+
+It's the same reader in both places, with the same keys: what follows holds for both.
+
+- While it's shown, in either place, moving in the list (`j`, `k`) shows the issue the cursor is on, as a mail reader
+  does. The cursor stays in the list, and the issue is read with `bd` once it rests there.
 - On an epic's heading, `RET` reads the epic. On a section's heading, it folds or opens the section, as before.
-- Its text is at a reading width, 80 columns at most, and its Markdown is drawn as Agent UI draws it: headings, lists,
-  task lists, code blocks in their language.
+- Its text is as wide as its window allows, at a reading width of 80 columns at most, and its Markdown is drawn as
+  Agent UI draws it: headings, lists, task lists, code blocks in their language.
 - It's read-only. It works in a terminal too, each icon with its glyph.
 
 **At its top.** The header line keeps the issue's type, id and title in view as it scrolls, with its badges: its type,
@@ -228,12 +238,13 @@ agent's canvas have keys of their own only.
 | Key | Where | Action |
 |---|---|---|
 | `j` / `k` | the issues | The next / previous issue (or folded section) |
-| `RET` (or `l`, `o`) | the issues | Read the issue [in the stage's place](#an-issue-in-the-stages-place) (on an epic's heading, the epic; on a section's heading, fold or open it) |
+| `RET` (or `l`, `o`) | the issues | Read the issue [below the list](#an-issue-below-the-list-or-in-the-stages-place) (on an epic's heading, the epic; on a section's heading, fold or open it) |
 | `n` / `p` | the issue | The next / previous issue in the list's order |
 | `l` / `r` | the issue | Back / forward through the links followed |
 | `RET` / `TAB` | the issue | Follow the link (an issue, a commit, a file, a URL) / fold or open the section |
 | `c` / `t` / `#` / `e` | the issue | Comment on it / give it to an agent / ask the lead about it / edit it (`agent-workspace-issue-edit-function`) |
-| `d` / `gr` / `q` | the issue | Its branch's changes / read it again / the stage again |
+| `d` / `gr` | the issue | Its branch's changes / read it again |
+| `o` / `q` | the issue | Move it to the stage's place, or back below the list / close it (in the stage's place, the stage again) |
 | `TAB` | the issues | Fold the section, or open it (on its heading); on an issue, fold its section |
 | `t` | the issues | Give the issue to an agent, on a [branch of its own](agents.md#its-branches): now if it's free, after its turn if it's working |
 | `gr` | the issues | Read the issues again |
@@ -270,7 +281,7 @@ agent's canvas have keys of their own only.
 | `q` / `Q` | anywhere | Leave / close |
 | `?` | anywhere | [A menu of the keys of where you are](#the-keys-menu), a key in it running its command |
 
-"Anywhere" is the issues, the issue read in the stage's place, the bars, the pulse, the minimap and the branches' view.
+"Anywhere" is the issues, the issue read, the bars, the pulse, the minimap and the branches' view.
 The agent a key acts on is the one you're on: the issue's, the bar's, the lane's, the branch's, else the selected one.
 On the pulse, a key that acts on an agent says it isn't one. The room's feed has `s` too.
 
@@ -283,19 +294,19 @@ same.
 
 ### The keys' menu
 
-`?` opens a menu of the keys of where you are (the issues, the issue read in the stage's place, a bar, the minimap, the
+`?` opens a menu of the keys of where you are (the issues, the issue read, a bar, the minimap, the
 room, the branches, the events, an agent's session after your prefix), as magit's menus: across the bottom of the
 app's frame, its full width, in columns.
 
 | Column | Its keys |
 |---|---|
-| Here | The view's own: `j` / `k`, `RET`, `TAB`, `t`, `gr` in the issues; `n` / `p`, `l` / `r`, `RET`, `TAB`, `c`, `t`, `#`, `e`, `d`, `gr`, `q` in the issue; `j` / `k`, `RET`, `o`, `d` in the minimap; `TAB`, `gr` in the pulse |
+| Here | The view's own: `j` / `k`, `RET`, `TAB`, `t`, `gr` in the issues; `n` / `p`, `l` / `r`, `RET`, `TAB`, `c`, `t`, `#`, `e`, `d`, `gr`, `o`, `q` in the issue; `j` / `k`, `RET`, `o`, `d` in the minimap; `TAB`, `gr` in the pulse |
 | The agent | `i`, `r`, `Z`, `K`, `X`, `e`, `d`, `M`, `I`, `L`, `v`, `V`, `#` |
 | Hands | `a`, `A` |
 | The app | `c`, `b`, `s`, `1` / `2`, `R`, `m`, `M-]` / `M-[`, `` M-` ``, `f`, `P`, `E`, `T`, `gr`, `gR`, `q`, `Q` |
 
 A key in it does what it does there, on the issue or agent you're on. `q`, `?` or `C-g` close it; `q` again then does
-what `q` does there (leave the app, the stage again in the branches and the issue). Its keys are read from the view's
+what `q` does there (leave the app, the stage again in the branches, close the issue). Its keys are read from the view's
 own: a key you bind there shows, one the view hasn't doesn't, nor one that's off (`P` and `E` without the inbox, `T`
 while agents don't talk). Other menus (magit's) open where `transient-display-buffer-action` puts them.
 
@@ -322,7 +333,7 @@ The app's keys work in an agent's own session too, after a prefix you bind to `a
 | Action | What it does |
 |---|---|
 | A click on a bar or a pane's header line | Select its agent |
-| A click on an issue | Read it in the stage's place, as `RET` (on a section's heading, fold or open it) |
+| A click on an issue | Read it below the list, as `RET` (on a section's heading, fold or open it) |
 | A click on a link in an issue | Follow it, as `RET` |
 | `mouse-3` on a bar or a header line | Its actions |
 | A click on a raised hand's button (the room, a bar, a header line) | Answer it |

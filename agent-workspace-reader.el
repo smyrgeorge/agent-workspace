@@ -1,4 +1,4 @@
-;;; agent-workspace-reader.el --- An issue, read in the stage's place  -*- lexical-binding: t; -*-
+;;; agent-workspace-reader.el --- An issue, read below the list or in the stage's place  -*- lexical-binding: t; -*-
 
 ;; Copyright (C) 2026 Yorgos S.
 
@@ -23,13 +23,20 @@
 
 ;;; Commentary:
 
-;; An issue of the crew's, read in the stage's place: RET on an issue in the
-;; list (a click too) shows it there, as b shows the branches; the list, the
-;; minimap and the room stay, the agents go on working; q gives the stage
-;; back.  While it's shown, the list's cursor moving onto another issue (j,
-;; k) shows that one, as a mail reader does; n and p there go to the next or
-;; the previous issue in the list's order; l and r back and forward through
-;; the links followed, as in help.
+;; An issue of the crew's, read below the issue list or in the stage's place.
+;; RET on an issue in the list (a click too) shows it below the list, between
+;; it and the minimap, its share of the column
+;; (`agent-workspace-issue-view-share'), the stage as it was; q closes it,
+;; the list getting its rows back.  o moves it to the stage's place, as b
+;; shows the branches (the list, the minimap and the room staying, the agents
+;; going on working), and back: the issues opened after it are read where it
+;; was moved to.  `agent-workspace-issue-view-place' says where the first is
+;; read.  In the stage's place, q gives the stage back.
+;;
+;; While it's shown, in either place, the list's cursor moving onto another
+;; issue (j, k) shows that one, as a mail reader does; n and p there go to
+;; the next or the previous issue in the list's order; l and r back and
+;; forward through the links followed, as in help.
 ;;
 ;; Its header line keeps the issue's type, id and title and its type,
 ;; priority and status in view as it scrolls.  Under it: its labels (the one
@@ -76,6 +83,8 @@
 (declare-function agent-workspace--hand-buttons "agent-workspace-hands")
 (declare-function agent-workspace--ask-key "agent-workspace-hands")
 (declare-function agent-workspace-room-compose "agent-workspace-room")
+(declare-function agent-workspace--minimap-window "agent-workspace-minimap")
+(declare-function agent-workspace--minimap-size "agent-workspace-minimap")
 
 (declare-function agent-ui-render "agent-ui-core")
 (declare-function agent-ui-context "agent-ui-core")
@@ -94,6 +103,32 @@ tracker's view of it, an editor of its fields...  nil: e says how to set
 it."
   :type '(choice (const :tag "None" nil) function)
   :group 'agent-workspace)
+
+(defcustom agent-workspace-issue-view-place 'below
+  "Where an issue opened with RET in the issue list is read first.
+
+Where an issue opened with RET (a click) in the issue list is read
+first: `below' the list, between it and the minimap, the stage as it
+was; `stage', in the stage's place, as b shows the branches.  o there
+moves it to the other place, where the issues opened after it are read
+too, while the app is open.  Below the list without room for it (a
+frame too low), in the stage's place."
+  :type '(choice (const :tag "Below the issue list" below)
+                 (const :tag "In the stage's place" stage))
+  :group 'agent-workspace)
+
+(defcustom agent-workspace-issue-view-share 0.4
+  "The share of the app's left column an issue read below the list takes.
+
+The share of the app's left column (the issue list, the minimap under
+it) an issue read below the list takes, between them, a fraction: 0.4,
+15 rows of 38.  Less if the list would keep fewer than 10 rows; a
+longer issue scrolls."
+  :type 'number
+  :group 'agent-workspace)
+
+(defconst agent-workspace--reader-least-rows 10
+  "The rows the issue list keeps, an issue read below it.")
 
 (defconst agent-workspace--reader-width 80
   "The columns the reader's text takes at most: a reading width.")
@@ -138,6 +173,13 @@ What it draws at once for one shown again, before fetching it anew.")
 (defvar-local agent-workspace--reader-came-from nil
   "In the reader: what q goes back to, (VIEW . BUFFER):
 the app's view RET came from, the buffer the cursor was in.")
+(defvar-local agent-workspace--reader-where nil
+  "In the reader: where it's read, `below' the list or `stage'.
+The issues opened after it read there too: o moves it.  Made from
+`agent-workspace-issue-view-place'.")
+(defvar-local agent-workspace--reader-below nil
+  "In the reader: non-nil while it's open below the issue list.
+In the stage's place, its app's view says so (`reader').")
 (defvar-local agent-workspace--reader-back nil
   "In the reader: the issues l goes back to, the last first (their ids).")
 (defvar-local agent-workspace--reader-forward nil
@@ -151,12 +193,13 @@ Kept across issues.")
   "In the reader: its fetch to come (a timer), as the list's cursor moves.")
 
 (define-derived-mode agent-workspace-reader-mode special-mode "Issue"
-  "An issue of a crew's, read in its app's stage's place."
+  "An issue of a crew's, read below its issue list or in the stage's place."
   (buffer-disable-undo)
   (setq-local truncate-lines t
               mode-line-format nil
               tab-line-exclude t
               cursor-in-non-selected-windows nil
+              agent-workspace--reader-where (if (eq agent-workspace-issue-view-place 'stage) 'stage 'below)
               agent-workspace--reader-folded (copy-sequence agent-workspace--reader-folded-first)
               agent-workspace--reader-cache (make-hash-table :test #'equal)
               header-line-format '(:eval (agent-workspace--reader-header))))
@@ -180,10 +223,12 @@ Kept across issues.")
           (current-buffer)))))
 
 (defun agent-workspace--reader-shown (project)
-  "PROJECT's issue reader, if it's shown: its app's view, in a window."
+  "PROJECT's issue reader, if it's shown, in a window.
+Below the list, or in the stage's place (its app's view)."
   (when-let* ((app (agent-workspace--app project))
-              ((eq (agent-workspace--app-view app) 'reader))
               (buffer (agent-workspace--reader-find project))
+              ((or (eq (agent-workspace--app-view app) 'reader)
+                   (buffer-local-value 'agent-workspace--reader-below buffer)))
               ((get-buffer-window buffer t)))
     buffer))
 
@@ -1111,13 +1156,102 @@ The issue list, the minimap and the room stay."
     (set-window-display-table area nil)
     (agent-workspace--reader-draw buffer)))
 
-(defun agent-workspace--reader-show (project id &optional select)
-  "Issue ID of PROJECT's read in its app's stage's place.
+(defun agent-workspace--reader-below-window (project)
+  "The window showing PROJECT's issue reader below its list, or nil."
+  (when-let* ((app (agent-workspace--app project))
+              ((agent-workspace--shown-p app))
+              (buffer (agent-workspace--reader-find project))
+              (window (get-buffer-window buffer (agent-workspace--app-frame app)))
+              ((eq (window-parameter window 'window-side) 'left)))
+    window))
 
-Issue ID of PROJECT's read in its app's stage's place (the app laid out
-again if it showed the stage), drawn at once from what was last fetched
-of it, then fetched (bd, in the background).  SELECT: the cursor in it;
-`soon', its fetch in a moment (the list's cursor moving)."
+(defun agent-workspace--reader-rows (project)
+  "The rows PROJECT's issue reader below its list takes, or nil: no room.
+
+The rows PROJECT's issue reader below its list takes, as its app's left
+column is now (the list, the reader below it if it's there, the minimap
+under them): `agent-workspace-issue-view-share' of the column, fewer if
+the list would keep fewer than `agent-workspace--reader-least-rows'.
+nil under 4 (a frame too low), or with its list not shown.  A column
+of 38 rows, the minimap's 4 of them: 15."
+  (when-let* ((app (agent-workspace--app project))
+              ((agent-workspace--shown-p app))
+              (list (get-buffer-window (agent-workspace--issues-buffer project) (agent-workspace--app-frame app))))
+    (let* ((minimap (and (fboundp 'agent-workspace--minimap-window) (agent-workspace--minimap-window project)))
+           (below (agent-workspace--reader-below-window project))
+           (above (+ (window-total-height list) (if below (window-total-height below) 0)))
+           (rows (min (round (* agent-workspace-issue-view-share
+                                (+ above (if minimap (window-total-height minimap) 0))))
+                      (- above agent-workspace--reader-least-rows))))
+      (and (>= rows 4) rows))))
+
+(defun agent-workspace--reader-below-place (app)
+  "APP's issue reader below its list, if it's open there and there's room.
+
+APP's issue reader below its list, if it's open there (RET, o) and
+there's room for it (`agent-workspace--reader-rows'): between the list
+and the minimap, drawn.  Called as APP is laid out, after the minimap's
+place."
+  (when-let* ((project (agent-workspace--app-project app))
+              (buffer (agent-workspace--reader-find project))
+              ((buffer-local-value 'agent-workspace--reader-below buffer))
+              ((not (eq (agent-workspace--app-view app) 'reader)))
+              (rows (agent-workspace--reader-rows project))
+              (window (display-buffer-in-side-window
+                       buffer '((side . left) (slot . 1) (dedicated . t)
+                                (window-parameters . ((no-delete-other-windows . t)
+                                                      (mode-line-format . none) (tab-line-format . none)))))))
+    ;; Split off the minimap's window (slot 2, after it), the whole column
+    ;; giving its rows: the minimap as tall as its lines again, then this
+    ;; one ROWS tall, the list giving or taking the rest.
+    (when-let* ((minimap (and (fboundp 'agent-workspace--minimap-window)
+                              (agent-workspace--minimap-window project))))
+      (agent-workspace--minimap-size minimap project))
+    (window-preserve-size window nil nil)
+    (let ((delta (window-resizable window (- rows (window-total-height window)))))
+      (unless (zerop delta)
+        (window-resize window delta)))
+    (window-preserve-size window nil t)
+    (agent-workspace--reader-draw buffer)
+    window))
+
+(defun agent-workspace--reader-view-back (came)
+  "The app's view q gives back, from where the reader CAME from.
+\(VIEW . BUFFER), see `agent-workspace--reader-came-from': the room
+alone or the branches, if RET came from there; else the stage."
+  (if (memq (car came) '(room branches)) (car came) 'stage))
+
+(defun agent-workspace--reader-open (app buffer from)
+  "APP's issue reader, BUFFER, opened where it's read, APP laid out again.
+
+APP's issue reader, BUFFER, opened where it's read
+\(`agent-workspace--reader-where'): below the list, or in the stage's
+place, APP laid out again.  Where it came from noted for q: APP's view,
+FROM the buffer the cursor was in.  Below the list without room for it
+\(a frame too low): in the stage's place, saying so."
+  (let* ((wants-below (eq (buffer-local-value 'agent-workspace--reader-where buffer) 'below))
+         (below (and wants-below (agent-workspace--reader-rows (agent-workspace--app-project app)))))
+    (with-current-buffer buffer
+      (setq agent-workspace--reader-came-from (cons (agent-workspace--app-view app) from)
+            agent-workspace--reader-back nil
+            agent-workspace--reader-forward nil
+            agent-workspace--reader-below (and below t)))
+    (unless below
+      (when wants-below
+        (message "No room below the issue list (the frame is too low): the issue in the stage's place"))
+      (setf (agent-workspace--app-view app) 'reader))
+    (with-selected-frame (agent-workspace--app-frame app)
+      (agent-workspace-layout app))))
+
+(defun agent-workspace--reader-show (project id &optional select)
+  "Issue ID of PROJECT's read below its issue list, or in the stage's place.
+
+Issue ID of PROJECT's read below its app's issue list, or in its stage's
+place, where the reader's open; closed, where it's read
+\(`agent-workspace-issue-view-place', then where o moved it), the app
+laid out again.  Drawn at once from what was last fetched of it, then
+fetched (bd, in the background).  SELECT: the cursor in it; `soon', its
+fetch in a moment (the list's cursor moving)."
   (let ((app (agent-workspace--app project))
         (buffer (agent-workspace--reader-buffer project))
         (from (window-buffer (selected-window))))
@@ -1126,15 +1260,9 @@ of it, then fetched (bd, in the background).  SELECT: the cursor in it;
         (agent-workspace--reader-stop)
         (setq agent-workspace--reader-id id
               agent-workspace--reader-data (gethash id agent-workspace--reader-cache))))
-    (if (eq (agent-workspace--app-view app) 'reader)
+    (if (agent-workspace--reader-shown project)
         (agent-workspace--reader-draw buffer)
-      (with-current-buffer buffer
-        (setq agent-workspace--reader-came-from (cons (agent-workspace--app-view app) from)
-              agent-workspace--reader-back nil
-              agent-workspace--reader-forward nil))
-      (setf (agent-workspace--app-view app) 'reader)
-      (with-selected-frame (agent-workspace--app-frame app)
-        (agent-workspace-layout app)))
+      (agent-workspace--reader-open app buffer from))
     (if (eq select 'soon)
         (agent-workspace--reader-fetch-soon buffer)
       (agent-workspace--reader-fetch-now buffer))
@@ -1171,20 +1299,55 @@ If it's shown (mail-style); fetched once the cursor rests."
   (cons agent-workspace--reader-project agent-workspace--reader-id))
 
 (defun agent-workspace-reader-quit ()
-  "The issue reader closed (q): the stage back in its place, as it was.
-The room alone, or the branches, if RET came from there; the cursor
-where it was."
+  "The issue reader closed (q), the cursor where it was.
+Below the list: the list gets its rows back.  In the stage's place: the
+stage back, as it was (the room alone, or the branches, if RET came from
+there)."
   (interactive)
   (let* ((project agent-workspace--reader-project)
          (app (or (agent-workspace--app project) (user-error "The crew's app is closed")))
          (came agent-workspace--reader-came-from)
          (open (agent-workspace--app-open app)))
     (agent-workspace--reader-stop)
-    (setf (agent-workspace--app-view app) (if (memq (car came) '(room branches)) (car came) 'stage))
+    (setq agent-workspace--reader-below nil)
+    (when (eq (agent-workspace--app-view app) 'reader)
+      (setf (agent-workspace--app-view app) (agent-workspace--reader-view-back came)))
     (agent-workspace-layout app)
     (when-let* ((window (or (and (buffer-live-p (cdr came)) (get-buffer-window (cdr came)))
                             (and open (get-buffer-window (agent-workspace-agent-buffer open)))
                             (get-buffer-window (agent-workspace--issues-buffer project)))))
+      (select-window window))))
+
+(defun agent-workspace-reader-move ()
+  "The issue moved to the other place (o): below the list, or the stage's.
+
+The issue read below the list moved to the stage's place, or back: the
+stage given back as q gives it, the list giving the issue its rows.
+The issues opened after it are read there too, while the app is open
+\(`agent-workspace-issue-view-place': where the first is).  The cursor
+in it; what's fetched of it kept, and the links followed (l, r).  Below
+the list without room for it (a frame too low): a user error."
+  (interactive)
+  (pcase-let* ((`(,project . ,_) (agent-workspace--reader-here))
+               (app (or (agent-workspace--app project) (user-error "The crew's app is closed")))
+               (buffer (current-buffer))
+               (came agent-workspace--reader-came-from))
+    (if (eq (agent-workspace--app-view app) 'reader)
+        (progn
+          (unless (agent-workspace--reader-rows project)
+            (user-error "No room below the issue list: the frame is too low (%d rows)"
+                        (window-total-height (frame-root-window (agent-workspace--app-frame app)))))
+          (setq agent-workspace--reader-where 'below
+                agent-workspace--reader-below t)
+          (setf (agent-workspace--app-view app) (agent-workspace--reader-view-back came)))
+      (setq agent-workspace--reader-where 'stage
+            agent-workspace--reader-below nil
+            ;; q there gives back the view it's moved from, the cursor to where RET was.
+            agent-workspace--reader-came-from (cons (agent-workspace--app-view app) (cdr came)))
+      (setf (agent-workspace--app-view app) 'reader))
+    (with-selected-frame (agent-workspace--app-frame app)
+      (agent-workspace-layout app))
+    (when-let* ((window (get-buffer-window buffer)))
       (select-window window))))
 
 (defun agent-workspace-reader-next (&optional n)

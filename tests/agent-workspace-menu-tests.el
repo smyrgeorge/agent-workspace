@@ -103,9 +103,9 @@ does once it's closed."
                        (should line)
                        (string-search text line)))))
       (should (seq-find (lambda (line) (string-match-p "^ j/k +next / previous issue" line)) lines))
-      (should (seq-find (lambda (line) (string-match-p "^ RET/l/o +the issue, in the stage's place" line)) lines))
+      (should (seq-find (lambda (line) (string-match-p "^ RET/l/o +read the issue" line)) lines))
       ;; Here's labels lined up, past its widest keys (RET/l/o).
-      (should (= (funcall column "next / previous issue") (funcall column "the issue, in the stage's place")))
+      (should (= (funcall column "next / previous issue") (funcall column "read the issue")))
       (should (= (funcall column "next / previous issue") (funcall column "give it to an agent")))
       (should (= (funcall column "next / previous issue") (+ 1 (length "RET/l/o") 1)))
       ;; The app's: gR's and c's.

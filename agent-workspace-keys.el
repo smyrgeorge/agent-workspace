@@ -102,7 +102,8 @@ an agent's session too (M-], M-[, M-\\=`)."
      ("TAB" . agent-workspace-issue-fold) ("<tab>" . agent-workspace-issue-fold)
      ("t" . agent-workspace-issue-give) ("gr" . agent-workspace-issues-refresh)
      ("<mouse-1>" . agent-workspace-issue-click))
-    ;; An issue read in the stage's place (RET on one): q gives the stage back.
+    ;; An issue read below the list or in the stage's place (RET on one): o
+    ;; moves it to the other place, q closes it.
     (agent-workspace-reader-mode-map
      app ("n" . agent-workspace-reader-next) ("p" . agent-workspace-reader-previous)
      ("l" . agent-workspace-reader-back) ("r" . agent-workspace-reader-forward)
@@ -111,7 +112,7 @@ an agent's session too (M-], M-[, M-\\=`)."
      ("c" . agent-workspace-reader-comment) ("t" . agent-workspace-reader-give)
      ("#" . agent-workspace-reader-ask) ("e" . agent-workspace-reader-edit)
      ("d" . agent-workspace-reader-review) ("gr" . agent-workspace-reader-refresh)
-     ("q" . agent-workspace-reader-quit))
+     ("o" . agent-workspace-reader-move) ("q" . agent-workspace-reader-quit))
     ;; The minimap, under the issues: RET its agent, o the file it's in, d
     ;; its changes (on a ⚠: both agents').
     (agent-workspace-minimap-mode-map

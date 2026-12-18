@@ -434,9 +434,11 @@ reopening never starts work by itself, waking one does."
 ;; it, those of none last), blocked, done today, each its type before its id
 ;; (its icon, `agent-workspace-issue-types'; its first letter in a terminal);
 ;; moving onto one in progress selects its agent; RET (or a click) on one
-;; reads it in the stage's place (agent-workspace-reader.el: its labels,
-;; who holds it, its sections, its story, links; j and k in the list
-;; showing the next; q giving the stage back); - the stage
+;; reads it below the list (agent-workspace-reader.el: its labels, who
+;; holds it, its sections, its story, links; j and k in the list showing
+;; the next; o moving it to the stage's place and back,
+;; `agent-workspace-issue-view-place' where it's read first; q closing
+;; it); - the stage
 ;; (agent-workspace-stage.el): every agent a pane, in role order; the selected
 ;; one's open (its session; below it its Agent UI, as in any session's pane
 ;; (agent-ui-pane.el): its canvases (its own, ask...) and panels laid out to
@@ -464,14 +466,15 @@ reopening never starts work by itself, waking one does."
 ;;
 ;; Keys (agent-workspace-keys.el: Emacs's; evil's states yours to add):
 ;;   the issues   j / k the next / previous issue, RET (l, o, a click) the
-;;                issue in the stage's place (on an epic's heading, the
-;;                epic), t give it to an agent, c a new agent (for it), gr
-;;                read them again
+;;                issue below the list (on an epic's heading, the epic), t
+;;                give it to an agent, c a new agent (for it), gr read them
+;;                again
 ;;   the issue    n / p the next / previous issue, l / r back and forward
 ;;                through the links, RET follow one, TAB fold a section, c
 ;;                comment, t give it, # ask the lead, e edit it
 ;;                (`agent-workspace-issue-edit-function'), d its branch's
-;;                changes, gr again, q the stage again
+;;                changes, gr again, o below the list / in the stage's
+;;                place, q close it
 ;;   the bars     j / k the next / previous agent (the cursor in its pane),
 ;;                RET its pane, TAB open or fold
 ;;   both         c a new agent, i interrupt, K kill (gone home), X forget

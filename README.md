@@ -28,8 +28,8 @@ ready issues by themselves, hand work on to each other through the issues, and w
 - **Any agent agent-shell runs**: Claude Code by default; Codex, Gemini CLI, OpenCode, Qwen Code, Copilot, Goose and
   Cursor too.
 - **The project's issues beside the agents**: in progress, ready by role and epic, blocked, done today. `t` gives one
-  to an agent; `RET` reads one in the stage's place: who holds it, the roles it went through, its story, its branch and
-  links.
+  to an agent; `RET` reads one below the list, or in the stage's place (`o`): who holds it, the roles it went through,
+  its story, its branch and links.
 - **Loops**: an agent takes the next ready issue of its role by itself, claimed so two never get the same one, and naps
   when nothing is left.
 - **Work handed on through issues**: builder, tester, documenter, reviewer, which merges what it approves; changes go
