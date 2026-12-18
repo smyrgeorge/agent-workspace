@@ -3619,12 +3619,20 @@ stage, the canvas's tab is shown (doom-pbk.67)."
 ;; ====== WORKSPACES ======
 
 (defmacro agent-workspace-test-app--persp (&rest body)
-  "BODY with persp-mode on, in its workspace \"main\"; off after."
+  "BODY with persp-mode on, in its workspace \"main\"; off after.
+In a window of its own: persp-mode puts a workspace's windows in the
+frame's (the crew's issue list in its first, a side window), and the one
+the test found, put back after it as it was when deleted (ERT's window
+excursion around each test), would be a side window alone, which no test
+after could split."
   (declare (indent 0))
   `(let ((persp-auto-save-opt 0)
          (persp-auto-resume-time -1)
          (agent-workspace-minimap nil)
          (persp-save-dir (file-name-as-directory (agent-workspace-test-tmp-file "persp"))))
+     (let ((found (selected-window)))
+       (select-window (split-window))
+       (delete-window found))
      (persp-mode 1)
      (persp-add-new "main")
      (persp-frame-switch "main")
@@ -3741,6 +3749,36 @@ saved as its own as you leave it (doom-pbk.216).  Shown from a minibuffer
           (should (agent-workspace-test-wait-for (lambda () (equal (workspace) "main")) 2))
           (should (get-buffer-window file))
           (should-not (get-buffer-window issues)))))))
+
+(ert-deftest agent-workspace-app/the-window-found-put-back-as-it-was ()
+  "The crew opened in its workspace twice and left (persp-mode putting its
+windows in the frame's, its issue list a side window): the window the
+test found, put back after it as ERT's window excursion around each test
+puts it, no side window, which splits (doom-pbk.234)."
+  (agent-workspace-test-app "found"
+    (let ((found (selected-window)))
+      (save-window-excursion
+        (agent-workspace-test-app--persp
+          (agent-workspace-test-app--crew '("ada" "builder"))
+          (dotimes (_ 2)
+            (agent-workspace-open)
+            ;; Its layout as its workspace is shown (a timer) done.
+            (agent-workspace-test-sleep 0.1)
+            (agent-workspace-leave t))))
+      (should (eq (selected-window) found))
+      (should-not (window-parameter found 'window-side))
+      (should (window-live-p (split-window-right))))))
+
+(ert-deftest agent-workspace-app/a-side-window-alone-reset-plain ()
+  "The one window left a side window (put back as it was when a workspace
+made it one): the next test's reset makes it a plain one, which splits
+\(doom-pbk.234)."
+  (agent-workspace-test-with-reset
+    (set-window-parameter nil 'window-side 'left)
+    (set-window-parameter nil 'window-slot 0)
+    (agent-workspace-test-reset)
+    (should-not (window-parameter nil 'window-side))
+    (should (window-live-p (split-window-right)))))
 
 (ert-deftest agent-workspace-app/a-file-opened-from-the-app ()
   "A file opened from an agent's pane (a link in its reply: `find-file',

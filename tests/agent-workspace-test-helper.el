@@ -127,7 +127,7 @@
 ;; ====== ONE WINDOW ======
 
 (defun agent-workspace-test-reset ()
-  "One window, on *scratch*; the buffers tests made killed."
+  "One plain window, on *scratch*; the buffers tests made killed."
   ;; Side panels first: `delete-other-windows' can't make one the only window.
   (dolist (window (window-list nil 'nomini))
     (when (window-parameter window 'window-side)
@@ -136,6 +136,11 @@
   (select-window (frame-first-window))
   (let ((ignore-window-parameters t))
     (delete-other-windows))
+  ;; A side window left alone can't be deleted: a window configuration puts
+  ;; a window back with the parameters it had when deleted (a workspace's
+  ;; side window then), and no test after could split it.
+  (dolist (parameter (window-parameters))
+    (set-window-parameter nil (car parameter) nil))
   (set-window-dedicated-p nil nil)
   (switch-to-buffer (get-buffer-create "*scratch*"))
   (dolist (buffer (buffer-list))
