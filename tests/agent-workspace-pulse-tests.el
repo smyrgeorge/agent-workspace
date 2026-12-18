@@ -590,6 +590,14 @@ UI; its log not read yet, \"…\"."
       (should (string-search "░ closed" hours)))
     (dolist (c components)
       (should (stringp (agent-ui-render c (agent-ui-context :width 100)))))
+    ;; Its log begun less than 24 hours ago: its hours since then, said.
+    (let ((since (agent-workspace--pulse-components
+                  (plist-put (copy-sequence figures) :log
+                             (list :hours (list :columns '("21" "22") :rows '("ada") :values '(("idle" "working"))
+                                                :since (encode-time (list 0 0 21 17 12 2026 nil -1 nil)))))
+                  "p-" 100)))
+      (should (equal (plist-get (seq-some (lambda (c) (agent-workspace-test-pulse--child c "hours-box")) since) :title)
+                     "Who did what · since 21:00")))
     ;; Its log not read yet (its pane not shown when last worked out): "…".
     (let ((components (agent-workspace--pulse-components (plist-put (copy-sequence figures) :log nil) "p-" 100)))
       (should (equal (plist-get (seq-some (lambda (c) (agent-workspace-test-pulse--child c "hours")) components) :text)

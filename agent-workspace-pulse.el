@@ -1272,9 +1272,10 @@ asks, how long it has waited."
   "Who did what hour by hour, from FIGURES, drawn as text WIDTH wide.
 Agent UI's heatmap as text (its blocks, in a terminal as in the GUI): an
 agent a row, its avatar and name in its colour, the last 24 hours its
-columns, each hour's cell what it spent the most of it on (working,
-waiting on you, idle, closed: `agent-workspace--pulse-hour-states'), a
-legend under them; nil if nothing's logged."
+columns (since its log began, if later), each hour's cell what it spent
+the most of it on (working, waiting on you, idle, closed:
+`agent-workspace--pulse-hour-states'), a legend under them; nil if
+nothing's logged."
   (when-let* ((hours (plist-get (plist-get figures :log) :hours))
               ((seq-some (lambda (row) (seq-some #'identity row)) (plist-get hours :values))))
     (agent-ui-render (list :type "heatmap"
@@ -1286,9 +1287,14 @@ legend under them; nil if nothing's logged."
 
 (defun agent-workspace--pulse-hours-box (figures width)
   "Who did what hour by hour, from FIGURES: a box WIDTH wide, its text.
-See `agent-workspace--pulse-hours'."
+See `agent-workspace--pulse-hours'.  Titled with the hours it shows: the
+last 24, or since its log began, \"Who did what · since 21:00\"."
   (agent-workspace--pulse-box
-   "hours-box" (format "Who did what · the last 24 hours%s" (if (plist-get figures :log-reading) " · reading the log…" ""))
+   "hours-box" (concat "Who did what · "
+                       (if-let* ((since (plist-get (plist-get (plist-get figures :log) :hours) :since)))
+                           (format-time-string "since %H:%M" since)
+                         "the last 24 hours")
+                       (if (plist-get figures :log-reading) " · reading the log…" ""))
    (if-let* ((text (agent-workspace--pulse-hours figures (- width 4))))
        (list :type "text" :id "hours" :text text)
      (list :type "text" :id "hours" :face "muted"

@@ -314,6 +314,7 @@ role (today, 7 days), per issue (7 days, on none too), a day over 14."
                    '("19" "20" "21" "22" "23" "00" "01" "02" "03" "04" "05" "06"
                      "07" "08" "09" "10" "11" "12" "13" "14" "15" "16" "17" "18")))
     (should (equal (plist-get hours :rows) '("ada" "bea")))
+    (should-not (plist-get hours :since))
     (should (equal (car (plist-get hours :values))
                    (append closed '("working" "idle" "closed" "closed" "idle" "closed" "idle" "idle" "idle" "idle"))))
     (should (equal (cadr (plist-get hours :values))
@@ -338,6 +339,25 @@ role (today, 7 days), per issue (7 days, on none too), a day over 14."
     (let ((hours (plist-get (agent-workspace--log-figures (agent-workspace-test-log--entries) now) :hours)))
       (should (equal (plist-get hours :rows) '("ada" "bea")))
       (should (equal (last (car (plist-get hours :values)) 3) '("closed" "closed" "closed"))))))
+
+(ert-deftest agent-workspace-log/its-hours-since-it-began ()
+  "A log begun less than 24 hours ago: its hours from its first line's
+\(the hours before it, nothing logged, looked idle), SINCE that hour's
+start."
+  (let* ((at #'agent-workspace-test-log--time)
+         (entries (reverse (list (list :time (funcall at "2026-12-17 21:40") :kind 'open)
+                                 (list :time (funcall at "2026-12-17 21:40") :kind 'state :agent "ada"
+                                       :role "builder" :state 'desk)
+                                 (list :time (funcall at "2026-12-17 22:10") :kind 'state :agent "ada"
+                                       :role "builder" :state 'working))))
+         (hours (plist-get (agent-workspace--log-figures entries (funcall at "2026-12-18 00:30") '("ada")) :hours)))
+    (should (equal (plist-get hours :columns) '("21" "22" "23" "00")))
+    (should (equal (plist-get hours :values) '(("idle" "working" "working" "working"))))
+    (should (= (plist-get hours :since) (funcall at "2026-12-17 21:00")))
+    ;; Nothing logged: its 24 hours, nothing in them.
+    (let ((none (plist-get (agent-workspace--log-figures nil (funcall at "2026-12-18 00:30") '("ada")) :hours)))
+      (should (= (length (plist-get none :columns)) 24))
+      (should-not (plist-get none :since)))))
 
 (ert-deftest agent-workspace-log/each-agent-s-state-since-and-usage-today ()
   "Each agent, by its name now: its last state, since when it has been in

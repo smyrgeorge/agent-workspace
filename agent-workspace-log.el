@@ -470,10 +470,12 @@ now (else open in the log, it closed at its last line).
 
 A plist:
 :hours, the last `agent-workspace--log-hours' hours: (:columns (\"09\"
-...) :rows NAMES :values ROWS), a cell the category (of
+...) :rows NAMES :values ROWS :since TIME), a cell the category (of
 `agent-workspace--log-categories') an agent spent the most of that hour
 in, nil if none (not there yet); rows the crew's, then those that
-worked, waited or idled in those hours;
+worked, waited or idled in those hours.  A log begun since, from its
+first line's hour, SINCE that hour's start (else nil): begun at 21:40,
+its columns (\"21\" \"22\" ...), not hours before it that look idle;
 :hands, (:today N :week N :answered (MEDIAN . P90)): the hands raised
 today and over the last 7 days, the time they took to be answered over
 these (a hand ended by its crew closing, its agent stopped or stuck,
@@ -644,13 +646,19 @@ and C its usage today, nil when none."
                                                       (funcall cells name))))
                                      (hash-table-keys hours))
                          #'string<))
-           (rows (append crew others)))
-      (list :hours (list :columns (cl-loop for k from 0 below agent-workspace--log-hours
+           (rows (append crew others))
+           ;; The hours before its first line's: nothing logged, left out.
+           (skip (if chronological
+                     (max 0 (floor (- (plist-get (car chronological) :time) start) 3600))
+                   0)))
+      (list :hours (list :columns (cl-loop for k from skip below agent-workspace--log-hours
                                            collect (format-time-string "%H" (+ start (* 3600 k))))
                          :rows rows
                          :values (mapcar (lambda (name)
-                                           (or (funcall cells name) (make-list agent-workspace--log-hours nil)))
-                                         rows))
+                                           (nthcdr skip (or (funcall cells name)
+                                                            (make-list agent-workspace--log-hours nil))))
+                                         rows)
+                         :since (and (> skip 0) (+ start (* 3600 skip))))
             :hands (list :today raised-today :week raised-week
                          :answered (agent-workspace--log-spread answers))
             :usage (list :today usage-today
