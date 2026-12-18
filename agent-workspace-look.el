@@ -517,14 +517,16 @@ for its mode, model and branch."
 
 (defun agent-workspace-tally (agents &optional states)
   "AGENTS counted by what needs you:
-working, hands raised, done, stuck (\"▶2 !1 ✓1\"), each its glyph and
-count (a gap between in the GUI: `agent-workspace--glyph-figure'); nil
-if none. STATES: only those (`hand', `done', `stuck': what needs you)."
+working (waiting on its background work too: work, its turn over),
+hands raised, done, stuck (\"▶2 !1 ✓1\"), each its glyph and count (a
+gap between in the GUI: `agent-workspace--glyph-figure'); nil if none.
+STATES: only those (`hand', `done', `stuck': what needs you)."
   (let ((parts nil))
-    (pcase-dolist (`(,state . ,face) '((working . nil) (hand . warning) (done . success) (stuck . error)))
+    (pcase-dolist (`(,state ,face . ,counted) '((working nil working waiting) (hand warning hand)
+                                                (done success done) (stuck error stuck)))
       (let ((n (if (and states (not (memq state states)))
                    0
-                 (seq-count (lambda (agent) (eq (agent-workspace-agent-state agent) state)) agents))))
+                 (seq-count (lambda (agent) (memq (agent-workspace-agent-state agent) counted)) agents))))
         (when (> n 0)
           (push (agent-workspace--glyph-figure (agent-workspace-glyph state face)
                                                (propertize (number-to-string n) 'face face))

@@ -2792,6 +2792,30 @@ icon wider than its column (it touched the figure, doom-pbk.225)."
         (should (memq 'success (ensure-list (get-text-property (1- (length (agent-workspace-tally agents)))
                                                                'face (agent-workspace-tally agents)))))))))
 
+(ert-deftest agent-workspace-app/waiting-counts-as-working ()
+  "An agent waiting on its background work after its turn counts as working
+in the crew's tally: the issue list's header line, the mode line's tally
+elsewhere (all of it); its bar still says what it waits on."
+  (agent-workspace-test-app "waiting-tally"
+    (pcase-let ((agent-workspace--nerd-font nil)
+                (`(,ada ,ken ,rex) (agent-workspace-test-app--crew '("ada" "builder") '("ken" "builder")
+                                                                   '("rex" "reviewer"))))
+      (setf (agent-workspace-agent-state ada) 'working
+            (agent-workspace-agent-state rex) 'done)
+      (puthash ken (list :commands 1 :after 'done) agent-workspace--background)
+      (setf (agent-workspace-agent-state ken) 'waiting)
+      (should (equal (substring-no-properties (agent-workspace-tally (agent-workspace-agents project))) "▶2 ✓1"))
+      (agent-workspace-open t)
+      (with-selected-window (agent-workspace-test-app--issues-window project)
+        (should (string-match-p " ▶2 ✓1 \\'" (substring-no-properties (agent-workspace--issues-header)))))
+      (agent-workspace-leave t)
+      (let ((agent-workspace-mode-line-tally 'all))
+        (should (equal (substring-no-properties (agent-workspace--tally-mode-line)) " ▶2 ✓1 ")))
+      ;; What it waits on.
+      (should (equal (substring-no-properties (agent-workspace-state-words ken)) "1 command"))
+      (should (equal (agent-workspace-state-text ken) "waiting on 1 command"))
+      (agent-workspace--background-forget ken))))
+
 (defun agent-workspace-test-app--bd-json (&rest issues)
   "ISSUES, plists of bd's fields, as bd's JSON answer reads."
   (mapcar (lambda (issue)
