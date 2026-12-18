@@ -438,8 +438,8 @@ bottleneck's text on the bar says it."
                                (substring-no-properties line)))
         (should (string-search "with 2 builders, they'd clear in ~35m"
                                (get-text-property (string-search "builders" line) 'help-echo line))))
-      ;; Your row: nothing to clear.
-      (should (equal (substring-no-properties (nth 7 (car (last flow)))) "")))))
+      ;; A role a row, none of yours.
+      (should (= (length flow) (length (plist-get figures :roles)))))))
 
 ;; ====== ITS LINE ======
 
@@ -570,11 +570,12 @@ UI; its log not read yet, \"…\"."
                      "Closed a day · 14 days · busiest Tue 15: 9" "Cost a day · $1.75 in 14 days"
                      "Tokens and cost by role · $1.75 today")))
     ;; The flow: icons, names, the bottleneck's ⚠; avatars (▌A in a
-    ;; terminal), how many busy; your row.
+    ;; terminal), how many busy; a role a row, no row of yours (its "no
+    ;; hands" in Ready, meant for issues): the hands are Waiting on you's.
     (should (equal (funcall cell "flow" 0 0) "▶ builder"))
     (should (equal (funcall cell "flow" 1 0) "◉ reviewer ⚠"))
     (should (equal (funcall cell "flow" 0 1) "▌A ▌K 1/2"))
-    (should (equal (funcall cell "flow" 2 0) "you"))
+    (should (= (length (plist-get (funcall find "flow") :rows)) 2))
     (should (equal (funcall cell "hands" 0 0) "▌R rex"))
     (should (equal (funcall cell "cost-roles" 0 1) "▌A ▌K"))
     (should (equal (funcall cell "cost-issues" 1 1) "▌R"))

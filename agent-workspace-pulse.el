@@ -1133,50 +1133,39 @@ saying so."
 A role a row: its icon and name in its colour (⚠ the bottleneck's), its
 agents' avatars and how many are busy, its issues ready, in progress and
 done today, its median, its oldest waiting, when its issues clear (with
-one more agent too, `agent-workspace--pulse-clears-text'); then your
-row: the hands raised now, the longest waiting."
+one more agent too, `agent-workspace--pulse-clears-text').  The hands
+raised are Waiting on you's (`agent-workspace--pulse-you-box'), not a
+row here: issues, not hands, are ready."
   (let* ((rows (plist-get figures :roles))
          (specs (plist-get figures :specs))
          (bottleneck (plist-get figures :bottleneck))
-         (you (plist-get figures :you))
          (dash (propertize "–" 'face 'shadow)))
     (agent-workspace--pulse-box
      "flow-box" (format "Flow by role · %d %s" (length rows) (if (= (length rows) 1) "role" "roles"))
      (list :type "table" :id "flow"
            :columns '("Role" "Agents" "Ready" "Working" "Done today" "Median" "Oldest waiting" "Clears in")
            :align '("left" "left" "right" "right" "right" "right" "right" "right")
-           :rows (append
-                  (mapcar (lambda (row)
-                            (list (agent-workspace--pulse-role-label
-                                   (plist-get row :role) specs
-                                   (and (eq row bottleneck)
-                                        (concat " " (string-trim-right (agent-workspace-glyph 'bottleneck 'warning)))))
-                                  (if (plist-get row :members)
-                                      (concat (agent-workspace--pulse-avatars
-                                               (mapcar #'agent-workspace-agent-name (plist-get row :members))
-                                               (plist-get row :members))
-                                              " "
-                                              (propertize (format "%d/%d" (plist-get row :busy) (plist-get row :agents))
-                                                          'face 'shadow))
-                                    (propertize "none" 'face 'shadow))
-                                  (plist-get row :ready) (plist-get row :working) (plist-get row :done)
-                                  (if (plist-get row :median) (agent-workspace--pulse-duration (plist-get row :median)) dash)
-                                  (if (plist-get row :oldest)
-                                      (propertize (agent-workspace--pulse-duration (plist-get row :oldest))
-                                                  'face (if (eq row bottleneck) 'warning 'default))
-                                    dash)
-                                  (or (agent-workspace--pulse-clears-text row) dash)))
-                          rows)
-                  (list (list (propertize "you" 'face 'bold) ""
-                              (pcase (plist-get you :hands)
-                                (0 (propertize "no hands" 'face 'shadow))
-                                (1 (propertize "1 hand" 'face 'warning))
-                                (n (propertize (format "%d hands" n) 'face 'warning)))
-                              "" "" ""
-                              (if (plist-get you :longest)
-                                  (propertize (agent-workspace--pulse-duration (plist-get you :longest)) 'face 'warning)
-                                dash)
-                              "")))))))
+           :rows (mapcar (lambda (row)
+                           (list (agent-workspace--pulse-role-label
+                                  (plist-get row :role) specs
+                                  (and (eq row bottleneck)
+                                       (concat " " (string-trim-right (agent-workspace-glyph 'bottleneck 'warning)))))
+                                 (if (plist-get row :members)
+                                     (concat (agent-workspace--pulse-avatars
+                                              (mapcar #'agent-workspace-agent-name (plist-get row :members))
+                                              (plist-get row :members))
+                                             " "
+                                             (propertize (format "%d/%d" (plist-get row :busy) (plist-get row :agents))
+                                                         'face 'shadow))
+                                   (propertize "none" 'face 'shadow))
+                                 (plist-get row :ready) (plist-get row :working) (plist-get row :done)
+                                 (if (plist-get row :median) (agent-workspace--pulse-duration (plist-get row :median)) dash)
+                                 (if (plist-get row :oldest)
+                                     (propertize (agent-workspace--pulse-duration (plist-get row :oldest))
+                                                 'face (if (eq row bottleneck) 'warning 'default))
+                                   dash)
+                                 (or (agent-workspace--pulse-clears-text row) dash)))
+                         rows)))))
 
 (defun agent-workspace--pulse-state-label (agent)
   "AGENT's state as the pulse's agents table says it: its glyph, its words.
