@@ -50,7 +50,9 @@
 ;; hours (working, waiting on you, idle, closed: asleep or gone home too),
 ;; the hands raised and how long they waited for an answer (closed time
 ;; left out: a hand ends with its crew), the tokens and cost by role, per
-;; issue and per day.
+;; issue and per day; each agent's since when it has been in its state (a
+;; restart of its crew or its session, back in the state it was in,
+;; doesn't start it again), and its usage today.
 
 ;;; Code:
 
@@ -481,7 +483,14 @@ TOKENS COST NAMES)...) :issues ((ISSUE TOKENS COST NAMES)...) :days ((DAY
 . COST)...) :currency \"USD\"): today's, by role (today and over 7 days),
 per issue over 7 days (the costliest first; nil the turns on none), a day
 over 14 days (DAY \"2026-12-18\"); NAMES the agents whose turns they
-were, in the order they came."
+were, in the order they came;
+:agents, each agent's, by its name now: ((NAME :state STATE :since TIME
+:tokens N :cost C)...), by name.  STATE its last state line's, SINCE
+when its run of that state began.  A restart doesn't start it again: the
+crew opened again, its state written again the same; woken (its session
+started again), back at the desk or napping as it was.  At the desk at
+10:00, closed at 12:00, waking at 13:00, at the desk: since 10:00.  N
+and C its usage today, nil when none."
   (let* ((chronological (reverse entries))
          (names (agent-workspace--log-names chronological))
          (name-of (lambda (name) (gethash name names name)))
@@ -502,7 +511,12 @@ were, in the order they came."
          (day (cons nil 0))
          (hands (make-hash-table :test #'equal))
          (raised-today 0) (raised-week 0) (answers nil)
-         (usage-today (cons 0 0)) (roles nil) (issues nil) (days nil) (currency nil))
+         (usage-today (cons 0 0)) (roles nil) (issues nil) (days nil) (currency nil)
+         ;; An agent's state and when its run of it began, (STATE TIME
+         ;; BEFORE), BEFORE the run it was in before it was woken while
+         ;; it wakes; its usage today, (TOKENS . COST): a name to each.
+         (runs (make-hash-table :test #'equal))
+         (spent (make-hash-table :test #'equal)))
     (cl-labels
         ((add (name category from to)
            ;; Only the hours it overlaps: most of a log is before them.
@@ -544,6 +558,25 @@ were, in the order they came."
                     (before (gethash name now-states))
                     (hand (gethash name hands)))
                (puthash name t known)
+               (let ((run (gethash name runs)))
+                 (cond
+                  ;; A crew opened again writes its state again: the same,
+                  ;; the run it was in goes on.
+                  ((eq (car run) state))
+                  ;; Woken (its session started again: its crew opened
+                  ;; again, a new issue) back into the state it was in: that
+                  ;; run goes on.
+                  ((eq (car (nth 2 run)) state) (puthash name (nth 2 run) runs))
+                  (t (puthash name (list state time
+                                         (pcase state
+                                           ;; The run it was in, if a session
+                                           ;; started comes back to it.
+                                           ('waking (let ((was (or (nth 2 run) run)))
+                                                      (and (memq (car was) '(desk nap)) was)))
+                                           ;; At the desk as its session starts:
+                                           ;; on its way back.
+                                           ('desk (and (eq (car run) 'waking) (nth 2 run)))))
+                              runs))))
                (when before (add name (car before) (cdr before) time))
                (puthash name (cons category time) now-states)
                (cond ((eq state 'hand)
@@ -559,6 +592,11 @@ were, in the order they came."
              (let ((tokens (or (plist-get entry :tokens) 0))
                    (cost (or (plist-get entry :cost) 0)))
                (when (plist-get entry :currency) (setq currency (plist-get entry :currency)))
+               (when (>= time today)
+                 (let ((name (funcall name-of (plist-get entry :agent))))
+                   (puthash name (let ((was (gethash name spent '(0 . 0))))
+                                   (cons (+ (car was) tokens) (+ (cdr was) cost)))
+                            spent)))
                (when (>= time fortnight)
                  (when (>= time (cdr day))
                    (setq day (cons (agent-workspace--log-day time) (agent-workspace--log-day-start time -1))))
@@ -619,7 +657,13 @@ were, in the order they came."
                          :roles (seq-sort-by (lambda (row) (nth 4 row)) #'> roles)
                          :issues (seq-sort-by (lambda (row) (nth 2 row)) #'> issues)
                          :days (nreverse days)
-                         :currency (or currency "USD"))))))
+                         :currency (or currency "USD"))
+            :agents (mapcar (lambda (name)
+                              (let ((run (gethash name runs))
+                                    (usage (gethash name spent)))
+                                (list name :state (car run) :since (nth 1 run)
+                                      :tokens (car usage) :cost (cdr usage))))
+                            (sort (seq-uniq (append (hash-table-keys runs) (hash-table-keys spent))) #'string<))))))
 
 (defun agent-workspace--log-today (entries now)
   "Today's usage by NOW in a log's ENTRIES (newest first): (TOKENS . COST).

@@ -339,6 +339,54 @@ role (today, 7 days), per issue (7 days, on none too), a day over 14."
       (should (equal (plist-get hours :rows) '("ada" "bea")))
       (should (equal (last (car (plist-get hours :values)) 3) '("closed" "closed" "closed"))))))
 
+(ert-deftest agent-workspace-log/each-agent-s-state-since-and-usage-today ()
+  "Each agent, by its name now: its last state, since when it has been in
+it, its tokens and cost today (ben's before he was renamed bea his too);
+none today, nil.  A restart doesn't start it again: the crew opened
+again, its state written again the same; woken (its session started
+again: the crew opened again, a new issue), back at the desk or napping
+as it was.  Another state after, or before (asleep, done): since then."
+  (let* ((at #'agent-workspace-test-log--time)
+         (now (funcall at "2026-12-18 18:30"))
+         (since (lambda (lines)
+                  ;; LINES: (TIME KIND STATE), oldest first, ada's.
+                  (let ((entries (mapcar (pcase-lambda (`(,time ,kind ,state))
+                                           (append (list :time (funcall at (concat "2026-12-18 " time)) :kind kind)
+                                                   (and state (list :agent "ada" :state state))))
+                                         (reverse lines))))
+                    (format-time-string "%H:%M" (plist-get (cdr (assoc "ada" (plist-get (agent-workspace--log-figures
+                                                                                         entries now '("ada"))
+                                                                                        :agents)))
+                                                           :since))))))
+    (should (equal (plist-get (agent-workspace--log-figures (agent-workspace-test-log--entries) now '("ada" "bea"))
+                              :agents)
+                   (list (list "ada" :state 'desk :since (funcall at "2026-12-18 15:10") :tokens 1000 :cost 0.5)
+                         (list "bea" :state 'asleep :since (funcall at "2026-12-18 16:00") :tokens 2000 :cost 1.25)
+                         (list "cy" :state 'desk :since (funcall at "2026-12-16 09:00") :tokens nil :cost nil))))
+    ;; At the desk at 10:00, closed at 12:00, the same as it opened at 13:00.
+    (should (equal (funcall since '(("09:00" open) ("09:00" state working) ("10:00" state desk) ("12:00" close)
+                                    ("13:00" open) ("13:00" state desk)))
+                   "10:00"))
+    ;; Its session started again as it opened: waking, then at the desk.
+    (should (equal (funcall since '(("09:00" open) ("10:00" state desk) ("12:00" close)
+                                    ("13:00" open) ("13:00" state waking) ("13:01" state desk)))
+                   "10:00"))
+    ;; Napping (it loops), the same: waking, at the desk, napping again.
+    (should (equal (funcall since '(("09:00" open) ("10:00" state nap) ("12:00" close) ("13:00" open)
+                                    ("13:00" state waking) ("13:01" state desk) ("13:01" state nap)))
+                   "10:00"))
+    ;; Then working: since then.
+    (should (equal (funcall since '(("10:00" state desk) ("13:00" state waking) ("13:01" state desk)
+                                    ("14:00" state working)))
+                   "14:00"))
+    ;; Done, given a new issue (woken), at the desk: since then.
+    (should (equal (funcall since '(("10:00" state done) ("13:00" state waking) ("13:01" state desk)))
+                   "13:01"))
+    ;; Asleep, woken, at the desk, asleep again: since then.
+    (should (equal (funcall since '(("10:00" state asleep) ("13:00" state waking) ("13:01" state desk)
+                                    ("13:05" state asleep)))
+                   "13:05"))))
+
 (ert-deftest agent-workspace-log/waiting-on-background-work-is-working ()
   "An agent waiting on its background work after its turn works in its
 hours: an hour it waited most of is working, not idle."
