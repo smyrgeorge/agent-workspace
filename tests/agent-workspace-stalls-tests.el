@@ -220,7 +220,8 @@ Its blanks one space: the same command."
 
 (ert-deftest agent-workspace-stalls/its-commands-timed-and-logged ()
   "A command's time, from its tool call's first update to its last, written
-in the crew's log if 10 seconds or more (its blanks one space); from its
+in the crew's log if 10 seconds or more (its blanks one space, its command
+line the latest it was given: \"Terminal\" first, then it); from its
 permission's answer if it asked; one left running in the background
 not (its tool call over at once): what it's on.  Its turn over, its
 commands forgotten; a turn starting, what it left running before; a hand
@@ -234,6 +235,15 @@ answered keeps it.  agent-shell's events reach it through activity.el."
       (agent-workspace-test-stalls--tool ada "c1" "execute" "completed" (+ start 30) :command "make  test")
       (should-not (plist-get (agent-workspace--stalls-get ada) :commands))
       (should (equal written '((:kind command :agent "ada" :command "make test" :seconds 30))))
+      ;; Its command line after its first update, as Claude Code sends it:
+      ;; "Terminal" first.
+      (agent-workspace-test-stalls--tool ada "c0" "execute" "pending" start :title "Terminal")
+      (agent-workspace-test-stalls--tool ada "c0" "execute" "in_progress" (+ start 2) :title "Run the linter"
+                                         :command "make lint")
+      (should (equal (mapcar #'cadr (plist-get (agent-workspace--stalls-get ada) :commands)) '("make lint")))
+      (agent-workspace-test-stalls--tool ada "c0" "execute" "completed" (+ start 12) :command "make lint")
+      (should (equal (car written) '(:kind command :agent "ada" :command "make lint" :seconds 12)))
+      (setq written (cdr written))
       ;; Quick: not written.
       (agent-workspace-test-stalls--tool ada "c2" "execute" "in_progress" start :command "git status")
       (agent-workspace-test-stalls--tool ada "c2" "execute" "failed" (+ start 5) :command "git status")

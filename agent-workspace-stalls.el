@@ -134,10 +134,11 @@ Its raw input's run_in_background is true (Claude Code's Bash)."
 AGENT's session sent a tool call's update, DATA (agent-shell's :data, its
 :tool-call-id and :tool-call), at NOW (a `float-time', default now):
 progress, its title its last.  Its commands followed: one that executes
-runs from its first update to its last (completed, failed), then is
-written in the crew's log if it took `agent-workspace--stall-logged'
-seconds or more; one left running in the background is what it's on
-while it waits.  Called by activity.el, for any tool call's update."
+runs from its first update to its last (completed, failed), its command
+the latest it was given, then is written in the crew's log if it took
+`agent-workspace--stall-logged' seconds or more; one left running in the
+background is what it's on while it waits.  Called by activity.el, for
+any tool call's update."
   (let* ((now (or now (float-time)))
          (progress (agent-workspace--stalls-get agent now))
          (tool-call (alist-get :tool-call data))
@@ -160,8 +161,10 @@ while it waits.  Called by activity.el, for any tool call's update."
                            ((>= seconds agent-workspace--stall-logged))
                            ((agent-workspace--log-member-p agent)))
                  (agent-workspace--log-agent agent 'command :command (nth 1 running) :seconds (round seconds))))
-              ((not running)
-               (setq progress (plist-put progress :commands (cons (list id command now) commands)))))))
+              ;; Its command line may come after its first update (Claude
+              ;; Code's says "Terminal" alone): the latest kept.
+              (running (setf (nth 1 running) command))
+              (t (setq progress (plist-put progress :commands (cons (list id command now) commands)))))))
     (puthash agent progress agent-workspace--stalls-progress)))
 
 (defun agent-workspace--stalls-answered (agent data &optional now)
