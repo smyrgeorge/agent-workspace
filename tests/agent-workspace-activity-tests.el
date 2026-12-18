@@ -47,7 +47,8 @@
 
 (ert-deftest agent-workspace-activity/minute-by-minute ()
   "Its tool calls and raised hands, by minute: what it did, where it is
-now; only the last minutes kept; the lane oldest first."
+now; the lane oldest first, 15 minutes, or as many as asked. Kept for the
+longest lane, a narrow one's: 27 minutes, then forgotten (doom-pbk.232)."
   (let* ((agent-workspace--crews (make-hash-table :test #'equal))
          (agent-workspace--activity (make-hash-table :test #'eq :weakness 'key))
          (project (agent-workspace-test-activity--project))
@@ -68,10 +69,22 @@ now; only the last minutes kept; the lane oldest first."
         (should (equal (car (last lane)) '(asked run)))
         (should (equal (nth (- agent-workspace-activity-minutes 3) lane) '(read)))
         (should-not (nth (- agent-workspace-activity-minutes 2) lane)))
-      ;; Twenty minutes on: the old ones forgotten.
+      ;; 22 minutes on (minute 24): out of a lane of 15, kept for a narrow
+      ;; lane's 27.
       (setq now (funcall minute 22))
       (agent-workspace-test-activity--tool ada "edit" "/elsewhere/b.el" 1)
-      (should (= (length (plist-get (agent-workspace-activity ada) :minutes)) 1))
+      (should (= (agent-workspace--activity-kept) 27))
+      (should (= (length (plist-get (agent-workspace-activity ada) :minutes)) 3))
+      (should-not (seq-some #'identity (butlast (agent-workspace-activity-lane ada))))
+      (let ((lane (agent-workspace-activity-lane ada nil 27)))
+        (should (= (length lane) 27))
+        (should (equal (nth 2 lane) '(read)))
+        (should (equal (nth 4 lane) '(asked run)))
+        (should (equal (car (last lane)) '(edit))))
+      ;; 6 more (minute 30): minutes 0 and 2 past them, forgotten.
+      (setq now (funcall minute 6))
+      (agent-workspace-test-activity--tool ada "edit" "/elsewhere/b.el" 1)
+      (should (= (length (plist-get (agent-workspace-activity ada) :minutes)) 2))
       (should (equal (plist-get (agent-workspace-activity ada) :location) '("/elsewhere/b.el" . 1))))))
 
 (ert-deftest agent-workspace-activity/its-waits-on-its-background-work ()

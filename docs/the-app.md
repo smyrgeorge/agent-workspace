@@ -491,7 +491,10 @@ order.
   longer counts as its.
 - Every cell is one column, so the bars line up from lane to lane. A glyph your font lacks gives way to one it has:
   JetBrains Mono has no `✎`, so an edit is `±`.
-- A line too long for the window ends in `…`.
+- A line too long for the window ends in `…`. But when fewer than 12 columns are left after the bar, too few for
+  `1 command` or `working`, a lane drops the words rather than cut them to a stub. More minutes take their place, as
+  many in every lane, the bars still lined up, and the state's glyph ends the line. Hover over the cells or the glyph for
+  the words. The header then says how many minutes the lanes show, without `where now`.
 - The minimap is as tall as its lines, with half a line of space above and below (a blank line below, in a terminal).
   With no agents, it's one line: `No agents yet.`
 - Past 10 lanes, the lanes scroll (`j`, `k` or the wheel).
@@ -501,17 +504,24 @@ order.
 |---|---|---|
 | `agent-workspace-minimap` | `t` | nil hides the minimap in new crews |
 | `agent-workspace-minimap-lines` | `10` | The most lanes shown before they scroll, here and under treemacs |
-| `agent-workspace-activity-minutes` | `15` | The minutes of each agent's activity kept: the lanes' cells |
+| `agent-workspace-activity-minutes` | `15` | The minutes a lane shows, a cell each, beside its words |
+| `agent-workspace-minimap-words-width` | `12` | The fewest columns a lane shows its words in; with fewer, it shows more minutes instead |
+
+Each agent's activity is kept as long as the longest lane can show: `agent-workspace-activity-minutes` and
+`agent-workspace-minimap-words-width` more, 27 minutes.
 
 ## The crew under treemacs
 
 Once you've left the app, the minimap shows under treemacs, while treemacs shows the crew's project. It's as wide as
-treemacs, its lines cut to fit. Without treemacs, there's nothing there.
+treemacs. Without treemacs, there's nothing there.
+
+At treemacs's usual 35 columns there's no room for where each agent is, so a lane shows more minutes instead (23 there),
+and its state's glyph at the edge. Hover over a lane's cells or its glyph for what the minimap would say after it.
 
 ```text
- CREW · demo          ▶1 !1
- ▌A ⚙ ⌕⌕⌕✎✎▶✎✎✎✎▶✎✎✎▶ │ ⚙  …el:214
- ▌S ⌕ ··⌕⌕⌕✎✎✎▶!!!!!! │ !  wants…
+ CREW · demo                 ▶1 !1
+ ▌A ⚙ ··⌕⌕⌕✎✎▶✎✎✎✎▶✎✎✎▶▶✎✎✎▶▶ │ ⚙
+ ▌S ⌕ ··········⌕⌕⌕✎✎✎▶!!!!!! │ !
 ```
 
 | Key | Action |

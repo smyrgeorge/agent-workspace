@@ -35,11 +35,15 @@
 ;; (before its turn's first file, done, at the desk) its state in words, o
 ;; opening the file it was last in.  One with nothing done in those minutes
 ;; (at the desk, asleep): its cells all ·, as any idle minute's, then its
-;; state in words.  A file two agents change on a line of its own (⚠ ada +
-;; ken: FILE).  One column a cell on the screen: a glyph drawn wider (a font
-;; lacking it draws it from another) replaced by its fallback, measured once
-;; a frame; the │ at its column whatever comes before it; every line evened
-;; and cut to its window's pixels, never past its edge.  Faces only.  As tall
+;; state in words.  A window too narrow for the words (fewer than
+;; `agent-workspace-minimap-words-width' columns left: the crew under
+;; treemacs): none, on hover only, more minutes in their place, every lane
+;; as many, its state's glyph at the window's edge.  A file two agents
+;; change on a line of its own (⚠ ada + ken: FILE).  One column a cell on
+;; the screen: a glyph drawn wider (a font lacking it draws it from another)
+;; replaced by its fallback, measured once a frame; the │ at its column
+;; whatever comes before it; every line evened and cut to its window's
+;; pixels, never past its edge.  Faces only.  As tall
 ;; as its lines: a lane each, growing as agents come, at most
 ;; `agent-workspace-minimap-lines' (then the lanes scroll, j/k or the wheel:
 ;; only the lanes shown are drawn, the window never scrolls); half a line of
@@ -63,6 +67,7 @@
 
 ;; Defined in its other parts, loaded with it (agent-workspace-parts.el).
 (declare-function agent-workspace-activity "agent-workspace-activity")
+(declare-function agent-workspace--activity-kept "agent-workspace-activity")
 (declare-function agent-workspace-activity-lane "agent-workspace-activity")
 (declare-function agent-workspace-activity-where "agent-workspace-activity")
 (declare-function agent-workspace-conflicts "agent-workspace-activity")
@@ -92,6 +97,17 @@ The most lanes the minimap, and the crew under treemacs, show at once (an
 agent's, a file two agents change): past them the lanes scroll.  Their
 header line and padding not counted.  Fewer lanes, they're as tall as they
 are."
+  :type 'natnum
+  :group 'agent-workspace)
+
+(defcustom agent-workspace-minimap-words-width 12
+  "The fewest columns a lane shows its agent's words in.
+
+The fewest columns a lane of the minimap, or of the crew under
+treemacs, shows its agent's words in (where it is, its state: \"1
+command\", \"working\").  With fewer left, it shows none (on hover only):
+its strip of minutes grows into their place, its state's glyph at the
+window's edge (`agent-workspace--minimap-cells')."
   :type 'natnum
   :group 'agent-workspace)
 
@@ -260,6 +276,11 @@ at POS is in the current buffer (TEXT nil; default point), or nil."
     (or (get-text-property pos 'agent-workspace-minimap-agent text)
         (get-text-property pos 'agent-workspace-minimap-conflict text))))
 
+(defun agent-workspace--lanes-width (window)
+  "The columns of a lanes' WINDOW's lines:
+as wide as it, a column short (none on its edge), 12 at least."
+  (max 12 (1- (window-body-width window))))
+
 (defun agent-workspace--lanes-draw (window project &optional lane)
   "PROJECT's minimap's lines (`agent-workspace--minimap-parts')
 drawn in WINDOW's buffer (the current one), a lanes' window's: as wide
@@ -277,7 +298,7 @@ lane drawn: where it is, returned.  The wheel on them scrolls them
          (key (agent-workspace--lanes-key nil pos))
          (line (line-number-at-pos pos))
          (parts (with-selected-frame (window-frame window)
-                  (agent-workspace--minimap-parts project (max 12 (1- (window-body-width window))))))
+                  (agent-workspace--minimap-parts project (agent-workspace--lanes-width window))))
          (lanes (car parts))
          (shown (min (length lanes) agent-workspace-minimap-lines))
          (lane (cond ((null lanes) nil)
@@ -534,32 +555,55 @@ desk...) its state in words, dimmed: waiting, what on, after its glyph
                                           'face 'shadow)
                               width)))))
 
+(defun agent-workspace--minimap-cells (width)
+  "A lane's minutes and its words' columns, the lane WIDTH columns wide.
+
+A lane's minutes and its words' columns, the lane WIDTH columns wide:
+\(CELLS . WORDS).  A lane is its avatar and role's icon (6 columns), a
+cell a minute, │ between spaces and its state's glyph (5), then a space
+and its words.  `agent-workspace-activity-minutes' cells and the columns
+left for the words; fewer left than `agent-workspace-minimap-words-width',
+no words (WORDS nil), its cells as many as fit, its state's glyph at its
+end.  The same for every lane of a width: their │ in a column.  80
+columns: (15 . 53); 33: (22)."
+  (let ((words (- width 6 agent-workspace-activity-minutes 5 1)))
+    (if (>= words agent-workspace-minimap-words-width)
+        (cons agent-workspace-activity-minutes words)
+      (list (max 1 (- width 6 5))))))
+
 (defun agent-workspace--minimap-lane (agent width &optional now)
   "AGENT's line, WIDTH columns:
 avatar and role's icon, its minutes up to NOW (a minute with nothing
 done ·, all of them for a quiet agent: its name only on hover), │ at the
 lanes' column (a space aligned to it: a cell a pixel off can't move it),
 its state's glyph, where it is (or its state in words); fitted to WIDTH
-columns on the screen."
-  (let* ((who (concat " " (agent-workspace--minimap-who agent)))
-         (minutes (concat who
-                          (mapconcat (lambda (kinds) (agent-workspace--minimap-cell agent kinds))
-                                     (agent-workspace-activity-lane agent now) "")))
-         (head (concat minutes
-                       (propertize " " 'display `(space :align-to ,(+ (string-width who)
-                                                                       agent-workspace-activity-minutes 1)))
-                       (propertize "│" 'face 'shadow) " "
-                       (agent-workspace-state-glyph agent) " ")))
+columns on the screen.  Too narrow for where it is
+\(`agent-workspace--minimap-cells'): more minutes, its state's glyph at
+its end, where it is on hover there, its name and role on its avatar's."
+  (pcase-let* ((`(,cells . ,words) (agent-workspace--minimap-cells width))
+               (who (concat " " (agent-workspace--minimap-who agent)))
+               (tail (concat (mapconcat (lambda (kinds) (agent-workspace--minimap-cell agent kinds))
+                                        (agent-workspace-activity-lane agent now cells) "")
+                             (propertize " " 'display `(space :align-to ,(+ (string-width who) cells 1)))
+                             (propertize "│" 'face 'shadow) " "
+                             (agent-workspace-state-glyph agent))))
     (propertize (agent-workspace--minimap-fit
-                 (concat head (agent-workspace--minimap-where agent (max 6 (- width (string-width head)))))
+                 (concat who
+                         (if words
+                             (concat tail " " (agent-workspace--minimap-where agent words))
+                           (propertize tail 'help-echo (substring-no-properties
+                                                        (agent-workspace--minimap-where
+                                                         agent most-positive-fixnum)))))
                  width)
                 'agent-workspace-minimap-agent agent)))
 
 (defun agent-workspace--minimap-busy-p (project)
   "Non-nil if a lane of PROJECT's crew has something in it:
-an agent did something in the last minutes, its cells moving on as
-minutes pass (a lane of dots doesn't change)."
-  (seq-some (lambda (agent) (seq-some #'identity (agent-workspace-activity-lane agent)))
+an agent did something in the minutes its longest lane shows
+\(`agent-workspace--activity-kept': a narrow one's), its cells moving on
+as minutes pass (a lane of dots doesn't change)."
+  (seq-some (lambda (agent)
+              (seq-some #'identity (agent-workspace-activity-lane agent nil (agent-workspace--activity-kept))))
             (agent-workspace-agents project)))
 
 (defun agent-workspace--minimap-conflict (conflict width)
@@ -575,14 +619,17 @@ WIDTH wide."
    'agent-workspace-minimap-conflict conflict))
 
 (defun agent-workspace--minimap-header ()
-  "The minimap's header line."
+  "The minimap's header line: its lanes' minutes, where now over their words.
+Too narrow for their words, the minutes they show instead, no where now
+\(`agent-workspace--minimap-cells')."
   (when agent-workspace--minimap-project
-    (agent-workspace--percent-escaped
-     (agent-workspace--at-right
-      (concat " " (propertize "CREW" 'face 'bold) "  "
-              (propertize (format "%d minutes" agent-workspace-activity-minutes) 'face 'shadow))
-      (concat (propertize "where now" 'face 'shadow) " ")
-      (window-total-width)))))
+    (let ((cells (agent-workspace--minimap-cells (agent-workspace--lanes-width (selected-window)))))
+      (agent-workspace--percent-escaped
+       (agent-workspace--at-right
+        (concat " " (propertize "CREW" 'face 'bold) "  "
+                (propertize (format "%d minutes" (car cells)) 'face 'shadow))
+        (if (cdr cells) (concat (propertize "where now" 'face 'shadow) " ") "")
+        (window-total-width))))))
 
 (defun agent-workspace--minimap-parts (project width &optional now)
   "PROJECT's minimap, WIDTH columns, up to NOW:

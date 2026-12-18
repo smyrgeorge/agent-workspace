@@ -3,8 +3,9 @@
 ;;; Commentary:
 
 ;; agent-workspace-sidebar.el: the crew under treemacs once you've left
-;; the app. Its lanes at treemacs's widths (cells that fit, the │ lined up, no
-;; "where now", never past the edge); shown under treemacs's window while it
+;; the app. Its lanes at treemacs's widths (too narrow for their words: more
+;; cells in their place, the │ lined up, the state's glyph at the edge, the
+;; words on hover; never past the edge); shown under treemacs's window while it
 ;; shows the crew's project, gone when it's hidden or on another project, not
 ;; in the crew's frame; the mode line's tally meanwhile; RET on a lane. treemacs
 ;; stood in for (its window, its project); agents' sessions plain buffers (no
@@ -113,7 +114,9 @@ agent's all ·, no name), nothing under them, cut to treemacs's width,
 never past it; the lane's agent for RET and a click (doom-pbk.130). Now one
 minute throughout: a minute turning between ada's edit and the drawing put
 its ✎ a slot early, rightly (\" ▌A ⚙ ···✎· │\", now and then in a full run:
-doom-pbk.165)."
+doom-pbk.165). treemacs's 35 columns too narrow for the words: none, the
+cells that fit in their place, the state's glyph at the edge, the words on
+hover (doom-pbk.232)."
   (agent-workspace-test-sidebar "lanes"
 	     (let* ((ada (agent-workspace-create :role "builder" :name "ada"))
 		    (_ken (agent-workspace-create :role "builder" :name "ken"))
@@ -133,9 +136,11 @@ doom-pbk.165)."
 						     "\n")
 					  "\n")))
 		   (should (string-match-p "\\` ▌A ⚙ ·+✎ │" text))
-		   (should (string-match-p (format "\n ▌K ⚙ %s │ ○  ?at th…\n"
-						   (make-string agent-workspace-activity-minutes ?·))
-					   text))
+		   (let ((cells (agent-workspace--minimap-cells (1- (window-body-width window)))))
+		     (should-not (cdr cells))
+		     (should (> (car cells) agent-workspace-activity-minutes))
+		     (should (string-match-p (format "\n ▌K ⚙ %s │ ○ ?\n" (make-string (car cells) ?·)) text)))
+		   (should (equal (get-text-property (string-search "○" text) 'help-echo text) "at the desk"))
 		   (should-not (string-search "ken" text))
 		   ;; Its two lanes, then its padding, a terminal's: a blank line.
 		   (should (= (length (split-string text "\n")) 3))
@@ -241,7 +246,8 @@ listed the role folders and read every file's time)."
 and put back as they were (that workspace's windows restored, not shown
 again by us): what changed meanwhile drawn, not the lanes as they were
 left. ada done, then seen in the app (at the desk) while they were away:
-the lanes said done until something else changed."
+the lanes said done until something else changed. Its state's glyph
+\(treemacs's 35 columns have no room for its words), ✓ then ○."
   (agent-workspace-test-sidebar "back"
     (let ((ada (agent-workspace-create :role "builder" :name "ada")))
       (agent-workspace-open t)
@@ -250,7 +256,7 @@ the lanes said done until something else changed."
       (agent-workspace-test-sidebar--treemacs-show project)
       (let ((buffer (window-buffer (agent-workspace--sidebar-window (selected-frame))))
             (config (current-window-configuration)))
-        (should (string-search "done" (with-current-buffer buffer (buffer-string))))
+        (should (string-search "│ ✓" (with-current-buffer buffer (buffer-string))))
         ;; Another workspace: no treemacs, no lanes.
         (delete-window (car agent-workspace-test-sidebar--treemacs))
         (agent-workspace--sidebar-sync)
@@ -264,8 +270,8 @@ the lanes said done until something else changed."
         (agent-workspace--sidebar-sync)
         (should (eq (window-buffer (agent-workspace--sidebar-window (selected-frame))) buffer))
         (with-current-buffer buffer
-          (should-not (string-search "done" (buffer-string)))
-          (should (string-search "at th" (buffer-string))))))))
+          (should-not (string-search "│ ✓" (buffer-string)))
+          (should (string-search "│ ○" (buffer-string))))))))
 
 (ert-deftest agent-workspace-sidebar/as-tall-as-the-minimap-s-lanes ()
   "Under treemacs as tall as the minimap: its header line, a line an agent,
@@ -283,7 +289,7 @@ window split from the crew's, half each), a border dragged (doom-pbk.127)."
     (let ((window (agent-workspace--sidebar-window (selected-frame))))
       (should (= (window-total-height window) 3))
       (with-current-buffer (window-buffer window)
-        (should (string-suffix-p "│ ○  at th…\n" (buffer-string)))
+        (should (string-match-p "│ ○ ?\n\\'" (buffer-string)))
         (should (get-text-property (window-point window) 'agent-workspace-minimap-agent)))
       ;; treemacs quit and shown again, nothing in between (treemacs--change-
       ;; buffer-on-scope-change): the crew's window the whole column, then
@@ -314,14 +320,14 @@ window split from the crew's, half each), a border dragged (doom-pbk.127)."
                     (agent-workspace-agent-name (get-text-property (point-min) 'agent-workspace-minimap-agent)))))
         (with-current-buffer (window-buffer window)
           (should (= (count-lines (point-min) (point-max)) 10))
-          (should (string-suffix-p "at th…\n" (buffer-string))))
+          (should (string-match-p "│ ○ ?\n\\'" (buffer-string))))
         (should (equal (first-lane) "ada"))
         ;; The wheel: the lanes from the second, nothing under them.
         (agent-workspace-lanes-wheel `(wheel-down (,window ,(window-point window) (0 . 0) 0)))
         (should (equal (first-lane) "bo"))
         (with-current-buffer (window-buffer window)
           (should (= (count-lines (point-min) (point-max)) 10))
-          (should (string-suffix-p "at th…\n" (buffer-string)))
+          (should (string-match-p "│ ○ ?\n\\'" (buffer-string)))
           (should (get-text-property (window-point window) 'agent-workspace-minimap-agent))))
       ;; ada edits: as tall.
       (agent-workspace-test-sidebar--tool (agent-workspace-agent "ada" project) "edit")

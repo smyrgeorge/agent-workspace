@@ -28,12 +28,13 @@
 ;; From agent-shell's events, never polled: each tool call's kind (read,
 ;; edit, run, search...) and where (its locations: a file, a line, taken
 ;; relative to the agent's worktree, so every agent is on the same map of the
-;; project); a hand raised (asked you).  Kept in memory, for the last
-;; `agent-workspace-activity-minutes' minutes, a minute a bucket of what it
-;; did; and where it was last, and when: where it is in its turn while it
-;; works (`agent-workspace-activity-where').  Its waits on its background
-;; work after its turn (the waiting state), from its state's changes: each
-;; minute of one counts as a command run, work in its lane.  Never saved.
+;; project); a hand raised (asked you).  Kept in memory, for the longest
+;; strip of minutes a lane shows (`agent-workspace--activity-kept'), a
+;; minute a bucket of what it did; and where it was last, and when: where
+;; it is in its turn while it works (`agent-workspace-activity-where').  Its
+;; waits on its background work after its turn (the waiting state), from its
+;; state's changes: each minute of one counts as a command run, work in its
+;; lane.  Never saved.
 ;;
 ;; Each agent's changed files: the files it writes (agent-shell's
 ;; file-write), and at its turn's end and whenever its branch changes its
@@ -56,13 +57,17 @@
 (declare-function agent-workspace-main-branch "agent-workspace-worktree")
 (declare-function agent-workspace--stalls-tool-call "agent-workspace-stalls")
 (declare-function agent-workspace--stalls-answered "agent-workspace-stalls")
+(defvar agent-workspace-minimap-words-width)
 
 (declare-function agent-shell-subscribe-to "agent-shell")
 
 ;; ====== VARIABLES ======
 
 (defcustom agent-workspace-activity-minutes 15
-  "How many minutes of each agent's activity are kept (the minimap's lanes)."
+  "How many minutes a lane of the minimap shows, a cell each.
+A lane too narrow for its agent's words shows more, as many as fit
+\(see `agent-workspace-minimap-words-width'); each agent's activity is
+kept for the most it can show (`agent-workspace--activity-kept')."
   :type 'natnum
   :group 'agent-workspace)
 
@@ -91,6 +96,14 @@ on its background work, the latest first, END nil while it waits.")
   "AGENT's activity (see `agent-workspace--activity')."
   (gethash agent agent-workspace--activity))
 
+(defun agent-workspace--activity-kept ()
+  "How many minutes of each agent's activity are kept: 27 by default.
+The longest strip a lane shows: a lane too narrow for its words shows
+cells in their place, and drops them only when they'd get fewer than
+`agent-workspace-minimap-words-width' columns, so its strip is at most
+that many longer than `agent-workspace-activity-minutes'."
+  (+ agent-workspace-activity-minutes agent-workspace-minimap-words-width))
+
 (defun agent-workspace--did (agent kind &optional location)
   "AGENT did KIND now (read, edit, run, asked), at LOCATION (FILE . LINE).
 
@@ -98,7 +111,7 @@ AGENT did KIND now (read, edit, run, asked), at LOCATION (FILE . LINE),
 FILE relative to its worktree; its old minutes forgotten."
   (let* ((activity (agent-workspace-activity agent))
          (minute (agent-workspace--minute))
-         (minutes (seq-filter (lambda (entry) (> (car entry) (- minute agent-workspace-activity-minutes)))
+         (minutes (seq-filter (lambda (entry) (> (car entry) (- minute (agent-workspace--activity-kept))))
                               (plist-get activity :minutes))))
     (if (eql (caar minutes) minute)
         (cl-pushnew kind (cdar minutes))
@@ -117,7 +130,7 @@ those ended before its kept minutes forgotten.  In
   (when (or (eq new 'waiting) (eq old 'waiting))
     (let* ((activity (agent-workspace-activity agent))
            (now (float-time))
-           (since (* 60 (- (agent-workspace--minute now) agent-workspace-activity-minutes -1)))
+           (since (* 60 (- (agent-workspace--minute now) (agent-workspace--activity-kept) -1)))
            (waits (seq-filter (lambda (wait) (or (null (cdr wait)) (>= (cdr wait) since)))
                               (plist-get activity :waits))))
       (when (and (eq old 'waiting) waits (null (cdar waits)))
@@ -318,19 +331,20 @@ can't conflict with itself."
 
 ;; ====== ITS LANE ======
 
-(defun agent-workspace-activity-lane (agent &optional now)
-  "AGENT's last `agent-workspace-activity-minutes' minutes up to NOW.
+(defun agent-workspace-activity-lane (agent &optional now count)
+  "AGENT's last COUNT minutes up to NOW.
 
-AGENT's last `agent-workspace-activity-minutes' minutes up to NOW (a
-`float-time'), the oldest first: what it did in each (a list of kinds, nil
-for none).  A minute it waited on its background work in, run too:
-\(read run), (run)."
+AGENT's last COUNT minutes (default `agent-workspace-activity-minutes')
+up to NOW (a `float-time'), the oldest first: what it did in each (a list
+of kinds, nil for none).  A minute it waited on its background work in,
+run too: (read run), (run).  Those past `agent-workspace--activity-kept'
+forgotten: nil."
   (let* ((now (or now (float-time)))
          (minute (agent-workspace--minute now))
          (activity (agent-workspace-activity agent))
          (minutes (plist-get activity :minutes))
          (waits (plist-get activity :waits)))
-    (cl-loop for m from (- minute agent-workspace-activity-minutes -1) to minute
+    (cl-loop for m from (- minute (or count agent-workspace-activity-minutes) -1) to minute
              for kinds = (cdr (assq m minutes))
              collect (if (and (not (memq 'run kinds))
                               (seq-some (lambda (wait) (and (< (car wait) (* 60 (1+ m)))

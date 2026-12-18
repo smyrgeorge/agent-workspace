@@ -31,8 +31,9 @@
 ;; open in this Emacs (the app left with q), a side window under treemacs's
 ;; shows the minimap as the app does (minimap.el's lanes' window): a lane an
 ;; agent (its avatar and role's icon, its last minutes, │, its state's glyph,
-;; where it is now), a conflict's line, padded; as wide as treemacs (one
-;; column of side windows), cut to it; as tall as they are, at most
+;; where it is now: at treemacs's 35 columns no room for it, more minutes in
+;; its place, it on hover), a conflict's line, padded; as wide as treemacs
+;; (one column of side windows), cut to it; as tall as they are, at most
 ;; `agent-workspace-minimap-lines' lanes (then they scroll with the wheel),
 ;; whatever made it otherwise (treemacs shown again on a workspace switch,
 ;; split from it; a border dragged): sized again as its frame's windows

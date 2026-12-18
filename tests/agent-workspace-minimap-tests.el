@@ -418,6 +418,83 @@ changed, ⚠, the last line: nothing under it (doom-pbk.91, doom-pbk.130)."
         (should (equal (agent-workspace-test-minimap--bar (nth 2 lanes)) (agent-workspace-test-minimap--bar (nth 0 lanes)))))
       (ignore ken))))
 
+(ert-deftest agent-workspace-minimap/a-narrow-lane-without-its-words ()
+  "A lane with fewer than `agent-workspace-minimap-words-width' columns
+left for its words (12) drops them rather than cut them: its avatar, its
+role's icon, as many minutes as fit (an edit 20 minutes ago among them),
+│ and its state's glyph at its end; the words on hover there, its name
+and role on its avatar's. Every lane as many minutes, their │ in a
+column. With 12 left, its words and 15 minutes, as at 80; with 11, none,
+the longest strip, 27 minutes (doom-pbk.232)."
+  (agent-workspace-test-minimap "narrow"
+    (let* ((ada (agent-workspace-create :role "builder" :name "ada"))
+           (ken (agent-workspace-create :role "builder" :name "ken"))
+           ;; A minute's start: its cells don't move on as the seconds go.
+           (now (* 60 (ffloor (/ (float-time) 60)))))
+      (cl-letf (((symbol-function 'float-time) (lambda (&rest _) now)))
+        (agent-workspace-test-minimap--turn ada (- now 1500))
+        (setq now (- now 1200))
+        (agent-workspace-test-minimap--tool ada "edit" "src/a.el" 3)
+        (setq now (+ now 1200))
+        (agent-workspace-test-minimap--tool ada "read" "README" 1)
+        (cl-flet ((text (agent width) (substring-no-properties (agent-workspace--minimap-lane agent width))))
+          ;; Wide: 15 minutes, the edit out of them, its words.
+          (should (equal (agent-workspace--minimap-cells 80) '(15 . 53)))
+          (should (string-match-p (concat "\\` ▌A ⚙ " (make-string 14 ?·) "⌕ │ ⚙  ?README:1\\'") (text ada 80)))
+          (should (string-match-p (concat "\\` ▌K ⚙ " (make-string 15 ?·) " │ ○  ?at the desk\\'") (text ken 80)))
+          ;; 33 columns (the crew under treemacs), 6 left for its words: none,
+          ;; 22 minutes, the edit among them, its glyph at the lane's end.
+          (should (equal (agent-workspace--minimap-cells 33) '(22)))
+          (let ((lane (agent-workspace--minimap-lane ada 33))
+                (quiet (agent-workspace--minimap-lane ken 33)))
+            (should (string-match-p (concat "\\` ▌A ⚙ ·✎" (make-string 19 ?·) "⌕ │ ⚙ ?\\'") (substring-no-properties lane)))
+            (should (string-match-p (concat "\\` ▌K ⚙ " (make-string 22 ?·) " │ ○ ?\\'") (substring-no-properties quiet)))
+            (should (= (string-width lane) 33))
+            (should (= (string-width quiet) 33))
+            (should-not (string-search "README" lane))
+            ;; Every lane's │ in a column.
+            (should (equal (agent-workspace-test-minimap--bar lane) (list 29 '(space :align-to 29))))
+            (should (equal (agent-workspace-test-minimap--bar quiet) (agent-workspace-test-minimap--bar lane)))
+            ;; Its words on hover, its name and role on its avatar.
+            (should (equal (get-text-property (string-search "│" lane) 'help-echo lane) "README:1"))
+            (should (equal (get-text-property (1- (length (string-trim-right lane))) 'help-echo lane) "README:1"))
+            (should (equal (get-text-property (string-search "○" quiet) 'help-echo quiet) "at the desk"))
+            (should (equal (get-text-property 1 'help-echo lane) "ada · builder"))
+            (should (eq (get-text-property 0 'agent-workspace-minimap-agent lane) ada)))
+          ;; 12 left: its words; 11: none, 27 minutes, the most kept.
+          (should (equal (agent-workspace--minimap-cells 39) '(15 . 12)))
+          (should (string-suffix-p "│ ⚙  README:1" (text ada 39)))
+          (should (equal (agent-workspace--minimap-cells 38) '(27)))
+          (should (= (agent-workspace--activity-kept) 27))
+          (should (string-match-p (concat "\\` ▌A ⚙ " (make-string 6 ?·) "✎" (make-string 19 ?·) "⌕ │ ⚙ ?\\'")
+                                  (text ada 38)))
+          ;; Fewer columns wanted for the words: them again at 35.
+          (should (equal (agent-workspace--minimap-cells 35) '(24)))
+          (let ((agent-workspace-minimap-words-width 6))
+            (should (equal (agent-workspace--minimap-cells 35) '(15 . 8)))
+            (should (string-suffix-p "│ ⚙  README:1" (text ada 35)))))))))
+
+(ert-deftest agent-workspace-minimap/a-narrow-minimap-s-header ()
+  "The minimap's header line: its lanes' minutes, and where now over their
+words; too narrow for them (a 30-column issue list), the minutes its lanes
+show instead, no where now (doom-pbk.232)."
+  (agent-workspace-test-minimap "narrow-header"
+    (agent-workspace-create :role "builder" :name "ada")
+    (agent-workspace-open t)
+    (with-selected-window (agent-workspace--minimap-window project)
+      (should (string-match-p "\\` CREW  15 minutes +where now \\'"
+                              (substring-no-properties (agent-workspace--minimap-header)))))
+    (let ((agent-workspace-issues-width 30))
+      (agent-workspace-layout (agent-workspace--app project))
+      (let* ((window (agent-workspace--minimap-window project))
+             (cells (agent-workspace--minimap-cells (agent-workspace--lanes-width window))))
+        (should-not (cdr cells))
+        (with-selected-window window
+          (should (string-match-p (format "\\` CREW  %d minutes *\\'" (car cells))
+                                  (substring-no-properties (agent-workspace--minimap-header)))))
+        (with-current-buffer (window-buffer window)
+          (should (string-match-p (format " ▌A ⚙ %s │ ○ ?\n" (make-string (car cells) ?·)) (buffer-string))))))))
+
 (ert-deftest agent-workspace-minimap/where-it-is-this-turn ()
   "After the bar, the file and line only while the agent works, and only
 its turn's: each tool call's; its hand raised, what it asks. Done, then at
