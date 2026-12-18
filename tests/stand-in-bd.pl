@@ -15,7 +15,7 @@
 #
 #   create --title T [--labels L,..] [--priority N] [--type T] [--description D]
 #   show ID... [--include-comments]
-#   list [--status S] [--assignee A] [--closed-after YYYY-MM-DD] [--all]
+#   list [--status S] [--assignee A] [--closed-after YYYY-MM-DD] [--all] [--brief]
 #   ready [--assignee A] [--label-any L,..] [--exclude-type T] [--claim]
 #   update ID [--claim] [--status S] [--assignee A] [--add-label L]
 #             [--remove-label L] [--append-notes N] [--if-assignee=A] [--if-status=S]
@@ -137,7 +137,7 @@ fail(2, "stand-in bd: a command: create, show, list, ready, update, close, confi
 
 # Its options: (NAME => [VALUE...]) and the other words. A flag (no value):
 # those named in FLAGS.
-my %flags = map { $_ => 1 } qw(json claim force all include-comments events by-status);
+my %flags = map { $_ => 1 } qw(json claim force all include-comments events by-status brief);
 my (%opt, @words);
 while (@args) {
   my $arg = shift @args;
@@ -165,7 +165,7 @@ sub opt { my ($name) = @_; my $values = $opt{$name}; return $values ? $values->[
 my %known = (
   create => [qw(json title labels priority type description)],
   show   => [qw(json include-comments)],
-  list   => [qw(json status assignee closed-after all limit)],
+  list   => [qw(json status assignee closed-after all limit brief)],
   ready  => [qw(json assignee label-any exclude-type claim limit)],
   update => [qw(json claim status assignee add-label remove-label append-notes if-assignee if-status)],
   close  => [qw(json reason force)],
