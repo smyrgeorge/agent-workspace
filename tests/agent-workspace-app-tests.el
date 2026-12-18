@@ -2775,6 +2775,23 @@ glyphs, as in a terminal (no box of a missing glyph), lined up as theirs
         (should (equal (substring-no-properties (agent-workspace-type-glyph "bug"))
                        (substring-no-properties (nerd-icons-codicon "nf-cod-bug"))))))))
 
+(ert-deftest agent-workspace-app/a-glyph-before-its-figure ()
+  "A glyph before a figure (the tally's counts, a panels' badge): touching
+it in a terminal, \"✓1\"; in the GUI its blank kept, the gap after a nerd
+icon wider than its column (it touched the figure, doom-pbk.225)."
+  (let ((agent-workspace--nerd-font nil)
+        (agents (list (agent-workspace--make-agent :name "ada" :role "builder" :colour "blue" :state 'working)
+                      (agent-workspace--make-agent :name "ken" :role "builder" :colour "green" :state 'done))))
+    (dolist (gui '(nil t))
+      (cl-letf (((symbol-function 'agent-workspace--graphic-p) (lambda () gui)))
+        (should (equal (agent-workspace--glyph-figure "✓ " "12") (if gui "✓ 12" "✓12")))
+        ;; Two columns already, no blank: as it is.
+        (should (equal (agent-workspace--glyph-figure "日" "2") "日2"))
+        (should (equal (substring-no-properties (agent-workspace-tally agents))
+                       (if gui "▶ 1 ✓ 1" "▶1 ✓1")))
+        (should (memq 'success (ensure-list (get-text-property (1- (length (agent-workspace-tally agents)))
+                                                               'face (agent-workspace-tally agents)))))))))
+
 (defun agent-workspace-test-app--bd-json (&rest issues)
   "ISSUES, plists of bd's fields, as bd's JSON answer reads."
   (mapcar (lambda (issue)

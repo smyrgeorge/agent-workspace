@@ -260,7 +260,13 @@ Open: ▾."
                   (agent-workspace--pulse-line (list :today 0 :working 1 :nap 0 :hand 0) 120 t))))
       (should (string-prefix-p "▾ ▌∿ pulse · ✓0 today · ▶1" quiet))
       (should-not (string-search "⚠" quiet))
-      (should-not (string-search "☾" quiet))))
+      (should-not (string-search "☾" quiet)))
+    ;; In the GUI each icon's blank kept: a gap between it and its figure
+    ;; (it touched it, doom-pbk.225).
+    (let ((agent-workspace--nerd-font nil))
+      (cl-letf (((symbol-function 'agent-workspace--graphic-p) #'always))
+        (should (string-search "pulse · ✓ 32 today · ⏱ 15m · ▶ 14 ☾ 6 ! 3"
+                               (substring-no-properties (agent-workspace--pulse-line figures 120 nil t)))))))
   (should (equal (agent-workspace--pulse-plural "builder") "builders"))
   (should (equal (agent-workspace--pulse-plural "security") "security")))
 

@@ -188,6 +188,15 @@ two columns wide."
                   (propertize (or (cadr entry) "?") 'face face))))
     (concat glyph (make-string (max 0 (- 2 (string-width glyph))) ?\s))))
 
+(defun agent-workspace--glyph-figure (glyph figure)
+  "GLYPH (`agent-workspace-glyph''s, two columns) before FIGURE (a count).
+
+GLYPH before FIGURE (a count, a duration): \"✓12\" in a terminal, GLYPH's
+blank left out; \"✓ 12\" in the GUI, where a nerd icon is wider than its
+column: its blank the gap after it (`agent-ui-even-glyphs' narrows it by
+as much), else the icon touches FIGURE."
+  (concat (if (agent-workspace--graphic-p) glyph (string-trim-right glyph)) figure))
+
 (defcustom agent-workspace-issue-types
   '(("bug"      "nf-cod-bug"       error)
     ("feature"  "nf-cod-sparkle"   success)
@@ -440,7 +449,7 @@ too, makes the line a cut one to Emacs, its arrow in the right fringe."
   "AGENT's panels counted, \"◫2\" (their names its help), or nil if it has none."
   (when-let* (((fboundp 'agent-workspace-agent-panels))
               (panels (agent-workspace-agent-panels agent)))
-    (propertize (concat (string-trim-right (agent-workspace-glyph 'canvas)) (number-to-string (length panels)))
+    (propertize (agent-workspace--glyph-figure (agent-workspace-glyph 'canvas) (number-to-string (length panels)))
                 'help-echo (format "Its panels: %s (v shows them)"
                                    (mapconcat #'agent-workspace--tab-name panels ", ")))))
 
@@ -509,16 +518,16 @@ for its mode, model and branch."
 (defun agent-workspace-tally (agents &optional states)
   "AGENTS counted by what needs you:
 working, hands raised, done, stuck (\"▶2 !1 ✓1\"), each its glyph and
-count; nil if none. STATES: only those (`hand', `done', `stuck': what
-needs you)."
+count (a gap between in the GUI: `agent-workspace--glyph-figure'); nil
+if none. STATES: only those (`hand', `done', `stuck': what needs you)."
   (let ((parts nil))
     (pcase-dolist (`(,state . ,face) '((working . nil) (hand . warning) (done . success) (stuck . error)))
       (let ((n (if (and states (not (memq state states)))
                    0
                  (seq-count (lambda (agent) (eq (agent-workspace-agent-state agent) state)) agents))))
         (when (> n 0)
-          (push (concat (string-trim-right (agent-workspace-glyph state face))
-                        (propertize (number-to-string n) 'face face))
+          (push (agent-workspace--glyph-figure (agent-workspace-glyph state face)
+                                               (propertize (number-to-string n) 'face face))
                 parts))))
     (when parts (string-join (nreverse parts) " "))))
 

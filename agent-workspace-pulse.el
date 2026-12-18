@@ -671,8 +671,8 @@ Each its glyph and count, none of them left out; nil if none."
                                                         (:hand hand warning "with a hand raised"))
                         for n = (plist-get figures key)
                         when (> n 0)
-                        collect (propertize (concat (string-trim-right (agent-workspace-glyph glyph face))
-                                                    (propertize (number-to-string n) 'face face))
+                        collect (propertize (agent-workspace--glyph-figure (agent-workspace-glyph glyph face)
+                                                                           (propertize (number-to-string n) 'face face))
                                             'help-echo (format "%d %s %s" n (if (= n 1) "agent" "agents") words)))))
     (and parts (string-join parts " "))))
 
@@ -734,12 +734,12 @@ only if it fits whole; on its right the worst bottleneck
                        (if gutter "  " "")
                        (propertize "pulse" 'face 'bold)
                        sep
-                       (propertize (concat (string-trim-right (agent-workspace-glyph 'done 'success))
-                                           (format "%d today" (plist-get figures :today)))
+                       (propertize (agent-workspace--glyph-figure (agent-workspace-glyph 'done 'success)
+                                                                  (format "%d today" (plist-get figures :today)))
                                    'help-echo "The issues closed today")
                        (if claimed
-                           (concat sep (propertize (concat (string-trim-right (agent-workspace-glyph 'timer))
-                                                           (agent-workspace--pulse-duration (car claimed)))
+                           (concat sep (propertize (agent-workspace--glyph-figure (agent-workspace-glyph 'timer)
+                                                                                  (agent-workspace--pulse-duration (car claimed)))
                                                    'help-echo "Claimed → closed: the median over the last 7 days"))
                          "")
                        (if states (concat sep states) "")))

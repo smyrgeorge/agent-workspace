@@ -67,6 +67,7 @@
 (require 'agent-workspace-app)
 
 ;; Defined in its other parts, loaded with it (agent-workspace-parts.el).
+(declare-function agent-workspace--glyph-figure "agent-workspace-look")
 (declare-function agent-workspace--percent-escaped "agent-workspace-look")
 (declare-function agent-workspace--room-buffer "agent-workspace-room")
 (declare-function agent-workspace-mode-of "agent-workspace-session")
@@ -607,11 +608,12 @@ again (P)."
              (agent-workspace--inbox-waiting (agent-workspace-agent-project agent))))
 
 (defun agent-workspace-inbox-badge (agent)
-  "\"✉2\" for AGENT's events waiting (their sources its help), or nil."
+  "\"✉2\" for AGENT's events waiting (their sources its help), or nil.
+In the GUI \"✉ 2\" (`agent-workspace--glyph-figure')."
   (let ((n (agent-workspace-inbox-count agent)))
     (when (> n 0)
-      (propertize (format "✉%d" n) 'face (if (agent-workspace-inbox-paused-p (agent-workspace-agent-project agent))
-                                             'shadow 'warning)
+      (propertize (agent-workspace--glyph-figure "✉ " (number-to-string n))
+                  'face (if (agent-workspace-inbox-paused-p (agent-workspace-agent-project agent)) 'shadow 'warning)
                   'help-echo (format "%d event%s waiting for %s" n (if (= n 1) "" "s")
                                      (agent-workspace-agent-name agent))))))
 
