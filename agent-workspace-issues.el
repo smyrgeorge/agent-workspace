@@ -533,8 +533,9 @@ prefix (\"doom-\"), left out of its id and its blockers'
          (right (pcase status
                   ('in_progress (if agent (agent-workspace-state-glyph agent)
                                   (propertize (or (plist-get issue :assignee) "") 'face 'shadow)))
-                  ('blocked (propertize (concat "⊘ " (mapconcat (lambda (id) (agent-workspace--short-id id prefix))
-                                                                (plist-get issue :blocked-by) " "))
+                  ;; Under BLOCKED already: only what blocks it.
+                  ('blocked (propertize (mapconcat (lambda (id) (agent-workspace--short-id id prefix))
+                                                   (plist-get issue :blocked-by) " ")
                                         'face 'shadow))
                   ('ready (if (eql (plist-get issue :priority) 1) (propertize "P1" 'face 'warning)
                             (if (eql (plist-get issue :priority) 0) (propertize "P0" 'face 'error) "")))

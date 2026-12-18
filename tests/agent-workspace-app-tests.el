@@ -1764,8 +1764,10 @@ TODAY folded as the app opens: the-issues-sections-fold)."
         (let ((text (buffer-substring-no-properties (point-min) (point-max))))
           (dolist (part '(" IN PROGRESS" " ▌A · p-1 Fix the parser" " READY" "builders  1" "p-2 Build the lexer, a"
                           "investigators  1" "nobody in the crew takes these" "p-3 Why does it crash"
-                          "for any role  1" "p-4 Docs" " BLOCKED" "p-5 Release" "⊘ p-2" " DONE TODAY" "p-0 Set up"))
+                          "for any role  1" "p-4 Docs" " BLOCKED" "p-5 Release p-2" " DONE TODAY" "p-0 Set up"))
             (should (string-search part text)))
+          ;; Under BLOCKED, what blocks an issue alone on its right.
+          (should-not (string-search "⊘" text))
           (should-not (string-search "The epic" text))
           ;; The long title's second row, under its title.
           (should (string-match-p "\n +[a-z ]*two rows in a column" text)))
@@ -2584,7 +2586,7 @@ epic's title with …."
                        "")))
       ;; The rest as it was: no epic's heading, the type at column 4.
       (should (member " ▌A t w-1 On it ○" text))
-      (should (member "    t x-1 Waits ⊘ b-1" text))
+      (should (member "    t x-1 Waits b-1" text))
       (should (member " ▌A t d-1 Set up ada" (mapcar (lambda (line) (replace-regexp-in-string " [0-9]+h\\'" "" line)) text)))
       (should-not (seq-some (lambda (line) (string-search "e-4" line)) text))
       ;; A heading carries its epic and its role; the type's look, the epic's.
@@ -2730,7 +2732,7 @@ title whole (doom-pbk.200)."
                        "      t b-8 Lost: its epic not fetched"
                        "")))
       (should (member " ▌A t w-1 on it ○" text))
-      (should (member "    t x-1 waits ⊘ b-1" text))
+      (should (member "    t x-1 waits b-1" text))
       (let ((done (mapcar (lambda (line) (replace-regexp-in-string " [0-9]+h\\'" "" line)) text)))
         (should (member " ▌A t d-1 set up ada" done))
         (should (member " ▌A e e-0 Docs: the app ada" done)))
@@ -2788,7 +2790,7 @@ full. A long title's second row starts under its title, as before."
                        "      b pbk.199 next"
                        "    no epic 1"
                        "      t other-x1 Imported")))
-      (should (member "    t qkl4 Waits ⊘ pbk.199 other-x1" text))
+      (should (member "    t qkl4 Waits pbk.199 other-x1" text))
       (should (member " ▌A t raf2.1 Set up ada" done))
       (should-not (seq-some (lambda (line) (string-search "doom-" line)) text))
       ;; The full id on hover; the row's issue, its epic, theirs.
@@ -2811,7 +2813,7 @@ full. A long title's second row starts under its title, as before."
         (let ((text (agent-workspace-test-app--text full)))
           (should (member " ▌A t doom-pbk.196 on it ○" text))
           (should (member "    e doom-pbk Agent workspace: enhancements 1" text))
-          (should (member "    t doom-qkl4 Waits ⊘ doom-pbk.199 other-x1" text)))))
+          (should (member "    t doom-qkl4 Waits doom-pbk.199 other-x1" text)))))
     ;; A second row under its title, the id shorter.
     (let* ((issues (list :all (agent-workspace-test-app--bd-json
                                '(:id "doom-a1b" :title "A title long enough to need a second row here, wrapped"
