@@ -39,7 +39,8 @@ ready issues by themselves, hand work on to each other through the issues, and w
 - **Raised hands answered from one place**: a permission or a question, as buttons, across the crew.
 - **A minimap**: what each agent did, minute by minute, and the files two agents change (a merge conflict later).
 - **The crew's pulse**: a bar after the agents' with the issues closed, how long they take, what they cost today, the
-  agent whose work has stalled and the worst bottleneck; its pane the agents stalled, the flow by role, the hands waiting on you, who did what hour by hour, closed a day, the
+  agent whose work has stalled and the worst bottleneck; its pane the agents stalled, the flow by role, each agent (its
+  state, for how long, what it closed and cost today), the hands waiting on you, who did what hour by hour, closed a day, the
   tokens and cost by role, issue and day, and the work sent back.
 - **Branches to merge**: each with its commits ahead and behind, and whether it merges cleanly, merged with one key.
 - **Agents asking each other**, through an inbox, as data: on, ask you first, or off.

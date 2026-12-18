@@ -227,6 +227,7 @@ in its colour, a role as its icon and name in its colour, what's secondary muted
 | The tiles | The issues closed today (and over 7 days), claimed → closed and filed → closed (median and p90, over 7 days), the hands waiting on you (the longest), what the turns cost today (their tokens) |
 | Stalled | The agents whose work has stalled, the longest first: each its avatar and name, its issue, for how long, what it's on (a command run long: how long it usually takes); none, a line saying so |
 | Flow by role | Each role, its agents' avatars and how many are busy, its issues ready, in progress and closed today, its median claimed → closed, its oldest ready issue's wait; `⚠` marks the bottleneck. Your row: the hands raised now, and how long the oldest has waited |
+| Agents | Each agent, a row: its avatar and name, its role, its state in words (`working on proj-a1b`, `waiting on 1 command`), the issue it holds (its title on hover), how long it has been in its state, the issues it closed today (their ids on hover), what it cost today (its tokens on hover), whether it loops. Those that need you first (a hand raised, stuck), then those working or waiting on their background work, then the rest, each in the stage's order |
 | Waiting on you | The hands raised today and over 7 days, how long they waited for your answer (median and p90, over 7 days); the hands raised now, each its agent, what it asks and how long it has waited |
 | Who did what, hour by hour | The last 24 hours, an agent a row (its avatar and name): each hour what it spent the most of on, working (in the background too), waiting on you (a hand raised), idle (at the desk, done, napping, stuck) or closed (the crew closed, Emacs not running, the agent asleep or gone home), each its colour, drawn as blocks |
 | Closed a day, cost a day | Side by side, the last 14 days each, as bars: the issues closed (the busiest day in its title), what the turns cost |
@@ -244,9 +245,13 @@ in its colour, a role as its icon and name in its colour, what's secondary muted
 - It reads issues' histories (`bd history`) three at a time, and an issue's again only once it changed: the ready
   issues' while the app is shown, for when each became ready; the others', for "Sent back", only while the pane is
   shown. While it reads, "Sent back"'s title says how far it is.
-- Its hours, hands and cost come from the crew's log, which `bd` doesn't know (below).
-- It's drawn again as the agents' states change and as the issues are fetched, and only what changed. Its glyphs are
-  evened as Agent UI's canvas evens them, so a table's columns line up in the GUI too.
+- Its hours, hands and cost come from the crew's log, which `bd` doesn't know (below), and so does an agent's time in
+  its state: it survives a restart. The crew opened again, an agent woken back at the desk or napping as it was before
+  is still in the same state, since then; one in another state is in it since it took it.
+- An agent's issues closed today are those closed today with its name as their assignee (its claim's).
+- It's drawn again as the agents' states change and as the issues are fetched, and only what changed; its pane shown,
+  as an agent's time in its state changes too. Its glyphs are evened as Agent UI's canvas evens them, so a table's
+  columns line up in the GUI too.
 - `gr` in its pane reads it all again.
 - `agent-workspace-pulse` nil: no pulse.
 
@@ -274,7 +279,8 @@ ask.
 
 ### The crew's log
 
-The pulse's hours, hands and cost come from a log the crew keeps per project, on this machine:
+The pulse's hours, hands, cost and agents' times in their states come from a log the crew keeps per project, on this
+machine:
 `.agent-shell/agent-workspace/log.jsonl`, a JSON object a line, the last `agent-workspace-log-days` days (14).
 
 - What it keeps: the crew opening (its first agent in this Emacs) and closing (Emacs quitting too); each agent's state

@@ -422,9 +422,11 @@ the stall alone; hovered, why."
 (defun agent-workspace-test-pulse--figures ()
   "A pulse's figures: a crew of ada and ken (builders), rex (a reviewer,
 its hand raised), the reviewers the bottleneck, a log's hours, hands and
-usage, the issues closed, sent back."
-  (let* ((ada (agent-workspace--make-agent :name "ada" :role "builder" :colour "blue" :state 'working :project "/x/"))
-         (ken (agent-workspace--make-agent :name "ken" :role "builder" :colour "green" :state 'nap :project "/x/"))
+usage, the issues closed, sent back; the agents' rows, rex first."
+  (let* ((ada (agent-workspace--make-agent :name "ada" :role "builder" :colour "blue" :state 'working :project "/x/"
+                                           :issue "p-1" :issue-title "Lex it"))
+         (ken (agent-workspace--make-agent :name "ken" :role "builder" :colour "green" :state 'nap :project "/x/"
+                                           :loop t))
          (rex (agent-workspace--make-agent :name "rex" :role "reviewer" :colour "magenta" :state 'hand :project "/x/"))
          (specs '(("builder" :icon "md-hammer" :glyph "▶" :colour "yellow") ("reviewer" :icon "md-eye" :glyph "◉")))
          (rows (list (list :role "builder" :spec (cdar specs) :members (list ada ken) :agents 2 :busy 1 :ready 2
@@ -433,6 +435,9 @@ usage, the issues closed, sent back."
                            :working 0 :done 1 :median 1200 :oldest 7300 :waiting t))))
     (list :today 3 :week 21 :known t :claimed (cons 900 2400) :filed (cons 3600 30000) :working 1 :nap 1 :hand 1
           :agents (list ada ken rex) :specs specs :roles rows :bottleneck (cadr rows)
+          :crew (list (list :agent rex :closed nil :seconds 300 :tokens 2000 :cost 1.25)
+                      (list :agent ada :closed '("p-1" "p-4") :seconds 900 :tokens 1000 :cost 0.5)
+                      (list :agent ken :closed nil :seconds nil :tokens nil :cost nil))
           :you (list :hands 1 :longest 300) :raised (list (cons rex 300)) :busiest (cons "Tue 15" 9)
           :days '(("Thu 17" . 0) ("Fri 18" . 3)) :cost-days '(("Thu 17" . 0) ("Fri 18" . 1.754))
           :log (list :hours (list :columns '("17" "18") :rows '("ada" "rex" "old")
@@ -468,8 +473,8 @@ UI; its log not read yet, \"…\"."
          (find (lambda (id) (seq-some (lambda (c) (agent-workspace-test-pulse--child c id)) components)))
          (cell (lambda (id row column) (substring-no-properties (nth column (nth row (plist-get (funcall find id) :rows)))))))
     (should (equal (mapcar (lambda (c) (plist-get c :id)) components)
-                   '("figures" "stalls-box" "flow-box" "you-box" "hours-box" "charts" "cost-roles-box" "cost-issues-box"
-                     "returns-box")))
+                   '("figures" "stalls-box" "flow-box" "crew-box" "you-box" "hours-box" "charts" "cost-roles-box"
+                     "cost-issues-box" "returns-box")))
     (should (equal (mapcar (lambda (figure) (list (plist-get figure :label) (plist-get figure :value) (plist-get figure :change)))
                            (plist-get (funcall find "figures") :figures))
                    '(("Closed today" 3 "21 in 7 days") ("Claimed → closed" "15m" "p90 40m") ("Filed → closed" "1h" "p90 8h 20m")
@@ -533,6 +538,99 @@ long: how long it usually takes); none, a line saying so (the set time
         (should (string-search "is 0" (plist-get (agent-workspace-test-pulse--child (funcall box figures) "stalls")
                                                  :text)))))))
 
+(ert-deftest agent-workspace-pulse/its-agents-those-that-need-you-first ()
+  "The agents' rows: those that need you first (a hand raised, stuck), then
+those working or waiting on their background work, then the rest, each in
+the stage's order; the issues each closed today (its name their
+assignee); its time in its state from the crew's log (none if the log's
+last state is another, or while it's read); its usage today."
+  (let* ((now (agent-workspace-test-pulse--time "2026-12-18 18:00"))
+         (agent (lambda (name state) (agent-workspace-test-pulse--agent name "builder" state)))
+         (stage (list (funcall agent "ada" 'working) (funcall agent "ken" 'desk) (funcall agent "rex" 'hand)
+                      (funcall agent "tim" 'nap) (funcall agent "sam" 'stuck) (funcall agent "wes" 'waiting)))
+         (closed (list (list :id "c-1" :assignee "ada" :closed (agent-workspace-test-pulse--time "2026-12-18 09:00"))
+                       (list :id "c-2" :assignee "ada" :closed (agent-workspace-test-pulse--time "2026-12-17 09:00"))
+                       (list :id "c-3" :assignee "ken" :closed (agent-workspace-test-pulse--time "2026-12-18 11:00"))
+                       (list :id "c-4" :assignee "ada" :closed (agent-workspace-test-pulse--time "2026-12-18 12:00"))))
+         (log (list :agents (list (list "ada" :state 'working :since (- now 600) :tokens 1000 :cost 0.5)
+                                  ;; Its last state in the log another: not said.
+                                  (list "ken" :state 'nap :since (- now 7200))
+                                  (list "rex" :state 'hand :since (- now 60) :tokens 300 :cost nil))))
+         (rows (agent-workspace--pulse-crew stage closed "2026-12-18" log now))
+         (row (lambda (name) (seq-find (lambda (row) (equal (agent-workspace-agent-name (plist-get row :agent)) name))
+                                       rows))))
+    (should (equal (mapcar (lambda (row) (agent-workspace-agent-name (plist-get row :agent))) rows)
+                   '("rex" "sam" "ada" "wes" "ken" "tim")))
+    (should (equal (plist-get (funcall row "ada") :closed) '("c-1" "c-4")))
+    (should (equal (plist-get (funcall row "ken") :closed) '("c-3")))
+    (should (= (plist-get (funcall row "ada") :seconds) 600))
+    (should (equal (list (plist-get (funcall row "ada") :tokens) (plist-get (funcall row "ada") :cost)) '(1000 0.5)))
+    (should-not (plist-get (funcall row "ken") :seconds))
+    (should (= (plist-get (funcall row "rex") :seconds) 60))
+    (should-not (plist-get (funcall row "tim") :seconds))
+    ;; The log not there (while it's read): nothing of it.
+    (should-not (seq-some (lambda (row) (plist-get row :seconds))
+                          (agent-workspace--pulse-crew stage closed "2026-12-18" nil now)))
+    ;; Its figures: their rows in the stage's order, the log's while it's
+    ;; read left out.
+    (with-temp-buffer
+      (let* ((project (agent-workspace-test-pulse--project "crew"))
+             (inputs (list :closed closed :known t :data nil :agents (reverse stage) :stage stage
+                           :hands (make-hash-table :test #'eq :weakness 'key)
+                           :history (make-hash-table :test #'equal) :log log :now now))
+             (names (lambda (figures) (mapcar (lambda (row) (agent-workspace-agent-name (plist-get row :agent)))
+                                              (plist-get figures :crew)))))
+        (should (equal (funcall names (agent-workspace--pulse-figures project inputs))
+                       '("rex" "sam" "ada" "wes" "ken" "tim")))
+        (should (plist-get (car (plist-get (agent-workspace--pulse-figures project inputs) :crew)) :seconds))
+        (should-not (plist-get (car (plist-get (agent-workspace--pulse-figures
+                                                project (append (list :log-reading t) inputs))
+                                               :crew))
+                               :seconds))))
+    ;; Drawn again as a time in its state changes, as it says it: at 10s,
+    ;; in 20s; at 1m 35s, in 55s.
+    (should (= (agent-workspace--pulse-crew-next (list (list :seconds 95) (list :seconds 10) (list))) 20))
+    (should (= (agent-workspace--pulse-crew-next (list (list :seconds 95))) 55))
+    (should-not (agent-workspace--pulse-crew-next (list (list :seconds nil))))))
+
+(ert-deftest agent-workspace-pulse/its-agents-table ()
+  "The agents in a box after the flow by role: an agent a row, those that
+need you first, its avatar and name, its role's icon and name, its state
+in words (its glyph, a raised hand's in the warning colour), its issue
+\(its prefix left out, its title on hover), its time in its state, the
+issues it closed today (their ids on hover), what it cost today (its
+tokens on hover), its loop.  Its log not read yet, \"…\"."
+  (let* ((figures (agent-workspace-test-pulse--figures))
+         (box (lambda (figures) (seq-find (lambda (c) (equal (plist-get c :id) "crew-box"))
+                                          (agent-workspace--pulse-components figures "p-" 100))))
+         (table (agent-workspace-test-pulse--child (funcall box figures) "crew"))
+         (rows (plist-get table :rows)))
+    (should (equal (plist-get (funcall box figures) :title) "Agents · 3 · 1 needs you"))
+    (should (equal (plist-get table :columns)
+                   '("Agent" "Role" "State" "Issue" "In state" "Closed today" "Cost today" "Loop")))
+    (should (equal (mapcar (lambda (row) (mapcar #'substring-no-properties row)) rows)
+                   '(("▌R rex" "◉ reviewer" "! asks you something" "–" "5m" "0" "$1.25" "off")
+                     ("▌A ada" "▶ builder" "▶ working on p-1" "1" "15m" "2" "$0.50" "off")
+                     ("▌K ken" "▶ builder" "☾ napping: nothing to do" "–" "–" "0" "–" "↻ on"))))
+    (should (memq 'warning (ensure-list (get-text-property 0 'face (nth 2 (car rows))))))
+    (should (equal (get-text-property 0 'help-echo (nth 3 (nth 1 rows))) "p-1: Lex it"))
+    (should (equal (get-text-property 0 'help-echo (nth 5 (nth 1 rows))) "Closed today: 1, 4"))
+    (should (equal (get-text-property 0 'help-echo (nth 6 (nth 1 rows))) "Today: 1k tokens"))
+    (should (stringp (agent-ui-render (funcall box figures) (agent-ui-context :width 100))))
+    ;; Its log not read yet, or being read: "…" for what it says.
+    (let ((unread (mapcar (lambda (row) (mapcar #'substring-no-properties row))
+                          (plist-get (agent-workspace-test-pulse--child
+                                      (funcall box (plist-put (copy-sequence figures) :log nil)) "crew")
+                                     :rows))))
+      (should (equal (mapcar (lambda (row) (list (nth 4 row) (nth 6 row))) unread)
+                     '(("…" "…") ("…" "…") ("…" "…")))))
+    (should (string-suffix-p " · reading the log…"
+                             (plist-get (funcall box (plist-put (copy-sequence figures) :log-reading t)) :title)))
+    (should (equal (plist-get (agent-workspace-test-pulse--child
+                               (funcall box (plist-put (copy-sequence figures) :crew nil)) "crew")
+                              :text)
+                   "No agents in the crew."))))
+
 (ert-deftest agent-workspace-pulse/its-tables-lined-up ()
   "Each table of its pane drawn with its columns lined up, a row's │ where
 the others' are, the bottleneck's row (its ⚠) and the avatars' too.
@@ -542,7 +640,7 @@ wider than its column in the GUI pushed its row right)."
          (text (substring-no-properties
                 (mapconcat (lambda (c) (agent-ui-render c (agent-ui-context :width 110)))
                            (agent-workspace--pulse-components figures "p-" 110) "\n"))))
-    (dolist (box '("Flow by role" "Waiting on you" "Tokens and cost by role" "Cost per issue" "Sent back"))
+    (dolist (box '("Flow by role" "Agents" "Waiting on you" "Tokens and cost by role" "Cost per issue" "Sent back"))
       (let* ((from (string-search (concat "╭─ " box) text))
              (lines (seq-take-while (lambda (line) (not (string-prefix-p "╰" line)))
                                     (cdr (split-string (substring text from) "\n"))))
@@ -659,7 +757,7 @@ M-] and M-[ skip it."
         (should (eq (agent-workspace--stage-open app) :pulse))
         ;; Its pane: Agent UI's components.
         (with-current-buffer pane
-          (dolist (part '("Closed today" "Flow by role · 1 role" "Oldest waiting" "Closed a day · 14 days"
+          (dolist (part '("Closed today" "Flow by role · 1 role" "Oldest waiting" "╭─ Agents · 2" "Closed a day · 14 days"
                           "Sent back · the last 7 days" "╭─ Waiting on you"))
             (should (string-search part (buffer-string)))))
         ;; TAB there: folded, the cursor on its bar.
@@ -721,6 +819,40 @@ the cursor on its bar; RET there opens it again, drawn anew."
       (should (eq (window-buffer) (get-buffer pane)))
       (with-current-buffer pane
         (should (string-search "Closed today" (buffer-string)))))))
+
+(ert-deftest agent-workspace-pulse/its-agents-time-in-state-survives-a-restart ()
+  "An agent's time in its state from the crew's log, read from its file:
+at the desk 3 hours ago, the crew closed, opened again, the agent woken
+and at the desk again, it has been at the desk 3 hours.  Its pane shows
+it, and draws it again as it changes (a timer)."
+  (agent-workspace-test-pulse "restart"
+    (let* ((agent-workspace--logs (make-hash-table :test #'equal))
+           (agent-workspace-log-days 14)
+           (now (float-time))
+           (file (agent-workspace--log-file project)))
+      (make-directory (file-name-directory file) t)
+      (write-region (mapconcat #'agent-workspace--log-line
+                               (list (list :time (round (- now 10800)) :kind 'open)
+                                     (list :time (round (- now 10800)) :kind 'state :agent "ada" :role "builder"
+                                           :state 'desk)
+                                     (list :time (round (- now 7200)) :kind 'close))
+                               "\n")
+                    nil file nil 'silent)
+      (pcase-let ((`(,ada) (agent-workspace-test-pulse--crew '("ada" "builder"))))
+        ;; Woken as the crew opens (the stand-in session set it at the desk
+        ;; unsaid): at the desk again.
+        (setf (agent-workspace-agent-state ada) 'waking)
+        (agent-workspace--set-state ada 'desk)
+        (should (agent-workspace-test-wait-for (lambda () (not (agent-workspace--log-reading-p project)))))
+        (let ((app (agent-workspace-open t)))
+          (agent-workspace--pulse-open app t)
+          (let ((row (car (plist-get (agent-workspace--pulse-figures-of project t) :crew))))
+            (should (eq (plist-get row :agent) ada))
+            (should (< (abs (- (plist-get row :seconds) 10800)) 60)))
+          (agent-workspace--pulse-redraw app)
+          (with-current-buffer (agent-workspace--pulse-buffer project)
+            (should (string-match-p "▌A ada .*│ ○ at the desk .*│ +3h │" (buffer-string)))
+            (should (timerp agent-workspace--pulse-timer))))))))
 
 (ert-deftest agent-workspace-pulse/the-agent-keys-say-it-isn-t-one ()
   "On its bar or in its pane, the keys that act on an agent say it isn't
