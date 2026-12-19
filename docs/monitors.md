@@ -58,7 +58,7 @@ are an agent's events: each agent it happens to is tried on its own.
 | `(:workflow NAME :issue ID)` | Starts a run of the agent workflow NAME on the issue, and doesn't wait for it. `:issue it` is the event's agent's issue. It needs [agent-workflow](https://github.com/smyrgeorge/agent-workflow) |
 | `(:workflow NAME :input (:KEY VALUE...))` | Starts a run of a workflow that takes no issue, given its inputs |
 | `(:tell-user)`, `(:tell-user TEXT)` | Tells you: what happened, or TEXT |
-| `(lambda (monitor event) ...)` | Calls your function, in the project's root |
+| `(lambda (monitor event) ...)` | Calls your function, in the project's root. What it returns can say what it did ([What your function did](#what-your-function-did)) |
 
 Your function gets the monitor's status (as [`agent-workspace-monitors`](#from-lisp-and-the-shell) gives it) and the
 event, a plist:
@@ -99,6 +99,31 @@ instead of `call-process` or `shell-command-to-string`:
 shell) in the project's root without waiting. Once it ends well, CALLBACK gets its output, parsed when it reads as JSON
 (objects as alists, arrays as lists), else as text. A failure is said in `*Messages*`. It's killed when the crew
 closes, or after `:timeout` seconds (60).
+
+#### What your function did
+
+Your function's firing is said in the room as `ran its function`. It can say more, or nothing, by returning a plist, as
+the other actions do:
+
+| It returns | The firing |
+|---|---|
+| `(:did "deleted 3 branches")` | Its line in the room says that: `every 2h: deleted 3 branches`. So does the crew's log |
+| `(:quiet t)` | Says nothing in the room, nor its outcome. The crew's log and the monitor's status keep it, with its `:did` if it has one |
+| Anything else | `ran its function` |
+
+A function that runs a command with `agent-workspace-monitor-run` returns before the command ends, so before it knows
+what it did. It can return `(:quiet t)`, then say what the command did itself, in its callback, with
+`agent-workspace-room-post`:
+
+```elisp
+(lambda (monitor _event)
+  (agent-workspace-monitor-run monitor '("gh" "run" "list" "-L" "1" "--json" "conclusion")
+    (lambda (runs)
+      (when (equal (alist-get 'conclusion (car runs)) "failure")
+        (agent-workspace-room-post (plist-get monitor :project) :kind 'monitor :monitor (plist-get monitor :name)
+                                   :text "CI failed on main"))))
+  '(:quiet t))
+```
 
 ### A message to another agent
 
@@ -150,7 +175,8 @@ a chat, and otherwise in the echo area.
 ## What it did
 
 Each firing is said in the room, under the monitor's name, and written in the crew's log
-(`.agent-shell/agent-workspace/log.jsonl`) with its outcome:
+(`.agent-shell/agent-workspace/log.jsonl`) with its outcome. A function's firing that returned `(:quiet t)` is only
+written in the log ([What your function did](#what-your-function-did)):
 
 ```text
  10:04 ◎  unstick  linus stalled 25m: sent linus: You've shown no progress for 20 minutes. (try 1 of 3)

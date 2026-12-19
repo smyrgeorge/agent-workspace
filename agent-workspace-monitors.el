@@ -46,7 +46,8 @@
 ;; :issue ID|it :input (:NAME VALUE...)), an agent workflow's run started,
 ;; not waited for (agent-workflow, when it's there; `it', the event's
 ;; agent's issue); (:tell-user TEXT); or a function of the monitor and the
-;; event, (lambda (monitor event) ...).
+;; event, (lambda (monitor event) ...), whose plist says what it did: :did
+;; its words, :quiet nothing said in the room.
 ;;
 ;; An event is tried at most :tries times (1), :cooldown minutes (15)
 ;; apart, for as long as it lasts; after the last, :then (:tell-user) tells
@@ -63,8 +64,9 @@
 ;; meanwhile (`agent-ui-dashboard-blocking'), is refused, as is one that's
 ;; wrong; `agent-workspace-monitor-run' runs a command without waiting.
 ;;
-;; Each firing is said in the room and written in the crew's log (log.el)
-;; with its outcome: for an agent, whether it moved within the cooldown (a
+;; Each firing is said in the room (a function's that returned :quiet
+;; isn't, nor its outcome) and written in the crew's log (log.el) with its
+;; outcome: for an agent, whether it moved within the cooldown (a
 ;; tool call, its state changed, a commit: stalls.el's progress); else
 ;; what its action did.  Paused (M-x agent-workspace-monitor-pause), it
 ;; fires nothing, and crew.json keeps it paused (saved.el) after a
@@ -711,14 +713,19 @@ plist; a user error if it didn't start."
 (defun agent-workspace--monitor-call (project monitor event)
   "MONITOR's function called with its status and EVENT, in PROJECT's root.
 Evaluated the first time it's called (once it may run).  What it did, a
-plist."
-  (let ((function (or (plist-get monitor :function)
-                      (let ((function (eval (plist-get monitor :do) t)))
-                        (plist-put monitor :function function)
-                        function)))
-        (default-directory (file-name-as-directory (agent-workspace--root project))))
-    (funcall function (agent-workspace--monitor-public project monitor) event)
-    (list :did "ran its function")))
+plist, as it returned it: :did, in words (\"deleted 3 branches\"); :quiet
+non-nil, nothing said in the room.  It returning anything else, or no
+:did: (:did \"ran its function\")."
+  (let* ((function (or (plist-get monitor :function)
+                       (let ((function (eval (plist-get monitor :do) t)))
+                         (plist-put monitor :function function)
+                         function)))
+         (default-directory (file-name-as-directory (agent-workspace--root project)))
+         (result (funcall function (agent-workspace--monitor-public project monitor) event))
+         (said (and (proper-list-p result) (keywordp (car result)) result))
+         (did (plist-get said :did)))
+    (list :did (if (and (stringp did) (not (string-blank-p did))) did "ran its function")
+          :quiet (and (plist-get said :quiet) t))))
 
 (defun agent-workspace--monitor-tell (project monitor text)
   "TEXT told you, of PROJECT's MONITOR.
@@ -747,25 +754,28 @@ failed.  Its error caught, said: its code's too."
 
 (defun agent-workspace--monitor-fire (project monitor event now)
   "MONITOR fired on EVENT in PROJECT at NOW: its :do done, said in the room.
-Its outcome written in the crew's log: once the agents its message
-reached (else EVENT's agent) moved, or its cooldown ended without; at
-once with none to watch."
+Not said when it was quiet (its function returned :quiet).  Its outcome
+written in the crew's log: once the agents its message reached (else
+EVENT's agent) moved, or its cooldown ended without; at once with none
+to watch."
   (let* ((result (agent-workspace--monitor-act project monitor event))
          (failure (plist-get result :error))
          (agent (plist-get event :agent))
          (watched (and (not failure) (or (plist-get result :agents) (and agent (list agent)))))
          (try (plist-get event :try))
-         (firing (list :fired now :event event :try try :did (or (plist-get result :did) failure)))
+         (firing (list :fired now :event event :try try :did (or (plist-get result :did) failure)
+                       :quiet (plist-get result :quiet)))
          (to (or agent (car (plist-get result :agents)))))
-    (agent-workspace--monitor-say
-     project monitor
-     (concat (agent-workspace--monitor-event-text event) ": "
-             (if failure (concat "failed: " failure) (plist-get result :did))
-             (if (and try (> (plist-get monitor :tries) 1))
-                 (format " (try %d of %d)" try (plist-get monitor :tries))
-               ""))
-     :to (and to (agent-workspace-agent-name to))
-     :level (and failure 'error))
+    (unless (plist-get result :quiet)
+      (agent-workspace--monitor-say
+       project monitor
+       (concat (agent-workspace--monitor-event-text event) ": "
+               (if failure (concat "failed: " failure) (plist-get result :did))
+               (if (and try (> (plist-get monitor :tries) 1))
+                   (format " (try %d of %d)" try (plist-get monitor :tries))
+                 ""))
+       :to (and to (agent-workspace-agent-name to))
+       :level (and failure 'error)))
     (if watched
         (plist-put monitor :pending (append (plist-get monitor :pending)
                                             (mapcar (lambda (watch) (append (list :watch watch) firing)) watched)))
@@ -786,7 +796,7 @@ progress."
 It's MONITOR's last firing.  OUTCOME: `moved'; `still', no move within
 its cooldown; `gone', its agent left the crew; `done', no agent to watch;
 `failed' (ERROR, why); `told', you were; `unknown', its crew closed
-first.  An agent's said in the room."
+first.  An agent's said in the room, unless FIRING was quiet."
   (let* ((agent (plist-get firing :watch))
          (event (plist-get firing :event))
          (name (cond (agent (agent-workspace-agent-name agent))
@@ -801,7 +811,7 @@ first.  An agent's said in the room."
      project (append (list :kind 'monitor :monitor (plist-get monitor :name) :fired (plist-get last :time))
                      (cl-loop for key in '(:agent :issue :event :try :did :outcome :error :by-you)
                               append (list key (plist-get last key)))))
-    (when (and agent (memq outcome '(moved still gone)))
+    (when (and agent (memq outcome '(moved still gone)) (not (plist-get firing :quiet)))
       (agent-workspace--monitor-say
        project monitor
        (pcase outcome

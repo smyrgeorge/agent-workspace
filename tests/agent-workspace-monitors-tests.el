@@ -134,6 +134,9 @@ statuses).  `t0': now, a `float-time'."
 (defvar agent-workspace-test-monitors--called nil
   "What a test's monitor's function was called with, the latest first.")
 
+(defvar agent-workspace-test-monitors--returns nil
+  "What a test's monitor's function returns.")
+
 (defun agent-workspace-test-monitors--texts (said)
   "The texts of SAID, the room's monitors' lines, oldest first."
   (mapcar (lambda (entry) (plist-get entry :text))
@@ -430,6 +433,57 @@ raised; (:tell-user) tells you.  Lowered, forgotten."
       (should (equal (agent-workspace-test-monitors--texts said) '("linus stuck: failed: Broken")))
       (should (eq (plist-get (car said) :level) 'error))
       (should (equal (agent-workspace-test-monitors--logged project) '(("broken" "linus" 1 failed)))))))
+
+(ert-deftest agent-workspace-monitors/a-function-says-what-it-did ()
+  "A function's plist says what it did: its :did, the firing's line in the
+room and its :did in the log; :quiet, no line in the room, the firing in
+the log and the monitor's status all the same.  Anything else returned, or
+a :did that's no words: \"ran its function\", as before."
+  (agent-workspace-test-monitors "a-function-says"
+    (let ((file (agent-workspace-test-monitors--write
+                 project "prune"
+                 "(agent-workspace-monitor :when (:every 1) :do (lambda (_m _e) agent-workspace-test-monitors--returns))"))
+          (returns '((:did "deleted 3 branches") (:quiet t) (:quiet t :did "deleted nothing") "deleted 2"
+                     (1 :did "no") (:did 3) (:did " ") (:did "x" . y) nil)))
+      (agent-ui-dashboard-trust file)
+      (agent-workspace-test-monitors--start project)
+      (let ((due (plist-get (agent-workspace-test-monitors--status project "prune") :next)))
+        (dolist (value returns)
+          (setq agent-workspace-test-monitors--returns value)
+          (agent-workspace-test-monitors--run project due)
+          (setq due (+ due 60))))
+      (should (equal (agent-workspace-test-monitors--texts said)
+                     (cons "every 1m: deleted 3 branches" (make-list 6 "every 1m: ran its function"))))
+      (should (equal (mapcar (lambda (entry) (list (plist-get entry :did) (plist-get entry :outcome)))
+                             (reverse (seq-filter (lambda (entry) (eq (plist-get entry :kind) 'monitor))
+                                                  (agent-workspace-log-entries project))))
+                     (cons '("deleted 3 branches" done)
+                           (cons '("ran its function" done)
+                                 (cons '("deleted nothing" done)
+                                       (make-list 6 '("ran its function" done)))))))
+      (setq agent-workspace-test-monitors--returns '(:quiet t :did "deleted nothing"))
+      (agent-workspace-monitor-fire project "prune")
+      (agent-workspace-test-monitors--quiet project)
+      (should (= (length (agent-workspace-test-monitors--texts said)) 7))
+      (let ((last (plist-get (agent-workspace-test-monitors--status project "prune") :last)))
+        (should (equal (list (plist-get last :did) (plist-get last :outcome) (plist-get last :by-you))
+                       '("deleted nothing" done t)))))))
+
+(ert-deftest agent-workspace-monitors/a-quiet-function-on-an-agent ()
+  "A function on an agent's event returning (:quiet t): neither its firing
+nor its outcome said in the room, both in the log."
+  (agent-workspace-test-monitors "a-quiet-function"
+    (let ((file (agent-workspace-test-monitors--write
+                 project "restart" "(agent-workspace-monitor :when (:stuck) :do (lambda (_m _e) (list :quiet t)))"))
+          (linus (agent-workspace-test-monitors--agent project "linus" 'stuck "p-1")))
+      (agent-ui-dashboard-trust file)
+      (agent-workspace-test-monitors--start project)
+      (agent-workspace-test-monitors--run project t0)
+      (should-not (agent-workspace-test-monitors--texts said))
+      (agent-workspace-test-monitors--heard linus (+ t0 120))
+      (agent-workspace-test-monitors--run project (+ t0 180))
+      (should-not (agent-workspace-test-monitors--texts said))
+      (should (equal (agent-workspace-test-monitors--logged project) '(("restart" "linus" 1 moved)))))))
 
 ;; ====== SENT TO ANOTHER AGENT ======
 
