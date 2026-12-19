@@ -135,9 +135,16 @@ Each firing is said in the room, under the monitor's name, and written in the cr
 
 The room filters a firing with its agent (`F`), and its line stands out when it failed or told you.
 
+## In the app
+
+The crew's app has a bar for its monitors on the stage, after the pulse's: how many are on and paused, the last firing
+and its outcome, and what fires next. It opens into a pane with each monitor's status and its last firing, and the
+recent firings, where `RET` opens a monitor's file, `x` fires it, `p` pauses or resumes it. See
+[The monitors](the-app.md#the-monitors).
+
 ## Firing one by hand
 
-`M-x agent-workspace-monitor-fire` fires a monitor now, as its `:when` would:
+`x` on a monitor in the app's monitors pane, or `M-x agent-workspace-monitor-fire`, fires it now, as its `:when` would:
 
 - A schedule's `:do` is done once, and its next firing stays when it was.
 - An agent's event's is done for each agent it's on now (each agent stalled 20 minutes, say), and none if no agent is.

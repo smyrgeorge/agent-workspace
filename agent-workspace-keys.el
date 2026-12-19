@@ -53,6 +53,7 @@
 (require 'agent-workspace-reader)
 (require 'agent-workspace-minimap)
 (require 'agent-workspace-pulse)
+(require 'agent-workspace-monitors-pane)
 (require 'agent-workspace-sidebar)
 
 (defconst agent-workspace-app-keys
@@ -130,6 +131,14 @@ an agent's session too (M-], M-[, M-\\=`, M-*)."
     (agent-workspace-pulse-mode-map
      app ("TAB" . agent-workspace-toggle) ("<tab>" . agent-workspace-toggle)
      ("gr" . agent-workspace-pulse-refresh))
+    ;; The crew's monitors, their pane open on the stage: TAB folds it; on
+    ;; a monitor's row (else one picked), RET its file, x fires it, p
+    ;; pauses or resumes it.
+    (agent-workspace-monitors-mode-map
+     app ("TAB" . agent-workspace-toggle) ("<tab>" . agent-workspace-toggle)
+     ("RET" . agent-workspace-monitors-visit) ("<return>" . agent-workspace-monitors-visit)
+     ("x" . agent-workspace-monitors-fire) ("p" . agent-workspace-monitors-pause)
+     ("gr" . agent-workspace-monitors-refresh))
     ;; The stage's hint (no agents yet; every pane folded): j/k, nowhere to
     ;; go, nothing said.
     (agent-workspace-hint-mode-map

@@ -44,6 +44,9 @@ ready issues by themselves, hand work on to each other through the issues, and w
   role's issues clear, and with one more agent), each agent (its state, for how long, what it closed and cost today),
   the hands waiting on you, who did what hour by hour, closed a day, the tokens and cost by role, issue and day, and the
   work sent back.
+- **Monitors**: what you'd do to the crew by hand, again and again, written once in a file: nudge a stalled agent,
+  start a workflow every morning. Each firing in the room with whether it helped; a bar after the pulse's with the last
+  firing and the next, its pane each monitor and its recent firings.
 - **Branches to merge**: each with its commits ahead and behind, and whether it merges cleanly, merged with one key.
 - **Agents asking each other**, through an inbox, as data: on, ask you first, or off.
 - **An inbox for events from outside**: a script, CI or a timer sends one, delivered when its agent is free.
@@ -201,8 +204,8 @@ ran a command by its processes, not by what its shell says. The crew is saved pe
 ## Documentation
 
 - [Getting started](docs/getting-started.md)
-- [The app](docs/the-app.md): opening it, the issues, the stage, the pulse, the keys, the minimap, the crew under
-  treemacs, the room, raised hands, the branches to merge
+- [The app](docs/the-app.md): opening it, the issues, the stage, the pulse, the monitors, the keys, the minimap, the
+  crew under treemacs, the room, raised hands, the branches to merge
 - [Agents](docs/agents.md): making one, its worktree, its states, its branches, what you do to one, its panels, the
   saved crew
 - [Roles and crews](docs/roles.md): role files, the starters, crew files, agents other than Claude Code

@@ -1561,7 +1561,7 @@ lacks read (`agent-workspace--pulse-read': folded, the ready issues')."
     (agent-workspace--pulse-read buffer)))
 
 (defun agent-workspace--pulse-open (app &optional go)
-  "APP's pulse's pane opened on its stage, its agents' panes folded.
+  "APP's pulse's pane opened on its stage, every other pane folded.
 The stage shown if something was in its place (the room alone, the
 branches, an issue); the issues closed over its days fetched if it has
 none yet.  GO: the cursor in its pane."
@@ -1571,6 +1571,7 @@ none yet.  GO: the cursor in its pane."
     (unless (agent-workspace-agents project)
       (user-error "No agents yet: c makes one"))
     (puthash app t agent-workspace--pulse-opened)
+    (remhash app agent-workspace--monitors-opened)
     (setf (agent-workspace--app-open app) nil)
     (agent-workspace--run-hook agent-workspace--layout-handlers 'agent-workspace-layout-functions project)
     (let ((buffer (agent-workspace--pulse-buffer project)))

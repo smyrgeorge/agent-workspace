@@ -1,0 +1,712 @@
+;;; agent-workspace-monitors-pane.el --- The monitors' bar and pane on the stage  -*- lexical-binding: t; -*-
+
+;; Copyright (C) 2026 Yorgos S.
+
+;; Author: Yorgos S.  <https://github.com/smyrgeorge>
+;; Assisted-by: Claude:claude-opus-5-5
+;; URL: https://github.com/smyrgeorge/agent-workspace
+
+;; This file is not part of GNU Emacs.
+
+;; This program is free software; you can redistribute it and/or modify
+;; it under the terms of the GNU General Public License as published by
+;; the Free Software Foundation, either version 3 of the License, or
+;; (at your option) any later version.
+
+;; This program is distributed in the hope that it will be useful,
+;; but WITHOUT ANY WARRANTY; without even the implied warranty of
+;; MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+;; GNU General Public License for more details.
+
+;; You should have received a copy of the GNU General Public License
+;; along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+;;; Commentary:
+
+;; The crew's monitors (monitors.el) on its stage, as its pulse is
+;; (pulse.el): a bar that opens into its pane.
+;;
+;; A bar on the stage after the pulse's, last, always in view: the stage's
+;; last row when the bars are more than fit (stage.el).  Only while the
+;; project has monitors.  "◎ monitors", an icon where an agent's avatar
+;; is, so it isn't read as one: folded, how many monitors are on and
+;; paused (and not trusted or refused, standing out); on its right the
+;; last firing and its outcome ("unstick fired 10m ago: linus moved"),
+;; then what fires next ("next: standup 09:00"), both if they fit, else
+;; the last firing alone.  RET, TAB or a click opens its pane in place, as
+;; the pulse's.  It isn't an agent: the keys that act on one say so on it
+;; (app.el's `agent-workspace--current'); j and k on the bars reach it,
+;; M-] and M-[ skip it.
+;;
+;; Its pane, drawn with Agent UI's components: the monitors (each its
+;; status, when, what it does, when it last fired and its outcome, when
+;; it fires next), those that don't run and why, then the recent firings
+;; (when, the monitor, its agent, what it did, the outcome: those waiting
+;; for theirs, then the crew's log's).  Its keys: RET opens the monitor's
+;; file, x fires it now, p pauses or resumes it, gr reads them again, ?
+;; lists the keys; on a monitor's row, or one picked.
+;;
+;; Drawn again as a monitor's status changes (its handler of
+;; `agent-workspace-monitor-functions'), the stage laid out again if its
+;; bar came or went; and as its times change (a timer, while its app is
+;; shown).  `agent-workspace-monitors-bar' nil: no bar.
+
+;;; Code:
+
+(require 'cl-lib)
+(require 'seq)
+(require 'subr-x)
+(require 'agent-workspace)
+(require 'agent-workspace-core)
+(require 'agent-workspace-app)
+(require 'agent-workspace-look)
+(require 'agent-workspace-stage)
+(require 'agent-workspace-log)
+(require 'agent-workspace-monitors)
+(require 'agent-workspace-pulse)
+
+;; Defined in its other parts, loaded with it (agent-workspace-parts.el).
+(declare-function agent-workspace--favourites "agent-workspace-favourites")
+
+(declare-function agent-ui-render "agent-ui-core")
+(declare-function agent-ui-even-glyphs "agent-ui-core")
+
+;; ====== VARIABLES ======
+
+(defcustom agent-workspace-monitors-bar t
+  "Non-nil: a crew's app shows its monitors' bar on the stage, last.
+
+Non-nil: a crew's app shows its monitors' bar on the stage after every
+agent's and the pulse's (its last row when they're more than fit), when
+the project has monitors: how many are on and paused, the last firing
+and its outcome, what fires next.  RET or TAB opens its pane: the
+monitors and their recent firings.  nil: no bar.  Set with `setopt' or
+Customize while an app runs, it's laid out again at once."
+  :type 'boolean
+  :initialize #'custom-initialize-default
+  :set (lambda (symbol value)
+         (set-default symbol value)
+         (when (fboundp 'agent-workspace--pulse-relayout-all)
+           (agent-workspace--pulse-relayout-all)))
+  :group 'agent-workspace)
+
+(defconst agent-workspace--monitors-help
+  "The crew's monitors: RET, TAB or a click opens their pane"
+  "What the monitors' line says on hover, where its parts say nothing else.")
+
+(defconst agent-workspace--monitors-firings 15
+  "The recent firings the monitors' pane shows, at most.")
+
+(defvar agent-workspace-monitors-mode-map (make-sparse-keymap)
+  "Keys in the monitors' pane (set in agent-workspace-keys.el).")
+
+;; In the monitors' pane's buffer: what it shows, its bar's too.
+(defvar-local agent-workspace--monitors-kept nil
+  "In the monitors' pane: their figures as last worked out, its bar's too.
+See the function `agent-workspace--monitors-figures'.")
+(defvar-local agent-workspace--monitors-drawn nil
+  "In the monitors' pane: what it shows, (WIDTH GRAPHIC COMPONENTS):
+drawn again only when that changes.")
+(defvar-local agent-workspace--monitors-header nil
+  "In the monitors' pane: its header line as made, (WIDTH . TEXT).")
+(defvar-local agent-workspace--monitors-timer nil
+  "In the monitors' pane: its drawing to come as a time it shows changes.")
+(defvar-local agent-workspace--monitors-drawing-soon nil
+  "In the monitors' pane: its drawing to come (a timer), a monitor changed.")
+
+;; ====== ITS BUFFERS ======
+
+(define-derived-mode agent-workspace-monitors-mode special-mode "Monitors"
+  "The crew's monitors and their firings, in their pane on the stage."
+  ;; Drawn again and again: no undo kept of it.
+  (buffer-disable-undo)
+  (setq-local truncate-lines t
+              mode-line-format nil
+              tab-line-exclude t
+              cursor-in-non-selected-windows nil)
+  (add-hook 'kill-buffer-hook #'agent-workspace--monitors-killed-h nil t))
+
+(defun agent-workspace--monitors-killed-h ()
+  "The monitors' pane killed (C-x k, any `kill-buffer'): folded as TAB folds it.
+The cursor, if it was in it, on its bar.  Nothing while its app closes,
+or it's folded.  Its timers dropped.  In its `kill-buffer-hook'."
+  (dolist (timer (list agent-workspace--monitors-timer agent-workspace--monitors-drawing-soon))
+    (when (timerp timer)
+      (cancel-timer timer)))
+  (when-let* ((app (agent-workspace--app agent-workspace--monitors-of))
+              ((agent-workspace--monitors-open-p app))
+              (project (agent-workspace--app-project app)))
+    (remhash app agent-workspace--monitors-opened)
+    (agent-workspace--run-hook agent-workspace--layout-handlers 'agent-workspace-layout-functions project)
+    (agent-workspace--view-killed app (agent-workspace--monitors-bar-buffer project))))
+
+(defun agent-workspace--monitors-find (project mode)
+  "PROJECT's monitors' buffer in MODE (their pane's or their bar's), if made."
+  (let ((root (agent-workspace--root project)))
+    (seq-find (lambda (buffer)
+                (and (equal (buffer-local-value 'agent-workspace--monitors-of buffer) root)
+                     (eq (buffer-local-value 'major-mode buffer) mode)))
+              (agent-workspace--app-buffers project))))
+
+(defun agent-workspace--monitors-buffer (project)
+  "PROJECT's monitors' pane (made the first time): what it shows too."
+  (or (agent-workspace--monitors-find project 'agent-workspace-monitors-mode)
+      (let ((root (agent-workspace--root project)))
+        (with-current-buffer (generate-new-buffer
+                              (format "*monitors · %s*" (file-name-nondirectory (directory-file-name root))))
+          (agent-workspace-monitors-mode)
+          (setq agent-workspace--monitors-of root
+                default-directory root)
+          (agent-workspace--app-buffer-add project (current-buffer))
+          (current-buffer)))))
+
+(defun agent-workspace--monitors-bar-buffer (project)
+  "PROJECT's monitors' bar (made the first time): a bar, its keys a bar's."
+  (or (agent-workspace--monitors-find project 'agent-workspace-bar-mode)
+      (let ((root (agent-workspace--root project)))
+        (with-current-buffer (generate-new-buffer
+                              (format " *bar · monitors · %s*" (file-name-nondirectory (directory-file-name root))))
+          (agent-workspace-bar-mode)
+          (setq agent-workspace--monitors-of root)
+          (agent-workspace--app-buffer-add project (current-buffer))
+          (current-buffer)))))
+
+;; ====== WHAT IT SHOWS ======
+
+(defun agent-workspace--monitors-any-p (project)
+  "Non-nil if PROJECT's crew has monitors: their files, read as it opened."
+  (and (plist-get (agent-workspace--monitors-state project) :monitors) t))
+
+(defun agent-workspace--monitors-pending (monitor)
+  "MONITOR's firings waiting for their outcome, as its log will have them.
+Plists, as `agent-workspace--monitor-entry-firing' gives them: :outcome
+nil, its agent's name the one watched."
+  (mapcar (lambda (firing)
+            (let ((event (plist-get firing :event)))
+              (list :time (plist-get firing :fired)
+                    :agent (agent-workspace-agent-name (plist-get firing :watch))
+                    :issue (plist-get event :issue) :event (plist-get event :kind) :try (plist-get firing :try)
+                    :did (plist-get firing :did) :outcome nil :error nil :by-you (plist-get event :by-you))))
+          (plist-get monitor :pending)))
+
+(defun agent-workspace--monitors-row (monitor)
+  "MONITOR (its crew's, as it keeps it) as its pane shows it, a plist.
+:name, :status and :why, :when-text, :do-text, :last and :next as
+`agent-workspace-monitors' gives them (not whether it's trusted: its
+status says, and asking costs); :pending, its firings waiting for their
+outcome (`agent-workspace--monitors-pending')."
+  (list :name (plist-get monitor :name)
+        :status (plist-get monitor :status)
+        :why (plist-get monitor :why)
+        :when-text (agent-workspace--monitor-when-text (plist-get monitor :when))
+        :do-text (agent-workspace--monitor-do-text (plist-get monitor :do))
+        :last (plist-get monitor :last)
+        :next (and (eq (plist-get monitor :status) 'on)
+                   (or (plist-get monitor :due) (agent-workspace--monitor-next-try monitor)))
+        :pending (agent-workspace--monitors-pending monitor)))
+
+(defun agent-workspace--monitors-figures (project now)
+  "PROJECT's monitors as their bar and pane show them, at NOW: a plist.
+
+:monitors, each as its pane shows it (`agent-workspace--monitors-row');
+:on, :paused, :untrusted and
+:refused, how many; :firings, the recent firings, the newest first,
+\(NAME . FIRING) each, those waiting for their outcome and the crew's
+log's, `agent-workspace--monitors-firings' at most; :last, the newest of
+them; :next, the first to fire, (NAME . TIME); :log-reading, non-nil
+while the crew's log is read; :now."
+  (let* ((root (agent-workspace--root project))
+         (monitors (mapcar #'agent-workspace--monitors-row
+                           (plist-get (agent-workspace--monitors-state root) :monitors)))
+         (logged (cl-loop for entry in (agent-workspace-log-entries root)
+                          when (eq (plist-get entry :kind) 'monitor)
+                          collect (cons (plist-get entry :monitor) (agent-workspace--monitor-entry-firing entry))))
+         (firings (seq-take (seq-sort-by (lambda (pair) (or (plist-get (cdr pair) :time) 0)) #'>
+                                         (append (cl-loop for monitor in monitors
+                                                          append (mapcar (lambda (firing)
+                                                                           (cons (plist-get monitor :name) firing))
+                                                                         (plist-get monitor :pending)))
+                                                 logged))
+                            agent-workspace--monitors-firings))
+         (next (car (seq-sort-by #'cdr #'<
+                                 (cl-loop for monitor in monitors
+                                          when (plist-get monitor :next)
+                                          collect (cons (plist-get monitor :name) (plist-get monitor :next))))))
+         (count (lambda (status) (seq-count (lambda (monitor) (eq (plist-get monitor :status) status)) monitors))))
+    (list :monitors monitors
+          :on (funcall count 'on) :paused (funcall count 'paused)
+          :untrusted (funcall count 'untrusted) :refused (funcall count 'refused)
+          :firings firings :last (car firings) :next next
+          :log-reading (agent-workspace--log-reading-p root)
+          :now now)))
+
+(defun agent-workspace--monitors-figures-of (project &optional again)
+  "PROJECT's monitors' figures, as last worked out; AGAIN (or none yet), now."
+  (with-current-buffer (agent-workspace--monitors-buffer project)
+    (or (and (not again) agent-workspace--monitors-kept)
+        (setq agent-workspace--monitors-kept (agent-workspace--monitors-figures project (float-time))))))
+
+;; ====== IN WORDS ======
+
+(defun agent-workspace--monitors-ago (time now)
+  "TIME (a `float-time') as long before NOW: \"10m ago\", \"2h ago\"."
+  (concat (agent-workspace--pulse-duration (max 0 (- now time)) t) " ago"))
+
+(defun agent-workspace--monitors-at-time (time now)
+  "TIME (a `float-time') as a clock says it, on NOW's day or another.
+\"09:00\" on NOW's day, \"Mon 09:00\" on another."
+  (format-time-string (if (equal (agent-workspace--pulse-day time) (agent-workspace--pulse-day now))
+                          "%H:%M"
+                        "%a %H:%M")
+                      time))
+
+(defun agent-workspace--monitors-outcome (firing)
+  "FIRING's outcome in words, in its face: \"linus moved\", \"failed: ...\".
+Waiting for it (:outcome nil): \"watching linus\"."
+  (let ((agent (plist-get firing :agent)))
+    (pcase (plist-get firing :outcome)
+      ('nil (propertize (if agent (format "watching %s" agent) "…") 'face 'shadow))
+      ('moved (propertize (format "%s moved" agent) 'face 'success))
+      ('still (propertize (format "%s didn't move" agent) 'face 'warning))
+      ('gone (propertize (format "%s left the crew" agent) 'face 'shadow))
+      ('done "done")
+      ('failed (propertize (if (plist-get firing :error) (concat "failed: " (plist-get firing :error)) "failed")
+                           'face 'error))
+      ('told (propertize "told you" 'face 'warning))
+      ('unknown (propertize "not known: the crew closed" 'face 'shadow))
+      (outcome (format "%s" outcome)))))
+
+(defun agent-workspace--monitors-counts (figures)
+  "FIGURES' monitors on, paused, not trusted and refused, in words.
+\"3 on · 1 paused\"; those not trusted or refused only if any, standing
+out: \"2 on · 1 not trusted · 1 refused\"."
+  (let ((sep (propertize " · " 'face 'agent-workspace-label)))
+    (string-join
+     (cl-loop for (key words face help) in '((:on "on" nil "on: they fire")
+                                             (:paused "paused" shadow "paused: p in their pane resumes one")
+                                             (:untrusted "not trusted" warning
+                                                         "not trusted yet: M-x agent-workspace-trust-monitor")
+                                             (:refused "refused" error "refused: their files are wrong"))
+              for n = (plist-get figures key)
+              when (or (eq key :on) (> n 0))
+              collect (propertize (format "%d %s" n words) 'face face
+                                  'help-echo (format "%d %s %s" n (if (= n 1) "monitor" "monitors") help)))
+     sep)))
+
+(defun agent-workspace--monitors-last-text (figures)
+  "FIGURES' last firing in words, or nil if none.
+\"unstick fired 10m ago: linus moved\"; one with no agent to watch, what
+it did: \"nightly fired 2h ago: started review-12\"."
+  (when-let* ((last (plist-get figures :last)))
+    (let ((firing (cdr last)))
+      (propertize (concat (car last) " fired "
+                          (agent-workspace--monitors-ago (plist-get firing :time) (plist-get figures :now))
+                          ": "
+                          (if (eq (plist-get firing :outcome) 'done)
+                              (or (plist-get firing :did) "done")
+                            (agent-workspace--monitors-outcome firing)))
+                  'help-echo (format "The last firing: %s%s" (car last)
+                                     (if (plist-get firing :did) (concat ", " (plist-get firing :did)) ""))))))
+
+(defun agent-workspace--monitors-next-text (figures)
+  "FIGURES' next firing in words, nil if none: \"next: standup 09:00\"."
+  (when-let* ((next (plist-get figures :next)))
+    (propertize (format "next: %s %s" (car next) (agent-workspace--monitors-at-time (cdr next) (plist-get figures :now)))
+                'face 'shadow
+                'help-echo "The next firing: a schedule's, or an event's next try")))
+
+;; ====== ITS LINE ======
+
+(defun agent-workspace--monitors-line (figures width &optional open folded gutter)
+  "The monitors' line from FIGURES, WIDTH columns.
+
+The monitors' line from FIGURES, WIDTH columns: their pane's header line
+\(OPEN: their pane the open one, tinted brighter) or their bar (FOLDED:
+▸): \"▸ ◎  monitors · 3 on · 1 paused\", its icon (the monitor glyph,
+two columns) and name where an agent's bar has its avatar and name
+\(GUTTER: two blanks before its name, as the agents' names have with a
+favourite's star among them); on its right the last firing and its
+outcome, then the next firing (`agent-workspace--monitors-last-text',
+`agent-workspace--monitors-next-text'): both if they fit, else the last
+firing, cut to fit."
+  (let* ((sep (propertize " · " 'face 'agent-workspace-label))
+         (left (concat (if folded "▸" "▾") " "
+                       (agent-workspace-glyph 'monitor) " "
+                       (if gutter "  " "")
+                       (propertize "monitors" 'face 'bold)
+                       sep
+                       (agent-workspace--monitors-counts figures)))
+         (last (agent-workspace--monitors-last-text figures))
+         (next (agent-workspace--monitors-next-text figures))
+         (room (- width (string-width left) 4))
+         (right (cond ((and last next (<= (+ (string-width last) 3 (string-width next)) room))
+                       (concat last sep next))
+                      (last (agent-workspace--fit last (max 10 room)))
+                      ((and next (<= (string-width next) room)) next)
+                      (t "")))
+         (line (agent-workspace--at-right left (concat right " ") width t)))
+    (agent-ui-even-glyphs (agent-workspace--tint line 'shadow (if open 0.3 0.14)))))
+
+(defun agent-workspace--monitors-line-of (project width &optional open folded)
+  "PROJECT's monitors' line, WIDTH columns, their figures as last worked out.
+See `agent-workspace--monitors-line' (OPEN, FOLDED)."
+  (agent-workspace--monitors-line (agent-workspace--monitors-figures-of project) width open folded
+                                  (and (fboundp 'agent-workspace--favourites)
+                                       (agent-workspace--favourites project) t)))
+
+(defun agent-workspace--monitors-header-line ()
+  "The monitors' pane's header line: their line (in its window's width).
+Made again once their figures change (`agent-workspace--monitors-redraw')."
+  (when-let* ((project agent-workspace--monitors-of))
+    (let ((width (window-total-width)))
+      (if (eql (car agent-workspace--monitors-header) width)
+          (cdr agent-workspace--monitors-header)
+        (cdr (setq agent-workspace--monitors-header
+                   (cons width (agent-workspace--percent-escaped
+                                (agent-workspace--clickable
+                                 (agent-workspace--monitors-line-of project width t nil)
+                                 agent-workspace-line-map t agent-workspace--monitors-help)))))))))
+
+;; ====== ITS PANE ======
+
+(defun agent-workspace--monitors-name (name)
+  "NAME, a monitor's, in its pane: bold, its row's monitor for its keys."
+  (propertize name 'face 'bold 'agent-workspace-monitor name))
+
+(defun agent-workspace--monitors-status (monitor)
+  "MONITOR's status in words, in its face: on, paused, not trusted, refused."
+  (pcase (plist-get monitor :status)
+    ('on (propertize "on" 'face 'success))
+    ('paused (propertize "paused" 'face 'shadow 'help-echo "p resumes it"))
+    ('untrusted (propertize "not trusted" 'face 'warning 'help-echo (plist-get monitor :why)))
+    ('refused (propertize "refused" 'face 'error 'help-echo (plist-get monitor :why)))
+    (status (format "%s" status))))
+
+(defun agent-workspace--monitors-table-box (figures)
+  "The monitors, from FIGURES: a box, its table.
+A monitor a row: its name, its status (a paused one marked so), when it
+fires, what it does, when it last fired and its outcome (one waiting
+for it, watching its agent), when it fires next."
+  (let* ((monitors (plist-get figures :monitors))
+         (now (plist-get figures :now))
+         (dash (propertize "–" 'face 'shadow)))
+    (agent-workspace--pulse-box
+     "monitors-box" (format "Monitors · %d · %s" (length monitors) (agent-workspace--monitors-counts figures))
+     (list :type "table" :id "monitors" :nowrap t :fill "Do"
+           :columns '("Monitor" "Status" "When" "Do" "Last fired" "Outcome" "Next")
+           :align '("left" "left" "left" "left" "right" "left" "right")
+           :rows (mapcar (lambda (monitor)
+                           (let ((last (or (car (last (plist-get monitor :pending))) (plist-get monitor :last))))
+                             (list (agent-workspace--monitors-name (plist-get monitor :name))
+                                   (agent-workspace--monitors-status monitor)
+                                   (plist-get monitor :when-text)
+                                   (plist-get monitor :do-text)
+                                   (if last (agent-workspace--monitors-ago (plist-get last :time) now) dash)
+                                   (if last (agent-workspace--monitors-outcome last) dash)
+                                   (if (plist-get monitor :next)
+                                       (agent-workspace--monitors-at-time (plist-get monitor :next) now)
+                                     dash))))
+                         monitors)))))
+
+(defun agent-workspace--monitors-idle-box (figures)
+  "The monitors that don't run and why, from FIGURES: a box, or nil if none.
+Not trusted yet, or refused (its file wrong, or calling what waits)."
+  (when-let* ((idle (seq-filter (lambda (monitor) (memq (plist-get monitor :status) '(untrusted refused)))
+                                (plist-get figures :monitors))))
+    (agent-workspace--pulse-box
+     "idle-box" (format "Not running · %d" (length idle))
+     (list :type "table" :id "idle" :fill "Why"
+           :columns '("Monitor" "Status" "Why")
+           :rows (mapcar (lambda (monitor)
+                           (list (agent-workspace--monitors-name (plist-get monitor :name))
+                                 (agent-workspace--monitors-status monitor)
+                                 (or (plist-get monitor :why) "")))
+                         idle)))))
+
+(defun agent-workspace--monitors-firings-box (figures agents)
+  "The recent firings, from FIGURES: a box, its table.
+The newest first: when, the monitor, its agent (one of AGENTS, the crew:
+its avatar and name), what it did (\"by you:\" before one you fired), its
+outcome; none, a line saying so."
+  (let ((firings (plist-get figures :firings))
+        (now (plist-get figures :now))
+        (reading (if (plist-get figures :log-reading) " · reading the log…" "")))
+    (agent-workspace--pulse-box
+     "firings-box" (concat (if firings (format "Recent firings · the last %d" (length firings)) "Recent firings")
+                           reading)
+     (if firings
+         (list :type "table" :id "firings" :nowrap t :fill "Did"
+               :columns '("When" "Monitor" "Agent" "Did" "Outcome")
+               :rows (mapcar (pcase-lambda (`(,name . ,firing))
+                               (list (propertize (agent-workspace--monitors-at-time (plist-get firing :time) now)
+                                                 'face 'shadow)
+                                     (agent-workspace--monitors-name name)
+                                     (if (plist-get firing :agent)
+                                         (agent-workspace--pulse-agent-label (plist-get firing :agent) agents)
+                                       (propertize "–" 'face 'shadow))
+                                     (concat (if (plist-get firing :by-you) (propertize "by you: " 'face 'shadow) "")
+                                             (or (plist-get firing :did) ""))
+                                     (agent-workspace--monitors-outcome firing)))
+                             firings))
+       (list :type "text" :id "firings" :face "muted"
+             :text (if (plist-get figures :log-reading)
+                       "…"
+                     "None yet: each firing shows here, and in the room."))))))
+
+(defun agent-workspace--monitors-components (figures agents)
+  "The monitors' pane from FIGURES, as Agent UI's components (plists).
+The monitors (`agent-workspace--monitors-table-box'), those that don't
+run (`agent-workspace--monitors-idle-box'), the recent firings
+\(`agent-workspace--monitors-firings-box', AGENTS the crew)."
+  (delq nil (list (agent-workspace--monitors-table-box figures)
+                  (agent-workspace--monitors-idle-box figures)
+                  (agent-workspace--monitors-firings-box figures agents))))
+
+(defun agent-workspace--monitors-rows ()
+  "Each line of the current buffer that names a monitor, its monitor's:
+the `agent-workspace-monitor' property of its name, all along the line,
+for its keys (`agent-workspace--monitors-at')."
+  (save-excursion
+    (goto-char (point-min))
+    (while (not (eobp))
+      (let* ((start (line-beginning-position))
+             (end (line-end-position))
+             (at (text-property-not-all start end 'agent-workspace-monitor nil)))
+        (when at
+          (put-text-property start end 'agent-workspace-monitor (get-text-property at 'agent-workspace-monitor))))
+      (forward-line 1))))
+
+(defun agent-workspace--monitors-draw (buffer)
+  "BUFFER's monitors (their pane's) drawn, if a window shows it and it changed.
+Their components (`agent-workspace--monitors-components') from their
+figures as last worked out, drawn by Agent UI in its window's width, a
+blank line between them, its glyphs evened; each row naming a monitor
+its monitor's (`agent-workspace--monitors-rows'); the cursor and the
+window's start kept."
+  (with-current-buffer buffer
+    (when-let* ((window (get-buffer-window buffer t)))
+      (agent-workspace--in-drawing-frame
+        (let* ((project agent-workspace--monitors-of)
+               (ctx (agent-workspace--pulse-context window))
+               (components (agent-workspace--monitors-components (agent-workspace--monitors-figures-of project)
+                                                                 (agent-workspace-agents project)))
+               (drawn (list (plist-get ctx :width) (plist-get ctx :graphic) components)))
+          (unless (equal-including-properties drawn agent-workspace--monitors-drawn)
+            (let ((inhibit-read-only t)
+                  (point (window-point window))
+                  (start (window-start window)))
+              (erase-buffer)
+              (insert "\n" (agent-ui-even-glyphs
+                            (mapconcat (lambda (component) (agent-ui-render component ctx)) components "\n\n"))
+                      "\n")
+              (agent-workspace--monitors-rows)
+              (setq agent-workspace--monitors-drawn drawn)
+              (goto-char (min point (point-max)))
+              (set-window-start window (min start (point-max)) t)
+              (set-window-point window (point)))))))))
+
+;; ====== DRAWN AGAIN ======
+
+(defun agent-workspace--monitors-ago-next (age)
+  "Seconds until AGE (seconds) said as long ago changes.
+As `agent-workspace--monitors-ago' says it, rounded: its minutes under an
+hour, its hours under a day, else its days.  10 seconds, in 20; 2 hours,
+in an hour."
+  (let ((unit (cond ((< age 3570) 60) ((< age 86370) 3600) (t 86400))))
+    (max 1 (- unit (mod (+ age 30) unit)))))
+
+(defun agent-workspace--monitors-next-tick (figures)
+  "Seconds until a time FIGURES shows as long ago changes, or nil if none.
+Each monitor's last firing (`agent-workspace--monitors-ago-next'): the
+recent firings say their time of day, which doesn't change."
+  (when-let* ((now (plist-get figures :now))
+              (times (delq nil (mapcar (lambda (monitor)
+                                         (plist-get (or (car (last (plist-get monitor :pending)))
+                                                        (plist-get monitor :last))
+                                                    :time))
+                                       (plist-get figures :monitors)))))
+    (apply #'min (mapcar (lambda (time) (agent-workspace--monitors-ago-next (max 0 (- now time)))) times))))
+
+(defun agent-workspace--monitors-tick-schedule (app pane)
+  "APP's monitors drawn again as a time they show changes, PANE their pane's.
+The timer before dropped, none while nothing shows a time."
+  (with-current-buffer pane
+    (when (timerp agent-workspace--monitors-timer)
+      (cancel-timer agent-workspace--monitors-timer))
+    (setq agent-workspace--monitors-timer
+          (when-let* ((next (agent-workspace--monitors-next-tick agent-workspace--monitors-kept)))
+            (run-at-time next nil
+                         (lambda ()
+                           (when (buffer-live-p pane)
+                             (with-current-buffer pane
+                               (setq agent-workspace--monitors-timer nil))
+                             (agent-workspace--monitors-redraw app))))))))
+
+(defun agent-workspace--monitors-redraw (app)
+  "APP's monitors' figures worked out again, drawn again where they're shown.
+Their bar, their pane's header line and their pane (only if what it
+shows changed); again as a time they show changes.  Called as APP is
+drawn again (app.el's `agent-workspace--redraw')."
+  (when-let* ((project (agent-workspace--app-project app))
+              ((agent-workspace--monitors-on-p project))
+              ((agent-workspace--shown-p app))
+              (pane (agent-workspace--monitors-buffer project)))
+    (agent-workspace--monitors-figures-of project t)
+    (agent-workspace--monitors-tick-schedule app pane)
+    (with-current-buffer pane
+      (setq agent-workspace--monitors-header nil))
+    (dolist (window (window-list (agent-workspace--app-frame app) 'nomini))
+      (let ((buffer (window-buffer window)))
+        (cond ((eq buffer pane)
+               (agent-workspace--monitors-draw pane)
+               (force-mode-line-update))
+              ((equal (buffer-local-value 'agent-workspace--monitors-of buffer) project)
+               (agent-workspace--bar-draw window)))))))
+
+(defun agent-workspace--monitors-update (project)
+  "PROJECT's monitors changed: their bar and pane drawn again.
+The stage laid out again instead if their bar came or went (the first
+monitor's file made, the last one's gone), or their pane is to fold."
+  (when-let* ((app (agent-workspace--app project))
+              ((not agent-workspace--closing))
+              ((agent-workspace--shown-p app)))
+    (with-selected-frame (agent-workspace--app-frame app)
+      (if (equal (agent-workspace--plan app) (agent-workspace--app-plan app))
+          (agent-workspace--monitors-redraw app)
+        (agent-workspace--retile app)
+        (agent-workspace--monitors-redraw app)))))
+
+(defun agent-workspace--monitors-pane-h (project _monitor)
+  "A monitor of PROJECT changed: its bar and pane drawn again in a moment.
+Once for a burst of changes (a firing's several: fired, said, settled);
+while its app is shown (laid out again, they're drawn anew).  In
+`agent-workspace-monitor-functions'."
+  (when-let* ((app (agent-workspace--app project))
+              ((not agent-workspace--closing))
+              ((agent-workspace--shown-p app)))
+    (with-current-buffer (agent-workspace--monitors-buffer project)
+      (unless (timerp agent-workspace--monitors-drawing-soon)
+        (let ((pane (current-buffer)))
+          (setq agent-workspace--monitors-drawing-soon
+                (run-at-time 0 nil (lambda ()
+                                     (when (buffer-live-p pane)
+                                       (with-current-buffer pane
+                                         (setq agent-workspace--monitors-drawing-soon nil))
+                                       (agent-workspace--monitors-update project))))))))))
+
+;; ====== ON THE STAGE ======
+
+(defun agent-workspace--monitors-show (window project open)
+  "PROJECT's monitors in WINDOW, on its stage.
+Stage.el's `agent-workspace--stack' stacks them.  OPEN: their pane,
+their line its header line; else their bar.  Their figures worked out
+anew: what changed while the app wasn't shown too."
+  (agent-workspace--monitors-figures-of project t)
+  (set-window-dedicated-p window nil)
+  (set-window-parameter window 'agent-workspace-side nil)
+  (set-window-display-table window nil)
+  (dolist (parameter '(mode-line-format tab-line-format))
+    (set-window-parameter window parameter 'none))
+  (set-window-fringes window 0 0)
+  (set-window-margins window 0 0)
+  (if (not open)
+      (progn (set-window-buffer window (agent-workspace--monitors-bar-buffer project))
+             (set-window-parameter window 'header-line-format 'none)
+             (agent-workspace--bar-draw window))
+    (let ((buffer (agent-workspace--monitors-buffer project)))
+      (set-window-buffer window buffer)
+      (set-window-parameter window 'header-line-format '(:eval (agent-workspace--monitors-header-line)))
+      (agent-workspace--monitors-draw buffer))))
+
+(defun agent-workspace--monitors-open (app &optional go)
+  "APP's monitors' pane opened on its stage, every other pane folded.
+The stage shown if something was in its place (the room alone, the
+branches, an issue).  GO: the cursor in its pane."
+  (let ((project (agent-workspace--app-project app)))
+    (unless (bound-and-true-p agent-workspace-monitors-bar)
+      (user-error "The monitors' bar is off: agent-workspace-monitors-bar"))
+    (unless (agent-workspace--monitors-on-p project)
+      (user-error "No monitors in %s" agent-workspace--monitors-directory))
+    (puthash app t agent-workspace--monitors-opened)
+    (remhash app agent-workspace--pulse-opened)
+    (setf (agent-workspace--app-open app) nil)
+    (agent-workspace--run-hook agent-workspace--layout-handlers 'agent-workspace-layout-functions project)
+    (with-selected-frame (if (agent-workspace--shown-p app) (agent-workspace--app-frame app) (selected-frame))
+      (if (eq (agent-workspace--app-view app) 'stage)
+          (agent-workspace--retile app)
+        (setf (agent-workspace--app-view app) 'stage)
+        (agent-workspace-layout app))
+      (agent-workspace--redraw app)
+      (when-let* ((go)
+                  (window (get-buffer-window (agent-workspace--monitors-buffer project))))
+        (select-window window)))))
+
+(defun agent-workspace--monitors-toggle (app)
+  "APP's monitors' pane opened (the cursor in it), or folded (all folded)."
+  (if (not (agent-workspace--monitors-open-p app))
+      (agent-workspace--monitors-open app (not (derived-mode-p 'agent-workspace-issues-mode)))
+    (remhash app agent-workspace--monitors-opened)
+    (agent-workspace--run-hook agent-workspace--layout-handlers 'agent-workspace-layout-functions
+                               (agent-workspace--app-project app))
+    (agent-workspace--retile app)
+    (when-let* ((window (get-buffer-window (agent-workspace--monitors-bar-buffer (agent-workspace--app-project app)))))
+      (select-window window))))
+
+;; ====== ITS KEYS ======
+
+(defun agent-workspace--monitors-project ()
+  "The project of the monitors' pane, or of the app here."
+  (or agent-workspace--monitors-of
+      (agent-workspace--app-project (agent-workspace--here-or-error))))
+
+(defun agent-workspace--monitors-at ()
+  "The monitor at point in the monitors' pane, its name, or nil."
+  (get-text-property (point) 'agent-workspace-monitor))
+
+(defun agent-workspace--monitors-pick (prompt project)
+  "The monitor at point, its name; else one of PROJECT's read with PROMPT."
+  (or (agent-workspace--monitors-at)
+      (completing-read prompt (or (mapcar (lambda (monitor) (plist-get monitor :name))
+                                          (agent-workspace-monitors project))
+                                  (user-error "No monitors in %s" agent-workspace--monitors-directory))
+                       nil t)))
+
+(defun agent-workspace-monitors-visit ()
+  "The monitor's file opened, the one at point or picked (RET in their pane)."
+  (interactive)
+  (let ((project (agent-workspace--monitors-project)))
+    (pop-to-buffer (find-file-noselect
+                    (agent-workspace--monitor-file project (agent-workspace--monitors-pick "Open the monitor: "
+                                                                                           project))))))
+
+(defun agent-workspace-monitors-fire ()
+  "The monitor fired now, the one at point or picked (x in their pane).
+As its :when would: see `agent-workspace-monitor-fire'."
+  (interactive)
+  (let* ((project (agent-workspace--monitors-project))
+         (name (agent-workspace--monitors-pick "Fire the monitor now: " project))
+         (times (agent-workspace-monitor-fire project name)))
+    (message "Monitor %s fired%s: its outcome in the room" name (if (> times 1) (format " %d times" times) ""))))
+
+(defun agent-workspace-monitors-pause ()
+  "The monitor paused, or resumed if it is: the one at point or picked (p).
+See `agent-workspace-monitor-pause', `agent-workspace-monitor-resume'."
+  (interactive)
+  (let* ((project (agent-workspace--monitors-project))
+         (name (agent-workspace--monitors-pick "Pause or resume the monitor: " project))
+         (paused (member name (agent-workspace--monitors-paused project))))
+    (if paused
+        (agent-workspace-monitor-resume project name)
+      (agent-workspace-monitor-pause project name))
+    (message "Monitor %s %s" name (if paused "resumed" "paused: it fires nothing until resumed"))))
+
+(defun agent-workspace-monitors-refresh ()
+  "The monitors read again from their files, drawn again (gr in their pane)."
+  (interactive)
+  (let ((project (agent-workspace--monitors-project)))
+    (agent-workspace-monitors-reload project)
+    (agent-workspace--monitors-update project)))
+
+(provide 'agent-workspace-monitors-pane)
+
+;;; agent-workspace-monitors-pane.el ends here

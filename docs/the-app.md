@@ -143,7 +143,7 @@ then is read anew.
 
 The stage is beside the issues, above the room. Every agent has a pane there: your [favourites](#favourites) first, then
 the others in role order. The selected agent's pane is open, and the others are folded to a bar. After them comes
-[the crew's pulse](#the-pulse), a bar of its own.
+[the crew's pulse](#the-pulse), a bar of its own, then, while the project has any, [the monitors](#the-monitors).
 
 - An open pane shows the agent's session. Below it is its
   [Agent UI](https://github.com/smyrgeorge/agent-ui/blob/main/docs/canvas.md#in-the-sessions-pane), as in any
@@ -318,6 +318,51 @@ machine:
   then, and as a day's first line is written.
 - The cost is what the agent reports (Claude Code's, through agent-shell): an agent that says none counts none.
 
+## The monitors
+
+The project's [monitors](monitors.md) have a bar of their own on the stage, after the pulse's, while the project has
+any. It opens like the pulse's pane: what each monitor does, and what it did lately.
+
+```text
+▸ ▌∿ pulse · ✓32 today · ⏱15m · ▶14 ☾6 !3
+▸ ◎  monitors · 3 on · 1 paused                  unstick fired 10m ago: linus moved · next: standup 09:00
+```
+
+- Folded, it shows how many monitors are on and paused, and those not trusted (in the warning colour) or refused (in
+  the error colour) if any. Its icon is the room's for a monitor (`◎` in a terminal), where an agent's avatar is, so it
+  isn't read as an agent: its name starts in the agents' names' column.
+- On its right: the last firing and its outcome (`linus moved`, `linus didn't move`, `told you`, `failed: ...`; one
+  with no agent to watch, what it did), then the next firing: a schedule's, or an event's next try. Both if they fit,
+  else the last firing alone.
+- It's always the last bar, and always in view, after the pulse: when the agents' bars are more than fit, the pulse and
+  the monitors keep the stage's last two rows. With no monitor in the project, there's no bar.
+- `RET`, `TAB` or a click on its bar opens its pane in place, the bars above it, its line as the pane's header line.
+  `TAB` in it folds it again; selecting an agent, opening the pulse or killing its pane's buffer folds it too.
+- `j` and `k` on the bars reach it: after the pulse, before the first agent. `M-]` and `M-[` skip it.
+- It isn't an agent: on its bar or in its pane, the keys that act on one say so, and do nothing.
+
+Its pane, drawn with Agent UI's components as the pulse's is:
+
+| Part | What it shows |
+|---|---|
+| Monitors | Each monitor, a row: its name, its status (`on`, `paused`, `not trusted`, `refused`), when it fires (`stalled 20m`, `daily at 09:00`), what it does (`send: You've shown...`), how long ago it last fired and its outcome (one waiting for it: `watching linus`), when it next fires |
+| Not running | Only when some don't run: each monitor not trusted or refused, and why |
+| Recent firings | The last 15, the newest first: when, the monitor, its agent (its avatar and name), what it did (`by you:` before one you fired), its outcome. Those waiting for their outcome, then the crew's log's |
+
+On a monitor's row (in Recent firings too), its keys act on it; elsewhere, they ask which.
+
+| Key | Action |
+|---|---|
+| `RET` | Its file |
+| `x` | Fire it now, as its `:when` would ([Firing one by hand](monitors.md#firing-one-by-hand)) |
+| `p` | Pause it, or resume it |
+| `gr` | Read the monitors' files again |
+| `?` | The keys |
+
+- It's drawn again as a monitor changes (read, paused, fired, its outcome known), and as the times it shows change.
+  Its bar comes and goes as the first monitor's file is made and the last one's removed.
+- `agent-workspace-monitors-bar` nil: no bar.
+
 ## Keys
 
 The app's keys are plain Emacs bindings in its buffers' maps (`agent-workspace-keymaps`). Every view has the app's
@@ -337,9 +382,11 @@ agent's canvas have keys of their own only.
 | `TAB` | the issues | Fold the section, or open it (on its heading); on an issue, fold its section |
 | `t` | the issues | Give the issue to an agent, on a [branch of its own](agents.md#its-branches): now if it's free, after its turn if it's working |
 | `gr` | the issues | Read the issues again |
-| `j` / `k` | a bar | The next / previous agent, the cursor in its pane; after the last, [the pulse](#the-pulse) |
+| `j` / `k` | a bar | The next / previous agent, the cursor in its pane; after the last, [the pulse](#the-pulse), then [the monitors](#the-monitors) |
 | `RET` / `TAB` | a bar | Its pane / open or fold it |
 | `TAB` / `gr` | the pulse | Fold it / read it again |
+| `TAB` / `gr` | the monitors | Fold them / read their files again |
+| `RET` / `x` / `p` | the monitors | On a monitor: its file / fire it now / pause or resume it |
 | `j` / `k` | the minimap | The next / previous lane |
 | `RET` / `o` / `d` | the minimap | Its agent's pane / the file it's in, or was last in / its branch's changes |
 | `c` | anywhere | A new agent, or the agents a [crew](roles.md#crews) lacks; on a ready issue, an agent for it |
@@ -372,9 +419,9 @@ agent's canvas have keys of their own only.
 | `q` / `Q` | anywhere | Leave / close |
 | `?` | anywhere | [A menu of the keys of where you are](#the-keys-menu), a key in it running its command |
 
-"Anywhere" is the issues, the issue read, the bars, the pulse, the minimap and the branches' view.
+"Anywhere" is the issues, the issue read, the bars, the pulse, the monitors, the minimap and the branches' view.
 The agent a key acts on is the one you're on: the issue's, the bar's, the lane's, the branch's, else the selected one.
-On the pulse, a key that acts on an agent says it isn't one. The room's feed has `s` too.
+On the pulse and the monitors, a key that acts on an agent says it isn't one. The room's feed has `s` too.
 
 "Everywhere" is every window of the app, in its frame: anywhere's, the room and its compose line, the events, an
 agent's session (no prefix, in insert state too) and its canvas and panels. Elsewhere, a popup in the app's frame
@@ -385,13 +432,13 @@ do the same.
 
 ### The keys' menu
 
-`?` opens a menu of the keys of where you are (the issues, the issue read, a bar, the minimap, the
-room, the branches, the events, an agent's session after your prefix), as magit's menus: across the bottom of the
-app's frame, its full width, in columns.
+`?` opens a menu of the keys of where you are (the issues, the issue read, a bar, the pulse, the monitors, the
+minimap, the room, the branches, the events, an agent's session after your prefix), as magit's menus: across the
+bottom of the app's frame, its full width, in columns.
 
 | Column | Its keys |
 |---|---|
-| Here | The view's own: `j` / `k`, `RET`, `TAB`, `t`, `gr` in the issues; `n` / `p`, `l` / `r`, `RET`, `TAB`, `c`, `t`, `#`, `e`, `d`, `gr`, `o`, `q` in the issue; `j` / `k`, `RET`, `o`, `d` in the minimap; `TAB`, `gr` in the pulse |
+| Here | The view's own: `j` / `k`, `RET`, `TAB`, `t`, `gr` in the issues; `n` / `p`, `l` / `r`, `RET`, `TAB`, `c`, `t`, `#`, `e`, `d`, `gr`, `o`, `q` in the issue; `j` / `k`, `RET`, `o`, `d` in the minimap; `TAB`, `gr` in the pulse; `TAB`, `RET`, `x`, `p`, `gr` in the monitors |
 | The agent | `i`, `r`, `Z`, `K`, `X`, `e`, `d`, `M`, `I`, `L`, `*`, `v`, `V`, `#` |
 | Hands | `a`, `A` |
 | The app | `c`, `b`, `s`, `1` / `2`, `R`, `m`, `M-]` / `M-[`, `` M-` ``, `M-*`, `f`, `P`, `E`, `T`, `gr`, `gR`, `q`, `Q` |

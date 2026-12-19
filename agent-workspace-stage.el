@@ -77,7 +77,10 @@
 (declare-function agent-workspace-agent-panels "agent-workspace-panels")
 (declare-function agent-workspace--pulse-line-of "agent-workspace-pulse")
 (declare-function agent-workspace--pulse-show "agent-workspace-pulse")
+(declare-function agent-workspace--monitors-line-of "agent-workspace-monitors-pane")
+(declare-function agent-workspace--monitors-show "agent-workspace-monitors-pane")
 (defvar agent-workspace--pulse-help)
+(defvar agent-workspace--monitors-help)
 (defvar agent-ui-focus-questions)
 
 ;; ====== VARIABLES ======
@@ -159,7 +162,8 @@ keys, never in their place."
     line))
 
 (defun agent-workspace--bar-draw (window)
-  "WINDOW's bar drawn again, as wide as WINDOW: its agent's, or the pulse's."
+  "WINDOW's bar drawn again, as wide as WINDOW.
+Its agent's, the pulse's or the monitors'."
   (with-current-buffer (window-buffer window)
     (agent-workspace--in-drawing-frame
       (when-let* ((line (cond (agent-workspace--bar-of
@@ -170,7 +174,12 @@ keys, never in their place."
                                (agent-workspace--clickable
                                 (agent-workspace--pulse-line-of agent-workspace--pulse-of
                                                                 (window-body-width window) nil t)
-                                agent-workspace-line-map nil agent-workspace--pulse-help)))))
+                                agent-workspace-line-map nil agent-workspace--pulse-help))
+                              (agent-workspace--monitors-of
+                               (agent-workspace--clickable
+                                (agent-workspace--monitors-line-of agent-workspace--monitors-of
+                                                                   (window-body-width window) nil t)
+                                agent-workspace-line-map nil agent-workspace--monitors-help)))))
         (let* ((inhibit-read-only t)
                (tint (plist-get (seq-find (lambda (f) (and (consp f) (plist-get f :background)))
                                           (let ((f (get-text-property 0 'face line)))
@@ -355,12 +364,16 @@ the window had (a window's wins over its buffer's)."
   (agent-workspace--bar-draw window))
 
 (defun agent-workspace--stack-entries (agents rows)
-  "What the stage stacks in ROWS rows: AGENTS, then :pulse if it's on.
-The pulse always in view: AGENTS more than fit with it, those past the
-rows left out (a crew of 30 in 25 rows: its first 24, then the pulse).
-Its project's pulse off (`agent-workspace--pulse-on-p'): AGENTS."
-  (if (and agents (agent-workspace--pulse-on-p (agent-workspace-agent-project (car agents))))
-      (append (seq-take agents (max 0 (1- rows))) (list :pulse))
+  "What the stage stacks in ROWS rows: AGENTS, then :pulse and :monitors.
+Each if it's on, always in view: AGENTS more than fit with them, those
+past the rows left out (a crew of 30 in 25 rows: its first 23, then the
+pulse, then the monitors).  Its project's pulse off and no monitors'
+bar (`agent-workspace--pulse-on-p', `agent-workspace--monitors-on-p'):
+AGENTS."
+  (if-let* ((project (and agents (agent-workspace-agent-project (car agents))))
+            (last (append (and (agent-workspace--pulse-on-p project) (list :pulse))
+                          (and (agent-workspace--monitors-on-p project) (list :monitors)))))
+      (append (seq-take agents (max 0 (- rows (length last)))) last)
     agents))
 
 (defun agent-workspace--row-pixels (window)
@@ -372,8 +385,9 @@ Its project's pulse off (`agent-workspace--pulse-on-p'): AGENTS."
   "AGENTS' panes stacked in window AREA, all folded but OPEN's.
 
 AGENTS' panes stacked in window AREA, all folded but OPEN's (its side
-area in it, or full size): their windows.  The pulse's last, if it's
-on (`agent-workspace--stack-entries'): OPEN :pulse, its pane.  A
+area in it, or full size): their windows.  The pulse's and the
+monitors' last, if they're on (`agent-workspace--stack-entries'): OPEN
+:pulse or :monitors, its pane.  A
 folded pane's window has its `agent-workspace-bar' parameter: a row,
 kept one (`agent-workspace--bars-fit')."
   (let* ((window-min-height 1)
@@ -410,6 +424,9 @@ kept one (`agent-workspace--bars-fit')."
                         ((eq agent :pulse)
                          (agent-workspace--pulse-show w (agent-workspace-agent-project (car agents))
                                                       (> rows agent-workspace--folded-rows)))
+                        ((eq agent :monitors)
+                         (agent-workspace--monitors-show w (agent-workspace-agent-project (car agents))
+                                                         (> rows agent-workspace--folded-rows)))
                         ((<= rows agent-workspace--folded-rows)
                          (agent-workspace--show-bar w agent))
                         (t

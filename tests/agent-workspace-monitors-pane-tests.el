@@ -1,0 +1,510 @@
+;;; agent-workspace-monitors-pane-tests.el --- Tests for Agent workspace: the monitors' bar and pane  -*- lexical-binding: t; -*-
+
+;;; Commentary:
+
+;; agent-workspace-monitors-pane.el: the crew's monitors on its stage.
+;; Their line (on and paused, not trusted and refused standing out, the
+;; last firing and its outcome, the next), lined up with the agents'; their
+;; bar last on the stage, after the pulse, in view when the bars are more
+;; than fit, only with monitors, hidden by its option; their pane opened as
+;; the pulse's (RET, TAB, a click), its tables, drawn again as a monitor
+;; changes; its keys (RET its file, x fires it, p pauses it, gr, ?), the
+;; keys acting on an agent saying it isn't one, j/k reaching it, M-] and
+;; M-[ skipping it.
+
+;;; Code:
+
+(require 'agent-workspace-test-helper)
+
+;; ====== HELPERS ======
+
+(defun agent-workspace-test-monitors-pane--project (name)
+  "A git repository NAME in the temp folder, with a commit: its folder."
+  (let ((dir (file-name-as-directory (expand-file-name (concat "awmp/" name) agent-workspace-test-tmp))))
+    (when (file-exists-p dir) (delete-directory dir t))
+    (make-directory dir t)
+    (let ((default-directory dir))
+      (call-process "git" nil nil nil "init" "-q" "-b" "main")
+      (write-region "hello\n" nil "README")
+      (call-process "git" nil nil nil "add" "README")
+      (call-process "git" nil nil nil "-c" "user.name=T" "-c" "user.email=t@t" "commit" "-q" "-m" "first"))
+    (file-name-as-directory (file-truename dir))))
+
+(defun agent-workspace-test-monitors-pane--write (project name text)
+  "PROJECT's monitor NAME's file, TEXT its form, trusted: its path."
+  (let ((file (expand-file-name (concat ".agent-workspace/monitors/" name ".el") project)))
+    (make-directory (file-name-directory file) t)
+    (with-temp-file file (insert text))
+    (agent-ui-dashboard-trust file)
+    file))
+
+(defconst agent-workspace-test-monitors-pane--unstick
+  "(agent-workspace-monitor :when (:stalled 20) :do (:send \"Say why.\") :tries 3 :cooldown 15 :then (:tell-user))"
+  "A monitor nudging a stalled agent.")
+
+(defconst agent-workspace-test-monitors-pane--standup
+  "(agent-workspace-monitor :when (:daily \"09:00\") :do (:send \"Standup: what are you on?\" :to \"ada\"))"
+  "A monitor asking ada every morning.")
+
+(defmacro agent-workspace-test-monitors-pane (name &rest body)
+  "BODY in a new project NAME (`project'), a frame 160x40, the pulse and the
+monitors' bar on, no app, crew or monitors before or after, nothing trusted
+\(Agent UI's trust its own); its monitors unstick and standup written and
+trusted, read as its first agent is made.  Agents' sessions plain buffers
+\(no agent runs), at the desk; what's sent to them recorded (`sent', (NAME
+. TEXT) each, the latest first); the minimap off, the room closed; bd not
+run."
+  (declare (indent 1))
+  `(agent-workspace-test-with-reset
+     (let* ((project (agent-workspace-test-monitors-pane--project ,name))
+            (default-directory project)
+            (trust (agent-workspace-test-tmp-file (format "awmp-trust/%s.eld" ,name)))
+            (agent-ui-trust-file (progn (when (file-exists-p trust) (delete-file trust)) trust))
+            (agent-workspace--crews (make-hash-table :test #'equal))
+            (agent-workspace--apps (make-hash-table :test #'equal))
+            (agent-workspace--pulse-opened (make-hash-table :test #'eq :weakness 'key))
+            (agent-workspace--monitors-opened (make-hash-table :test #'eq :weakness 'key))
+            (agent-workspace--monitors (make-hash-table :test #'equal))
+            (agent-workspace--monitors-paused (make-hash-table :test #'equal))
+            (agent-workspace--monitors-said (make-hash-table :test #'equal))
+            (agent-workspace--monitor-hands (make-hash-table :test #'eq :weakness 'key))
+            (agent-workspace--stalls-progress (make-hash-table :test #'eq :weakness 'key))
+            (agent-workspace--logs (make-hash-table :test #'equal))
+            (agent-workspace-pulse t)
+            (agent-workspace-monitors-bar t)
+            (agent-workspace-minimap nil)
+            (agent-workspace-room-shown nil)
+            (sent nil))
+       (ignore sent)
+       (agent-workspace-test-monitors-pane--write project "unstick" agent-workspace-test-monitors-pane--unstick)
+       (agent-workspace-test-monitors-pane--write project "standup" agent-workspace-test-monitors-pane--standup)
+       (agent-workspace-test-frame-size 160 40)
+       (cl-letf (((symbol-function 'agent-workspace--start)
+                  (lambda (agent)
+                    (let ((buffer (get-buffer-create (agent-workspace-buffer-name agent))))
+                      (with-current-buffer buffer (setq agent-workspace--agent agent))
+                      (setf (agent-workspace-agent-buffer agent) buffer
+                            (agent-workspace-agent-state agent) 'desk)
+                      (agent-workspace--changed agent 'session)
+                      buffer)))
+                 ((symbol-function 'agent-workspace--stop)
+                  (lambda (agent state &rest _)
+                    (when (buffer-live-p (agent-workspace-agent-buffer agent))
+                      (kill-buffer (agent-workspace-agent-buffer agent)))
+                    (setf (agent-workspace-agent-buffer agent) nil
+                          (agent-workspace-agent-state agent) state)
+                    nil))
+                 ((symbol-function 'agent-workspace--issues-refresh) #'ignore)
+                 ((symbol-function 'agent-workspace-send)
+                  (lambda (agent text &rest _)
+                    (push (cons (agent-workspace-agent-name agent) text) sent)
+                    'sent)))
+         (unwind-protect (progn ,@body)
+           (dolist (project (hash-table-keys agent-workspace--apps))
+             (agent-workspace--close-app project))
+           (agent-workspace-close-all)
+           (agent-workspace--monitors-stop project)
+           (set-frame-parameter nil 'agent-workspace nil))))))
+
+(defun agent-workspace-test-monitors-pane--crew (&rest specs)
+  "Agents made from SPECS ((NAME ROLE)...): the agents."
+  (mapcar (lambda (spec) (agent-workspace-create :role (cadr spec) :name (car spec)))
+          specs))
+
+(defun agent-workspace-test-monitors-pane--stage ()
+  "The stage's windows, top down: their buffers' names (the issue list's
+left out)."
+  (mapcar (lambda (window) (buffer-name (window-buffer window)))
+          (seq-remove (lambda (window) (window-parameter window 'window-side))
+                      (window-list nil 'nomini (frame-first-window)))))
+
+(defun agent-workspace-test-monitors-pane--time (string)
+  "STRING, \"2026-12-18 10:00\" (here), as a `float-time'."
+  (float-time (date-to-time (concat string ":00"))))
+
+(defun agent-workspace-test-monitors-pane--figures (&rest keys)
+  "The monitors' figures, KEYS over none on, at 10:00 on 2026-12-18."
+  (append keys (list :on 0 :paused 0 :untrusted 0 :refused 0
+                     :now (agent-workspace-test-monitors-pane--time "2026-12-18 10:00"))))
+
+(defun agent-workspace-test-monitors-pane--on (buffer key)
+  "KEY typed in BUFFER, its window selected: its command run."
+  (select-window (get-buffer-window buffer))
+  (with-current-buffer buffer
+    (call-interactively (key-binding (kbd key)))))
+
+;; ====== ITS LINE ======
+
+(ert-deftest agent-workspace-monitors-pane/its-line ()
+  "Folded, ▸, its icon and name, the monitors on and paused, those not
+trusted or refused only if any; on its right the last firing and its
+outcome, then the next, both if they fit, else the last firing cut to
+fit.  One with no agent to watch: what it did."
+  (let* ((at (agent-workspace-test-monitors-pane--time "2026-12-18 10:00"))
+         (moved (cons "unstick" (list :time (- at 600) :agent "linus" :outcome 'moved)))
+         (next (cons "standup" (agent-workspace-test-monitors-pane--time "2026-12-18 11:30")))
+         (line (lambda (figures width &optional open)
+                 (substring-no-properties (agent-workspace--monitors-line figures width open (not open))))))
+    (should (string-match-p
+             "\\`▸ ◎  monitors · 3 on · 1 paused +unstick fired 10m ago: linus moved · next: standup 11:30 *\\'"
+             (funcall line (agent-workspace-test-monitors-pane--figures :on 3 :paused 1 :last moved :next next) 120)))
+    ;; Open: ▾, the pane's header line.
+    (should (string-prefix-p "▾ ◎  monitors · 0 on"
+                             (funcall line (agent-workspace-test-monitors-pane--figures) 120 t)))
+    ;; Narrower: the last firing alone, then cut.
+    (should (string-suffix-p "monitors · 3 on unstick fired 10m ago: linus moved"
+                             (replace-regexp-in-string
+                              " +" " " (string-trim-right
+                                        (funcall line (agent-workspace-test-monitors-pane--figures
+                                                       :on 3 :last moved :next next)
+                                                 70))
+                              nil nil nil 0)))
+    (let ((cut (string-trim-right (funcall line (agent-workspace-test-monitors-pane--figures :on 3 :last moved) 56))))
+      (should (string-match-p "\\`▸ ◎  monitors · 3 on +unstick fired .*…\\'" cut))
+      (should (<= (string-width cut) 56)))
+    ;; Not trusted and refused, standing out; no firing yet, the next alone.
+    (let ((text (agent-workspace--monitors-line
+                 (agent-workspace-test-monitors-pane--figures :on 1 :untrusted 1 :refused 2 :next next) 120)))
+      (should (string-match-p "monitors · 1 on · 1 not trusted · 2 refused +next: standup 11:30 *\\'"
+                              (substring-no-properties text)))
+      (should (memq 'warning (ensure-list (get-text-property (string-search "1 not" text) 'face text))))
+      (should (memq 'error (ensure-list (get-text-property (string-search "2 refused" text) 'face text)))))
+    ;; Done, no agent to watch: what it did; failed: why.
+    (should (string-suffix-p "nightly fired 2h ago: started review-12"
+                             (string-trim-right
+                              (funcall line (agent-workspace-test-monitors-pane--figures
+                                             :on 1 :last (cons "nightly" (list :time (- at 7200) :outcome 'done
+                                                                               :did "started review-12")))
+                                       120))))
+    (should (string-suffix-p "nightly fired 2h ago: failed: no workflow"
+                             (string-trim-right
+                              (funcall line (agent-workspace-test-monitors-pane--figures
+                                             :on 1 :last (cons "nightly" (list :time (- at 7200) :outcome 'failed
+                                                                               :error "no workflow")))
+                                       120))))))
+
+(ert-deftest agent-workspace-monitors-pane/drawn-again-as-its-times-change ()
+  "Drawn again as a monitor's last firing's \"ago\" changes, as it says it:
+by the minute under an hour, by the hour under a day, then by the day;
+the recent firings' times of day never; no firing, no timer."
+  (should (= (agent-workspace--monitors-ago-next 10) 20))
+  (should (= (agent-workspace--monitors-ago-next 600) 30))
+  (should (= (agent-workspace--monitors-ago-next 7200) 3570))
+  (should (= (agent-workspace--monitors-ago-next (* 3 86400)) 86370))
+  (let ((now 100000.0))
+    (should (= (agent-workspace--monitors-next-tick
+                (list :now now :monitors (list (list :last (list :time (- now 7200)))
+                                               (list :pending (list (list :time (- now 900)) (list :time (- now 10))))
+                                               (list :last nil))
+                      :firings (list (cons "old" (list :time (- now 5))))))
+               20))
+    (should-not (agent-workspace--monitors-next-tick (list :now now :monitors (list (list :last nil)))))))
+
+(ert-deftest agent-workspace-monitors-pane/its-bar-lined-up-with-the-agents ()
+  "Its name in the agents' names' column: its icon two columns, where an
+agent's avatar is, a blank, then monitors; with a favourite in the crew,
+two blanks more, as the agents' names have."
+  (let* ((ada (agent-workspace--make-agent :name "ada" :role "builder" :colour "blue" :state 'desk :project "/x/"))
+         (agent (substring-no-properties (agent-workspace-line ada 120 nil t)))
+         (column (lambda (gutter)
+                   (let ((line (substring-no-properties
+                                (agent-workspace--monitors-line (agent-workspace-test-monitors-pane--figures)
+                                                                120 nil t gutter))))
+                     (string-width (substring line 0 (string-search "monitors" line)))))))
+    (should (= (funcall column nil) (string-width (substring agent 0 (string-search "ada" agent)))))
+    (should (= (funcall column t) (+ 2 (funcall column nil))))))
+
+;; ====== ON THE STAGE ======
+
+(ert-deftest agent-workspace-monitors-pane/last-on-the-stage ()
+  "Its bar after the pulse's, last, the hint below it when every pane is
+folded; more agents than fit, those past the rows left out, the pulse and
+the monitors in view.  Only with monitors: their files gone, no bar.
+agent-workspace-monitors-bar nil: no bar."
+  (let ((agents (mapcar (lambda (name) (agent-workspace--make-agent :name name :role "builder" :state 'desk
+                                                                    :project "/nowhere/"))
+                        '("a" "b" "c" "d"))))
+    (cl-letf (((symbol-function 'agent-workspace--pulse-on-p) #'always)
+              ((symbol-function 'agent-workspace--monitors-on-p) #'always))
+      (should (equal (agent-workspace--stack-entries agents 3) (list (nth 0 agents) :pulse :monitors)))
+      (should (equal (agent-workspace--stack-entries agents 9) (append agents '(:pulse :monitors)))))
+    (cl-letf (((symbol-function 'agent-workspace--pulse-on-p) #'ignore)
+              ((symbol-function 'agent-workspace--monitors-on-p) #'always))
+      (should (equal (agent-workspace--stack-entries agents 3) (list (nth 0 agents) (nth 1 agents) :monitors))))
+    (cl-letf (((symbol-function 'agent-workspace--pulse-on-p) #'ignore)
+              ((symbol-function 'agent-workspace--monitors-on-p) #'ignore))
+      (should (equal (agent-workspace--stack-entries agents 3) agents))))
+  (agent-workspace-test-monitors-pane "stage"
+    (pcase-let ((`(,ada ,_ken) (agent-workspace-test-monitors-pane--crew '("ada" "builder") '("ken" "builder"))))
+      (let ((app (agent-workspace-open t))
+            (bar " *bar · monitors · stage*"))
+        (should (equal (agent-workspace-test-monitors-pane--stage)
+                       (list "ada · builder" " *bar · ken · stage*" " *bar · pulse · stage*" bar)))
+        (should (equal (window-total-height (get-buffer-window bar)) 1))
+        (should (string-prefix-p "▸ ◎  monitors · 2 on" (with-current-buffer bar (buffer-string))))
+        (should (equal (get-text-property 6 'help-echo (with-current-buffer bar (buffer-string)))
+                       agent-workspace--monitors-help))
+        ;; Every pane folded: the hint below it.
+        (with-current-buffer (agent-workspace-agent-buffer ada) (agent-workspace-toggle))
+        (should (equal (agent-workspace-test-monitors-pane--stage)
+                       (list " *bar · ada · stage*" " *bar · ken · stage*" " *bar · pulse · stage*" bar
+                             "*stage · stage*")))
+        ;; The pulse off: right after the agents.
+        (setopt agent-workspace-pulse nil)
+        (should (equal (agent-workspace-test-monitors-pane--stage)
+                       (list " *bar · ada · stage*" " *bar · ken · stage*" bar "*stage · stage*")))
+        (setopt agent-workspace-pulse t)
+        ;; Off: none.
+        (setopt agent-workspace-monitors-bar nil)
+        (should (equal (agent-workspace-test-monitors-pane--stage)
+                       (list " *bar · ada · stage*" " *bar · ken · stage*" " *bar · pulse · stage*"
+                             "*stage · stage*")))
+        (setopt agent-workspace-monitors-bar t)
+        (should (member bar (agent-workspace-test-monitors-pane--stage)))
+        ;; 12 agents in a frame 10 rows high: the pulse and the monitors in
+        ;; its last two rows.
+        (agent-workspace-test-frame-size 160 11)
+        (agent-workspace-layout app)
+        (agent-workspace-test-monitors-pane--crew
+         '("b1" "builder") '("b2" "builder") '("r1" "reviewer") '("r2" "reviewer") '("t1" "tester")
+         '("t2" "tester") '("i1" "investigator") '("i2" "investigator") '("d1" "documenter") '("p1" "planner"))
+        (agent-workspace-layout app)
+        (let ((stage (agent-workspace-test-monitors-pane--stage)))
+          (should (equal (last stage 2) (list " *bar · pulse · stage*" bar)))
+          (should (= (length stage) (window-total-height (frame-root-window)))))
+        ;; Their files gone (read again, as their folder's watch would):
+        ;; the stage laid out again, no bar.
+        (agent-workspace-test-frame-size 160 40)
+        (delete-directory (expand-file-name ".agent-workspace/monitors/" project) t)
+        (agent-workspace--monitors-read project)
+        (agent-workspace-test-due-timers)
+        (should-not (member bar (agent-workspace-test-monitors-pane--stage)))
+        (should (member " *bar · pulse · stage*" (agent-workspace-test-monitors-pane--stage)))))))
+
+(ert-deftest agent-workspace-monitors-pane/opened-as-the-pulse-s ()
+  "RET, TAB or a click on its bar: its pane opens in place, the bars above
+it, its line its header line, the cursor in it; TAB there folds it.  An
+agent selected or the pulse opened, it folds.  j on the pulse's bar
+reaches it, j on it the first agent, k on the first agent it; M-] and
+M-[ skip it."
+  (agent-workspace-test-monitors-pane "open"
+    (pcase-let ((`(,ada ,ken) (agent-workspace-test-monitors-pane--crew '("ada" "builder") '("ken" "builder"))))
+      (let* ((app (agent-workspace-open t))
+             (bar " *bar · monitors · open*")
+             (pane "*monitors · open*")
+             (pulse " *bar · pulse · open*"))
+        (agent-workspace-test-monitors-pane--on bar "RET")
+        (should (equal (agent-workspace-test-monitors-pane--stage)
+                       (list " *bar · ada · open*" " *bar · ken · open*" pulse pane)))
+        (should (eq (window-buffer) (get-buffer pane)))
+        (should (equal (window-parameter (selected-window) 'header-line-format)
+                       '(:eval (agent-workspace--monitors-header-line))))
+        (should (string-prefix-p "▾ ◎  monitors · 2 on" (substring-no-properties (agent-workspace--monitors-header-line))))
+        (should-not (agent-workspace--app-open app))
+        (should (eq (agent-workspace--stage-open app) :monitors))
+        ;; Its pane: Agent UI's components.
+        (with-current-buffer pane
+          (dolist (part '("╭─ Monitors · 2 · 2 on" "stalled 20m" "daily at 09:00" "send to ada: Standup"
+                          "╭─ Recent firings" "None yet"))
+            (should (string-search part (buffer-string)))))
+        ;; TAB there: folded, the cursor on its bar.
+        (agent-workspace-test-monitors-pane--on pane "TAB")
+        (should (equal (agent-workspace-test-monitors-pane--stage)
+                       (list " *bar · ada · open*" " *bar · ken · open*" pulse bar "*stage · open*")))
+        (should (eq (window-buffer) (get-buffer bar)))
+        ;; TAB on its bar: open; an agent selected, folded; a click: open.
+        (agent-workspace-test-monitors-pane--on bar "TAB")
+        (should (eq (window-buffer) (get-buffer pane)))
+        (agent-workspace-select ada t)
+        (should (equal (agent-workspace-test-monitors-pane--stage) (list "ada · builder" " *bar · ken · open*" pulse bar)))
+        (agent-workspace-line-click (list 'mouse-1 (list (get-buffer-window bar) 3 '(0 . 0) 0)))
+        (should (eq (window-buffer) (get-buffer pane)))
+        ;; The pulse opened: the monitors folded, and the other way round.
+        (agent-workspace-test-monitors-pane--on pulse "RET")
+        (should (equal (agent-workspace-test-monitors-pane--stage)
+                       (list " *bar · ada · open*" " *bar · ken · open*" "*pulse · open*" bar)))
+        (agent-workspace-test-monitors-pane--on bar "RET")
+        (should (equal (agent-workspace-test-monitors-pane--stage)
+                       (list " *bar · ada · open*" " *bar · ken · open*" pulse pane)))
+        ;; j/k on the bars: the pulse, then the monitors, then the first agent.
+        (agent-workspace-test-monitors-pane--on pane "TAB")
+        (agent-workspace-test-monitors-pane--on pulse "j")
+        (should (eq (window-buffer) (get-buffer pane)))
+        (agent-workspace-test-monitors-pane--on pane "TAB")
+        (agent-workspace-test-monitors-pane--on bar "j")
+        (should (eq (window-buffer) (agent-workspace-agent-buffer ada)))
+        (agent-workspace-select ken)
+        (agent-workspace-test-monitors-pane--on " *bar · ada · open*" "k")
+        (should (eq (window-buffer) (get-buffer pane)))
+        (agent-workspace-test-monitors-pane--on pane "TAB")
+        (agent-workspace-test-monitors-pane--on bar "k")
+        (should (eq (window-buffer) (get-buffer "*pulse · open*")))
+        ;; M-] and M-[: agents only.
+        (agent-workspace-select ken t)
+        (call-interactively (cl-letf (((symbol-function 'display-graphic-p) #'always))
+                              (key-binding (kbd "M-]"))))
+        (should (eq (window-buffer) (agent-workspace-agent-buffer ada)))
+        (call-interactively (cl-letf (((symbol-function 'display-graphic-p) #'always))
+                              (key-binding (kbd "M-["))))
+        (should (eq (window-buffer) (agent-workspace-agent-buffer ken)))))))
+
+(ert-deftest agent-workspace-monitors-pane/its-pane-killed-folds-it ()
+  "Its pane killed (C-x k, any `kill-buffer'): folded as TAB folds it,
+the cursor on its bar; RET there opens it again, drawn anew."
+  (agent-workspace-test-monitors-pane "killed"
+    (agent-workspace-test-monitors-pane--crew '("ada" "builder"))
+    (let ((app (agent-workspace-open t))
+          (bar " *bar · monitors · killed*")
+          (pane "*monitors · killed*"))
+      (agent-workspace-test-monitors-pane--on bar "RET")
+      (let ((buffer (get-buffer pane)))
+        (should (eq (window-buffer) buffer))
+        (with-current-buffer buffer (kill-current-buffer))
+        (agent-workspace-test-due-timers)
+        (should-not (buffer-live-p buffer)))
+      (should-not (agent-workspace--monitors-open-p app))
+      (should (eq (window-buffer) (get-buffer bar)))
+      (agent-workspace-test-monitors-pane--on bar "RET")
+      (should (eq (window-buffer) (get-buffer pane)))
+      (with-current-buffer pane
+        (should (string-search "Monitors · 2" (buffer-string)))))))
+
+;; ====== ITS KEYS ======
+
+(ert-deftest agent-workspace-monitors-pane/its-keys ()
+  "In its pane, on a monitor's row: RET opens its file, x fires it (said
+on its bar and in its pane's firings as it is: watching the agent it was
+sent to), p pauses it and again resumes it; x on one paused says so; off
+a row, the monitor picked.  gr reads their files again.  ? lists them."
+  (agent-workspace-test-monitors-pane "keys"
+    (agent-workspace-test-monitors-pane--crew '("ada" "builder"))
+    (agent-workspace-open t)
+    (let ((bar " *bar · monitors · keys*")
+          (pane "*monitors · keys*")
+          (popped nil))
+      (agent-workspace-test-monitors-pane--on bar "RET")
+      (cl-flet ((row (name)
+                  (with-current-buffer pane
+                    (goto-char (point-min))
+                    (search-forward (concat " " name " "))
+                    (set-window-point (get-buffer-window pane) (point))))
+                (text (buffer) (with-current-buffer buffer (substring-no-properties (buffer-string))))
+                ;; Its line, the pane's header line while it's open.
+                (line () (with-selected-window (get-buffer-window pane)
+                           (substring-no-properties (agent-workspace--monitors-header-line)))))
+        ;; RET: its file.
+        (row "standup")
+        (cl-letf (((symbol-function 'pop-to-buffer) (lambda (buffer &rest _) (setq popped buffer))))
+          (agent-workspace-test-monitors-pane--on pane "RET"))
+        (should (equal (buffer-file-name popped)
+                       (expand-file-name ".agent-workspace/monitors/standup.el" project)))
+        (kill-buffer popped)
+        ;; x: fired, sent to ada; its bar and pane drawn again.
+        (row "standup")
+        (agent-workspace-test-monitors-pane--on pane "x")
+        (should (equal sent '(("ada" . "Standup: what are you on?"))))
+        (agent-workspace-test-due-timers)
+        (should (string-match-p "standup fired <1m ago: watching ada" (line)))
+        (should (string-match-p "Recent firings · the last 1" (text pane)))
+        (should (string-match-p "│ standup +│ ▌A ada +│ by you: sent ada: Standup: what are you on\\? +│ watching ada"
+                                (text pane)))
+        ;; p: paused; again, resumed.
+        (row "standup")
+        (agent-workspace-test-monitors-pane--on pane "p")
+        (agent-workspace-test-due-timers)
+        (should (string-match-p "monitors · 1 on · 1 paused" (line)))
+        (should (string-match-p "│ +standup +│ paused +│" (text pane)))
+        (row "standup")
+        (should (string-match-p "is paused"
+                                (cadr (should-error (agent-workspace-test-monitors-pane--on pane "x")
+                                                    :type 'user-error))))
+        (agent-workspace-test-monitors-pane--on pane "p")
+        (agent-workspace-test-due-timers)
+        (should (string-match-p "monitors · 2 on" (line)))
+        ;; Off a row: picked.
+        (with-current-buffer pane (goto-char (point-min)))
+        (set-window-point (get-buffer-window pane) 1)
+        (cl-letf (((symbol-function 'completing-read) (lambda (&rest _) "standup")))
+          (agent-workspace-test-monitors-pane--on pane "x"))
+        (should (= (length sent) 2))
+        ;; gr: a new file read.
+        (agent-workspace-test-monitors-pane--write
+         project "queue" "(agent-workspace-monitor :when (:every 60) :do (:send \"Check the queue.\" :to \"ada\"))")
+        (agent-workspace-test-monitors-pane--on pane "gr")
+        (agent-workspace-test-due-timers)
+        (should (string-match-p "│ +queue +│ on +│ every 1h +│" (text pane)))
+        (should (string-match-p "monitors · 3 on" (line)))
+        ;; Folded: its bar says the same.
+        (agent-workspace-test-monitors-pane--on pane "TAB")
+        (should (string-match-p "monitors · 3 on .*standup fired <1m ago: watching ada" (text bar)))
+        ;; ?: its keys.
+        (let ((here (cdr (assoc "Here" (agent-workspace--help-groups agent-workspace-monitors-mode-map)))))
+          (dolist (row '(("RET" "the monitor's file") ("x" "fire it now") ("p" "pause / resume it")
+                         ("gr" "read them again") ("TAB" "open / fold")))
+            (should (seq-some (lambda (entry) (and (equal (caar (car entry)) (car row))
+                                                   (equal (cadr entry) (cadr row))))
+                              here))))))))
+
+(ert-deftest agent-workspace-monitors-pane/the-agent-keys-say-it-isn-t-one ()
+  "On its bar or in its pane, the keys that act on an agent say it isn't
+one, and do nothing."
+  (agent-workspace-test-monitors-pane "agent-keys"
+    (pcase-let ((`(,ada) (agent-workspace-test-monitors-pane--crew '("ada" "builder"))))
+      (agent-workspace-open t)
+      (dolist (buffer '(" *bar · monitors · agent-keys*" "*monitors · agent-keys*"))
+        (when (equal buffer "*monitors · agent-keys*")
+          (agent-workspace--monitors-open (agent-workspace--app project)))
+        (with-current-buffer buffer
+          (dolist (key '("i" "K" "r" "Z" "X" "e" "d" "M" "I" "L" "#" "v" "V"))
+            (let ((command (key-binding (kbd key))))
+              (should command)
+              (should (string-match-p "isn.t an agent"
+                                      (cadr (should-error (call-interactively command) :type 'user-error))))))))
+      (should (eq (agent-workspace-agent-state ada) 'desk)))))
+
+;; ====== ITS PANE ======
+
+(ert-deftest agent-workspace-monitors-pane/its-firings-from-the-log ()
+  "The recent firings: those waiting for their outcome and the crew's
+log's, the newest first, each its time, monitor, agent, what it did and
+its outcome in words; a monitor not trusted or refused in a box of its
+own, with why.  Each row naming a monitor its monitor's, for its keys."
+  (agent-workspace-test-monitors-pane "firings"
+    (let ((now (float-time)))
+      ;; In the log before the crew opens: each monitor's last firing read
+      ;; with it.
+      (agent-workspace--log-write project (list :kind 'monitor :monitor "unstick" :fired (round (- now 3600))
+                                                :agent "linus" :event 'stalled :try 1 :did "sent linus: Say why."
+                                                :outcome 'moved))
+      (agent-workspace--log-write project (list :kind 'monitor :monitor "standup" :fired (round (- now 600))
+                                                :agent "ada" :event 'daily :did "sent ada: Standup"
+                                                :outcome 'still :by-you t))
+      (agent-workspace-test-monitors-pane--crew '("ada" "builder"))
+      (agent-workspace-test-monitors-pane--write project "wrong" "(agent-workspace-monitor :when (:soon) :do (:tell-user))")
+      (let ((file (expand-file-name ".agent-workspace/monitors/later.el" project)))
+        (with-temp-file file (insert "(agent-workspace-monitor :when (:every 5) :do (:tell-user))")))
+      (agent-workspace--monitors-read project)
+      (let ((figures (agent-workspace--monitors-figures project now)))
+        (should (equal (mapcar #'car (plist-get figures :firings)) '("standup" "unstick")))
+        (should (equal (list (plist-get figures :on) (plist-get figures :untrusted) (plist-get figures :refused))
+                       '(2 1 1)))
+        (agent-workspace-open t)
+        (agent-workspace--monitors-open (agent-workspace--app project) t)
+        (let ((text (with-current-buffer "*monitors · firings*" (substring-no-properties (buffer-string)))))
+          (should (string-match-p "│ standup +│ ▌A ada +│ by you: sent ada: Standup +│ ada didn't move" text))
+          ;; Each monitor's last firing in its row.
+          (should (string-match-p "│ +standup +│ on +│ daily at 09:00 +│ .* +│ +10m ago │ ada didn't move │" text))
+          (should (string-match-p "│ unstick +│ +linus +│ sent linus: Say why\\. +│ linus moved" text))
+          (should (string-match-p "╭─ Not running · 2" text))
+          (should (string-match-p "│ +later +│ not trusted +│ not trusted yet: M-x agent-workspace-trust-monitor" text))
+          (should (string-match-p "│ +wrong +│ refused +│ its :when is" text)))
+        (with-current-buffer "*monitors · firings*"
+          (goto-char (point-min))
+          (search-forward "linus moved")
+          (should (equal (agent-workspace--monitors-at) "unstick"))
+          (goto-char (point-min))
+          (should-not (agent-workspace--monitors-at)))))))
+
+(provide 'agent-workspace-monitors-pane-tests)
+
+;;; agent-workspace-monitors-pane-tests.el ends here

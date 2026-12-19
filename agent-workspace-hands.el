@@ -432,8 +432,10 @@ its options picked from, or, for a question in its session with a free
 answer, your own typed.  Its hand changed while you pick: nothing
 answered, said."
   (interactive)
-  ;; On the pulse (no agent), the next hand.
-  (let ((agent (unless (bound-and-true-p agent-workspace--pulse-of) (agent-workspace--current))))
+  ;; On the pulse or the monitors' bar (no agent), the next hand.
+  (let ((agent (unless (or (bound-and-true-p agent-workspace--pulse-of)
+                           (bound-and-true-p agent-workspace--monitors-of))
+                 (agent-workspace--current))))
     (unless (and agent (eq (agent-workspace-agent-state agent) 'hand))
       (agent-workspace-next-hand)
       (setq agent (agent-workspace--current)))

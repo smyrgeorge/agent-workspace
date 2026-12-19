@@ -205,6 +205,11 @@ called first where `agent-workspace-offer-skip-functions' runs.")
   "Its parts' own handlers:
 called first where `agent-workspace-issues-fetched-functions' runs.")
 
+(defconst agent-workspace--monitor-handlers
+  '(agent-workspace--monitors-pane-h)
+  "Its parts' own handlers:
+called first where `agent-workspace-monitor-functions' runs.")
+
 (defconst agent-workspace--event-given-handlers
   '(agent-workspace--message-given-h)
   "Its parts' own handlers:

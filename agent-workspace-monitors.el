@@ -514,8 +514,8 @@ Fired by you (x in the monitors' pane), said: \"every 1h, run by you\"."
 
 (defun agent-workspace--monitor-changed (project monitor)
   "MONITOR of PROJECT changed: said to `agent-workspace-monitor-functions'."
-  (run-hook-with-args 'agent-workspace-monitor-functions (agent-workspace--root project)
-                      (agent-workspace--monitor-public project monitor)))
+  (agent-workspace--run-hook agent-workspace--monitor-handlers 'agent-workspace-monitor-functions
+                             (agent-workspace--root project) (agent-workspace--monitor-public project monitor)))
 
 (defun agent-workspace--monitor-say (project monitor text &rest keys)
   "TEXT said in PROJECT's room, of MONITOR: KEYS its :to (an agent's name), :level."
@@ -958,8 +958,8 @@ trying forgotten.  Each change told."
       (plist-put state :monitors new)
       (dolist (gone old)
         (unless (seq-find (lambda (m) (equal (plist-get m :name) (plist-get gone :name))) new)
-          (run-hook-with-args 'agent-workspace-monitor-functions root
-                              (plist-put (agent-workspace--monitor-public root gone) :status 'removed))))
+          (agent-workspace--run-hook agent-workspace--monitor-handlers 'agent-workspace-monitor-functions root
+                                     (plist-put (agent-workspace--monitor-public root gone) :status 'removed))))
       (dolist (monitor new)
         (let ((was (seq-find (lambda (m) (equal (plist-get m :name) (plist-get monitor :name))) old))
               (status (plist-get monitor :status)))

@@ -68,6 +68,7 @@
   (require 'agent-workspace-stalls)
   (require 'agent-workspace-pulse)
   (require 'agent-workspace-monitors)
+  (require 'agent-workspace-monitors-pane)
   (require 'agent-workspace-sidebar)
   (require 'agent-workspace-loops)
   (require 'agent-workspace-saved)
