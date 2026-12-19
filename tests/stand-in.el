@@ -18,12 +18,14 @@
 ;;   "question permission"  (at its start) asks a question as a permission
 ;;                 request, as Qwen Code's ask_user_question does (its
 ;;                 tool call's input the questions; Submit, Cancel), answered
-;;                 (the answers in the response's answers), ends its turn
+;;                 (the answers in the response's answers), ends its turn;
+;;                 "question permission two": two questions
 ;;   "ask"         (at its start) asks a question in its session, as Claude
 ;;                 Code's AskUserQuestion does through claude-agent-acp (its
 ;;                 tool call, then a form: one select, Restore or Rebuild, and
 ;;                 its free answer); answered, says what it got
-;;                 ("answered: {...}"), ends its turn; "ask two": two questions
+;;                 ("answered: {...}"), ends its turn; "ask two": two questions,
+;;                 the second a multi-select, its first option recommended
 ;;   "Work on ID: close..."  (an issue whose title starts with close, as a
 ;;                 loop gives one) closes ID with bd (as its BEADS_ACTOR, in
 ;;                 its BEADS_DIR), says so, ends its turn
@@ -83,15 +85,16 @@
   (butlast (list '(:question "Restore or rebuild?" :header "Next" :multiSelect :false
                    :options [(:label "Restore" :description "From the backup")
                              (:label "Rebuild" :description "From scratch")])
-                 '(:question "Which branch?" :header "Branch" :multiSelect :false
-                   :options [(:label "main") (:label "next")]))
+                 '(:question "Which branches?" :header "Branches" :multiSelect t
+                   :options [(:label "main (Recommended)") (:label "next")]))
            (- 2 count)))
 
 (defun mock-acp--ask (session id count)
   "Ask COUNT questions in SESSION, prompt ID's turn waiting on the answer:
 as claude-agent-acp does, the tool call first (its input the questions),
-then a form, each question a select (question_N: its options' labels)
-and its free answer (question_N_custom), none required."
+then a form, each question a select (question_N: its options' labels; a
+multi-select's, an array of them) and its free answer (question_N_custom),
+none required."
   (let ((questions (mock-acp--questions count))
         (ours (cl-incf mock-acp--next-id))
         (properties nil))
@@ -102,12 +105,15 @@ and its free answer (question_N_custom), none required."
              do (setq properties
                       (append properties
                               (list (intern (format ":question_%d" index))
-                                    `(:type "string" :title ,(plist-get question :header)
-                                      ,@(when (> count 1) (list :description (plist-get question :question)))
-                                      :oneOf ,(vconcat (mapcar (lambda (option)
-                                                                 `(:const ,(plist-get option :label)
-                                                                   :title ,(plist-get option :label)))
-                                                               (plist-get question :options))))
+                                    (let ((options (vconcat (mapcar (lambda (option)
+                                                                      `(:const ,(plist-get option :label)
+                                                                        :title ,(plist-get option :label)))
+                                                                    (plist-get question :options)))))
+                                      `(:title ,(plist-get question :header)
+                                        ,@(when (> count 1) (list :description (plist-get question :question)))
+                                        ,@(if (eq (plist-get question :multiSelect) t)
+                                              (list :type "array" :items (list :anyOf options))
+                                            (list :type "string" :oneOf options))))
                                     (intern (format ":question_%d_custom" index))
                                     '(:type "string" :title "Other"
                                       :description "Type your own answer, or add a note to the option you chose above (optional).")))))
@@ -208,9 +214,11 @@ batch (the stand-in would exit)."
      ((string-match-p "\\`ask two" text) (mock-acp--ask session id 2))
      ((string-match-p "\\`ask" text) (mock-acp--ask session id 1))
      ((string-match-p "\\`question permission" text)
-      (let ((ours (cl-incf mock-acp--next-id))
-            (tool-call `(:toolCallId "t1" :title "Restore or rebuild?" :kind "other" :status "pending"
-                         :rawInput (:questions ,(vconcat (mock-acp--questions 1))))))
+      (let* ((ours (cl-incf mock-acp--next-id))
+             (two (string-match-p "\\`question permission two" text))
+             (tool-call `(:toolCallId "t1" :title ,(if two "Restore or rebuild? Which branches?" "Restore or rebuild?")
+                          :kind "other" :status "pending"
+                          :rawInput (:questions ,(vconcat (mock-acp--questions (if two 2 1)))))))
         (mock-acp--update session (append '(:sessionUpdate "tool_call") tool-call))
         (setq mock-acp--asking (cons ours id))
         (mock-acp--send

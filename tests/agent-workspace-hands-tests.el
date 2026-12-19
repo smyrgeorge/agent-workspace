@@ -10,6 +10,8 @@
 ;; leaving the room. A question in a stand-in's session (agent-shell's form,
 ;; as Claude Code's AskUserQuestion asks): its options the room's buttons,
 ;; answered with your own words, its hand raised through a prompt steered in.
+;; A hand's several questions (in its session, or asked as a permission)
+;; read, each with its options, and answered at once.
 
 ;;; Code:
 
@@ -458,6 +460,145 @@ Another kind's tool call with questions isn't one."
       (should-not (agent-workspace--permission-questions
                    (agent-workspace--make-agent :name "x" :kind 'mock-plain)
                    '((:raw-input . ((questions . [((question . "Restore?"))])))))))))
+
+;; ====== A HAND'S QUESTIONS ======
+;; Read, each with its options, and answered all at once, from Lisp: the
+;; stand-in's "ask two" (a select, then a multi-select, each with its free
+;; answer) and "question permission two" (the same, asked as Qwen Code
+;; does).
+
+(ert-deftest agent-workspace-hands/an-answer-read ()
+  "An answer to one question read: an option by its label or value, your
+own words where it takes them, a multi-select's several, a number, a
+boolean's Yes and No.  What it doesn't take is a user error."
+  (let ((select '(:key "q" :title "Next" :type single-select :free t
+                  :options ((:label "Restore (Recommended)" :value "restore") (:label "Rebuild" :value "rebuild"))))
+        (multi '(:key "m" :title "Branches" :type multi-select :multiple t :free t
+                 :options ((:label "main" :value "main") (:label "next" :value "next"))))
+        (strict '(:key "s" :title "Mode" :type single-select :options ((:label "fast" :value "fast"))))
+        (number '(:key "n" :title "Retries" :type integer :free t))
+        (boolean '(:key "b" :title "Push it" :type boolean
+                   :options ((:label "Yes" :value t) (:label "No" :value :false)))))
+    (should (equal (agent-workspace--question-answer select "Restore (Recommended)")
+                   '(:pick "restore" :labels ("Restore (Recommended)") :text nil)))
+    (should (equal (agent-workspace--question-answer select " rebuild ")
+                   '(:pick "rebuild" :labels ("Rebuild") :text nil)))
+    (should (equal (agent-workspace--question-answer select "Neither")
+                   '(:pick nil :labels nil :text "Neither")))
+    (should (equal (agent-workspace--question-answer multi '("next" "main" "a branch of mine" "another"))
+                   '(:pick ("next" "main") :labels ("next" "main") :text "a branch of mine, another")))
+    (should (equal (agent-workspace--question-answer multi "next")
+                   '(:pick ("next") :labels ("next") :text nil)))
+    (should (equal (plist-get (agent-workspace--question-answer number "3") :pick) 3))
+    (should (equal (plist-get (agent-workspace--question-answer number 4) :pick) 4))
+    (should (equal (plist-get (agent-workspace--question-answer boolean "No") :pick) :false))
+    (should (equal (plist-get (agent-workspace--question-answer boolean t) :pick) t))
+    (should (string-search "No answer to \"Next\""
+                           (cadr (should-error (agent-workspace--question-answer select " ") :type 'user-error))))
+    (should-error (agent-workspace--question-answer select nil) :type 'user-error)
+    (should-error (agent-workspace--question-answer multi '("" " ")) :type 'user-error)
+    (should (string-search "takes one answer, not 2"
+                           (cadr (should-error (agent-workspace--question-answer select '("Rebuild" "Neither"))
+                                               :type 'user-error))))
+    (should (string-search "has no option slow (fast)"
+                           (cadr (should-error (agent-workspace--question-answer strict "slow") :type 'user-error))))
+    (should (string-search "takes a number, not three"
+                           (cadr (should-error (agent-workspace--question-answer number "three") :type 'user-error))))
+    (should-error (agent-workspace--question-answer boolean "Maybe") :type 'user-error)))
+
+(ert-deftest agent-workspace-hands/several-questions-in-its-session-answered-at-once ()
+  "sam asks two questions in its session (Claude Code's AskUserQuestion of
+two): read, each with its options (the one recommended marked, the
+multi-select said) and its free answer; answered at once, your own words
+for the first (its pick, Restore at first, cleared), two options and
+your words for the second, submitted, said in the room (doom-pbk.235:
+\"Go to it\" only).  A question left unanswered, a blank answer, two to
+a question of one, an answer to no question, a hand no longer the one
+named, no hand: a user error, nothing sent."
+  (agent-workspace-test-hands--asking "session-questions"
+    (should-not (agent-workspace-hand-questions sam))
+    (should-not (agent-workspace-hand-key sam))
+    (should (string-search "sam asks no questions (no hand raised)"
+                           (cadr (should-error (agent-workspace-hand-answer-questions sam '(("question_0" . "Rebuild")))
+                                               :type 'user-error))))
+    (agent-workspace-send sam "ask two" :submit t)
+    (should (agent-workspace-test-hands--wait (lambda () (eq (agent-workspace-agent-state sam) 'hand))))
+    (should (equal (mapcar #'car (agent-workspace-hand-options sam)) '("Go to it")))
+    (let ((questions (agent-workspace-hand-questions sam))
+          (key (agent-workspace-hand-key sam)))
+      (should (equal key (agent-workspace--ask-key (agent-workspace-agent-ask sam))))
+      (should (equal (mapcar (lambda (question)
+                               (mapcar (lambda (property) (plist-get question property))
+                                       '(:key :title :question :type :multiple :free)))
+                             questions)
+                     '(("question_0" "Next" "Restore or rebuild?" single-select nil t)
+                       ("question_1" "Branches" "Which branches?" multi-select t t))))
+      (should (equal (mapcar (lambda (option)
+                               (list (plist-get option :label) (plist-get option :value) (plist-get option :recommended)))
+                             (plist-get (cadr questions) :options))
+                     '(("main (Recommended)" "main (Recommended)" t) ("next" "next" nil))))
+      (dolist (answers '((("question_0" . "Rebuild"))
+                         (("question_0" . "Rebuild") ("question_1" . " "))
+                         (("question_0" "Restore" "Rebuild") ("question_1" . "next"))
+                         (("question_0" . "Rebuild") ("question_1" . "next") ("question_9" . "x"))))
+        (should-error (agent-workspace-hand-answer-questions sam answers key) :type 'user-error))
+      (should (string-search "sam no longer asks that"
+                             (cadr (should-error (agent-workspace-hand-answer-questions
+                                                  sam '(("question_0" . "Rebuild") ("question_1" . "next"))
+                                                  "another hand's")
+                                                 :type 'user-error))))
+      (should (eq (agent-workspace-agent-state sam) 'hand))
+      (should-not (agent-workspace-test-hands--answers "sam"))
+      (agent-workspace-hand-answer-questions
+       sam '(("question_0" . "Neither: rebase it first") ("question_1" "next" "main (Recommended)" "mine"))
+       key))
+    (should (agent-workspace-test-hands--wait (lambda () (agent-workspace-test-hands--answers "sam"))))
+    (should (equal (agent-workspace-test-hands--answers "sam")
+                   '((:action "accept" :content (:question_0_custom "Neither: rebase it first"
+                                                 :question_1 ("next" "main (Recommended)")
+                                                 :question_1_custom "mine")))))
+    (should (agent-workspace-test-hands--wait (lambda () (memq (agent-workspace-agent-state sam) '(done desk)))))
+    (should (string-search "→ Next: Neither: rebase it first; Branches: next, main (Recommended), mine (you)"
+                           (agent-workspace-test-hands--feed project)))))
+
+(ert-deftest agent-workspace-hands/several-questions-asked-as-a-permission ()
+  "ada asks two questions as a permission (Qwen Code's): read, keyed by
+their index, as their answers are; answered at once, its Submit pressed
+with both in the response's answers (a multi-select's picks joined),
+said in the room.  One left unanswered: a user error, nothing sent."
+  (let ((agent-workspace-kinds (cons (append (assq 'mock agent-workspace-kinds) '(:question-permission answers))
+                                     agent-workspace-kinds)))
+    (agent-workspace-test-hands "permission-questions"
+      (agent-workspace-send ada "question permission two" :submit t)
+      (should (agent-workspace-test-hands--wait (lambda () (eq (agent-workspace-agent-state ada) 'hand))))
+      (should (equal (agent-workspace-state-text ada) "asks: 2 questions"))
+      (should (equal (mapcar #'car (agent-workspace-hand-options ada)) '("Go to it")))
+      (should-not (agent-workspace-hand-takes-text-p ada))
+      (let ((questions (agent-workspace-hand-questions ada)))
+        (should (equal (mapcar (lambda (question)
+                                 (mapcar (lambda (property) (plist-get question property))
+                                         '(:key :title :question :type :multiple :free)))
+                               questions)
+                       '(("0" "Next" "Restore or rebuild?" single-select nil t)
+                         ("1" "Branches" "Which branches?" multi-select t t))))
+        (should (equal (mapcar (lambda (option) (list (plist-get option :label) (plist-get option :description)))
+                               (plist-get (car questions) :options))
+                       '(("Restore" "From the backup") ("Rebuild" "From scratch"))))
+        (should (equal (mapcar (lambda (option) (plist-get option :recommended)) (plist-get (cadr questions) :options))
+                       '(t nil))))
+      (should-error (agent-workspace-hand-answer-questions ada '(("0" . "Rebuild"))) :type 'user-error)
+      (should (eq (agent-workspace-agent-state ada) 'hand))
+      (agent-workspace-hand-answer-questions ada '(("0" . "Rebuild") ("1" "main (Recommended)" "next"))
+                                             (agent-workspace-hand-key ada))
+      (should (agent-workspace-test-hands--wait (lambda () (agent-workspace-test-hands--permission-results "ada"))))
+      (let ((results (agent-workspace-test-hands--permission-results "ada")))
+        (should (= (length results) 1))
+        (should (equal (plist-get (car results) :outcome) '(:outcome "selected" :optionId "proceed_once")))
+        (should (equal (plist-get (car results) :answers) '(:0 "Rebuild" :1 "main (Recommended), next"))))
+      (should (agent-workspace-test-hands--wait
+               (lambda () (string-search "→ Next: Rebuild; Branches: main (Recommended), next (you)"
+                                         (agent-workspace-test-hands--feed project)))))
+      (should (agent-workspace-test-hands--wait (lambda () (memq (agent-workspace-agent-state ada) '(done desk))))))))
 
 ;; ====== IN A TURN IT STARTS BY ITSELF ======
 

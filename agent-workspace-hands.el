@@ -43,6 +43,12 @@
 ;; A question in its session with a free answer (its "Other": one question
 ;; and its free-text companion, or a text field alone) is answered with your
 ;; own words too: `agent-workspace-hand-answer-text', or typed at A's prompt.
+;;
+;; A hand's questions, one or several, each with its options, are read
+;; with `agent-workspace-hand-questions' and answered all at once with
+;; `agent-workspace-hand-answer-questions': from Lisp, for elsewhere (a
+;; chat on your phone), its key (`agent-workspace-hand-key') saying which
+;; hand.
 
 ;;; Code:
 
@@ -179,27 +185,38 @@ alone the answer)."
 ;; the response its kind names (its :question-permission: answers, by
 ;; question index). agent-shell sends none: its Submit is pressed with that
 ;; field added to acp's response. One question is answered here: its
-;; option, or your own words.
+;; option, or your own words; several, all at once (A HAND'S QUESTIONS).
+
+(defun agent-workspace--permission-asked (agent)
+  "AGENT's raised hand's questions asked as a permission, or nil.
+\(QUESTIONS . FIELD): QUESTIONS their alists, as
+`agent-workspace--permission-questions' gives them, FIELD the response's
+field their answers go in (its kind's :question-permission).  nil if its
+hand isn't raised for them."
+  (when-let* (((eq (agent-workspace-agent-state agent) 'hand))
+              (questions (plist-get (agent-workspace-agent-ask agent) :questions))
+              (field (agent-workspace--kind-get (agent-workspace-agent-kind agent) :question-permission)))
+    (cons questions field)))
 
 (defun agent-workspace--permission-question (agent)
   "AGENT's raised hand's one question asked as a permission, or nil.
 \(QUESTION . FIELD): QUESTION its alist, FIELD the response's field its
 answer goes in (its kind's :question-permission).  nil if its hand isn't
 raised for one, or for several."
-  (when-let* (((eq (agent-workspace-agent-state agent) 'hand))
-              (questions (plist-get (agent-workspace-agent-ask agent) :questions))
-              ((null (cdr questions)))
-              (field (agent-workspace--kind-get (agent-workspace-agent-kind agent) :question-permission)))
-    (cons (car questions) field)))
+  (when-let* ((asked (agent-workspace--permission-asked agent))
+              ((null (cdar asked))))
+    (cons (caar asked) (cdr asked))))
 
-(defun agent-workspace--permission-question-answer (agent answer)
-  "AGENT's question asked as a permission answered with ANSWER, a string.
-Its Submit (its permission's first button, but one labelled Submit)
-pressed, as in its session, with ANSWER in the response's field
-\(`agent-workspace--permission-question'): {\"answers\": {\"0\": ANSWER}}.
-A user error, nothing answered, if it no longer asks."
+(defun agent-workspace--permission-questions-answer (agent answers)
+  "AGENT's questions asked as a permission answered with ANSWERS.
+ANSWERS: ((INDEX . ANSWER)...), INDEX a question's, from 0, as a string,
+ANSWER a string.  Its Submit (its permission's first button, but one
+labelled Submit) pressed, as in its session, with ANSWERS in the
+response's field (`agent-workspace--permission-asked'):
+{\"answers\": {\"0\": \"Rebuild\", \"1\": \"main, next\"}}.  A user error,
+nothing answered, if it no longer asks."
   (let* ((name (agent-workspace-agent-name agent))
-         (field (cdr (or (agent-workspace--permission-question agent)
+         (field (cdr (or (agent-workspace--permission-asked agent)
                          (user-error "%s no longer asks that: nothing answered" name))))
          (buffer (agent-workspace-agent-buffer agent))
          (buttons (and (buffer-live-p buffer) (agent-ui-permission-buttons buffer)))
@@ -212,9 +229,17 @@ A user error, nothing answered, if it no longer asks."
                (lambda (&rest args)
                  (let ((response (apply make args)))
                    (setf (alist-get field (alist-get :result response))
-                         (list (cons (intern "0") answer)))
+                         (mapcar (lambda (answer) (cons (intern (car answer)) (cdr answer))) answers))
                    response))))
       (agent-ui-press-permission buffer submit))))
+
+(defun agent-workspace--permission-question-answer (agent answer)
+  "AGENT's one question asked as a permission answered with ANSWER.
+ANSWER a string: {\"answers\": {\"0\": ANSWER}}.  A user error, nothing
+answered, if it no longer asks one."
+  (unless (agent-workspace--permission-question agent)
+    (user-error "%s no longer asks that: nothing answered" (agent-workspace-agent-name agent)))
+  (agent-workspace--permission-questions-answer agent (list (cons "0" answer))))
 
 (defun agent-workspace--permission-question-options (agent)
   "AGENT's question asked as a permission, if it picks one: its options.
@@ -358,6 +383,245 @@ KEY, if it's no longer the hand KEY names (`agent-workspace--ask-key').
                                     "no hand raised")))))
     (agent-workspace--room-answered
      agent ask (if (string-search "\n" text) (concat (car (split-string text "\n")) " …") text))))
+
+;; ====== A HAND'S QUESTIONS ======
+;; Its questions read, each with its options, then all answered at once:
+;; from Lisp, for a place the room's buttons don't reach (a chat on your
+;; phone). A question in its session (agent-shell's form) of any number of
+;; questions, or questions asked as a permission (Qwen Code's).
+
+(defun agent-workspace-hand-key (agent)
+  "AGENT's raised hand's key, or nil if its hand isn't raised.
+A string no other hand has, as \"18c2f1a3b4c5d.12\": given to
+`agent-workspace-hand-answer', `agent-workspace-hand-answer-text' or
+`agent-workspace-hand-answer-questions', it answers only that hand."
+  (when (eq (agent-workspace-agent-state agent) 'hand)
+    (agent-workspace--ask-key (agent-workspace-agent-ask agent))))
+
+(defun agent-workspace--recommended-p (label)
+  "Non-nil if an option's LABEL says it's the one recommended.
+As Claude Code's AskUserQuestion says it: \"Rebuild (Recommended)\"."
+  (let ((case-fold-search t))
+    (and (string-match-p "(recommended)[[:space:]]*\\'" label) t)))
+
+(defun agent-workspace--session-questions (agent)
+  "AGENT's question in its session, as `agent-workspace-hand-questions'.
+Its fields (`agent-workspace--session-question-fields'), each a question
+but one of a type `agent-shell' can't show; a boolean's options Yes
+\(t) and No (:false)."
+  (when-let* ((question (agent-workspace--session-question agent)))
+    (let* ((elicitation (cadr question))
+           (fields (seq-remove (lambda (field) (eq (alist-get :type field) 'unsupported))
+                               (agent-workspace--session-question-fields elicitation))))
+      (mapcar
+       (lambda (field)
+         (let ((type (alist-get :type field)))
+           (list :key (alist-get :key field)
+                 :title (alist-get :title field)
+                 ;; One question: the form's message is it (Claude Code's).
+                 :question (or (alist-get :description field)
+                               (and (null (cdr fields)) (alist-get :message elicitation))
+                               (alist-get :title field))
+                 :type type
+                 :options (if (eq type 'boolean)
+                              (list (list :label "Yes" :value t) (list :label "No" :value :false))
+                            (mapcar (lambda (option)
+                                      (let ((label (format "%s" (or (alist-get :title option)
+                                                                    (alist-get :value option)))))
+                                        (list :label label
+                                              :value (alist-get :value option)
+                                              :description (alist-get :description option)
+                                              :recommended (agent-workspace--recommended-p label))))
+                                    (alist-get :options field)))
+                 :multiple (eq type 'multi-select)
+                 :free (and (or (alist-get :custom-key field) (memq type '(string number integer))) t))))
+       fields))))
+
+(defun agent-workspace--permission-hand-questions (agent)
+  "AGENT's questions asked as a permission, as `agent-workspace-hand-questions'.
+Each keyed by its index, as their answers are (\"0\", \"1\"...), an
+option's value its label, each taking a free answer."
+  (when-let* ((questions (car (agent-workspace--permission-asked agent))))
+    (cl-loop
+     for question in questions
+     for index from 0
+     collect (let ((multiple (eq (alist-get 'multiSelect question) t))
+                   (options (append (alist-get 'options question) nil)))
+               (list :key (number-to-string index)
+                     :title (alist-get 'header question)
+                     :question (alist-get 'question question)
+                     :type (cond ((null options) 'string) (multiple 'multi-select) (t 'single-select))
+                     :options (mapcar (lambda (option)
+                                        (let ((label (format "%s" (alist-get 'label option))))
+                                          (list :label label
+                                                :value label
+                                                :description (alist-get 'description option)
+                                                :recommended (agent-workspace--recommended-p label))))
+                                      options)
+                     :multiple (and options multiple)
+                     :free t)))))
+
+(defun agent-workspace-hand-questions (agent)
+  "AGENT's raised hand's questions, each with its options, or nil.
+
+AGENT's raised hand's questions: its question in its session
+\(agent-shell's form: Claude Code's AskUserQuestion's, an MCP server's),
+one or several, or its questions asked as a permission (Qwen Code's).
+Nil if it asks none: its hand down, raised for a permission or for a
+question on its canvas.  Each a plist:
+
+  (:key \"question_0\"            what its answer is given with
+   :title \"Next\"                its header, or nil
+   :question \"Restore or rebuild?\"
+   :type single-select          or multi-select, string, number,
+                                integer, boolean
+   :options ((:label \"Rebuild (Recommended)\" :value \"Rebuild (Recommended)\"
+              :description \"From scratch\" :recommended t)
+             ...)
+   :multiple nil                non-nil: several options picked
+   :free t)                     non-nil: your own words taken (its
+                                \"Other\", a text or number field)
+
+Answer them with `agent-workspace-hand-answer-questions'."
+  (or (agent-workspace--session-questions agent)
+      (agent-workspace--permission-hand-questions agent)))
+
+(defun agent-workspace--answer-number (heading text)
+  "TEXT, the answer to the number question HEADING, as a number.
+A user error if it isn't one: \"3\" is 3, \"2.5\" 2.5."
+  (if (string-match-p "\\`[-+]?\\(?:[0-9]+\\.?[0-9]*\\|\\.[0-9]+\\)\\(?:[eE][-+]?[0-9]+\\)?\\'" text)
+      (string-to-number text)
+    (user-error "\"%s\" takes a number, not %s: nothing answered" heading text)))
+
+(defun agent-workspace--question-answer (question answer)
+  "QUESTION's ANSWER, read: (:pick PICK :labels LABELS :text TEXT).
+
+QUESTION a plist of `agent-workspace-hand-questions', ANSWER as
+`agent-workspace-hand-answer-questions' takes one: an option's label or
+value, else its free answer; for a multi-select, a list of them.  PICK
+the value of the option picked (a list of them for a multi-select, the
+number for a number question), LABELS what's shown for it, TEXT the free
+answer (a multi-select's several joined by \", \").  A user error if
+ANSWER is none, or not one QUESTION takes.
+
+  (agent-workspace--question-answer
+   \\='(:key \"question_0\" :title \"Next\" :type single-select :free t
+     :options ((:label \"Restore\" :value \"Restore\")))
+   \"Rebase first\")
+  => (:pick nil :labels nil :text \"Rebase first\")"
+  (let* ((heading (or (plist-get question :title) (plist-get question :question) (plist-get question :key)))
+         (items (seq-keep (lambda (item)
+                            (cond ((numberp item) (number-to-string item))
+                                  ((stringp item) (unless (string-blank-p item) (string-trim item)))
+                                  (t item)))
+                          (if (consp answer) answer (list answer))))
+         (matched (mapcar (lambda (item)
+                            (cons item (seq-find (lambda (option)
+                                                   (or (equal (plist-get option :label) item)
+                                                       (equal (plist-get option :value) item)))
+                                                 (plist-get question :options))))
+                          items))
+         (picked (delq nil (mapcar #'cdr matched)))
+         (texts (mapcar (lambda (entry) (format "%s" (car entry))) (seq-remove #'cdr matched)))
+         (text (and texts (string-join texts ", "))))
+    (cond ((null items)
+           (user-error "No answer to \"%s\": nothing answered" heading))
+          ((and (cdr items) (not (plist-get question :multiple)))
+           (user-error "\"%s\" takes one answer, not %d: nothing answered" heading (length items)))
+          ((and texts (not (plist-get question :free)))
+           (user-error "\"%s\" has no option %s (%s): nothing answered" heading (car texts)
+                       (mapconcat (lambda (option) (plist-get option :label)) (plist-get question :options) ", "))))
+    (pcase (plist-get question :type)
+      ('string (list :pick nil :labels nil :text text))
+      ((or 'number 'integer)
+       (list :pick (agent-workspace--answer-number heading text) :labels (list text) :text nil))
+      (_ (list :pick (if (plist-get question :multiple)
+                         (mapcar (lambda (option) (plist-get option :value)) picked)
+                       (plist-get (car picked) :value))
+               :labels (mapcar (lambda (option) (plist-get option :label)) picked)
+               :text text)))))
+
+(defun agent-workspace--answer-shown (answer)
+  "A read ANSWER (`agent-workspace--question-answer') as one line of text:
+its labels, then its free answer, \"main, next, a branch of mine\"."
+  (string-join (append (plist-get answer :labels) (and (plist-get answer :text) (list (plist-get answer :text))))
+               ", "))
+
+(defun agent-workspace--session-question-values (agent answers)
+  "AGENT's question in its session answered with ANSWERS, as its values.
+ANSWERS: ((KEY . ANSWER)...), each ANSWER read
+\(`agent-workspace--question-answer').  Its values: ((KEY . VALUE)...),
+agent-shell's (nil VALUE: none), for `agent-workspace--session-answer':
+a select's pick, and its free answer beside it, each cleared when none
+\(`agent-shell' starts a select on its first option)."
+  (mapcan
+   (lambda (field)
+     (when-let* ((key (alist-get :key field))
+                 (answer (cdr (assoc key answers))))
+       (pcase (alist-get :type field)
+         ('string (list (cons key (plist-get answer :text))))
+         ((or 'number 'integer) (list (cons key (plist-get answer :pick))))
+         (_ (cons (cons key (unless (eq (plist-get answer :pick) :false) (plist-get answer :pick)))
+                  (when-let* ((custom (alist-get :custom-key field)))
+                    (list (cons custom (plist-get answer :text)))))))))
+   (agent-workspace--session-question-fields (cadr (agent-workspace--session-question agent)))))
+
+(defun agent-workspace-hand-answer-questions (agent answers &optional key)
+  "Answer AGENT's raised hand's questions with ANSWERS, all at once.
+
+Answer AGENT's raised hand's questions (`agent-workspace-hand-questions')
+with ANSWERS, submitted as its form's Submit does (questions asked as a
+permission: its Submit pressed, the answers in its response), said in
+its room.  ANSWERS: ((KEY . ANSWER)...), KEY a question's :key, ANSWER
+an option's label or value, else your own words, its free answer; for a
+multi-select, a list of them, the options picked and the rest its free
+answer.
+
+A user error, nothing answered: a question left unanswered, an answer
+it doesn't take (no such option, and no free answer; several, for a
+question of one), an answer to no question of its, no question asked,
+or with KEY, a hand no longer the one KEY names
+\(`agent-workspace-hand-key').
+
+  (agent-workspace-hand-answer-questions
+   (agent-workspace-agent \"sam\")
+   \\='((\"question_0\" . \"Rebuild\")
+     (\"question_1\" \"main\" \"a branch of mine\")))"
+  (let ((name (agent-workspace-agent-name agent))
+        (ask (agent-workspace-agent-ask agent))
+        (questions (agent-workspace-hand-questions agent)))
+    (when (and key (not (equal (agent-workspace-hand-key agent) key)))
+      (user-error "%s no longer asks that: nothing answered" name))
+    (unless questions
+      (user-error "%s asks no questions (%s): nothing answered"
+                  name (if (eq (agent-workspace-agent-state agent) 'hand)
+                           (agent-workspace-state-text agent)
+                         "no hand raised")))
+    (when-let* ((stray (seq-find (lambda (answer)
+                                   (not (seq-find (lambda (question) (equal (plist-get question :key) (car answer)))
+                                                  questions)))
+                                 answers)))
+      (user-error "%s asks no question %s: nothing answered" name (car stray)))
+    (let ((read (mapcar (lambda (question)
+                          (cons (plist-get question :key)
+                                (agent-workspace--question-answer
+                                 question (cdr (assoc (plist-get question :key) answers)))))
+                        questions)))
+      (if (agent-workspace--permission-asked agent)
+          (agent-workspace--permission-questions-answer
+           agent (mapcar (lambda (entry) (cons (car entry) (agent-workspace--answer-shown (cdr entry)))) read))
+        (agent-workspace--session-answer agent (agent-workspace--session-question-values agent read)))
+      (agent-workspace--room-answered
+       agent ask (mapconcat (lambda (question)
+                              (let ((shown (agent-workspace--answer-shown
+                                            (cdr (assoc (plist-get question :key) read)))))
+                                (format "%s: %s"
+                                        (or (plist-get question :title) (plist-get question :question)
+                                            (plist-get question :key))
+                                        (if (string-search "\n" shown)
+                                            (concat (car (split-string shown "\n")) " …")
+                                          shown))))
+                            questions "; ")))))
 
 ;; ====== IN THE ROOM ======
 

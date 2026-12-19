@@ -109,6 +109,9 @@ raised), `done`, `waiting` (on its background work), `nap` (napping), `stuck`, `
 | `(agent-workspace-hand-answer AGENT LABEL &optional KEY)` | Answers its raised hand with its option LABEL, said in the room. KEY: only if it's still that hand, else a user error. |
 | `(agent-workspace-hand-answer-text AGENT TEXT &optional KEY)` | Answers its question in its session with TEXT, as its free answer (its "Other"), submitted and said in the room; or its one question asked as a permission (Qwen Code's). A user error, nothing answered, if it takes none: a permission, a question on its canvas, several questions, a select with no free answer. |
 | `(agent-workspace-hand-takes-text-p AGENT)` | Non-nil if its raised hand takes your own words, as `agent-workspace-hand-answer-text` gives them. |
+| `(agent-workspace-hand-key AGENT)` | Its raised hand's key, a string no other hand has; nil if its hand isn't raised. Given to the functions above and below as KEY, they answer only that hand. |
+| `(agent-workspace-hand-questions AGENT)` | Its raised hand's questions, one or several: its question in its session (agent-shell's form), or its questions asked as a permission (Qwen Code's). A plist each: `:key`, `:title` (its header), `:question`, `:type` (`single-select`, `multi-select`, `string`, `number`, `integer`, `boolean`), `:options` (each `:label`, `:value`, `:description`, `:recommended`), `:multiple` (several options picked) and `:free` (your own words taken). nil if it asks none. |
+| `(agent-workspace-hand-answer-questions AGENT ANSWERS &optional KEY)` | Answers its raised hand's questions all at once, submitted as its form's Submit does, said in the room. ANSWERS: `((KEY . ANSWER)...)`, a question's `:key` and an option's label or value, else your own words; for a multi-select, a list of them. A user error, nothing answered, if a question is left unanswered, an answer isn't one it takes, or with KEY, if it's no longer that hand. |
 
 ```elisp
 ;; Allow what sam asks, from anywhere.
@@ -116,6 +119,19 @@ raised), `done`, `waiting` (on its background work), `nap` (napping), `stuck`, `
 
 ;; Answer ada's question (Claude Code's AskUserQuestion) in your own words.
 (agent-workspace-hand-answer-text (agent-workspace-agent "ada") "Neither: rebase it first")
+
+;; ada asks two questions: their keys, headers and options...
+(agent-workspace-hand-questions (agent-workspace-agent "ada"))
+;; => ((:key "question_0" :title "Next" :question "Restore or rebuild?" :type single-select
+;;      :options ((:label "Rebuild (Recommended)" :value "Rebuild (Recommended)" :recommended t) ...)
+;;      :multiple nil :free t)
+;;     (:key "question_1" :title "Branches" :question "Which branches?" :type multi-select ...))
+
+;; ...answered at once: an option for the first, two and your own words for the second.
+(let ((ada (agent-workspace-agent "ada")))
+  (agent-workspace-hand-answer-questions
+   ada '(("question_0" . "Rebuild (Recommended)") ("question_1" "main" "next" "a branch of mine"))
+   (agent-workspace-hand-key ada)))
 ```
 
 ## Branches
