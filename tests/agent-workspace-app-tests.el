@@ -3895,6 +3895,115 @@ persp-mode gives a new workspace the windows the frame shows (Doom's
                                                     (agent-workspace--app-buffers project))))
             (should (eq (window-buffer) (get-scratch-buffer-create)))))))))
 
+(defun agent-workspace-test-app--quit (project)
+  "Q in PROJECT's crew's issue list: what it said, the first first.
+As written, its quotes not curved."
+  (let ((said nil))
+    (cl-letf (((symbol-function 'message)
+               (lambda (format &rest args)
+                 (when format (push (apply #'format format args) said)))))
+      (with-current-buffer (agent-workspace--issues-buffer project)
+        (agent-workspace-quit)))
+    (nreverse said)))
+
+(defmacro agent-workspace-test-app--kill-failing (times &rest body)
+  "BODY with `persp-kill' failing its first TIMES calls, killing nothing;
+killing after.  The workspaces it was called with in `kills', the last
+first."
+  (declare (indent 1))
+  `(let* ((kill (symbol-function 'persp-kill))
+          (fails ,times)
+          (kills nil))
+     (cl-letf (((symbol-function 'persp-kill)
+                (lambda (names &rest args)
+                  (push names kills)
+                  (if (<= fails 0)
+                      (apply kill names args)
+                    (cl-decf fails)
+                    (error "Stand-in failure")))))
+       ,@body)))
+
+(ert-deftest agent-workspace-app/quit-kills-its-workspace-at-the-second-try ()
+  "Q says the crew is closed, as it always has.  Its workspace not killed
+\(`persp-kill' failing once): it says the workspace's name and the error,
+then kills it again, as SPC TAB d does (`persp-kill' once more without
+Doom's `+workspace-kill'): no workspace of the crew's left."
+  (agent-workspace-test-app "again"
+    (agent-workspace-test-app--persp
+      (let ((crew (agent-workspace-workspace-name project)))
+        (agent-workspace-test-app--crew '("ada" "builder"))
+        (agent-workspace-open)
+        (should (equal (agent-workspace-test-app--quit project) '("The crew of again is closed")))
+        (should-not (persp-get-by-name crew *persp-hash* nil))
+        (agent-workspace-test-app--crew '("ken" "builder"))
+        (agent-workspace-open)
+        (agent-workspace-test-app--kill-failing 1
+          (should (equal (agent-workspace-test-app--quit project)
+                         '("The crew's workspace crew · again wasn't killed (Stand-in failure): killing it again"
+                           "The crew of again is closed, its workspace crew · again killed at the second try")))
+          (should (equal kills (list crew crew))))
+        (should-not (persp-get-by-name crew *persp-hash* nil))
+        (should (equal (persp-name (agent-workspace-test-app--current-persp)) "main"))))))
+
+(ert-deftest agent-workspace-app/quit-kills-its-workspace-again-as-doom-does ()
+  "Its workspace not killed, Doom's `+workspace-kill' there: Q kills it again
+with it, as SPC TAB d does."
+  (agent-workspace-test-app "doom"
+    (agent-workspace-test-app--persp
+      (let ((crew (agent-workspace-workspace-name project))
+            (doom nil))
+        (agent-workspace-test-app--crew '("ada" "builder"))
+        (agent-workspace-open)
+        (cl-letf (((symbol-function '+workspace-kill)
+                   (lambda (name)
+                     (push name doom)
+                     (persp-kill name)
+                     t)))
+          (agent-workspace-test-app--kill-failing 1
+            (should (equal (car (last (agent-workspace-test-app--quit project)))
+                           "The crew of doom is closed, its workspace crew · doom killed at the second try"))
+            (should (equal doom (list crew)))
+            (should (equal kills (list crew crew)))))
+        (should-not (persp-get-by-name crew *persp-hash* nil))))))
+
+(ert-deftest agent-workspace-app/quit-its-workspace-not-killed ()
+  "Its workspace not killed at the second try either: Q says so, the
+workspace's name and the error, and not that the crew is closed.  Its
+agents exited and its app closed all the same."
+  (agent-workspace-test-app "stays"
+    (agent-workspace-test-app--persp
+      (pcase-let ((`(,ada) (agent-workspace-test-app--crew '("ada" "builder")))
+                  (crew (agent-workspace-workspace-name project)))
+        (agent-workspace-open)
+        (agent-workspace-test-app--kill-failing 2
+          (should (equal (agent-workspace-test-app--quit project)
+                         '("The crew's workspace crew · stays wasn't killed (Stand-in failure): killing it again"
+                           "The crew of stays: its agents exited, but its workspace crew · stays wasn't killed (Stand-in failure)"))))
+        (should (persp-get-by-name crew *persp-hash* nil))
+        (should-not (agent-workspace--app project))
+        (should (eq (agent-workspace-agent-state ada) 'home))
+        (should (equal (persp-name (agent-workspace-test-app--current-persp)) "main"))
+        (persp-kill crew)))))
+
+(ert-deftest agent-workspace-app/quit-its-workspace-gone-is-no-failure ()
+  "`persp-kill' signalling once the crew's workspace is gone: Q says the
+crew is closed, and kills nothing again."
+  (agent-workspace-test-app "gone-anyway"
+    (agent-workspace-test-app--persp
+      (let ((crew (agent-workspace-workspace-name project))
+            (kill (symbol-function 'persp-kill))
+            (kills nil))
+        (agent-workspace-test-app--crew '("ada" "builder"))
+        (agent-workspace-open)
+        (cl-letf (((symbol-function 'persp-kill)
+                   (lambda (names &rest args)
+                     (push names kills)
+                     (apply kill names args)
+                     (error "Stand-in failure"))))
+          (should (equal (agent-workspace-test-app--quit project) '("The crew of gone-anyway is closed"))))
+        (should (equal kills (list crew)))
+        (should-not (persp-get-by-name crew *persp-hash* nil))))))
+
 (defun agent-workspace-test-app--saved-buffers (name)
   "The buffers workspace NAME's saved windows show: their names."
   (let ((names nil))

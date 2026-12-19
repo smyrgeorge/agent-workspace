@@ -85,6 +85,7 @@
 (declare-function project-root "project")
 (declare-function persp-add-new "ext:persp-mode")
 (declare-function persp-kill "ext:persp-mode")
+(declare-function +workspace-kill "ext:workspaces")
 (declare-function persp-add-buffer "ext:persp-mode")
 (declare-function persp-get-by-name "ext:persp-mode")
 (declare-function get-current-persp "ext:persp-mode")
@@ -701,16 +702,52 @@ workspace is left to its caller."
             (kill-buffer buffer)))))
     (agent-workspace--tick-schedule)))
 
+(defun agent-workspace--workspace-gone-p (name)
+  "Non-nil if workspace NAME isn't there: killed, or never made."
+  (not (persp-get-by-name name *persp-hash* nil)))
+
+(defun agent-workspace--workspace-kill (name kill)
+  "Workspace NAME killed by KILL, a function of NAME: nil, or why it stays.
+Gone, before KILL or after it, nil, whatever KILL signalled; still
+there, KILL's error as a string (\"Wrong type argument: listp, 1\"), or
+\"still there\" when it signalled none."
+  (unless (agent-workspace--workspace-gone-p name)
+    (let ((why (condition-case err
+                   (progn (funcall kill name) nil)
+                 (error (error-message-string err)))))
+      (unless (agent-workspace--workspace-gone-p name)
+        (or why "still there")))))
+
+(defun agent-workspace--workspace-kill-again (name from)
+  "Workspace NAME killed again, as Doom's SPC TAB d kills it: nil, or why not.
+The selected frame out of it first (back to FROM, see
+`agent-workspace--workspace-back'), then Doom's `+workspace-kill' when
+it's there, else `persp-kill' once more."
+  (agent-workspace--workspace-kill
+   name (lambda (name)
+          (when (equal (agent-workspace--workspace) name)
+            (agent-workspace--workspace-back from))
+          (if (fboundp '+workspace-kill)
+              (+workspace-kill name)
+            (persp-kill name)))))
+
 (defun agent-workspace-quit ()
   "Close the crew's app at once, asking nothing:
 every agent exits (no process of theirs left), its windows, buffers and
 workspace go, and you're back where you came from.  Its worktrees and
-its saved crew stay."
+its saved crew stay.
+
+Its workspace not killed, the error said, and killed again as Doom's
+SPC TAB d kills it (`agent-workspace--workspace-kill-again'); not
+killed then either, said, and the crew not said to be closed."
   (interactive)
   (let* ((app (agent-workspace--here-or-error))
          (project (agent-workspace--app-project app))
          (from (frame-parameter nil 'agent-workspace-came-from))
-         (name (agent-workspace-workspace-name project)))
+         (name (agent-workspace-workspace-name project))
+         (crew (file-name-nondirectory (directory-file-name project)))
+         (failed nil)
+         (failed-again nil))
     (set-frame-parameter nil 'agent-workspace-came-from nil)
     (agent-workspace--close-app project)
     (cond ((window-configuration-p from)
@@ -719,8 +756,15 @@ its saved crew stay."
            (let ((agent-workspace--closing t))
              (when (equal (agent-workspace--workspace) name)
                (agent-workspace--workspace-back from))
-             (condition-case nil (persp-kill name) (error nil)))))
-    (message "The crew of %s is closed" (file-name-nondirectory (directory-file-name project)))))
+             (when (setq failed (agent-workspace--workspace-kill name #'persp-kill))
+               (message "The crew's workspace %s wasn't killed (%s): killing it again" name failed)
+               (setq failed-again (agent-workspace--workspace-kill-again name from))))))
+    (cond (failed-again
+           (message "The crew of %s: its agents exited, but its workspace %s wasn't killed (%s)" crew name failed-again))
+          (failed
+           (message "The crew of %s is closed, its workspace %s killed at the second try" crew name))
+          (t
+           (message "The crew of %s is closed" crew)))))
 
 (defun agent-workspace--workspace-killed-h (persp &rest _)
   "A crew's workspace killed however (persp-mode's `persp-kill'...):

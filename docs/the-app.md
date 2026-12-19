@@ -36,6 +36,9 @@ work beside them, and the room, under the stage once `R` opens it there.
   leaves the app as it was.
 - `Q`, or killing the crew's workspace, closes the crew at once, without asking. Every agent exits, and the app's
   windows, buffers and workspace go. Its worktrees stay, and so does the saved crew.
+- If `Q` can't kill the crew's workspace, it says so, with the workspace's name and the error, and kills it again as
+  Doom's `SPC TAB d` does: with `+workspace-kill` when it's there, else with `persp-kill` once more. If that fails too,
+  it says so, and doesn't say the crew is closed.
 
 ## The issues
 
