@@ -532,6 +532,9 @@ order.
   avatar: waking, asleep, gone home. Hover either for the agent's name and role, `ada · builder`.
 - A cell is a minute. It shows what the agent did most then: `!` asked you, `✎` edited, `▶` ran a command (or waited
   on its [background work](agents.md#waiting-on-its-background-work)), `⌕` read and searched. `·` means nothing.
+- A command that only reads counts as reading, not as a command: `cat`, `sed -n`, `grep`, `git log`, `bd show`,
+  `cd src && rg x | head`. Each command in it has to be one of `agent-workspace-reading-commands`. One that writes into
+  a file (`>`), runs a substitution (`$(...)`) or is left in the background is a command.
 - After the bar comes the agent's state. While it works, the file and line it's in this turn follow. While its hand is
   raised, what it asks you follows. Otherwise (before its turn touches a file, done, at the desk), its state is in
   words, dimmed; waiting, what on: `⧖ 2 commands`.
@@ -557,6 +560,7 @@ order.
 | `agent-workspace-minimap-lines` | `10` | The most lanes shown before they scroll, here and under treemacs |
 | `agent-workspace-activity-minutes` | `15` | The minutes a lane shows, a cell each, beside its words |
 | `agent-workspace-minimap-words-width` | `12` | The fewest columns a lane shows its words in; with fewer, it shows more minutes instead |
+| `agent-workspace-reading-commands` | `cat`, `grep`, `git log`... | The commands that only read: running one is reading, not a command |
 
 Each agent's activity is kept as long as the longest lane can show: `agent-workspace-activity-minutes` and
 `agent-workspace-minimap-words-width` more, 27 minutes.

@@ -89,8 +89,9 @@ longest lane, a narrow one's: 27 minutes, then forgotten (doom-pbk.232)."
 
 (ert-deftest agent-workspace-activity/its-waits-on-its-background-work ()
   "Its waits on its background work after its turn, from its state: each
-minute of one run in its lane (a minute it read in too, both), up to now
-while it waits; ended, kept until its minutes pass, then forgotten."
+minute of one a command run in its lane (a minute it read once in too,
+both, the command first: as many, run before read), up to now while it
+waits; ended, kept until its minutes pass, then forgotten."
   (let* ((agent-workspace--crews (make-hash-table :test #'equal))
          (agent-workspace--activity (make-hash-table :test #'eq :weakness 'key))
          (project (agent-workspace-test-activity--project))
@@ -103,18 +104,119 @@ while it waits; ended, kept until its minutes pass, then forgotten."
       (setq now (+ now 30))
       (agent-workspace--set-state ada 'done)
       (agent-workspace--set-state ada 'waiting)
-      (should (equal (funcall tail 2) '(nil (read run))))
+      (should (equal (funcall tail 2) '(nil (run read))))
       (setq now (funcall minute 2))
-      (should (equal (funcall tail 4) '(nil (read run) (run) (run))))
+      (should (equal (funcall tail 4) '(nil (run read) (run) (run))))
       ;; No longer waiting: its minutes kept, the next none.
       (agent-workspace--set-state ada 'desk)
       (setq now (funcall minute 1))
-      (should (equal (funcall tail 5) '(nil (read run) (run) (run) nil)))
+      (should (equal (funcall tail 5) '(nil (run read) (run) (run) nil)))
       ;; Its minutes passed: forgotten as it waits again.
       (setq now (funcall minute 30))
       (agent-workspace--set-state ada 'waiting)
       (should (= (length (plist-get (agent-workspace-activity ada) :waits)) 1))
       (should (equal (funcall tail 2) '(nil (run)))))))
+
+(ert-deftest agent-workspace-activity/a-command-line-s-words ()
+  "A shell command line as its commands' words, quotes and escapes taken
+off, redirections from a file, to /dev/null or to a descriptor left out;
+nil when it may do what its words don't say."
+  (should (equal (agent-workspace--shell-commands "cd src && rg -n 'a | b' \"c\\\"d\" 2>/dev/null | head -5")
+                 '(("cd" "src") ("rg" "-n" "a | b" "c\"d") ("head" "-5"))))
+  (should (equal (agent-workspace--shell-commands "cat < a.el 2>&1; echo a\\;b # > c\nwc -l a.el")
+                 '(("cat") ("echo" "a;b") ("wc" "-l" "a.el"))))
+  (should (equal (agent-workspace--shell-commands "grep -c x <<< \"$text\" >&2") '(("grep" "-c" "x"))))
+  (dolist (line '("echo x > a.el" "cat a.el >> b.el" "cat a.el &> b.el" "cat a.el >| b.el" "ls >& b.el" "ls 2> e.log"
+                  "rg x &" "cat $(ls)" "cat \"$(ls)\"" "cat `ls`" "cat <<EOF\nx\nEOF" "diff <(ls a) <(ls b)"
+                  "echo 'unterminated" "echo \"unterminated" "cat >"))
+    (should-not (agent-workspace--shell-commands line))))
+
+(ert-deftest agent-workspace-activity/commands-that-only-read ()
+  "A command line that only reads, every command in it one of
+`agent-workspace-reading-commands' (a pipeline, a list; a cd and variables
+set before it aside): cat, sed -n, grep, git show, rg after a cd. One
+that may write runs: sed -i, a redirection into a file, a command not
+among them, one left in the background, a substitution; a cd alone too."
+  (dolist (line '("cat FILE" "sed -n '1,20p' FILE" "grep -n X FILE" "git show HEAD" "cd DIR && rg X"
+                  "/bin/cat a.el | head -5" "git -C ~/src --no-pager log -5" "LC_ALL=C rg 'a|b' src 2>/dev/null"
+                  "rg x 2>&1 | head" "find . -name '*.el'" "cat a.el; echo ---; cat b.el"
+                  "sed -n 1p a.el # > b.el" "grep \"a > b\" a.el" "cat < a.el" "bd show doom-zibo --json"))
+    (should (agent-workspace--command-reads-p line)))
+  (dolist (line '("sed -i s/a/b/ FILE" "sed -ni 1p a.el" "sed -i.bak s/a/b/ a.el" "sed --in-place=.bak s/a/b/ a.el"
+                  "make" "tests/run.sh" "echo x > FILE" "rg x &" "cat $(ls)" "find . -delete"
+                  "find . -name '*.o' -exec rm {} \\;" "cd DIR" "cd DIR && make" "cat a.el | tee b.el"
+                  "git commit -m x" "git -c core.pager=less commit" "bd update doom-zibo --claim" "LC_ALL=C" ""))
+    (should-not (agent-workspace--command-reads-p line)))
+  ;; The option: a command of your own; one whose option writes.
+  (let ((agent-workspace-reading-commands '("mytool show" ("mycat" "-w"))))
+    (should (agent-workspace--command-reads-p "mytool --verbose show x | mycat -n"))
+    (should-not (agent-workspace--command-reads-p "mycat -nw x"))
+    (should-not (agent-workspace--command-reads-p "cat x"))))
+
+(defun agent-workspace-test-activity--call (agent id kind &optional command title background)
+  "AGENT's tool call ID's update: of KIND (ACP's), running COMMAND (its raw
+input's), titled TITLE; left in the background if BACKGROUND."
+  (agent-workspace--activity-event
+   agent `((:event . tool-call-update)
+           (:data . ((:tool-call-id . ,id)
+                     (:tool-call . ((:kind . ,kind) (:title . ,title)
+                                    (:raw-input . ,(and command
+                                                        `((command . ,command)
+                                                          ,@(and background '((run_in_background . t)))))))))))))
+
+(ert-deftest agent-workspace-activity/what-it-did-most ()
+  "A command that only reads is a read, by its raw input (else its title);
+left in the background, a command run. A tool call counted once a minute
+however many updates it sends, as its latest kind (its first may say
+Terminal alone); the files written in a minute one edit. A minute's kinds
+the most done first: three reads and a command (read run); as many, in
+the order asked, edit, run, read."
+  (let* ((agent-workspace--crews (make-hash-table :test #'equal))
+         (agent-workspace--activity (make-hash-table :test #'eq :weakness 'key))
+         (project (agent-workspace-test-activity--project))
+         (ada (agent-workspace-test-activity--agent project "ada"))
+         (now 6000000.0)
+         (last-minute (lambda () (car (last (agent-workspace-activity-lane ada))))))
+    (cl-letf (((symbol-function 'float-time) (lambda (&rest _) now)))
+      ;; Its first update says Terminal alone, then its command, then it's
+      ;; over: one read.
+      (agent-workspace-test-activity--call ada "c1" "execute" nil "Terminal")
+      (should (equal (funcall last-minute) '(run)))
+      (agent-workspace-test-activity--call ada "c1" "execute" "cat a.el" "cat a.el")
+      (agent-workspace-test-activity--call ada "c1" "execute" "cat a.el" "cat a.el")
+      (should (equal (funcall last-minute) '(read)))
+      (should (= (length (cdar (plist-get (agent-workspace-activity ada) :minutes))) 1))
+      ;; Its title when its raw input has no command; ACP's read; make.
+      (agent-workspace-test-activity--call ada "c2" "execute" nil "grep -n x a.el")
+      (agent-workspace-test-activity--call ada "c3" "read")
+      (agent-workspace-test-activity--call ada "c4" "execute" "make")
+      (should (equal (funcall last-minute) '(read run)))
+      ;; A minute on: a read left in the background runs; as many, run first.
+      (setq now (+ now 60))
+      (agent-workspace-test-activity--call ada "c5" "execute" "cat a.el" nil t)
+      (agent-workspace-test-activity--call ada "c6" "execute" "cat b.el")
+      (should (equal (funcall last-minute) '(run read)))
+      ;; A hand raised, and two reads: read most, asked there too.
+      (setq now (+ now 60))
+      (agent-workspace--activity-event ada '((:event . permission-request)))
+      (agent-workspace-test-activity--call ada "c7" "read")
+      (agent-workspace-test-activity--call ada "c8" "search")
+      (should (equal (funcall last-minute) '(read asked)))
+      ;; One of each: asked, edit, run, read.
+      (setq now (+ now 60))
+      (agent-workspace-test-activity--call ada "c9" "read")
+      (agent-workspace-test-activity--call ada "c10" "execute" "make")
+      (agent-workspace-test-activity--call ada "c11" "edit")
+      (agent-workspace--activity-event ada '((:event . elicitation-request)))
+      (should (equal (funcall last-minute) '(asked edit run read)))
+      ;; Two commands, three files written: an edit, not three.
+      (setq now (+ now 60))
+      (agent-workspace-test-activity--call ada "c12" "execute" "make")
+      (agent-workspace-test-activity--call ada "c13" "execute" "make test")
+      (dolist (file '("a.el" "b.el" "c.el"))
+        (agent-workspace--activity-event
+         ada `((:event . file-write) (:data . ((:path . ,(expand-file-name file (agent-workspace-agent-worktree ada))))))))
+      (should (equal (funcall last-minute) '(run edit))))))
 
 (ert-deftest agent-workspace-activity/no-git-on-emacs-s-thread ()
   "A turn's end, and a napping loop's look with nothing ready, run no git

@@ -28,13 +28,16 @@
 ;; From agent-shell's events, never polled: each tool call's kind (read,
 ;; edit, run, search...) and where (its locations: a file, a line, taken
 ;; relative to the agent's worktree, so every agent is on the same map of the
-;; project); a hand raised (asked you).  Kept in memory, for the longest
-;; strip of minutes a lane shows (`agent-workspace--activity-kept'), a
-;; minute a bucket of what it did; and where it was last, and when: where
-;; it is in its turn while it works (`agent-workspace-activity-where').  Its
-;; waits on its background work after its turn (the waiting state), from its
-;; state's changes: each minute of one counts as a command run, work in its
-;; lane.  Never saved.
+;; project); a hand raised (asked you).  A command that only reads (cat,
+;; grep, git log: `agent-workspace-reading-commands') counts as read: agents
+;; read through their shell as much as through their tools.  Kept in memory,
+;; for the longest strip of minutes a lane shows
+;; (`agent-workspace--activity-kept'), a minute a bucket of what it did, each
+;; tool call counted once; and where it was last, and when: where it is in
+;; its turn while it works (`agent-workspace-activity-where').  Its waits on
+;; its background work after its turn (the waiting state), from its state's
+;; changes: each minute of one counts as a command run, work in its lane.
+;; Never saved.
 ;;
 ;; Each agent's changed files: the files it writes (agent-shell's
 ;; file-write), and at its turn's end and whenever its branch changes its
@@ -57,6 +60,7 @@
 (declare-function agent-workspace-main-branch "agent-workspace-worktree")
 (declare-function agent-workspace--stalls-tool-call "agent-workspace-stalls")
 (declare-function agent-workspace--stalls-answered "agent-workspace-stalls")
+(declare-function agent-workspace--stall-background-p "agent-workspace-stalls")
 (defvar agent-workspace-minimap-words-width)
 
 (declare-function agent-shell-subscribe-to "agent-shell")
@@ -71,20 +75,225 @@ kept for the most it can show (`agent-workspace--activity-kept')."
   :type 'natnum
   :group 'agent-workspace)
 
+(defcustom agent-workspace-reading-commands
+  '("cat" "bat" "head" "tail" "less" "more" "nl" "wc" "ls" "tree" "file" "stat" "pwd" "echo"
+    "grep" "egrep" "fgrep" "rg" "ag" "jq" "diff" "cmp"
+    ("sed" "-i" "--in-place")
+    ("find" "-delete" "-exec" "-execdir" "-ok" "-okdir" "-fprint" "-fprint0" "-fprintf" "-fls")
+    "git log" "git show" "git diff" "git status" "git blame" "git grep" "git ls-files"
+    "bd show" "bd list" "bd ready" "bd search")
+  "Commands that only read: an agent running one reads, in its minimap lane.
+
+Commands that only read: an agent running one reads, in its minimap lane
+\(else it runs a command).  Each a command's name (\"cat\", /bin/cat too),
+or its name and subcommand (\"git log\", git's -C DIR and other options
+before it skipped); or a list (COMMAND OPTION...), the options that make it
+write (\"sed\" \"-i\"): one of them among its words, it runs.  An option of
+a letter is found in a cluster too (sed -ni, -i.bak).
+
+A command line reads when every command in it does (a pipeline, a list:
+cat a.el | head, cd src && rg x), a cd aside.  Writing into a file
+\(> or >>, not /dev/null), a here-document, a substitution ($(...)) or a
+command left in the background, it runs."
+  :type '(repeat (choice (string :tag "Command")
+                         (cons :tag "Command and the options that make it write"
+                               string (repeat string))))
+  :group 'agent-workspace)
+
 (defvar agent-workspace--activity (make-hash-table :test #'eq :weakness 'key)
   "Each agent's activity:
-a plist, :minutes ((MINUTE . KINDS)...), the latest first, MINUTE a
-minute's number (`float-time' / 60), KINDS what it did then (read, edit,
-run, asked); :location (FILE . LINE), where it was last, in this turn or
-one before; :located, when (a `float-time'); :changed, the files it
-changed (relative to its worktree); :waits ((START . END)...), its waits
-on its background work, the latest first, END nil while it waits.")
+a plist, :minutes ((MINUTE (CALL . KIND)...)...), the latest first,
+MINUTE a minute's number (`float-time' / 60), then what it did in it, the
+latest first: KIND read, edit, run or asked, CALL the tool call's id (nil:
+a hand raised, each counted); :location (FILE . LINE), where it was last,
+in this turn or one before; :located, when (a `float-time'); :changed,
+the files it changed (relative to its worktree); :waits ((START . END)...),
+its waits on its background work, the latest first, END nil while it
+waits.")
 
 (defconst agent-workspace--tool-kinds
   '(("read" . read) ("search" . read) ("fetch" . read) ("think" . read)
     ("edit" . edit) ("delete" . edit) ("move" . edit)
     ("execute" . run))
   "A tool call's kind (ACP's) as an activity.")
+
+(defconst agent-workspace--activity-order '(asked edit run read)
+  "A minute's kinds done as many times as each other, in this order.")
+
+;; ====== A COMMAND THAT ONLY READS ======
+
+(defun agent-workspace--shell-commands (line)
+  "LINE, a shell command line, as its commands: a list of their words.
+
+LINE, a shell command line, as its commands, each a list of its words,
+quotes and escapes taken off: \"cd src && rg -n x a.el | head -5\" is
+\((\"cd\" \"src\") (\"rg\" \"-n\" \"x\" \"a.el\") (\"head\" \"-5\")).  A
+redirection from a file, to /dev/null or to another descriptor (2>&1)
+left out.  nil when it may do what its words don't say: a redirection
+into a file, a here-document, a substitution ($(...), backquotes, <(...)),
+a command left in the background (&)."
+  (catch 'agent-workspace--shell
+    (let ((i 0) (end (length line)) (commands nil) (words nil) (word nil)
+          ;; A redirection's file to come: `out' (into it) or `in'.
+          (redirect nil))
+      (cl-labels ((fail () (throw 'agent-workspace--shell nil))
+                  (next () (and (< (1+ i) end) (aref line (1+ i))))
+                  (add (text) (setq word (concat word text)))
+                  (end-word ()
+                    (when word
+                      (pcase redirect
+                        ('out (unless (member word '("/dev/null" "/dev/stdout" "/dev/stderr")) (fail)))
+                        ('nil (push word words)))
+                      (setq word nil redirect nil)))
+                  (end-command ()
+                    (end-word)
+                    (when redirect (fail))
+                    (when words (push (nreverse words) commands))
+                    (setq words nil))
+                  ;; A redirection: the descriptor before it (2>) dropped.
+                  (redirection ()
+                    (if (and word (string-match-p "\\`[0-9]+\\'" word)) (setq word nil) (end-word)))
+                  ;; >&2, <&0, >&-: to another descriptor, no file.
+                  (descriptor ()
+                    (let ((from i))
+                      (while (and (next) (or (<= ?0 (next) ?9) (eq (next) ?-)))
+                        (setq i (1+ i)))
+                      (> i from))))
+        (while (< i end)
+          (let ((c (aref line i)))
+            (cond
+             ((eq c ?')
+              (let ((close (or (string-search "'" line (1+ i)) (fail))))
+                (add (substring line (1+ i) close))
+                (setq i close)))
+             ((eq c ?\")
+              (add "")
+              (while (not (eq (next) ?\"))
+                (setq i (1+ i))
+                (let ((d (or (and (< i end) (aref line i)) (fail))))
+                  (cond ((and (eq d ?\\) (memq (next) '(?\" ?\\ ?$ ?` ?\n)))
+                         (setq i (1+ i))
+                         (unless (eq (aref line i) ?\n) (add (string (aref line i)))))
+                        ((or (eq d ?`) (and (eq d ?$) (eq (next) ?\()))
+                         (fail))
+                        (t (add (string d))))))
+              (setq i (1+ i)))
+             ((eq c ?\\)
+              (setq i (1+ i))
+              (when (and (< i end) (not (eq (aref line i) ?\n)))
+                (add (string (aref line i)))))
+             ((and (eq c ?#) (not word))
+              (setq i (1- (or (string-search "\n" line i) end))))
+             ((memq c '(?\s ?\t)) (end-word))
+             ((memq c '(?\n ?\; ?\( ?\))) (end-command))
+             ((eq c ?|)
+              (when (memq (next) '(?| ?&)) (setq i (1+ i)))
+              (end-command))
+             ((eq c ?&)
+              (pcase (next)
+                (?& (setq i (1+ i)) (end-command))
+                (?> (end-word)
+                    (setq i (1+ i))
+                    (when (eq (next) ?>) (setq i (1+ i)))
+                    (setq redirect 'out))
+                (_ (fail))))
+             ((eq c ?>)
+              (redirection)
+              (when (memq (next) '(?> ?|)) (setq i (1+ i)))
+              (unless (and (eq (next) ?&) (progn (setq i (1+ i)) (descriptor)))
+                (setq redirect 'out)))
+             ((eq c ?<)
+              (redirection)
+              (pcase (next)
+                (?< (setq i (1+ i))
+                    (unless (eq (next) ?<) (fail))
+                    (setq i (1+ i) redirect 'in))
+                (?& (setq i (1+ i))
+                    (unless (descriptor) (fail)))
+                ((or ?\( ?>) (fail))
+                (_ (setq redirect 'in))))
+             ((eq c ?`) (fail))
+             ((and (eq c ?$) (eq (next) ?\()) (fail))
+             (t (add (string c)))))
+          (setq i (1+ i)))
+        (end-command)
+        (nreverse commands)))))
+
+(defun agent-workspace--subcommand (args)
+  "The subcommand in a command's ARGS: the first that isn't an option.
+\(\"-C\" \"src\" \"--no-pager\" \"log\" \"-5\") is \"log\": git's -C and -c
+take the word after them."
+  (while (and args (string-prefix-p "-" (car args)))
+    (setq args (if (member (car args) '("-C" "-c")) (cddr args) (cdr args))))
+  (car args))
+
+(defun agent-workspace--option-p (word option)
+  "Non-nil if WORD, a command's, is its OPTION.
+A long one (--in-place) or a word (-delete) as it is, a long one with its
+value too (--in-place=.bak); one of a letter (-i) in a cluster too, or
+with its value (-ni, -i.bak)."
+  (let ((case-fold-search nil))
+    (cond ((string-prefix-p "--" option)
+           (or (equal word option) (string-prefix-p (concat option "=") word)))
+          ((= (length option) 2)
+           (string-match-p (concat "\\`-[[:alpha:]]*" (regexp-quote (substring option 1))) word))
+          (t (equal word option)))))
+
+(defun agent-workspace--reading-p (words)
+  "Non-nil if the command WORDS only reads (`agent-workspace-reading-commands').
+WORDS its name and arguments: (\"git\" \"-C\" \"src\" \"log\"), (\"/bin/cat\"
+\"a.el\")."
+  (let ((name (file-name-nondirectory (car words))))
+    (seq-some (lambda (entry)
+                (pcase-let* ((`(,command . ,options) (ensure-list entry))
+                             (`(,program ,subcommand) (split-string command)))
+                  (and (equal name program)
+                       (or (null subcommand) (equal (agent-workspace--subcommand (cdr words)) subcommand))
+                       (not (seq-some (lambda (word)
+                                        (seq-some (lambda (option) (agent-workspace--option-p word option)) options))
+                                      (cdr words))))))
+              agent-workspace-reading-commands)))
+
+(defun agent-workspace--command-reads-p (line)
+  "Non-nil if the shell command LINE only reads.
+
+Non-nil if the shell command LINE only reads: each of its commands one of
+`agent-workspace-reading-commands' (variables set before it aside), or a
+cd, one at least.  \"cd src && rg -n x | head\" and \"sed -n 1,9p a.el\"
+read; \"sed -i s/a/b/ a.el\", \"make\" and \"echo x > a.el\" don't."
+  (when-let* ((commands (seq-remove
+                         (lambda (words) (equal (car words) "cd"))
+                         (delq nil (mapcar (lambda (words)
+                                             (seq-drop-while (lambda (word)
+                                                               (string-match-p "\\`[A-Za-z_][A-Za-z0-9_]*=" word))
+                                                             words))
+                                           (agent-workspace--shell-commands line))))))
+    (seq-every-p #'agent-workspace--reading-p commands)))
+
+(defun agent-workspace--tool-command (tool-call)
+  "The shell command TOOL-CALL (agent-shell's) runs, or nil.
+Its raw input's command (Claude Code's Bash: \"cat a.el\"; a list, as
+it's run: (\"rg\" \"x\"), (\"bash\" \"-lc\" \"cat a.el\")), else its title."
+  (let* ((input (map-elt tool-call :raw-input))
+         (command (and (consp input) (or (alist-get 'command input) (alist-get 'command_line input)))))
+    (cond ((stringp command) command)
+          ((and (or (consp command) (vectorp command)) (seq-every-p #'stringp command))
+           (if (and (> (length command) 2) (member (elt command 1) '("-c" "-lc")))
+               (elt command 2)
+             (mapconcat #'shell-quote-argument command " ")))
+          ((stringp (map-elt tool-call :title)) (map-elt tool-call :title)))))
+
+(defun agent-workspace--tool-kind (tool-call)
+  "TOOL-CALL's (agent-shell's) kind as an activity: read, edit, run, or nil.
+ACP's (`agent-workspace--tool-kinds'); a command that only reads
+\(`agent-workspace--command-reads-p'), unless left in the background, read."
+  (let ((kind (cdr (assoc (map-elt tool-call :kind) agent-workspace--tool-kinds))))
+    (if (and (eq kind 'run)
+             (not (agent-workspace--stall-background-p tool-call))
+             (when-let* ((command (agent-workspace--tool-command tool-call)))
+               (agent-workspace--command-reads-p command)))
+        'read
+      kind)))
 
 ;; ====== RECORDING IT ======
 
@@ -104,18 +313,23 @@ cells in their place, and drops them only when they'd get fewer than
 that many longer than `agent-workspace-activity-minutes'."
   (+ agent-workspace-activity-minutes agent-workspace-minimap-words-width))
 
-(defun agent-workspace--did (agent kind &optional location)
+(defun agent-workspace--did (agent kind &optional location call)
   "AGENT did KIND now (read, edit, run, asked), at LOCATION (FILE . LINE).
 
 AGENT did KIND now (read, edit, run, asked), at LOCATION (FILE . LINE),
-FILE relative to its worktree; its old minutes forgotten."
+FILE relative to its worktree; its old minutes forgotten.  CALL, the tool
+call that did it (its id): counted once a minute, as its latest KIND (a
+command's first update may say only \"Terminal\", its command line coming
+after); nil, counted each time."
   (let* ((activity (agent-workspace-activity agent))
          (minute (agent-workspace--minute))
          (minutes (seq-filter (lambda (entry) (> (car entry) (- minute (agent-workspace--activity-kept))))
                               (plist-get activity :minutes))))
-    (if (eql (caar minutes) minute)
-        (cl-pushnew kind (cdar minutes))
-      (push (list minute kind) minutes))
+    (unless (eql (caar minutes) minute)
+      (push (list minute) minutes))
+    (if-let* ((counted (and call (assoc call (cdar minutes)))))
+        (setcdr counted kind)
+      (push (cons call kind) (cdar minutes)))
     (setq activity (plist-put activity :minutes minutes))
     (when location
       (setq activity (plist-put (plist-put activity :location location) :located (float-time))))
@@ -176,15 +390,18 @@ FILE relative to AGENT's worktree."
 (defun agent-workspace--activity-event (agent event)
   "AGENT's session emitted EVENT: what it did, recorded.
 Its tool calls and permissions answered told to its stalls too
-\(stalls.el: its progress, its commands' times)."
+\(stalls.el: its progress, its commands' times).  A file written is an
+edit, the files written in a minute one: the tool call that wrote it
+counts as its own."
   (let ((data (alist-get :data event)))
     (pcase (alist-get :event event)
       ('tool-call-update
        (let* ((tool-call (alist-get :tool-call data))
-              (kind (cdr (assoc (map-elt tool-call :kind) agent-workspace--tool-kinds))))
+              (kind (agent-workspace--tool-kind tool-call)))
          (agent-workspace--stalls-tool-call agent data)
          (when kind
-           (agent-workspace--did agent kind (agent-workspace--tool-location agent tool-call)))))
+           (agent-workspace--did agent kind (agent-workspace--tool-location agent tool-call)
+                                 (alist-get :tool-call-id data)))))
       ('permission-response
        (agent-workspace--stalls-answered agent data))
       ((or 'permission-request 'elicitation-request)
@@ -192,7 +409,7 @@ Its tool calls and permissions answered told to its stalls too
       ('file-write
        (when-let* ((file (agent-workspace--relative agent (alist-get :path data))))
          (agent-workspace--add-changed agent (list file))
-         (agent-workspace--did agent 'edit (cons file nil))))
+         (agent-workspace--did agent 'edit (cons file nil) 'written)))
       ('turn-complete
        (agent-workspace--branch-changes-later agent)))))
 
@@ -331,27 +548,40 @@ can't conflict with itself."
 
 ;; ====== ITS LANE ======
 
+(defun agent-workspace--activity-kinds (kinds waited)
+  "What was done in a minute, KINDS (read read run...), the most first.
+
+What was done in a minute, KINDS (read read run...), each kind once, the
+kind done most first; kinds done as many times as each other in the order
+asked, edit, run, read: (read run) for (read run read), (run read) for
+\(read run).  WAITED, it waited on its background work: a command more."
+  (let ((counts (mapcar (lambda (kind)
+                          (cons kind (+ (cl-count kind kinds) (if (and waited (eq kind 'run)) 1 0))))
+                        agent-workspace--activity-order)))
+    ;; `sort' is stable: as many times, the order's.
+    (mapcar #'car (sort (seq-filter (lambda (count) (> (cdr count) 0)) counts)
+                        (lambda (a b) (> (cdr a) (cdr b)))))))
+
 (defun agent-workspace-activity-lane (agent &optional now count)
   "AGENT's last COUNT minutes up to NOW.
 
 AGENT's last COUNT minutes (default `agent-workspace-activity-minutes')
-up to NOW (a `float-time'), the oldest first: what it did in each (a list
-of kinds, nil for none).  A minute it waited on its background work in,
-run too: (read run), (run).  Those past `agent-workspace--activity-kept'
-forgotten: nil."
+up to NOW (a `float-time'), the oldest first: what it did in each, a list
+of kinds, the one it did most first (as many times: asked, edit, run,
+read); three reads and a command (read run).  nil for none.  A minute it
+waited on its background work in counts a command more: (run read) for a
+read.  Those past `agent-workspace--activity-kept' forgotten: nil."
   (let* ((now (or now (float-time)))
          (minute (agent-workspace--minute now))
          (activity (agent-workspace-activity agent))
          (minutes (plist-get activity :minutes))
          (waits (plist-get activity :waits)))
     (cl-loop for m from (- minute (or count agent-workspace-activity-minutes) -1) to minute
-             for kinds = (cdr (assq m minutes))
-             collect (if (and (not (memq 'run kinds))
-                              (seq-some (lambda (wait) (and (< (car wait) (* 60 (1+ m)))
-                                                            (>= (or (cdr wait) now) (* 60 m))))
-                                        waits))
-                         (append kinds '(run))
-                       kinds))))
+             collect (agent-workspace--activity-kinds
+                      (mapcar #'cdr (cdr (assq m minutes)))
+                      (seq-some (lambda (wait) (and (< (car wait) (* 60 (1+ m)))
+                                                    (>= (or (cdr wait) now) (* 60 m))))
+                                waits)))))
 
 (provide 'agent-workspace-activity)
 
