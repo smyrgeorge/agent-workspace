@@ -445,15 +445,17 @@ with it (refused), nil if nothing.  Then what it does, nil yet: :status,
     (_ "")))
 
 (defun agent-workspace--monitor-event-text (event)
-  "EVENT, what a monitor fired on, in words: \"linus stalled 22m\"."
+  "EVENT, what a monitor fired on, in words: \"linus stalled 22m\".
+Fired by you (x in the monitors' pane), said: \"every 1h, run by you\"."
   (let ((name (and (plist-get event :agent) (agent-workspace-agent-name (plist-get event :agent)))))
-    (pcase (plist-get event :kind)
-      ('every (format "every %s" (agent-workspace--monitor-minutes-text (plist-get event :minutes))))
-      ('daily (format "daily at %s" (plist-get event :at)))
-      ('stalled (format "%s stalled %s" name (agent-workspace--pulse-duration (plist-get event :seconds))))
-      ('hand (format "%s's hand raised %s" name (agent-workspace--pulse-duration (plist-get event :seconds))))
-      ('stuck (format "%s stuck" name))
-      (_ ""))))
+    (concat (pcase (plist-get event :kind)
+              ('every (format "every %s" (agent-workspace--monitor-minutes-text (plist-get event :minutes))))
+              ('daily (format "daily at %s" (plist-get event :at)))
+              ('stalled (format "%s stalled %s" name (agent-workspace--pulse-duration (plist-get event :seconds))))
+              ('hand (format "%s's hand raised %s" name (agent-workspace--pulse-duration (plist-get event :seconds))))
+              ('stuck (format "%s stuck" name))
+              (_ ""))
+            (if (plist-get event :by-you) ", run by you" ""))))
 
 ;; ====== ITS STATUS ======
 
@@ -733,12 +735,13 @@ first.  An agent's said in the room."
                      ((plist-get event :agent) (agent-workspace-agent-name (plist-get event :agent)))))
          (last (list :time (round (plist-get firing :fired)) :agent name :issue (plist-get event :issue)
                      :event (plist-get event :kind) :try (plist-get firing :try)
-                     :did (plist-get firing :did) :outcome outcome :error error)))
+                     :did (plist-get firing :did) :outcome outcome :error error
+                     :by-you (plist-get event :by-you))))
     (plist-put monitor :last last)
     (agent-workspace--log-open project)
     (agent-workspace--log-write
      project (append (list :kind 'monitor :monitor (plist-get monitor :name) :fired (plist-get last :time))
-                     (cl-loop for key in '(:agent :issue :event :try :did :outcome :error)
+                     (cl-loop for key in '(:agent :issue :event :try :did :outcome :error :by-you)
                               append (list key (plist-get last key)))))
     (when (and agent (memq outcome '(moved still gone)))
       (agent-workspace--monitor-say
@@ -802,16 +805,55 @@ once.  An agent it's no longer on is forgotten: tried anew next time."
           (push (cons agent episode) episodes))))
     (plist-put monitor :episodes (nreverse episodes))))
 
+(defun agent-workspace--monitor-schedule-event (when)
+  "The event a schedule WHEN (a monitor's :when) fires on, a plist.
+\(:every 60): (:kind every :minutes 60)."
+  (pcase when
+    (`(:every ,minutes) (list :kind 'every :minutes minutes))
+    (`(:daily ,at) (list :kind 'daily :at at))))
+
 (defun agent-workspace--monitor-scheduled (project monitor now)
   "PROJECT's MONITOR's schedule at NOW: fired if it's due, its next set."
   (when-let* ((due (plist-get monitor :due))
               ((>= now due)))
     (plist-put monitor :due (agent-workspace--monitor-due monitor due now))
     (agent-workspace--monitor-fire project monitor
-                                   (pcase (plist-get monitor :when)
-                                     (`(:every ,minutes) (list :kind 'every :minutes minutes))
-                                     (`(:daily ,at) (list :kind 'daily :at at)))
+                                   (agent-workspace--monitor-schedule-event (plist-get monitor :when))
                                    now)))
+
+(defun agent-workspace--monitor-fire-now (project monitor now)
+  "PROJECT's MONITOR fired at NOW by you, as its :when would: how many times.
+A schedule once, its next firing as it was.  A crew event for each agent
+it's on now, its tries left as they were, its cooldown from NOW: its own
+next try not at once after.  A user error if it isn't on, or no agent is
+in its event."
+  (agent-workspace--monitor-update project monitor now)
+  (let ((name (plist-get monitor :name))
+        (when (plist-get monitor :when)))
+    (pcase (plist-get monitor :status)
+      ('paused (user-error "Monitor %s is paused: resume it first" name))
+      ((or 'untrusted 'refused) (user-error "Monitor %s doesn't run: %s" name (plist-get monitor :why))))
+    (let ((events (if (agent-workspace--monitor-schedule-p when)
+                      (list (agent-workspace--monitor-schedule-event when))
+                    (seq-keep (lambda (agent) (agent-workspace--monitor-event monitor agent now))
+                              (agent-workspace-agents project)))))
+      (unless events
+        (user-error "Monitor %s: %s, nothing to run it on" name
+                    (pcase when
+                      (`(:stalled ,n) (format "no agent has stalled for %s" (agent-workspace--monitor-minutes-text n)))
+                      (`(:hand ,n) (format "no agent's hand has been raised for %s"
+                                           (agent-workspace--monitor-minutes-text n)))
+                      (_ "no agent is stuck"))))
+      (dolist (event events)
+        (when-let* ((agent (plist-get event :agent)))
+          (let ((episode (cdr (assq agent (plist-get monitor :episodes)))))
+            (plist-put monitor :episodes
+                       (cons (cons agent (list :tries (or (plist-get episode :tries) 0) :last now
+                                               :told (plist-get episode :told)))
+                             (seq-remove (lambda (pair) (eq (car pair) agent)) (plist-get monitor :episodes))))))
+        (agent-workspace--monitor-fire project monitor (append event (list :by-you t)) now))
+      (agent-workspace--monitors-schedule project now)
+      (length events))))
 
 ;; ====== LOOKING AT THEM ======
 
@@ -929,16 +971,22 @@ trying forgotten.  Each change told."
       (agent-workspace--monitors-watch root)
       (agent-workspace--monitors-schedule root now))))
 
+(defun agent-workspace--monitor-entry-firing (entry)
+  "ENTRY, a monitor's of the crew's log, as its firing: its :last's plist.
+:time, :agent, :issue, :event, :try, :did, :outcome, :error, :by-you;
+its event and outcome symbols, as read back from the log's file too."
+  (list :time (plist-get entry :fired) :agent (plist-get entry :agent) :issue (plist-get entry :issue)
+        :event (and (plist-get entry :event) (intern (format "%s" (plist-get entry :event))))
+        :try (plist-get entry :try) :did (plist-get entry :did)
+        :outcome (and (plist-get entry :outcome) (intern (format "%s" (plist-get entry :outcome))))
+        :error (plist-get entry :error) :by-you (and (plist-get entry :by-you) t)))
+
 (defun agent-workspace--monitor-logged (project name)
   "PROJECT's monitor NAME's last firing as its crew's log has it, or nil."
   (when-let* ((entry (seq-find (lambda (entry) (and (eq (plist-get entry :kind) 'monitor)
                                                     (equal (plist-get entry :monitor) name)))
                                (agent-workspace-log-entries project))))
-    (list :time (plist-get entry :fired) :agent (plist-get entry :agent) :issue (plist-get entry :issue)
-          :event (and (plist-get entry :event) (intern (format "%s" (plist-get entry :event))))
-          :try (plist-get entry :try) :did (plist-get entry :did)
-          :outcome (and (plist-get entry :outcome) (intern (format "%s" (plist-get entry :outcome))))
-          :error (plist-get entry :error))))
+    (agent-workspace--monitor-entry-firing entry)))
 
 (defun agent-workspace--monitors-changed (project)
   "PROJECT's monitors' folder changed: read again in a moment (a burst: once)."
@@ -1111,6 +1159,27 @@ Interactively, the current project's paused ones to pick from."
                  (list project (agent-workspace--monitor-read-name
                                 "Resume the monitor: " project (lambda (m) (plist-get m :paused))))))
   (agent-workspace--monitor-set-paused project name nil))
+
+(defun agent-workspace-monitor-fire (project name)
+  "Fire PROJECT's monitor NAME now, as its :when would, whenever it's due.
+
+Fire PROJECT's monitor NAME now, as its :when would, whenever it's due:
+a schedule's :do done once, its next firing as it was; a crew event's
+for each agent it's on now, its tries left as they were, its next try a
+cooldown from now.  Said in the room as run by you, written in the
+crew's log with its outcome.  How many times it fired.  A user error if
+it isn't on (paused, not trusted, refused), no agent is in its event, or
+its crew isn't open.  Interactively, the current project's monitors on
+to pick from; in the monitors' pane, x."
+  (interactive (let ((project (or (agent-workspace-project) (user-error "Not in a project"))))
+                 (list project (agent-workspace--monitor-read-name
+                                "Fire the monitor now: " project (lambda (m) (eq (plist-get m :status) 'on))))))
+  (let ((root (agent-workspace--root project)))
+    (agent-workspace--monitor-file root name)
+    (agent-workspace--monitor-fire-now
+     root (or (agent-workspace--monitor-get root name)
+              (user-error "Its crew isn't open: its monitors run while it is"))
+     (float-time))))
 
 (defun agent-workspace-trust-monitor (project name)
   "Let PROJECT's monitor NAME run, as Agent UI's dashboards are let run.

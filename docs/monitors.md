@@ -135,6 +135,17 @@ Each firing is said in the room, under the monitor's name, and written in the cr
 
 The room filters a firing with its agent (`F`), and its line stands out when it failed or told you.
 
+## Firing one by hand
+
+`M-x agent-workspace-monitor-fire` fires a monitor now, as its `:when` would:
+
+- A schedule's `:do` is done once, and its next firing stays when it was.
+- An agent's event's is done for each agent it's on now (each agent stalled 20 minutes, say), and none if no agent is.
+  It doesn't count as one of its tries, and its own next try comes a cooldown later, not at once after yours.
+- The room says it as run by you (`every 1h, run by you: sent ada: ...`), and the crew's log keeps its outcome, marked
+  `"by-you": true`.
+- A monitor paused, not trusted or refused doesn't fire: it says why.
+
 ## Trusting a monitor
 
 A monitor's file comes from the project's repository, and it makes the crew act: it runs only once you've trusted it,
@@ -160,6 +171,7 @@ shares their trust.
 |---|---|
 | `M-x agent-workspace-monitor-pause` | Pause a monitor: it fires nothing |
 | `M-x agent-workspace-monitor-resume` | Resume a paused monitor |
+| `M-x agent-workspace-monitor-fire` | Fire a monitor now ([Firing one by hand](#firing-one-by-hand)) |
 | `M-x agent-workspace-monitors-reload` | Read the monitors' files again, when a change wasn't noticed |
 
 A paused monitor stays paused after Emacs restarts: the [saved crew](agents.md#the-saved-crew) keeps it, in
@@ -171,6 +183,7 @@ A paused monitor stays paused after Emacs restarts: the [saved crew](agents.md#t
 
 | Function or hook | What it is |
 |---|---|
-| `(agent-workspace-monitors &optional PROJECT)` | Every monitor's status, a plist each: `:name`, `:file`, `:status` (`on`, `paused`, `untrusted`, `refused`), `:why`, `:trusted`, `:paused`, `:when`, `:do`, `:tries`, `:cooldown`, `:then`, `:when-text`, `:do-text`, `:last` (its last firing and its outcome), `:next` (when it next fires), `:warnings`. With the crew not open, as their files are now |
+| `(agent-workspace-monitors &optional PROJECT)` | Every monitor's status, a plist each: `:name`, `:file`, `:status` (`on`, `paused`, `untrusted`, `refused`), `:why`, `:trusted`, `:paused`, `:when`, `:do`, `:tries`, `:cooldown`, `:then`, `:when-text`, `:do-text`, `:last` (its last firing and its outcome, `:by-you` if you fired it), `:next` (when it next fires), `:warnings`. With the crew not open, as their files are now |
+| `(agent-workspace-monitor-fire PROJECT NAME)` | Fires the monitor NAME now ([Firing one by hand](#firing-one-by-hand)): how many times it fired |
 | `agent-workspace-monitor-functions` | Called with a project and a monitor's status each time it changes: read, read again, removed (`:status` `removed`), paused or resumed, trusted, fired, its outcome known, you told |
 | `agent-workspace-monitor-tell-functions` | Called with a project, a text and a monitor's status to tell you, until one returns non-nil. None does: the echo area |

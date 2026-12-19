@@ -552,6 +552,71 @@ again (this Emacs's own forgotten)."
       (agent-workspace-test-monitors--run project t0)
       (should (equal (mapcar #'car sent) '("linus"))))))
 
+(ert-deftest agent-workspace-monitors/fired-by-you ()
+  "Fired by you (x in the monitors' pane): a schedule's once, its next
+firing as it was; a crew event's for each agent it's on now, its tries as
+they were, its own next try a cooldown later.  In the room as run by you,
+in the log with :by-you.  Paused, not trusted, no agent in its event, its
+crew not open: a user error saying so."
+  (agent-workspace-test-monitors "by-you"
+    (let ((queue (agent-workspace-test-monitors--write
+                  project "queue" "(agent-workspace-monitor :when (:every 60) :do (:send \"Check the queue.\" :to \"ada\"))"))
+          (unstick (agent-workspace-test-monitors--write project "unstick" agent-workspace-test-monitors--unstick))
+          (ada (agent-workspace-test-monitors--agent project "ada" 'desk))
+          (linus (agent-workspace-test-monitors--agent project "linus" 'working "p-1")))
+      (should-error (agent-workspace-monitor-fire project "queue") :type 'user-error)
+      (agent-workspace-test-monitors--start project)
+      (should (string-match-p "doesn.t run: not trusted"
+                              (cadr (should-error (agent-workspace-monitor-fire project "queue") :type 'user-error))))
+      (agent-ui-dashboard-trust queue)
+      (agent-ui-dashboard-trust unstick)
+      (agent-workspace--monitors-read project t0)
+      (agent-workspace-test-monitors--quiet project)
+      ;; A schedule: once, its next firing kept.
+      (let ((due (plist-get (agent-workspace-test-monitors--status project "queue") :next)))
+        (should (= (agent-workspace--monitor-fire-now project (agent-workspace--monitor-get project "queue") (+ t0 60))
+                   1))
+        (agent-workspace-test-monitors--quiet project)
+        (should (equal sent '(("ada" . "Check the queue."))))
+        (should (= (plist-get (agent-workspace-test-monitors--status project "queue") :next) due)))
+      (should (equal (car (last (agent-workspace-test-monitors--texts said)))
+                     "every 1h, run by you: sent ada: Check the queue."))
+      ;; An event: none in it, said; linus stalled, fired on him, its own
+      ;; first try a cooldown later, not at once.
+      (agent-workspace-test-monitors--heard linus (- t0 (* 10 60)))
+      (should (string-match-p "no agent has stalled for 20m"
+                              (cadr (should-error (agent-workspace-monitor-fire project "unstick") :type 'user-error))))
+      (agent-workspace-test-monitors--heard linus (- t0 (* 25 60)))
+      (setq sent nil)
+      (should (= (agent-workspace--monitor-fire-now project (agent-workspace--monitor-get project "unstick") t0) 1))
+      (agent-workspace-test-monitors--quiet project)
+      (should (equal sent '(("linus" . "You've shown no progress for 20 minutes."))))
+      (should (equal (car (last (agent-workspace-test-monitors--texts said)))
+                     "linus stalled 25m, run by you: sent linus: You've shown no progress for 20 minutes."))
+      (agent-workspace-test-monitors--run project (+ t0 60))
+      (should (= (length sent) 1))
+      (agent-workspace-test-monitors--run project (+ t0 (* 15 60)))
+      (should (= (length sent) 2))
+      (should (equal (last (agent-workspace-test-monitors--texts said) 2)
+                     '("linus didn't move in 15m"
+                       "linus stalled 40m: sent linus: You've shown no progress for 20 minutes. (try 1 of 3)")))
+      ;; In the log, each with its outcome once its cooldown is over: the
+      ;; agent it was sent to didn't move.
+      (agent-workspace-test-monitors--run project (+ t0 (* 16 60)))
+      (should (= (length sent) 2))
+      (should (equal (seq-keep (lambda (entry) (and (eq (plist-get entry :kind) 'monitor)
+                                                    (list (plist-get entry :monitor) (plist-get entry :by-you)
+                                                          (plist-get entry :outcome))))
+                               (reverse (agent-workspace-log-entries project)))
+                     '(("unstick" t still) ("queue" t still))))
+      (should (plist-get (plist-get (agent-workspace-test-monitors--status project "queue") :last) :by-you))
+      ;; Paused: said.
+      (agent-workspace-monitor-pause project "queue")
+      (agent-workspace-test-monitors--quiet project)
+      (should (string-match-p "is paused"
+                              (cadr (should-error (agent-workspace-monitor-fire project "queue") :type 'user-error))))
+      (ignore ada))))
+
 ;; ====== ITS STATUS ======
 
 (ert-deftest agent-workspace-monitors/statuses-and-the-hook ()
