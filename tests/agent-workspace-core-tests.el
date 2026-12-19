@@ -759,8 +759,9 @@ colour, its issue."
 
 (ert-deftest agent-workspace/what-the-agent-is-told ()
   "Who it is and how it works (a branch made for each piece of its work, an
-issue's renamed once by it, never one of its own), then its role's
-instructions, after what every
+issue's renamed once by it, never one of its own; one issue at a time, the
+one the crew gave it, never claiming another while it holds one, the next
+coming fresh), then its role's instructions, after what every
 session is told; nothing for a session not an agent's."
   (let ((agent (agent-workspace-test-core--agent))
         (agent-workspace-role-function
@@ -775,7 +776,12 @@ session is told; nothing for a session not an agent's."
                       "Each piece of work gets a branch of its own there, made and named for you as it starts"
                       "an issue's after its type, id and title: fix/proj-a1b-lexer-escapes"
                       "never switch, make or rename branches yourself"
-                      "bd commands run as ada" "Your notifications carry your name already"))
+                      "bd commands run as ada"
+                      "claim it as yourself. You hold one issue at a time: the one the crew gave you (your loop, or the user with t or give)."
+                      "While you hold it, never claim another yourself (bd update --claim, bd ready --claim)."
+                      "When another must come first, say so, in your answer or with your hand raised"
+                      "finish the one you hold or hand it back"
+                      "the crew gives you the next, in a fresh session, on a branch of its own. Your notifications carry your name already"))
         (should (string-search part text)))
       (should-not (string-search "agent/ada" text))
       (should-not (string-search "You run the crew" text))
@@ -876,8 +882,8 @@ its entries left out while it has no value."
 word, from its shell, never starting work by itself; that the issues are
 its to keep (all of bd), but never to hand work to another agent by
 itself; not that it does the code itself (its role says what it does with
-a change), nor the others' line, that it doesn't hand work to other
-agents."
+a change), nor the others' lines, that it doesn't hand work to other
+agents and holds one issue at a time (it takes none)."
   (let* ((agent (agent-workspace-test-core--agent :name "max" :role "lead"))
          (agent-workspace-role-function
           (lambda (_project name) (list :name name :leads t :instructions "Run the crew.")))
@@ -889,6 +895,9 @@ agents."
                     "never hand work to another agent by yourself" "add an agent or a crew's agents: new, crew"))
       (should (string-search part text)))
     (should-not (string-search "Don't hand work to other agents" text))
+    (should-not (string-search "one issue at a time" text))
+    (should-not (string-search "never claim another" text))
+    (should (string-search "claim it as yourself. Your notifications carry your name already" text))
     (should-not (string-search "you may do yourself" text))
     (should (string-suffix-p "\n\nRun the crew." text))))
 

@@ -670,7 +670,8 @@ a paragraph more it's told (its crew and messages: messages.el), or nil.")
   "What the agent whose session starts is told, after what every session is:
 who it is and how it works (one whose role leads, that it runs the crew
 on the user's word; the others, that they don't hand work to each
-other), then its role's instructions.  nil for any other session."
+other, and hold one issue at a time, the one the crew gave them), then
+its role's instructions.  nil for any other session."
   (when-let* ((agent agent-workspace--starting))
     (let* ((name (agent-workspace-agent-name agent))
            (project (agent-workspace-agent-project agent))
@@ -686,7 +687,7 @@ branch of its own there, made and named for you as it starts (an issue's after i
 type, id and title: fix/proj-a1b-lexer-escapes). Commit on the branch you're on, and \
 never switch, make or rename branches yourself. The user reviews each branch and \
 merges it (or the crew's reviewer does). Your bd commands run as %s (BEADS_ACTOR), on \
-the project's issues: an issue the user gives you, claim it as yourself. Your \
+the project's issues: an issue the user gives you, claim it as yourself.%s Your \
 notifications carry your name already."
                name (agent-workspace-agent-role agent)
                (file-name-nondirectory (directory-file-name project))
@@ -705,7 +706,15 @@ the crew's room, an issue they give you), and you answer them. Don't hand work t
 agents or wait for them.")
                (directory-file-name (agent-workspace-agent-worktree agent))
                (directory-file-name project)
-               name)
+               name
+               ;; A lead takes no issues.
+               (if (plist-get role :leads)
+                   ""
+                 " You hold one issue at a time: the one the crew gave you (your loop, or the \
+user with t or give). While you hold it, never claim another yourself (bd update \
+--claim, bd ready --claim). When another must come first, say so, in your answer or \
+with your hand raised: finish the one you hold or hand it back, and the crew gives you \
+the next, in a fresh session, on a branch of its own."))
        (mapconcat (lambda (more) (concat "\n\n" more))
                   (delq nil (mapcar (lambda (function) (funcall function agent))
                                     (append agent-workspace--context-handlers

@@ -206,6 +206,10 @@ A crew's agent is told, in its system prompt, after agent-shell's (`agent-shell-
 - that it works for you: its work comes from you, in its session, the Activity panel or an issue you give it;
 - where it works: its own worktree, never your checkout; on the branch made for it, never switching, making or renaming
   one; its `bd` commands run as itself (`BEADS_ACTOR`);
+- that it holds one issue at a time: the one the crew gave it (its loop, or you with `t` or `give`). It never claims
+  another itself (`bd update --claim`, `bd ready --claim`) while it holds one. When another must come first, it says
+  so, in its answer or with its hand raised: it finishes the one it holds or hands it back, and the crew gives it the
+  next, in a fresh session on a branch of its own. The Activity panel says it when an agent holds two anyway;
 - the project's roles and the labels of the issues each is for;
 - how it hands an issue on, if its role does ([Work handed on through issues](working-together.md#work-handed-on-through-issues));
 - its crew, and how to message another agent, while agents may talk
@@ -213,7 +217,7 @@ A crew's agent is told, in its system prompt, after agent-shell's (`agent-shell-
 - then its role's instructions.
 
 A lead is told instead that it runs the crew on your word, and never starts work by itself
-([The lead](working-together.md#the-lead)). Its environment has its name (`BEADS_ACTOR`, `AGENT_WORKSPACE_AGENT`) and
+([The lead](working-together.md#the-lead)), and nothing of holding one issue: it takes none. Its environment has its name (`BEADS_ACTOR`, `AGENT_WORKSPACE_AGENT`) and
 the project's issues (`BEADS_DIR`: it works in a worktree).
 
 `agent-workspace-system-prompt` (`t`) turns this on. An agent whose kind takes no system prompt from Emacs is told it

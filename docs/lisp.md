@@ -289,7 +289,7 @@ tell it yourself:
 
 | Function | What it does |
 |---|---|
-| `(agent-workspace-agent-context)` | What the crew's agent whose session starts is told: who it is and how it works, then what `agent-workspace-context-functions` add, then its role's instructions. nil for any other session. |
+| `(agent-workspace-agent-context)` | What the crew's agent whose session starts is told: who it is and how it works (an agent but a lead, that it holds one issue at a time), then what `agent-workspace-context-functions` add, then its role's instructions. nil for any other session. |
 
 `agent-workspace-agent-context` knows its agent only while its session starts (its config is being made, and
 `agent-shell--start` called): call it from code that runs then, such as a kind's `:config` function

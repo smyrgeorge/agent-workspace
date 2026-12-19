@@ -20,6 +20,11 @@ loops from the start, in a project whose issues Beads tracks. An agent whose rol
 - It claims the issue as itself (`bd ready --claim`), so two looping agents never get the same one.
 - Its session starts again for each issue, with a fresh context, on the issue's [branch](agents.md#its-branches). It
   gets the issue as `t` gives it: "Work on demo-a1b: ...".
+- One issue at a time: an agent is told to hold only the one the crew gave it, and never claim another itself while it
+  holds it ([What an agent is told](getting-started.md#what-an-agent-is-told)). A claim made in a turn starts no fresh
+  session and makes no branch: the next issue comes from the crew once this one is closed or handed on, fresh, on its
+  own branch. If an agent holds two anyway, the Activity panel says so once (`holds 2 issues: demo-3, demo-7`), and
+  the pulse's agents table shows both on its row.
 - It's free once its turn has ended, nothing of it runs in the background (it's
   [waiting](agents.md#waiting-on-its-background-work) meanwhile), and its issue is closed or handed over. A turn that
   ends with its issue still in progress is done, for you to look at, and the agent waits. Close the issue (or tell it
