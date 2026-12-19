@@ -392,7 +392,7 @@ changed, ⚠, the last line: nothing under it (doom-pbk.91, doom-pbk.130)."
         ;; ada, a builder (⚙): read 3 minutes ago, edited now; working, at
         ;; src/a.el:3.
         (should (string-match-p (concat "\\`  ?▌A ⚙ " (make-string (- agent-workspace-activity-minutes 4) ?·)
-                                        "⌕··✎ │ ⚙  ?src/a\\.el:3\\'")
+                                        "≡··\\+ │ ⚙  ?src/a\\.el:3\\'")
                                 (nth 0 lines)))
         ;; ken, a builder too, quiet: its cells all ·, its state in words;
         ;; its name only on hover.
@@ -402,7 +402,7 @@ changed, ⚠, the last line: nothing under it (doom-pbk.91, doom-pbk.130)."
         (should-not (string-search "ken" (nth 1 lines)))
         ;; sam, an investigator (⌕): ran a command now (over a read), its hand
         ;; raised; what it asks 2 columns shorter for its icon.
-        (should (string-match-p "▌S ⌕ ·+▶ │ !  ?wants to use npm ins…" (nth 2 lines)))
+        (should (string-match-p "▌S ⌕ ·+> │ !  ?wants to use npm ins…" (nth 2 lines)))
         (should (string-match-p "⚠ ada \\+ sam: src/a\\.el" (nth 3 lines)))
         (should-not (string-search "quiet" (agent-workspace-test-minimap--text project)))
         ;; Its padding, a terminal's: a blank line under them.
@@ -440,14 +440,14 @@ the longest strip, 27 minutes (doom-pbk.232)."
         (cl-flet ((text (agent width) (substring-no-properties (agent-workspace--minimap-lane agent width))))
           ;; Wide: 15 minutes, the edit out of them, its words.
           (should (equal (agent-workspace--minimap-cells 80) '(15 . 53)))
-          (should (string-match-p (concat "\\` ▌A ⚙ " (make-string 14 ?·) "⌕ │ ⚙  ?README:1\\'") (text ada 80)))
+          (should (string-match-p (concat "\\` ▌A ⚙ " (make-string 14 ?·) "≡ │ ⚙  ?README:1\\'") (text ada 80)))
           (should (string-match-p (concat "\\` ▌K ⚙ " (make-string 15 ?·) " │ ○  ?at the desk\\'") (text ken 80)))
           ;; 33 columns (the crew under treemacs), 6 left for its words: none,
           ;; 22 minutes, the edit among them, its glyph at the lane's end.
           (should (equal (agent-workspace--minimap-cells 33) '(22)))
           (let ((lane (agent-workspace--minimap-lane ada 33))
                 (quiet (agent-workspace--minimap-lane ken 33)))
-            (should (string-match-p (concat "\\` ▌A ⚙ ·✎" (make-string 19 ?·) "⌕ │ ⚙ ?\\'") (substring-no-properties lane)))
+            (should (string-match-p (concat "\\` ▌A ⚙ ·\\+" (make-string 19 ?·) "≡ │ ⚙ ?\\'") (substring-no-properties lane)))
             (should (string-match-p (concat "\\` ▌K ⚙ " (make-string 22 ?·) " │ ○ ?\\'") (substring-no-properties quiet)))
             (should (= (string-width lane) 33))
             (should (= (string-width quiet) 33))
@@ -466,7 +466,7 @@ the longest strip, 27 minutes (doom-pbk.232)."
           (should (string-suffix-p "│ ⚙  README:1" (text ada 39)))
           (should (equal (agent-workspace--minimap-cells 38) '(27)))
           (should (= (agent-workspace--activity-kept) 27))
-          (should (string-match-p (concat "\\` ▌A ⚙ " (make-string 6 ?·) "✎" (make-string 19 ?·) "⌕ │ ⚙ ?\\'")
+          (should (string-match-p (concat "\\` ▌A ⚙ " (make-string 6 ?·) "\\+" (make-string 19 ?·) "≡ │ ⚙ ?\\'")
                                   (text ada 38)))
           ;; Fewer columns wanted for the words: them again at 35.
           (should (equal (agent-workspace--minimap-cells 35) '(24)))
@@ -568,10 +568,10 @@ before's file; its first file then \(doom-pbk.129)."
           (should (string-suffix-p "README:3" (lane))))))))
 
 (ert-deftest agent-workspace-minimap/waiting-on-its-background-work ()
-  "An agent waiting on its background work after its turn works: a ▶
-each minute it waits (over its turn's read), not ·, its lane drawn again
-as minutes pass; after the bar what it waits on, dimmed: ⧖ 1 command.
-No longer waiting: those minutes kept, the next ·."
+  "An agent waiting on its background work after its turn works: a >
+each minute it waits (over its turn's read, as many: a command), not ·,
+its lane drawn again as minutes pass; after the bar what it waits on,
+dimmed: ⧖ 1 command. No longer waiting: those minutes kept, the next ·."
   (agent-workspace-test-minimap "waiting"
     (let* ((ada (agent-workspace-create :role "builder" :name "ada"))
            ;; A minute's start: its cells don't move on as the seconds go.
@@ -591,9 +591,9 @@ No longer waiting: those minutes kept, the next ·."
           (agent-workspace--set-state ada 'done)
           (puthash ada (list :commands 1 :after 'done) agent-workspace--background)
           (agent-workspace--set-state ada 'waiting)
-          (should (equal (cells) (concat (make-string (1- minutes) ?·) "▶")))
+          (should (equal (cells) (concat (make-string (1- minutes) ?·) ">")))
           (setq now (+ now 180))
-          (should (equal (cells) (concat (make-string (- minutes 4) ?·) "▶▶▶▶")))
+          (should (equal (cells) (concat (make-string (- minutes 4) ?·) ">>>>")))
           (should (agent-workspace--minimap-busy-p project))
           ;; What it waits on, dimmed.
           (let ((lane (lane)))
@@ -603,7 +603,7 @@ No longer waiting: those minutes kept, the next ·."
           (agent-workspace--background-forget ada)
           (agent-workspace--set-state ada 'done)
           (setq now (+ now 120))
-          (should (equal (cells) (concat (make-string (- minutes 6) ?·) "▶▶▶▶··")))
+          (should (equal (cells) (concat (make-string (- minutes 6) ?·) ">>>>··")))
           (should-not (string-search "command" (lane))))))))
 
 (ert-deftest agent-workspace-minimap/each-agent-s-role ()
@@ -649,29 +649,92 @@ where the others' are."
           (should (equal (get-text-property (string-search "▌R" quiet) 'help-echo quiet) "rex · reviewer"))
           (should (equal (get-text-property at 'help-echo quiet) "rex · reviewer")))))))
 
+(ert-deftest agent-workspace-minimap/a-cell-what-it-did-most ()
+  "A cell shows what its agent did most in its minute (its kinds' first), a
+hand raised whatever else; in a terminal ≡ read, + edit, > run, ! asked,
+· nothing."
+  (let ((agent (agent-workspace--make-agent :name "ada" :role "builder" :colour "blue" :project "/p/"))
+        (agent-workspace--minimap-measured (make-hash-table :test #'eq :weakness 'key)))
+    (should (equal (mapcar (lambda (kinds) (agent-workspace--minimap-cell agent kinds))
+                           '((read run) (run read) (edit run read) (read asked) nil))
+                   '("≡" ">" "+" "!" "·")))
+    (should (memq 'bold (get-text-property 0 'face (agent-workspace--minimap-cell agent '(edit)))))
+    (should (memq 'warning (get-text-property 0 'face (agent-workspace--minimap-cell agent '(read asked)))))))
+
+(defmacro agent-workspace-test-minimap--graphic (width &rest body)
+  "BODY as in a graphical frame, a column 8 pixels, a nerd icon as wide as
+WIDTH says (a function of its :height, 1.0 the text's); nerd-icons
+standing in, an icon its name."
+  (declare (indent 1))
+  `(let ((agent-workspace--minimap-measured (make-hash-table :test #'eq :weakness 'key)))
+     (cl-letf (((symbol-function 'display-graphic-p) #'always)
+               ((symbol-function 'frame-char-width) (lambda (&rest _) 8))
+               ((symbol-function 'agent-workspace--nerd) (lambda (name) (and name (concat "icon:" name))))
+               ((symbol-function 'string-pixel-width)
+                (lambda (text &rest _)
+                  (let ((face (get-text-property 0 'face text)))
+                    (if-let* ((height (and (consp face) (consp (car face)) (plist-get (car face) :height))))
+                        (funcall ,width height)
+                      (* 8 (string-width text)))))))
+       ,@body)))
+
+(ert-deftest agent-workspace-minimap/nerd-icons-a-column-wide ()
+  "In a graphical frame a cell is its kind's nerd icon (a magnifying glass,
+a pencil, a play, a hand), drawn as large as fits a column: 0.61 of the
+text's height for an icon 13 pixels wide and a column of 8; in its cell's
+faces too. None fitting at half the text's height, or no nerd icon (no
+nerd-icons, or its font), its glyph."
+  (let ((agent (agent-workspace--make-agent :name "ada" :role "builder" :colour "blue" :project "/p/"))
+        (family (agent-workspace--nerd-family)))
+    (agent-workspace-test-minimap--graphic (lambda (height) (round (* 13 height)))
+      (should (equal (mapcar (lambda (kind) (agent-workspace--minimap-glyph kind)) '(read edit run asked none))
+                     `(("icon:nf-md-magnify" :family ,family :height 0.61)
+                       ("icon:nf-md-pencil" :family ,family :height 0.61)
+                       ("icon:nf-md-play" :family ,family :height 0.61)
+                       ("icon:nf-md-hand_back_right" :family ,family :height 0.61)
+                       ("·"))))
+      (let ((cell (agent-workspace--minimap-cell agent '(edit))))
+        (should (equal cell "icon:nf-md-pencil"))
+        (should (equal (car (get-text-property 0 'face cell)) `(:family ,family :height 0.61)))
+        (should (memq 'bold (get-text-property 0 'face cell)))))
+    ;; A pixel wider than its height says: 9 at 0.61, smaller until it fits.
+    (agent-workspace-test-minimap--graphic (lambda (height) (if (= height 1.0) 13 (1+ (round (* 13 height)))))
+      (let ((height (plist-get (cdr (agent-workspace--minimap-glyph 'read)) :height)))
+        (should (< 0.5 height 0.61))
+        (should (<= (1+ (round (* 13 height))) 8))))
+    ;; Never a column wide down to half its height: its glyph.
+    (agent-workspace-test-minimap--graphic (lambda (_) 40)
+      (should (equal (agent-workspace--minimap-glyph 'read) '("≡"))))
+    (agent-workspace-test-minimap--graphic (lambda (height) (round (* 13 height)))
+      (cl-letf (((symbol-function 'agent-workspace--nerd) #'ignore))
+        (should (equal (mapcar (lambda (kind) (car (agent-workspace--minimap-glyph kind))) '(read edit run asked))
+                       '("≡" "+" ">" "!")))))))
+
 (ert-deftest agent-workspace-minimap/a-cell-a-column ()
-  "A cell's glyph drawn wider than a column (✎ from another font) is its
-kind's next one, a column wide (±), in its cells; one drawn
-a column wide kept. Measured once a frame, again when its font changes."
+  "A cell's glyph drawn wider than a column (≡ from another font) is its
+kind's next one, a column wide (=), in its cells; one drawn a column wide
+kept. Measured once a frame, again when its font changes."
   (let ((agent (agent-workspace--make-agent :name "ada" :role "builder" :colour "blue" :project "/p/"))
         (measured 0))
     (let ((agent-workspace--minimap-measured (make-hash-table :test #'eq :weakness 'key)))
-      (should (equal (agent-workspace--minimap-glyph 'edit) "✎"))
-      (should (equal (agent-workspace--minimap-cell agent '(edit read)) "✎")))
-    (agent-workspace-test-minimap--wide
+      (should (equal (agent-workspace--minimap-glyph 'read) '("≡")))
+      (should (equal (agent-workspace--minimap-cell agent '(read edit)) "≡")))
+    (let ((agent-workspace--minimap-measured (make-hash-table :test #'eq :weakness 'key)))
       (cl-letf* ((width (symbol-function 'string-pixel-width))
                  ((symbol-function 'string-pixel-width)
-                  (lambda (&rest args) (cl-incf measured) (apply width args))))
-        (should (equal (agent-workspace--minimap-cell agent '(edit read)) "±"))
-        (should (memq 'bold (get-text-property 0 'face (agent-workspace--minimap-cell agent '(edit)))))
-        (should (equal (mapcar #'agent-workspace--minimap-glyph '(read run asked none)) '("⌕" "▶" "!" "·")))
+                  (lambda (text &rest args)
+                    (cl-incf measured)
+                    (+ (apply width text args) (* (frame-char-width) (cl-count ?≡ text))))))
+        (should (equal (agent-workspace--minimap-cell agent '(read edit)) "="))
+        (should (equal (mapcar (lambda (kind) (car (agent-workspace--minimap-glyph kind))) '(edit run asked none))
+                       '("+" ">" "!" "·")))
         ;; Once a frame: not measured again.
         (setq measured 0)
-        (agent-workspace--minimap-cell agent '(edit))
+        (agent-workspace--minimap-cell agent '(read))
         (should (= measured 0))
         ;; Another font: measured again.
         (cl-letf (((symbol-function 'face-font) (lambda (&rest _) "another font")))
-          (should (equal (agent-workspace--minimap-glyph 'edit) "±")))
+          (should (equal (agent-workspace--minimap-glyph 'read) '("="))))
         (should (> measured 0))))))
 
 (ert-deftest agent-workspace-minimap/a-lane-never-past-its-edge ()
@@ -685,7 +748,7 @@ cut to its pixels, … at its end; its │ where every lane's is."
         (let ((lane (agent-workspace--minimap-lane ada 50)))
           (should (<= (string-pixel-width lane) 50))
           (should (string-suffix-p "…" lane))
-          (should (string-search "±" lane))
+          (should (string-search "+" lane))
           (should (eq (get-text-property (1- (length lane)) 'agent-workspace-minimap-agent lane) ada))
           (should (equal (nth 1 (agent-workspace-test-minimap--bar lane)) `(space :align-to ,(+ 7 agent-workspace-activity-minutes)))))
         ;; Drawn: no line past the window's edge.

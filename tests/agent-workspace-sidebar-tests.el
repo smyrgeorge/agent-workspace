@@ -113,7 +113,7 @@ a lane each (its minutes, │, its state's glyph, where it is now; a quiet
 agent's all ·, no name), nothing under them, cut to treemacs's width,
 never past it; the lane's agent for RET and a click (doom-pbk.130). Now one
 minute throughout: a minute turning between ada's edit and the drawing put
-its ✎ a slot early, rightly (\" ▌A ⚙ ···✎· │\", now and then in a full run:
+its edit a slot early, rightly (\" ▌A ⚙ ···+· │\", now and then in a full run:
 doom-pbk.165). treemacs's 35 columns too narrow for the words: none, the
 cells that fit in their place, the state's glyph at the edge, the words on
 hover (doom-pbk.232)."
@@ -135,7 +135,7 @@ hover (doom-pbk.232)."
 						     (agent-workspace-minimap-text project (1- (window-body-width window)))
 						     "\n")
 					  "\n")))
-		   (should (string-match-p "\\` ▌A ⚙ ·+✎ │" text))
+		   (should (string-match-p "\\` ▌A ⚙ ·+\\+ │" text))
 		   (let ((cells (agent-workspace--minimap-cells (1- (window-body-width window)))))
 		     (should-not (cdr cells))
 		     (should (> (car cells) agent-workspace-activity-minutes))

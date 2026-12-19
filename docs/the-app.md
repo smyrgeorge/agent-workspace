@@ -513,9 +513,9 @@ order.
 
 ```text
  CREW  15 minutes                         where now
- ▌A ⚙ ⌕⌕⌕✎✎▶✎✎✎✎▶✎✎✎▶ │ ⚙  src/lexer.el:214
+ ▌A ⚙ ≡≡≡++>++++>+++> │ ⚙  src/lexer.el:214
  ▌K ⚙ ··············· │ ○  at the desk
- ▌S ⌕ ··⌕⌕⌕✎✎✎▶!!!!!! │ !  wants to use npm ins…
+ ▌S ⌕ ··≡≡≡+++>!!!!!! │ !  wants to use npm ins…
  ⚠ ada + sam: src/lexer.el
 ```
 
@@ -530,8 +530,12 @@ order.
 
 - Each lane starts with the agent's avatar and its role's icon (`▶` for a role without one). The icon is dimmed with the
   avatar: waking, asleep, gone home. Hover either for the agent's name and role, `ada · builder`.
-- A cell is a minute. It shows what the agent did most then: `!` asked you, `✎` edited, `▶` ran a command (or waited
-  on its [background work](agents.md#waiting-on-its-background-work)), `⌕` read and searched. `·` means nothing.
+- A cell is a minute. It shows what the agent did most then: a magnifying glass when it read and searched, a pencil
+  when it edited, a play when it ran a command, a hand when it asked you. In a terminal they're `≡`, `+`, `>` and `!`
+  (as in the examples here). `·` means nothing.
+  - Each tool call counts once, however long it takes in that minute. A minute it waited on its
+    [background work](agents.md#waiting-on-its-background-work) counts as a command more.
+  - A hand raised shows whatever else it did. Otherwise what it did as often goes edit, command, read.
 - A command that only reads counts as reading, not as a command: `cat`, `sed -n`, `grep`, `git log`, `bd show`,
   `cd src && rg x | head`. Each command in it has to be one of `agent-workspace-reading-commands`. One that writes into
   a file (`>`), runs a substitution (`$(...)`) or is left in the background is a command.
@@ -543,8 +547,9 @@ order.
   merge. Agents on one branch (a reviewer on its builder's) count as one.
 - An agent's changed files are checked again when its turn ends and when its branch changes. A branch it leaves no
   longer counts as its.
-- Every cell is one column, so the bars line up from lane to lane. A glyph your font lacks gives way to one it has:
-  JetBrains Mono has no `✎`, so an edit is `±`.
+- Every cell is one column, so the bars line up from lane to lane. A nerd icon is drawn small enough to fit one: about
+  0.6 of the text's height. Without nerd icons (or their font) a cell is the terminal's glyph, and a glyph your font
+  lacks gives way to one it has.
 - A line too long for the window ends in `…`. But when fewer than 12 columns are left after the bar, too few for
   `1 command` or `working`, a lane drops the words rather than cut them to a stub. More minutes take their place, as
   many in every lane, the bars still lined up, and the state's glyph ends the line. Hover over the cells or the glyph for
@@ -575,8 +580,8 @@ and its state's glyph at the edge. Hover over a lane's cells or its glyph for wh
 
 ```text
  CREW · demo                 ▶1 !1
- ▌A ⚙ ··⌕⌕⌕✎✎▶✎✎✎✎▶✎✎✎▶▶✎✎✎▶▶ │ ⚙
- ▌S ⌕ ··········⌕⌕⌕✎✎✎▶!!!!!! │ !
+ ▌A ⚙ ··≡≡≡++>++++>+++>>+++>> │ ⚙
+ ▌S ⌕ ··········≡≡≡+++>!!!!!! │ !
 ```
 
 | Key | Action |

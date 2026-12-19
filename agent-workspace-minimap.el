@@ -40,7 +40,8 @@
 ;; treemacs): none, on hover only, more minutes in their place, every lane
 ;; as many, its state's glyph at the window's edge.  A file two agents
 ;; change on a line of its own (⚠ ada + ken: FILE).  One column a cell on
-;; the screen: a glyph drawn wider (a font lacking it draws it from another)
+;; the screen: a nerd icon in a graphical frame, drawn as large as fits a
+;; column; a glyph drawn wider (a font lacking it draws it from another)
 ;; replaced by its fallback, measured once a frame; the │ at its column
 ;; whatever comes before it; every line evened and cut to its window's
 ;; pixels, never past its edge.  Faces only.  As tall
@@ -112,18 +113,21 @@ window's edge (`agent-workspace--minimap-cells')."
   :group 'agent-workspace)
 
 (defvar agent-workspace-minimap-glyphs
-  '((read "⌕" "≡" "=") (edit "✎" "±" "+") (run "▶" ">") (asked "!") (none "·" "."))
-  "A cell's glyphs by what the agent did in its minute:
-the first drawn one column wide in the frame, else the next (its last at
-worst: the frame's font has it).  JetBrains Mono has no ✎: drawn from
-another font, wider, ±.")
+  ;; what   nerd icon                 glyphs
+  '((read   "nf-md-magnify"           "≡" "=")
+    (edit   "nf-md-pencil"            "+")
+    (run    "nf-md-play"              ">")
+    (asked  "nf-md-hand_back_right"   "!")
+    (none   nil                       "·" "."))
+  "A cell's glyphs by what the agent did in its minute: (KIND NERD GLYPH...).
+In a graphical frame its nerd icon NERD, drawn as large as fits a column
+\(Symbols Nerd Font Mono's are wider: about 0.6 of the text's height);
+without it (no nerd-icons, or its font), and in a terminal, the first of
+its GLYPHs drawn a column wide there, else its last.")
 
 (defvar agent-workspace--minimap-measured (make-hash-table :test #'eq :weakness 'key)
   "A frame's cells' glyphs, measured there:
-\(FONT (KIND . GLYPH)...), FONT what they were measured with.")
-
-(defconst agent-workspace--minimap-order '(asked edit run read)
-  "What a minute's cell shows when the agent did several things: the first.")
+\(FONT (KIND GLYPH . FACE)...), FONT what they were measured with.")
 
 (defvar agent-workspace-minimap-mode-map (make-sparse-keymap)
   "Keys in the minimap (set in agent-workspace-keys.el).")
@@ -459,43 +463,73 @@ out."
 
 ;; ====== ITS LINES ======
 
+(defun agent-workspace--minimap-nerd (name face)
+  "The nerd icon NAME as large as fits a column of the selected frame.
+
+The nerd icon NAME as large as fits a column of the selected frame, in
+FACE too (its cell's: bold): (ICON . ICON-FACE), ICON-FACE its family and
+height, (:family \"Symbols Nerd Font Mono\" :height 0.61) for an icon 13
+pixels wide at the text's height and a column of 8.  nil in a terminal,
+without the icon (`agent-workspace--nerd'), or with none a column wide
+at half the text's height."
+  (when-let* (((display-graphic-p))
+              (icon (agent-workspace--nerd name)))
+    (let* ((family (agent-workspace--nerd-family))
+           (column (frame-char-width))
+           (width (lambda (height)
+                    (string-pixel-width (propertize icon 'face (list (list :family family :height height) face)))))
+           (height (min 1.0 (/ (floor (* 100 column) (max 1 (funcall width 1.0))) 100.0))))
+      ;; Its width not the height's exactly (a font's sizes are whole
+      ;; pixels): smaller until it fits.
+      (while (and (>= height 0.5) (> (funcall width height) column))
+        (setq height (- height 0.05)))
+      (when (>= height 0.5)
+        (cons icon (list :family family :height height))))))
+
 (defun agent-workspace--minimap-glyph (kind)
-  "KIND's glyph for a cell in the selected frame:
-the first of its `agent-workspace-minimap-glyphs' drawn as wide as a
-column there (bold, as its cell, for an edit or a hand raised), else its
-last.  Measured once a frame, again when its font changes; in a
+  "KIND's glyph for a cell in the selected frame: (GLYPH . FACE).
+
+KIND's glyph for a cell in the selected frame: (GLYPH . FACE).  In a
+graphical frame its nerd icon in `agent-workspace-minimap-glyphs', as
+large as fits a column (`agent-workspace--minimap-nerd'), FACE its family
+and height.  Else the first of its glyphs drawn as wide as a column
+there, else its last, FACE nil.  Bold, as its cell, for an edit or a hand
+raised.  Measured once a frame, again when its font changes; in a
 terminal, where a glyph is its cell (a pixel a column), its first."
-  (let* ((glyphs (alist-get kind agent-workspace-minimap-glyphs))
+  (let* ((entry (alist-get kind agent-workspace-minimap-glyphs))
          (font (list (frame-char-width) (face-font 'default) agent-workspace-minimap-glyphs))
          (measured (gethash (selected-frame) agent-workspace--minimap-measured)))
     (unless (equal (car measured) font)
       (setq measured (puthash (selected-frame) (list font) agent-workspace--minimap-measured)))
     (or (alist-get kind (cdr measured))
         (let* ((face (if (memq kind '(edit asked)) 'bold 'default))
-               (glyph (or (seq-find (lambda (glyph)
-                                      (= (string-pixel-width (propertize glyph 'face face)) (frame-char-width)))
-                                    glyphs)
-                          (car (last glyphs)))))
+               (glyph (or (agent-workspace--minimap-nerd (car entry) face)
+                          (list (or (seq-find (lambda (glyph)
+                                                (= (string-pixel-width (propertize glyph 'face face))
+                                                   (frame-char-width)))
+                                              (cdr entry))
+                                    (car (last (cdr entry))))))))
           (setcdr measured (cons (cons kind glyph) (cdr measured)))
           glyph))))
 
 (defun agent-workspace--minimap-cell (agent kinds)
-  "AGENT's cell for a minute it did KINDS in:
-a glyph, in its colour (read dimmer, edit bold), a hand raised in the
-warning face."
-  (let* ((kind (seq-find (lambda (kind) (memq kind kinds)) agent-workspace--minimap-order))
+  "AGENT's cell for a minute it did KINDS in, the kind it did most first.
+What it did most (a hand raised whatever else): a glyph, in its colour
+\(read dimmer, edit bold), a hand raised in the warning face."
+  (let* ((kind (if (memq 'asked kinds) 'asked (car kinds)))
          (glyph (agent-workspace--minimap-glyph (or kind 'none)))
          (fg (agent-workspace--fg agent)))
-    (propertize glyph 'face
-                (pcase kind
-                  ('nil 'shadow)
-                  ('asked '(warning bold))
-                  ('edit (list fg 'bold))
-                  ('run fg)
-                  ('read (if (fboundp 'agent-ui-blend)
-                             (list :foreground (agent-ui-blend (agent-ui-background)
-                                                               (plist-get fg :foreground) 0.6))
-                           fg))))))
+    (propertize (car glyph) 'face
+                (append (and (cdr glyph) (list (cdr glyph)))
+                        (pcase kind
+                          ('nil '(shadow))
+                          ('asked '(warning bold))
+                          ('edit (list fg 'bold))
+                          ('run (list fg))
+                          ('read (list (if (fboundp 'agent-ui-blend)
+                                           (list :foreground (agent-ui-blend (agent-ui-background)
+                                                                             (plist-get fg :foreground) 0.6))
+                                         fg))))))))
 
 (defun agent-workspace--minimap-fit (line width)
   "LINE, a line of the minimap, its glyphs evened (`agent-ui-even-glyphs')

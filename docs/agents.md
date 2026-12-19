@@ -146,7 +146,7 @@ work, so its processes say it.
 - While it waits, its [loop](working-together.md#loops) takes no issue, but a message or an event reaches it, as one
   at the desk.
 - Waiting is work: it counts as working in the tally (`▶`), in [the pulse](the-app.md#the-pulse)'s `▶` and its
-  hours, and in the [minimap](the-app.md#the-minimap), a `▶` each minute it waits. Its bar still says what on.
+  hours, and in the [minimap](the-app.md#the-minimap), a command each minute it waits. Its bar still says what on.
 
 | Option | Default | What it does |
 |---|---|---|
