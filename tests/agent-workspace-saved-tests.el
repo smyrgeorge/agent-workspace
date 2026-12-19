@@ -11,7 +11,10 @@
 ;; by hand; a crew round-trips. An agent's open panels in it by name, kept as
 ;; the crew closes, opened again with it. Its favourites: none said, its
 ;; lead (an older file, as the doom project's, opened as it was); said once
-;; marked or unmarked, even none, kept across a restart, read again by hand. In throwaway git repositories;
+;; marked or unmarked, even none, kept across a restart, read again by hand.
+;; Other packages' settings, by package: kept as they are across its
+;; writes, closing and opening, set through their API, read again by hand.
+;; In throwaway git repositories;
 ;; sessions are plain buffers (no agent runs).
 ;; run.sh: slow (~45 s: stand-in sessions).
 
@@ -53,6 +56,7 @@ tests were written; test-agent-workspace-loops.el tests the default."
             (agent-workspace--crew-closed (make-hash-table :test #'equal))
             (agent-workspace--crew-kept (make-hash-table :test #'equal))
             (agent-workspace--favourites (make-hash-table :test #'equal))
+            (agent-workspace--crew-settings (make-hash-table :test #'equal))
             (started nil))
        (ignore started)
        (agent-workspace-test-frame-size 160 40)
@@ -1499,6 +1503,160 @@ said, its lead again."
       (should (equal (agent-workspace--favourite-names project) '("ken" "ada")))
       (should (equal (reload "") '("lea" "ada" "ken")))
       (should (eq (agent-workspace--favourites-saved project) :lead)))))
+
+;; ====== OTHER PACKAGES' SETTINGS ======
+
+(defun agent-workspace-test-saved--as-is (project &optional text)
+  "PROJECT's crew.json (or TEXT) as JSON has it, to be written back."
+  (agent-workspace--crew-json-as-is
+   (or text (with-temp-buffer (insert-file-contents (agent-workspace-test-saved--path project))
+                              (buffer-string)))))
+
+(ert-deftest agent-workspace-saved/other-packages-settings ()
+  "Other packages' settings, by package (\"settings\": {\"telegram\":
+{...}}): read with the rest, before the crew runs too; written back as
+they are (false, null, {}, an array, a float) as the crew changes, closes
+and opens again; set and removed through the API, written as the crew is
+while it runs, and at once, the rest of the file as it was, once it
+closed; set by hand, read again with gR.  Each change told to
+`agent-workspace-crew-setting-functions', only when it changed."
+  (agent-workspace-test-saved "settings"
+    (let* ((agent-workspace--crew-seen (make-hash-table :test #'equal))
+           (agent-workspace--crew-stale-said (make-hash-table :test #'equal))
+           (settings "{\"telegram\": {\"threads\": \"on-demand\", \"quiet\": false, \"none\": null, \"empty\": {}, \"list\": [1, \"a\", true]}, \"other\": {\"x\": 1.5}}")
+           (as-read (plist-get (agent-workspace-test-saved--as-is
+                                project (format "{\"settings\": %s}" settings))
+                               :settings))
+           (told nil)
+           (agent-workspace-crew-setting-functions
+            (list (lambda (root package key)
+                    (should (equal root project))
+                    (push (list package key) told)))))
+      (cl-flet ((setting (key &optional default)
+                  (agent-workspace-crew-setting project 'telegram key default))
+                (saved ()
+                  (plist-get (agent-workspace-test-saved--as-is project) :settings)))
+        (agent-workspace-test-saved--write
+         project (format "{\"version\": 2,
+ \"agents\": [{\"name\": \"ada\", \"role\": \"builder\", \"colour\": \"blue\"}],
+ \"settings\": %s}
+" settings))
+        (should (equal (plist-get (car (agent-workspace-crew-read project t)) :settings) as-read))
+        ;; Read before the crew runs (only looked at).
+        (should (equal (setting 'threads "per-agent") "on-demand"))
+        (should (equal (setting 'quiet t) nil))
+        (should (equal (setting 'none t) nil))
+        (should (equal (setting 'empty t) nil))
+        (should (equal (setting 'list) [1 "a" t]))
+        (should (equal (setting 'missing "per-agent") "per-agent"))
+        (should (equal (agent-workspace-crew-setting project 'other 'x) 1.5))
+        (should (equal (agent-workspace-crew-setting project 'nobody 'x 7) 7))
+        ;; The crew opened and changing: written back as they were.
+        (agent-workspace-open t)
+        (agent-workspace-create :role "builder" :name "ken")
+        (should (string-search "\"name\": \"ken\"" (agent-workspace-test-saved--file project)))
+        (should (equal (saved) as-read))
+        (should-not told)
+        ;; Set while it runs: written; the same again, or false as nil,
+        ;; nothing told.
+        (agent-workspace-crew-setting-set project 'telegram 'threads "per-agent")
+        (agent-workspace-crew-setting-set project 'telegram 'threads "per-agent")
+        (agent-workspace-crew-setting-set project 'telegram 'quiet nil)
+        (agent-workspace-crew-setting-set project 'mine 'deep '(:a [1 nil] :b "x"))
+        (should (equal (nreverse told) '((telegram threads) (mine deep))))
+        (should (equal (plist-get (saved) :telegram)
+                       (plist-put (copy-sequence (plist-get as-read :telegram)) :threads "per-agent")))
+        (should (equal (plist-get (saved) :mine) '(:deep (:a [1 :false] :b "x"))))
+        (should (equal (agent-workspace-crew-setting project 'mine 'deep) '(:a [1 nil] :b "x")))
+        (should-error (agent-workspace-crew-setting-set project 'mine 'deep '("a" "b")) :type 'user-error)
+        ;; Closed: kept; set then, written at once, the rest as it was.
+        (with-current-buffer (agent-workspace--issues-buffer project)
+          (agent-workspace-quit))
+        (should-not (agent-workspace-agents project))
+        (let ((before (agent-workspace-test-saved--as-is project)))
+          (should (equal (plist-get (saved) :mine) '(:deep (:a [1 :false] :b "x"))))
+          (setq told nil)
+          (agent-workspace-crew-setting-set project 'telegram 'threads "on-demand")
+          (agent-workspace-crew-setting-remove project 'mine 'deep)
+          (agent-workspace-crew-setting-remove project 'mine 'deep)
+          (should (equal (nreverse told) '((telegram threads) (mine deep))))
+          (should (equal (saved) as-read))
+          (should (equal (agent-workspace--crew-plist-with (agent-workspace-test-saved--as-is project)
+                                                           :settings :remove)
+                         (agent-workspace--crew-plist-with before :settings :remove))))
+        ;; Opened again: as they were, nothing told.
+        (setq told nil)
+        (agent-workspace-open t)
+        (should (equal (mapcar #'agent-workspace-agent-name (agent-workspace--ordered project)) '("ada" "ken")))
+        (should (equal (setting 'threads) "on-demand"))
+        (should-not told)
+        ;; Changed by hand, read again (gR): told.
+        (agent-workspace-test-saved--write
+         project (replace-regexp-in-string
+                  "\"x\": 1.5" "\"x\": 2"
+                  (replace-regexp-in-string "\"on-demand\"" "\"all\""
+                                            (with-temp-buffer
+                                              (insert-file-contents (agent-workspace-test-saved--path project))
+                                              (buffer-string)))))
+        (with-current-buffer (agent-workspace--issues-buffer project)
+          (agent-workspace-crew-reload))
+        (should (equal (nreverse told) '((telegram threads) (other x))))
+        (should (equal (setting 'threads) "all"))
+        (should (equal (agent-workspace-crew-setting project 'other 'x) 2))
+        (agent-workspace-create :role "builder" :name "sam")
+        (should (equal (plist-get (plist-get (saved) :telegram) :threads) "all")))))
+  ;; None yet, no crew: crew.json made with them alone; then the crew's.
+  (agent-workspace-test-saved "settings-alone"
+    (agent-workspace-crew-setting-set project 'telegram 'threads "on-demand")
+    (should (equal (with-temp-buffer
+                     (insert-file-contents (agent-workspace-test-saved--path project))
+                     (buffer-string))
+                   "{
+  \"version\": 2,
+  \"agents\": [],
+  \"settings\": {
+    \"telegram\": {
+      \"threads\": \"on-demand\"
+    }
+  }
+}
+"))
+    (agent-workspace-crew-setting-remove project 'telegram 'threads)
+    (should-not (string-search "settings" (agent-workspace-test-saved--file project)))
+    (agent-workspace-crew-setting-set project 'telegram 'threads "on-demand")
+    (agent-workspace-open t)
+    (should-not (agent-workspace-agents project))
+    (agent-workspace-create :role "builder" :name "ada")
+    (let ((saved (agent-workspace-test-saved--as-is project)))
+      (should (equal (aref (plist-get saved :agents) 0) '(:name "ada" :role "builder" :colour "blue")))
+      (should (equal (plist-get saved :settings) '(:telegram (:threads "on-demand"))))))
+  ;; Made while the crew doesn't run (no app): kept beside it.
+  (agent-workspace-test-saved "settings-made-meanwhile"
+    (agent-workspace-test-saved--write
+     project "{\"agents\": [{\"name\": \"ada\", \"role\": \"builder\"}], \"settings\": {\"telegram\": {\"threads\": \"on-demand\"}}}\n")
+    (agent-workspace-create :role "builder" :name "ken")
+    (should (equal (plist-get (agent-workspace-test-saved--as-is project) :settings)
+                   '(:telegram (:threads "on-demand")))))
+  ;; Not a crew: refused, the file as it was.
+  (agent-workspace-test-saved "settings-not-a-crew"
+    (agent-workspace-test-saved--write project "{\"agents\": [\n")
+    (should-error (agent-workspace-crew-setting-set project 'telegram 'threads "on-demand") :type 'user-error)
+    (should (equal (agent-workspace-test-saved--file project) "{\"agents\": [\n"))))
+
+(ert-deftest agent-workspace-saved/wrong-settings-said ()
+  "Settings that aren't an object, or a package's that isn't: said, left
+out; the rest read."
+  (agent-workspace-test-saved "wrong-settings"
+    (agent-workspace-test-saved--write
+     project "{\"agents\": [], \"settings\": [\"telegram\"]}\n")
+    (should (equal (agent-workspace-crew-read project)
+                   '((:agents nil :layout nil :settings nil)
+                     "crew.json: its settings [\"telegram\"] aren't an object, a package's settings each: ignored")))
+    (agent-workspace-test-saved--write
+     project "{\"agents\": [], \"settings\": {\"telegram\": \"on-demand\", \"mine\": {\"on\": true}}}\n")
+    (should (equal (agent-workspace-crew-read project)
+                   '((:agents nil :layout nil :settings (:mine (:on t)))
+                     "crew.json: its settings' \"telegram\" \"on-demand\" isn't an object: ignored")))))
 
 (provide 'agent-workspace-saved-tests)
 

@@ -227,9 +227,26 @@ own, or a package's:
 
 | Function | What it does |
 |---|---|
-| `(agent-workspace-crew-read PROJECT)` | Reads its `crew.json` (JSON, never evaluated): `(CREW . PROBLEMS)`, CREW a plist (`:agents`, `:layout`), nil without a file or with one that isn't a crew. |
+| `(agent-workspace-crew-read PROJECT)` | Reads its `crew.json` (JSON, never evaluated): `(CREW . PROBLEMS)`, CREW a plist (`:agents`, `:layout`, `:settings`), nil without a file or with one that isn't a crew. |
 | `(agent-workspace-crew-saved PROJECT)` | The agents of its saved crew not running, as `crew.json` keeps them. |
 | `(agent-workspace-crew-save &optional PROJECT)` | Writes its `crew.json` now, if it changed. |
+| `(agent-workspace-crew-setting PROJECT PACKAGE KEY &optional DEFAULT)` | Your package's setting KEY for its crew (symbols), kept in its `crew.json`'s `"settings"`, or DEFAULT if it doesn't say. A string, a number or `t`; `false` and `null` are nil, an array a vector, an object a plist. |
+| `(agent-workspace-crew-setting-set PROJECT PACKAGE KEY VALUE)` | Sets it: a string, a number, `t`, nil (`false`), a vector or a plist. Written with the crew while it runs (in a moment, only if it changed); else at once, the rest of the file as it was. |
+| `(agent-workspace-crew-setting-remove PROJECT PACKAGE KEY)` | Removes it, its default again. A package left without a setting goes from the file. |
+
+A package keeps its settings for a crew in the crew's `crew.json`, by package, beside what the crew keeps there. Set by
+hand, they're read again with `gR`; each change, yours or by hand, is said to `agent-workspace-crew-setting-functions`:
+
+```elisp
+;; "settings": {"my-bot": {"mode": "quiet"}} in its crew.json: "quiet"; "loud" when it doesn't say.
+(agent-workspace-crew-setting project 'my-bot 'mode "loud")
+(agent-workspace-crew-setting-set project 'my-bot 'mode "quiet")
+
+(add-hook 'agent-workspace-crew-setting-functions
+          (lambda (project package key)
+            (when (and (eq package 'my-bot) (eq key 'mode))
+              (my-bot-apply-mode project (agent-workspace-crew-setting project 'my-bot 'mode "loud")))))
+```
 
 ## Monitors
 
@@ -288,6 +305,7 @@ These hooks are yours: the agent workspace's own handlers aren't on them, and ru
 | `agent-workspace-closing-functions` | With a project as its crew closes, before any agent stops. |
 | `agent-workspace-open-functions` | With a project as its app opens anew, until one returns non-nil. |
 | `agent-workspace-layout-functions` | With a project when its app's layout changes: an agent selected, a pane opened or folded. |
+| `agent-workspace-crew-setting-functions` | With a project, a package and a key (symbols) each time a package's [setting for the crew](#the-saved-crew) changes: set, removed, or changed by hand in `crew.json` and read again (`gR`, the crew opened). |
 | `agent-workspace-issues-fetched-functions` | With a project and its issues as just fetched: a plist, `:doing`, `:ready`, `:blocked`, `:done` (issue plists, for the list), `:issues` (every one as `bd` has it), `:updated` (when each open one last changed, `((ID . TIME)...)`), `:actor` (the agent whose `bd` command led to the fetch), `:started`, `:error`. |
 | `agent-workspace-event-given-functions` | With an agent and the event being given to it, just before its prompt is sent (or queued after its turn). |
 | `agent-workspace-context-functions` | With the agent whose session starts: a paragraph more it's told, or nil. |

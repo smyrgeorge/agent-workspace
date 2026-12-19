@@ -335,7 +335,10 @@ It keeps:
 - the [monitors](monitors.md#pausing) you paused, by name, while one is (`"monitors": {"paused": ["unstick"]}`);
 - which agent is selected, whether the minimap is shown, whether the room is open under the stage (`"open"`) or closed
   there (`"closed"`; an older file's `"bottom"` goes by `agent-workspace-room-shown`), whether its agents may message
-  each other, and the event sources you turned off.
+  each other, and the event sources you turned off;
+- other packages' settings for the crew, by package (`"settings": {"telegram": {"threads": "on-demand"}}`): set by
+  hand or by the package ([Lisp](lisp.md#the-saved-crew)), read with the rest and written back as they are, never
+  run.
 
 It doesn't keep an agent's session, state, issue or branch. Started again, its worktree is on the branch it was on.
 
@@ -371,6 +374,11 @@ It doesn't keep an agent's session, state, issue or branch. Started again, its w
     "minimap": true,
     "talk": "on",
     "sources_off": []
+  },
+  "settings": {
+    "telegram": {
+      "threads": "on-demand"
+    }
   }
 }
 ```
@@ -396,7 +404,10 @@ It doesn't keep an agent's session, state, issue or branch. Started again, its w
 - After you edit the file, `gR` reads it again. Until then, the crew changing doesn't overwrite your edit, and the room
   says so.
 - `gR` asks before it starts an agent, forgets one or turns a loop on. It applies a colour, the panels or a loop turned
-  off without asking.
+  off without asking, and packages' settings: each one changed is said to the package.
+- A package's setting set while the crew isn't running, or once it's closed, is written at once, the rest of the file as
+  it was. With no file yet, one is made, with no agents. A settings object that isn't one, or a package's, is reported
+  and left out.
 
 | Option | Default | What it does |
 |---|---|---|
