@@ -58,6 +58,12 @@
 ;;        (waiting for it)}...], "conflicts": [{"file",
 ;;        "agents"}...] (the minimap's ⚠), "offers": [{"issue", "title",
 ;;        "to", "role"}...] (the room's, still standing), "talk"}
+;;   monitors {} -> {"ok": true, "project", "monitors": [{"name", "file",
+;;        "status" (on, paused, untrusted, refused), "why" (not on), "trusted",
+;;        "paused", "when", "do", "then" (in words), "tries", "cooldown",
+;;        "last" ({"time", "agent", "issue", "event", "try", "did",
+;;        "outcome", "error"}: its last firing), "next" (when it next fires,
+;;        seconds since the epoch), "warnings"}...] (monitors.el)
 ;;   give {"issue": "proj-a1b", "to": "grace"} -> {"ok": true, "name", ...,
 ;;        "issue", "prompt": "sent" | "queued"}: as t does
 ;;        (`agent-workspace-give-issue')
@@ -109,6 +115,7 @@
 (declare-function agent-workspace--bd-why "agent-workspace-issues")
 (declare-function agent-workspace-give-issue "agent-workspace-issues")
 (declare-function agent-workspace-loop-set "agent-workspace-loops")
+(declare-function agent-workspace-monitors "agent-workspace-monitors")
 (declare-function agent-workspace-room-post "agent-workspace-room")
 (declare-function agent-workspace--room-redraw-soon "agent-workspace-room")
 (defvar agent-workspace--offered)
@@ -299,6 +306,41 @@ oldest first: plists."
           :offers (vconcat (agent-workspace--request-offers project))
           :talk (symbol-name (agent-workspace-talk-mode project)))))
 
+;; ====== ITS MONITORS ======
+
+(defun agent-workspace--request-monitor (monitor)
+  "MONITOR's status (`agent-workspace-monitors'') as monitors says it: a plist.
+Its words as the room says them; its times in seconds since the epoch."
+  (let ((last (plist-get monitor :last))
+        (next (plist-get monitor :next)))
+    (list :name (plist-get monitor :name)
+          :file (plist-get monitor :file)
+          :status (symbol-name (plist-get monitor :status))
+          :why (agent-workspace--request-or-null (plist-get monitor :why))
+          :trusted (if (plist-get monitor :trusted) t :false)
+          :paused (if (plist-get monitor :paused) t :false)
+          :when (plist-get monitor :when-text)
+          :do (plist-get monitor :do-text)
+          :then (if (plist-get monitor :then) "tell you" :null)
+          :tries (plist-get monitor :tries)
+          :cooldown (plist-get monitor :cooldown)
+          :last (if last
+                    (cl-loop for key in '(:time :agent :issue :event :try :did :outcome :error)
+                             for value = (plist-get last key)
+                             append (list key (cond ((null value) :null)
+                                                    ((and (symbolp value) (not (eq value t))) (symbol-name value))
+                                                    (t value))))
+                  :null)
+          :next (if next (round next) :null)
+          :warnings (vconcat (plist-get monitor :warnings)))))
+
+(defun agent-workspace--request-monitors (directory)
+  "DIRECTORY's project's monitors as they are: the reply, a plist."
+  (let ((project (agent-workspace--request-project directory)))
+    (list :ok t
+          :project (directory-file-name project)
+          :monitors (vconcat (mapcar #'agent-workspace--request-monitor (agent-workspace-monitors project))))))
+
 ;; ====== THE CREW RUN ======
 
 (defun agent-workspace--request-actor (project payload)
@@ -472,13 +514,14 @@ its reply written to DIR/reply.  Return t."
                   ("crew" (agent-workspace--request-crew directory payload))
                   ("send" (agent-workspace--request-send directory payload))
                   ("status" (agent-workspace--request-status directory))
+                  ("monitors" (agent-workspace--request-monitors directory))
                   ("give" (agent-workspace--request-give directory payload))
                   ("wake" (agent-workspace--request-wake directory payload))
                   ("sleep" (agent-workspace--request-sleep directory payload))
                   ("loop" (agent-workspace--request-loop directory payload))
                   (_ (list :ok :false
                            :error (format "unknown operation %S; operations: %s" op
-                                          "new, crew, send, status, give, wake, sleep, loop")))))
+                                          "new, crew, send, status, monitors, give, wake, sleep, loop")))))
             (json-parse-error (list :ok :false :error (format "not JSON: %s" (error-message-string err))))
             (error (list :ok :false :error (error-message-string err))))))
     (let ((coding-system-for-write 'utf-8-unix))

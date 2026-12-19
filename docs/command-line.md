@@ -28,6 +28,7 @@ agent-workspace crew full                           # the agents of the crew fil
 agent-workspace send --to ada --from ci "The build broke on main"
 agent-workspace send --to '#builder' --from cron - < triage.txt   # a role's first free agent; - reads stdin
 agent-workspace status                              # the crew as it is
+agent-workspace monitors                            # the crew's monitors, their statuses
 agent-workspace give demo-a1b --to grace            # as t: claimed as grace, sent now or after her turn
 agent-workspace sleep linus                         # as Z on an awake agent
 agent-workspace wake linus                          # as Z on an agent asleep or gone home
@@ -40,6 +41,7 @@ agent-workspace loop linus on                       # as L; off turns it off
 | `crew` | `NAME` | Makes the agents the crew file NAME has that the crew lacks |
 | `send` | `--to NAME\|#ROLE\|#all [--from SOURCE] TEXT\|-` | An event for an agent, a role's first free agent or every agent; from an agent's session, its message |
 | `status` | | The crew as it is |
+| `monitors` | | The crew's [monitors](monitors.md), their statuses |
 | `give` | `ISSUE --to NAME` | Gives the issue to the agent, as `t` does |
 | `wake` | `NAME` | Wakes the agent (asleep or gone home): a fresh session |
 | `sleep` | `NAME` | Puts the agent to sleep, as `Z` does |
@@ -170,6 +172,38 @@ The crew as it is. It works from any shell, an agent's too.
 | `offers` | The room's offers still standing: an issue ready for a role, and its free agent |
 | `talk` | Whether agents may message each other now: `on`, `ask` or `off` |
 
+## monitors
+
+```sh
+agent-workspace monitors
+```
+
+The project's [monitors](monitors.md) as they are: each one's status, what it does, its last firing and when it next
+fires. It works from any shell, an agent's too, and while the crew isn't open (as their files are then).
+
+```json
+{"ok": true, "project": "/home/you/src/demo",
+ "monitors": [{"name": "unstick", "file": "/home/you/src/demo/.agent-workspace/monitors/unstick.el",
+               "status": "on", "why": null, "trusted": true, "paused": false,
+               "when": "stalled 20m", "do": "send: You've shown no progress for 20 minutes.", "then": "tell you",
+               "tries": 3, "cooldown": 15,
+               "last": {"time": 1797600000, "agent": "linus", "issue": "demo-a1b", "event": "stalled", "try": 1,
+                        "did": "sent linus: You've shown no progress for 20 minutes.", "outcome": "moved",
+                        "error": null},
+               "next": null, "warnings": []},
+              {"name": "standup", ..., "status": "untrusted",
+               "why": "not trusted yet: M-x agent-workspace-trust-monitor lets it run", ...}]}
+```
+
+| Key | What |
+|---|---|
+| `status` | `on`, `paused`, `untrusted` (not trusted yet) or `refused` (its file is wrong, or calls what waits) |
+| `why` | Why it isn't on: what's wrong with its file, or that it isn't trusted; null when on or paused |
+| `when`, `do`, `then` | What it says, in words: `"every 1h"`, `"daily at 09:00"`, `"stalled 20m"`, `"a hand raised 30m"`, `"stuck"`; `"send to #builder: ..."`, `"workflow review on its issue"`, `"tell you"`, `"its function"` |
+| `last` | Its last firing, or null: when (seconds since the epoch), its agent, its issue, its event, which try, what it did, its `outcome` (`moved`, `still`, `gone`, `done`, `failed`, `told`, `unknown`) and its error |
+| `next` | When it next fires, seconds since the epoch: a schedule's next time, or an event's next try; null when not known |
+| `warnings` | What's odd in its file, though it runs |
+
 ## give
 
 ```sh
@@ -220,7 +254,7 @@ Emacs knows a request from an agent's session by its processes: the agent whose 
 command's, whatever its shell's `AGENT_WORKSPACE_AGENT` says. Elsewhere (your shell, a script, your terminal in an
 agent's worktree), that variable's word is taken. Such an agent:
 
-- may run `status`, and `send` (its own message);
+- may run `status` and `monitors`, and `send` (its own message);
 - is refused `give`, `wake`, `sleep`, `loop`, `new` and `crew` unless its role leads (`leads: true`): `only a lead runs
   the crew: ada's role, builder, doesn't lead` ([The lead](working-together.md#the-lead)).
 

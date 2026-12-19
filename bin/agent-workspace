@@ -34,6 +34,14 @@
 #                                "conflicts": [{"file", "agents"}...],
 #                                "offers": [{"issue", "title", "to",
 #                                "role"}...], "talk"}
+#   agent-workspace monitors     the crew's monitors as they are -> {"ok":
+#                                true, "project", "monitors": [{"name",
+#                                "file", "status" (on, paused, untrusted,
+#                                refused), "why", "trusted", "paused",
+#                                "when", "do", "then", "tries", "cooldown",
+#                                "last" ({"time", "agent", "issue",
+#                                "event", "try", "did", "outcome",
+#                                "error"}), "next", "warnings"}...]
 #   agent-workspace give ISSUE --to NAME
 #                                ISSUE given to the agent NAME, as t does:
 #                                claimed as it, its branch opened, "Work on
@@ -49,7 +57,7 @@
 #
 # give, wake, sleep and loop are said in the room, with who did them (the
 # agent, or shell). From an agent's session they're refused unless its role
-# leads (leads: true), new and crew too; status works from any. Emacs tells
+# leads (leads: true), new and crew too; status and monitors work from any. Emacs tells
 # an agent's session by this script's process (one of its descendants),
 # whatever AGENT_WORKSPACE_AGENT says; elsewhere (yours, a script's) that
 # variable's word is taken.
@@ -147,6 +155,9 @@ case "$op" in
   status)
     [ $# -gt 0 ] && fail 2 "status: unknown argument \"$1\"; agent-workspace status"
     payload='{}' ;;
+  monitors)
+    [ $# -gt 0 ] && fail 2 "monitors: unknown argument \"$1\"; agent-workspace monitors"
+    payload='{}' ;;
   give)
     issue="" to=""
     while [ $# -gt 0 ]; do
@@ -185,7 +196,7 @@ case "$op" in
     payload=$(printf '{"name":%s,"on":%s,"agent":%s}' \
                      "$(json_string "$1")" "$on" "$(json_string "${AGENT_WORKSPACE_AGENT:-}")") ;;
   *)
-    fail 2 "unknown operation \"$op\"; operations: new, crew, send, status, give, wake, sleep, loop" ;;
+    fail 2 "unknown operation \"$op\"; operations: new, crew, send, status, monitors, give, wake, sleep, loop" ;;
 esac
 
 dir=$(mktemp -d "${TMPDIR:-/tmp}/agent-workspace.XXXXXXXXXX") || fail 3 "no temp folder"

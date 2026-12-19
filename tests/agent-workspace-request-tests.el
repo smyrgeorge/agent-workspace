@@ -255,6 +255,43 @@ null in an action's reply, not {} (doom-pbk.183)."
     (should (equal (json-serialize (agent-workspace--request-agent agent))
                    "{\"name\":\"ada\",\"role\":\"builder\",\"worktree\":\"/p/.agent-shell/worktrees/ada\",\"branch\":null,\"state\":\"desk\"}"))))
 
+(ert-deftest agent-workspace-request/monitors ()
+  "monitors: each of the project's monitors, its status and why, what it
+does in words, its last firing (the crew's log's) and when it next fires;
+none, an empty list.  Its crew not open: as their files are."
+  (agent-workspace-test-with-reset
+    (let* ((project (agent-workspace-test-request--project "monitors"))
+           (default-directory project)
+           (trust (agent-workspace-test-tmp-file "awq-trust/monitors.eld"))
+           (agent-ui-trust-file (progn (when (file-exists-p trust) (delete-file trust)) trust))
+           (agent-workspace--crews (make-hash-table :test #'equal))
+           (agent-workspace--monitors (make-hash-table :test #'equal))
+           (agent-workspace--monitors-paused (make-hash-table :test #'equal))
+           (agent-workspace--logs (make-hash-table :test #'equal))
+           (folder (expand-file-name ".agent-workspace/monitors/" project)))
+      (should (equal (agent-workspace-test-request--request "monitors")
+                     (list :ok t :project (directory-file-name project) :monitors nil)))
+      (make-directory folder t)
+      (with-temp-file (expand-file-name "unstick.el" folder)
+        (insert "(agent-workspace-monitor :when (:stalled 20) :do (:send \"Say why.\") :tries 3 :then (:tell-user))\n"))
+      (with-temp-file (expand-file-name "wrong.el" folder)
+        (insert "(agent-workspace-monitor :when (:soon) :do (:tell-user))\n"))
+      (agent-ui-dashboard-trust (expand-file-name "unstick.el" folder))
+      (agent-workspace--log-write project '(:kind monitor :monitor "unstick" :fired 1797600000 :agent "linus"
+                                                  :issue "p-1" :event stalled :try 1 :did "sent linus: Say why."
+                                                  :outcome still))
+      (should (equal (plist-get (agent-workspace-test-request--request "monitors") :monitors)
+                     (list (list :name "unstick" :file (expand-file-name "unstick.el" folder) :status "on" :why :null
+                                 :trusted t :paused :false :when "stalled 20m" :do "send: Say why." :then "tell you"
+                                 :tries 3 :cooldown 15
+                                 :last (list :time 1797600000 :agent "linus" :issue "p-1" :event "stalled" :try 1
+                                             :did "sent linus: Say why." :outcome "still" :error :null)
+                                 :next :null :warnings nil)
+                           (list :name "wrong" :file (expand-file-name "wrong.el" folder) :status "refused"
+                                 :why "its :when is (:every MINUTES), (:daily \"HH:MM\"), (:stalled MINUTES), (:hand MINUTES) or (:stuck), not (:soon)"
+                                 :trusted :false :paused :false :when "" :do "" :then :null :tries 1 :cooldown 15
+                                 :last :null :next :null :warnings nil)))))))
+
 (ert-deftest agent-workspace-request/status-of-an-empty-crew ()
   "status where a crew could be, but none's running: no agents, nothing
 conflicting or offered."
@@ -571,11 +608,12 @@ too (your terminal there isn't her session) (doom-pbk.148)."
           (should (eq (agent-workspace-agent-state ken) 'asleep)))))))
 
 (ert-deftest agent-workspace-request/the-script-s-wrong-uses ()
-  "status, give, wake, sleep and loop used wrong: 2, saying what's wrong,
-no Emacs asked."
+  "status, monitors, give, wake, sleep and loop used wrong: 2, saying
+what's wrong, no Emacs asked."
   (let ((process-environment (cons "EMACS_SOCKET_NAME=/tmp/no-such-agent-workspace-server"
                                    process-environment)))
     (dolist (case '((("status" "x") "status: unknown argument \\\"x\\\"; agent-workspace status")
+                    (("monitors" "x") "monitors: unknown argument \\\"x\\\"; agent-workspace monitors")
                     (("give") "give: which issue? agent-workspace give ISSUE --to NAME")
                     (("give" "demo-1") "give: to whom? agent-workspace give demo-1 --to NAME")
                     (("give" "demo-1" "--to") "--to: give it a value")
@@ -588,7 +626,7 @@ no Emacs asked."
                     (("loop" "ada") "loop: on or off? agent-workspace loop ada on|off")
                     (("loop" "ada" "yes") "loop: \\\"yes\\\" isn't on or off; agent-workspace loop ada on|off")
                     (("loop" "ada" "on" "now") "loop: unknown argument \\\"now\\\"")
-                    (("fly") "operations: new, crew, send, status, give, wake, sleep, loop")))
+                    (("fly") "operations: new, crew, send, status, monitors, give, wake, sleep, loop")))
       (let ((run (apply #'agent-workspace-test-request--run (car case))))
         (should (= (car run) 2))
         (should (string-search (cadr case) (cdr run)))))
