@@ -670,12 +670,14 @@ runs fewer than its max.  A role with none of these left out."
                                t)))))
      (agent-workspace-roles project))))
 
-(defun agent-workspace--pulse-crew (agents closed today log now)
+(defun agent-workspace--pulse-crew (agents closed today log now &optional doing)
   "The agents' rows of the pulse's agents table: a plist each.
 
 AGENTS in the stage's order: those that need you first (a hand raised,
 stuck), then those working (waiting on their background work too), then
-the rest, each group in AGENTS' order.  Each :agent; :closed, the ids of
+the rest, each group in AGENTS' order.  Each :agent; :issues, the issues
+it holds, ((ID . TITLE)...): the one given it, then those of DOING (the
+issues in progress) assigned to it, each once; :closed, the ids of
 CLOSED (the issues closed) it closed TODAY (its name their assignee);
 :seconds, how long it has been in its state by NOW, from LOG (the crew's
 log's figures, `agent-workspace--log-figures'; nil while it's read), nil
@@ -693,6 +695,15 @@ ada at the desk, rex with a hand raised, ken working: rex, ken, ada."
                (let* ((name (agent-workspace-agent-name agent))
                       (row (cdr (assoc name logged))))
                  (list :agent agent
+                       ;; Those it claimed itself too, beside the one given it.
+                       :issues (seq-uniq
+                                (append (when-let* ((id (agent-workspace-agent-issue agent)))
+                                          (list (cons id (agent-workspace-agent-issue-title agent))))
+                                        (seq-keep (lambda (issue)
+                                                    (and (equal (plist-get issue :assignee) name)
+                                                         (cons (plist-get issue :id) (plist-get issue :title))))
+                                                  doing))
+                                (lambda (one other) (equal (car one) (car other))))
                        :closed (seq-keep (lambda (issue)
                                            (and (equal (plist-get issue :assignee) name)
                                                 (equal (agent-workspace--pulse-day (plist-get issue :closed)) today)
@@ -782,7 +793,7 @@ for the turns on none, NAMES the agents whose turns they were."
           :agents agents
           :crew (agent-workspace--pulse-crew (or (plist-get inputs :stage) agents) closed today
                                              (and (not (plist-get inputs :log-reading)) (plist-get inputs :log))
-                                             now)
+                                             now (plist-get data :doing))
           :specs (agent-workspace-roles project)
           :raised (seq-sort-by #'cdr #'>
                                (mapcar (lambda (agent)
@@ -1182,7 +1193,8 @@ npm install\" (`agent-workspace-state-text'), in its state's face."
   "The agents, from FIGURES: a box, its table.
 An agent a row, those that need you first (`agent-workspace--pulse-crew'):
 its avatar and name, its role (its icon and name in its colour), its state
-in words, its issue (PREFIX left out of its id, its title on hover), how
+in words, the issues it holds (PREFIX left out of their ids, their titles
+on hover; more than one, in the warning colour), how
 long it has been in its state (the crew's log), how many issues it
 closed today (their ids on hover), what it cost today (its tokens on
 hover), its loop.  The log not read yet, \"…\" for what it says."
@@ -1205,17 +1217,24 @@ hover), its loop.  The log not read yet, \"…\" for what it says."
              :rows (mapcar
                     (lambda (row)
                       (let* ((agent (plist-get row :agent))
-                             (issue (agent-workspace-agent-issue agent))
-                             (title (agent-workspace-agent-issue-title agent))
+                             (issues (plist-get row :issues))
                              (closed (plist-get row :closed))
                              (cost (plist-get row :cost))
                              (tokens (plist-get row :tokens)))
                         (list (concat (agent-workspace-agent-avatar agent) " " (agent-workspace-agent-name-text agent))
                               (agent-workspace--pulse-role-label (agent-workspace-agent-role agent) specs)
                               (agent-workspace--pulse-state-label agent)
-                              (if issue
-                                  (propertize (substring-no-properties (agent-workspace--short-id issue prefix))
-                                              'help-echo (if title (format "%s: %s" issue title) issue))
+                              (if issues
+                                  (apply #'propertize
+                                         (mapconcat (lambda (issue)
+                                                      (substring-no-properties
+                                                       (agent-workspace--short-id (car issue) prefix)))
+                                                    issues ", ")
+                                         'help-echo (mapconcat (pcase-lambda (`(,id . ,title))
+                                                                 (if title (format "%s: %s" id title) id))
+                                                               issues "\n")
+                                         ;; One issue at a time, its agents are told.
+                                         (and (cdr issues) '(face warning)))
                                 dash)
                               (cond ((not log) "…")
                                     ((plist-get row :seconds) (agent-workspace--pulse-duration (plist-get row :seconds)))

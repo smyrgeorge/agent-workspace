@@ -530,7 +530,8 @@ usage, the issues closed, sent back; the agents' rows, rex first."
     (list :today 3 :week 21 :known t :claimed (cons 900 2400) :filed (cons 3600 30000) :working 1 :nap 1 :hand 1
           :agents (list ada ken rex) :specs specs :roles rows :bottleneck (cadr rows)
           :crew (list (list :agent rex :closed nil :seconds 300 :tokens 2000 :cost 1.25)
-                      (list :agent ada :closed '("p-1" "p-4") :seconds 900 :tokens 1000 :cost 0.5)
+                      (list :agent ada :issues '(("p-1" . "Lex it")) :closed '("p-1" "p-4") :seconds 900
+                            :tokens 1000 :cost 0.5)
                       (list :agent ken :closed nil :seconds nil :tokens nil :cost nil))
           :you (list :hands 1 :longest 300) :raised (list (cons rex 300)) :busiest (cons "Tue 15" 9)
           :days '(("Thu 17" . 0) ("Fri 18" . 3)) :cost-days '(("Thu 17" . 0) ("Fri 18" . 1.754))
@@ -695,6 +696,54 @@ last state is another, or while it's read); its usage today."
     (should (= (agent-workspace--pulse-crew-next (list (list :seconds 95) (list :seconds 10) (list))) 20))
     (should (= (agent-workspace--pulse-crew-next (list (list :seconds 95))) 55))
     (should-not (agent-workspace--pulse-crew-next (list (list :seconds nil))))))
+
+(ert-deftest agent-workspace-pulse/its-agents-issues-all-they-hold ()
+  "An agent's row: the issues it holds, the one given it, then those in
+progress assigned to it (one it claimed itself), each once; drawn on its
+row, their prefix left out, their titles on hover, more than one in the
+warning colour."
+  (let* ((now (agent-workspace-test-pulse--time "2026-12-18 18:00"))
+         (linus (agent-workspace--make-agent :name "linus" :role "builder" :state 'working :project "/nowhere/"
+                                             :issue "p-1" :issue-title "Lex it"))
+         (ada (agent-workspace--make-agent :name "ada" :role "builder" :state 'working :project "/nowhere/"))
+         (ken (agent-workspace--make-agent :name "ken" :role "builder" :state 'nap :project "/nowhere/"))
+         (doing (list (list :id "p-1" :title "Lex it" :assignee "linus")
+                      (list :id "p-2" :title "Parse it" :assignee "linus")
+                      (list :id "p-3" :title "Check it" :assignee "ada")
+                      (list :id "p-4" :title "Yours" :assignee "Yorgos")))
+         (rows (agent-workspace--pulse-crew (list linus ada ken) nil "2026-12-18" nil now doing))
+         (issues (lambda (rows name)
+                   (plist-get (seq-find (lambda (row) (equal (agent-workspace-agent-name (plist-get row :agent)) name))
+                                        rows)
+                              :issues))))
+    (should (equal (funcall issues rows "linus") '(("p-1" . "Lex it") ("p-2" . "Parse it"))))
+    (should (equal (funcall issues rows "ada") '(("p-3" . "Check it"))))
+    (should-not (funcall issues rows "ken"))
+    ;; Without the issues in progress: the one given it.
+    (should (equal (funcall issues (agent-workspace--pulse-crew (list linus) nil "2026-12-18" nil now) "linus")
+                   '(("p-1" . "Lex it"))))
+    ;; Its figures: the issue list's in progress.
+    (with-temp-buffer
+      (let* ((project (agent-workspace-test-pulse--project "holds"))
+             (figures (agent-workspace--pulse-figures
+                       project (list :closed nil :known t :data (list :doing doing) :agents (list linus ada ken)
+                                     :hands (make-hash-table :test #'eq :weakness 'key)
+                                     :history (make-hash-table :test #'equal) :now now))))
+        (should (equal (funcall issues (plist-get figures :crew) "linus") '(("p-1" . "Lex it") ("p-2" . "Parse it"))))
+        ;; Drawn on its row.
+        (let* ((table (agent-workspace-test-pulse--child
+                       (seq-find (lambda (c) (equal (plist-get c :id) "crew-box"))
+                                 (agent-workspace--pulse-components figures "p-" 100))
+                       "crew"))
+               (cell (lambda (name) (nth 3 (seq-find (lambda (row) (string-search name (car row)))
+                                                     (plist-get table :rows))))))
+          (should (equal (substring-no-properties (funcall cell "linus")) "1, 2"))
+          (should (equal (get-text-property 0 'help-echo (funcall cell "linus")) "p-1: Lex it\np-2: Parse it"))
+          (should (eq (get-text-property 0 'face (funcall cell "linus")) 'warning))
+          (should (equal (substring-no-properties (funcall cell "ada")) "3"))
+          (should (equal (get-text-property 0 'help-echo (funcall cell "ada")) "p-3: Check it"))
+          (should-not (get-text-property 0 'face (funcall cell "ada")))
+          (should (equal (substring-no-properties (funcall cell "ken")) "–")))))))
 
 (ert-deftest agent-workspace-pulse/its-agents-table ()
   "The agents in a box after the flow by role: an agent a row, those that
