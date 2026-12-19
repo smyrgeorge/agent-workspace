@@ -3628,6 +3628,7 @@ after could split."
   (declare (indent 0))
   `(let ((persp-auto-save-opt 0)
          (persp-auto-resume-time -1)
+         (agent-workspace--workspaces-left nil)
          (agent-workspace-minimap nil)
          (persp-save-dir (file-name-as-directory (agent-workspace-test-tmp-file "persp"))))
      (let ((found (selected-window)))
@@ -3696,6 +3697,79 @@ were, its side window too (doom-pbk.159: down to one window)."
           (should (equal (persp-name (agent-workspace-test-app--current-persp)) "main"))
           (should (equal (mapcar (lambda (window) (buffer-name (window-buffer window))) (window-list nil 'nomini))
                          before)))))))
+
+(ert-deftest agent-workspace-app/entered-by-a-workspace-key ()
+  "The crew's workspace entered from doom as Doom's workspace keys enter it
+\(`persp-frame-switch'), not by `agent-workspace-open': q goes back to
+doom, the second time too, and makes no main (nothing recorded, it made
+one, showing the crew's windows)."
+  (agent-workspace-test-app "by-key"
+    (agent-workspace-test-app--persp
+      (agent-workspace-test-app--crew '("ada" "builder"))
+      (cl-flet ((workspace () (persp-name (agent-workspace-test-app--current-persp))))
+        (persp-frame-switch "doom")
+        (persp-kill "main" t)
+        (agent-workspace-open)
+        (agent-workspace-test-sleep 0.1)
+        (agent-workspace-leave t)
+        (should (equal (workspace) "doom"))
+        (dotimes (_ 2)
+          (persp-frame-switch (agent-workspace-workspace-name project))
+          ;; Laid out as its workspace is shown (a timer).
+          (agent-workspace-test-sleep 0.1)
+          (should (agent-workspace-frame-p))
+          (agent-workspace-leave t)
+          (should (equal (workspace) "doom"))
+          (should-not (member "main" (persp-names))))))))
+
+(ert-deftest agent-workspace-app/left-its-workspace-gone ()
+  "The workspace the crew's was entered from killed meanwhile: q goes to
+the one left before it, else to any other there, and makes none."
+  (agent-workspace-test-app "gone"
+    (agent-workspace-test-app--persp
+      (agent-workspace-test-app--crew '("ada" "builder"))
+      (let ((crew (agent-workspace-workspace-name project)))
+        (cl-flet ((workspace () (persp-name (agent-workspace-test-app--current-persp))))
+          ;; main, web, then doom: the crew's entered from doom.
+          (persp-frame-switch "web")
+          (persp-frame-switch "doom")
+          (agent-workspace-open)
+          (agent-workspace-test-sleep 0.1)
+          (persp-kill "doom" t)
+          (agent-workspace-leave t)
+          ;; web, left last, not main, made first.
+          (should (equal (workspace) "web"))
+          (should (seq-set-equal-p (persp-names) (list "none" "main" "web" crew)))
+          ;; Entered from web, it and main killed: other, never used.
+          (persp-add-new "other")
+          (agent-workspace-open)
+          (agent-workspace-test-sleep 0.1)
+          (persp-kill '("web" "main") t)
+          (agent-workspace-leave t)
+          (should (equal (workspace) "other"))
+          (should (seq-set-equal-p (persp-names) (list "none" "other" crew))))))))
+
+(ert-deftest agent-workspace-app/left-with-no-other-workspace ()
+  "No workspace there but the crew's and persp-mode's own (\"none\"): q
+makes the main one, one window, showing no buffer of the crew's; whether
+persp-mode gives a new workspace the windows the frame shows (Doom's
+`persp-reset-windows-on-nil-window-conf') or one of them (its default)."
+  (agent-workspace-test-app "alone"
+    (agent-workspace-test-app--persp
+      (pcase-let ((`(,ada) (agent-workspace-test-app--crew '("ada" "builder"))))
+        (dolist (reset '(nil t))
+          (let ((persp-reset-windows-on-nil-window-conf reset))
+            (agent-workspace-open)
+            (agent-workspace-test-sleep 0.1)
+            (should (cdr (window-list nil 'nomini)))
+            (persp-kill "main" t)
+            (agent-workspace-leave t)
+            (should (equal (persp-name (agent-workspace-test-app--current-persp)) "main"))
+            (should (seq-set-equal-p (persp-names) (list "none" "main" (agent-workspace-workspace-name project))))
+            (should (= (length (window-list nil 'nomini)) 1))
+            (should-not (memq (window-buffer) (cons (agent-workspace-agent-buffer ada)
+                                                    (agent-workspace--app-buffers project))))
+            (should (eq (window-buffer) (get-scratch-buffer-create)))))))))
 
 (defun agent-workspace-test-app--saved-buffers (name)
   "The buffers workspace NAME's saved windows show: their names."

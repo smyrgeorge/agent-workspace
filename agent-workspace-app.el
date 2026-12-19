@@ -32,7 +32,8 @@
 ;; no crew says why (`agent-workspace-no-crew-function' offers git init); a
 ;; crew with no agent opens empty, c making its first (`agent-workspace-new'),
 ;; nothing asked.  Leaving it
-;; (`agent-workspace-leave', q) goes back to the workspace you came from: the
+;; (`agent-workspace-leave', q) goes back to the workspace you came from,
+;; however you came (Doom's workspace keys too), or another there: the
 ;; crew goes on, its lanes under treemacs (sidebar.el), what needs you in
 ;; the mode line (a click comes back).  Closing it (`agent-workspace-quit',
 ;; Q, or its workspace killed however) closes the crew at once
@@ -87,6 +88,8 @@
 (declare-function persp-get-by-name "ext:persp-mode")
 (declare-function get-current-persp "ext:persp-mode")
 (declare-function safe-persp-name "ext:persp-mode")
+(declare-function persp-names "ext:persp-mode")
+(declare-function doom-fallback-buffer "ext:doom-lib")
 (declare-function agent-workspace--go-to-hand "agent-workspace-hands")
 (declare-function agent-workspace--issues-buffer "agent-workspace-issues")
 (declare-function agent-workspace--issues-redraw "agent-workspace-issues")
@@ -105,6 +108,7 @@
 (defvar agent-workspace-pulse)
 (defvar persp-mode)
 (defvar *persp-hash*)
+(defvar persp-nil-name)
 (defvar +workspaces-main)
 
 ;; ====== VARIABLES ======
@@ -337,6 +341,56 @@ persp-mode switches."
   (seq-find (lambda (project) (equal (agent-workspace-workspace-name project) name))
             (hash-table-keys agent-workspace--apps)))
 
+;; WHERE q GOES BACK TO: the workspace the frame entered the crew's from,
+;; however it did (`agent-workspace-open', Doom's workspace keys); that one
+;; gone, the one left last, else any other. Never a new one while another
+;; is there: persp-mode makes one with the windows the frame shows, the
+;; crew's.
+
+(defvar agent-workspace--workspaces-left nil
+  "The workspaces frames switched away from, by name, the latest first.")
+
+(defun agent-workspace--workspace-switch-h (name frame-or-window)
+  "FRAME-OR-WINDOW switching to workspace NAME: the one it leaves noted.
+A frame entering a crew's workspace from one that isn't a crew's (Doom's
+workspace keys, `persp-frame-switch') goes back there on q, as
+`agent-workspace-open' records it.  From another crew's, the frame keeps
+the one it came from before: two crews left in turn never send it from
+one to the other.  In `persp-before-switch-functions'."
+  (when-let* (((framep frame-or-window))
+              (from (safe-persp-name (get-current-persp frame-or-window)))
+              ((not (equal from name))))
+    (setq agent-workspace--workspaces-left (cons from (delete from agent-workspace--workspaces-left)))
+    (when (and (agent-workspace--crew-workspace-p name)
+               (not (agent-workspace--crew-workspace-p from)))
+      (set-frame-parameter frame-or-window 'agent-workspace-came-from from))))
+
+(defun agent-workspace--workspace-back-to (from)
+  "The workspace the selected frame goes back to, or nil if none is there.
+FROM, the one it came from, if it's still there; else the one left last
+that is, else any other, neither a crew's nor persp-mode's own
+\(\"none\").  Never the current one.  FROM \"doom\" killed, \"web\" left
+before it: \"web\"."
+  (let ((names (persp-names))
+        (current (agent-workspace--workspace)))
+    (seq-find (lambda (name) (and (member name names) (not (equal name current))))
+              (cons from (seq-remove (lambda (name)
+                                       (or (equal name (bound-and-true-p persp-nil-name))
+                                           (agent-workspace--crew-workspace-p name)))
+                                     (append agent-workspace--workspaces-left names))))))
+
+(defun agent-workspace--workspace-back (from)
+  "The selected frame back from a crew's workspace, to FROM if it's there.
+Else another (see `agent-workspace--workspace-back-to'); none there, the
+main one made (`+workspaces-main', else \"main\"), one window showing the
+fallback buffer (Doom's, else *scratch*), not the crew's windows."
+  (if-let* ((back (agent-workspace--workspace-back-to from)))
+      (persp-frame-switch back)
+    (agent-workspace--switch (or (bound-and-true-p +workspaces-main) "main"))
+    (agent-workspace--one-window (selected-frame))
+    (switch-to-buffer (if (fboundp 'doom-fallback-buffer) (doom-fallback-buffer) (get-scratch-buffer-create))
+                      nil t)))
+
 (defun agent-workspace--app-make (project)
   "PROJECT's app, made:
 its workspace's name chosen then (`agent-workspace-workspace-name')."
@@ -433,7 +487,7 @@ workspace)."
                (set-window-configuration from))
               ((agent-workspace--persp-p)
                (with-selected-frame frame
-                 (agent-workspace--switch (or from (bound-and-true-p +workspaces-main) "main")))))))))
+                 (agent-workspace--workspace-back from))))))))
 
 (defun agent-workspace-leave (&optional quiet)
   "Leave the crew's app, back where you came from, in the frame you're in.
@@ -559,6 +613,22 @@ every half second)."
 Shown where you came from.  Added by `agent-workspace-mode'.")
 
 
+(defun agent-workspace--one-window (frame)
+  "FRAME down to one plain window, selected: that window.
+Its first that isn't a side window, the app's window parameters and
+dedication off it; every other deleted, side windows too."
+  (with-selected-frame frame
+    (let ((ignore-window-parameters t)
+          (window (or (seq-find (lambda (window) (not (window-parameter window 'window-side)))
+                                (window-list frame 'nomini))
+                      (frame-first-window frame))))
+      (select-window window)
+      (dolist (parameter '(window-side header-line-format mode-line-format tab-line-format agent-workspace-pane))
+        (set-window-parameter window parameter nil))
+      (set-window-dedicated-p window nil)
+      (delete-other-windows window)
+      window)))
+
 (defun agent-workspace--close-app (project)
   "Close PROJECT's app:
 its windows, then the crew (every agent exits), then its buffers.  Its
@@ -581,15 +651,7 @@ workspace is left to its caller."
                                                      (agent-workspace-agents project))))))
         (when (and here (frame-live-p frame))
           (with-selected-frame frame
-            (let ((window (or (seq-find (lambda (window) (not (window-parameter window 'window-side)))
-                                        (window-list frame 'nomini))
-                              (frame-first-window frame))))
-              (select-window window)
-              (dolist (parameter '(window-side header-line-format mode-line-format tab-line-format
-                                               agent-workspace-pane))
-                (set-window-parameter window parameter nil))
-              (set-window-dedicated-p window nil)
-              (delete-other-windows window)
+            (let ((window (agent-workspace--one-window frame)))
               (when (memq (window-buffer window) shown)
                 (switch-to-buffer (other-buffer (window-buffer window) t) t)))))
         (dolist (buffer shown)
@@ -627,7 +689,7 @@ its saved crew stay."
           ((agent-workspace--persp-p)
            (let ((agent-workspace--closing t))
              (when (equal (agent-workspace--workspace) name)
-               (agent-workspace--switch (or from (bound-and-true-p +workspaces-main) "main")))
+               (agent-workspace--workspace-back from))
              (condition-case nil (persp-kill name) (error nil)))))
     (message "The crew of %s is closed" (file-name-nondirectory (directory-file-name project)))))
 

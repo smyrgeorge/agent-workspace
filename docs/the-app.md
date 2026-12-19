@@ -28,6 +28,9 @@ work beside them, and the room, under the stage once `R` opens it there.
   shows it). An agent's pane still opens.
 - When you leave with `q`, the crew goes on. Its lanes show [under treemacs](#the-crew-under-treemacs) while treemacs
   shows the project, and the mode line shows what needs you. A click there brings you back.
+- `q` goes back to the workspace you came from, however you entered the crew's (Doom's workspace keys too). If that
+  one is gone, it goes to the one you used before it, or to another. It makes a new workspace (Doom's main one, else
+  `main`) only when there's no other, with one window.
 - A file opened from the app (from an agent's reply, a branch's changes) goes where you came from: the app is left,
   and the crew goes on. A file shown only for a moment (a preview, anything that puts your windows back after it)
   leaves the app as it was.

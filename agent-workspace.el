@@ -643,6 +643,7 @@ Each falls back to Agent UI's for anything else.")
     (window-state-change-functions agent-workspace--sidebar-state-h)
     (window-size-change-functions agent-workspace--compose-resized-h 90)
     (persp-before-kill-functions agent-workspace--workspace-killed-h)
+    (persp-before-switch-functions agent-workspace--workspace-switch-h)
     (persp-activated-functions agent-workspace--workspace-shown-h))
   "The hooks on what isn't its own the mode adds, once its parts are loaded:
 \((HOOK FUNCTION DEPTH)...).")
