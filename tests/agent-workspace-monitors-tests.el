@@ -109,6 +109,7 @@ statuses).  `t0': now, a `float-time'."
             (agent-workspace--monitors-said (make-hash-table :test #'equal))
             (agent-workspace--monitor-hands (make-hash-table :test #'eq :weakness 'key))
             (agent-workspace--stalls-progress (make-hash-table :test #'eq :weakness 'key))
+            (agent-workspace--turn-ends (make-hash-table :test #'eq :weakness 'key))
             (agent-workspace--logs (make-hash-table :test #'equal))
             (t0 (float-time))
             (sent nil) (said nil) (told nil) (changes nil)
@@ -601,6 +602,234 @@ Monitor stuck, about ken (builder):
 - Its issue: p-2 (Issue p-2)
 - Stuck: Connection lost
 - Fired by the user, by hand")))))))
+
+;; ====== IDLE, STARTED AGAIN ======
+
+(defun agent-workspace-test-monitors--with-session (agent)
+  "AGENT given a session's buffer (live, no agent-shell in it): its buffer."
+  (setf (agent-workspace-agent-buffer agent)
+        (generate-new-buffer (format " *awm %s*" (agent-workspace-agent-name agent)))))
+
+(defun agent-workspace-test-monitors--rest (agent state at)
+  "AGENT's turn over AT (a `float-time'), it now in STATE (desk, done...)."
+  (setf (agent-workspace-agent-state agent) state)
+  (puthash agent at agent-workspace--turn-ends))
+
+(defmacro agent-workspace-test-monitors--restarts (&rest body)
+  "BODY with sessions started again recorded in `restarted', the latest
+first: (NAME . WHY) each, WHY as the room says it.  Started, an agent is
+at the desk, its session fresh (no turn yet), as `agent-workspace--start'
+leaves it; one in `failing' doesn't start, stuck."
+  (declare (indent 0))
+  `(let ((restarted nil)
+         (failing nil))
+     (ignore failing)
+     (cl-letf (((symbol-function 'agent-workspace--start)
+                (lambda (agent)
+                  (if (member (agent-workspace-agent-name agent) failing)
+                      (progn (setf (agent-workspace-agent-state agent) 'stuck
+                                   (agent-workspace-agent-error agent) "its session: no agent")
+                             nil)
+                    (push (cons (agent-workspace-agent-name agent) agent-workspace--restart-why) restarted)
+                    (setf (agent-workspace-agent-state agent) 'desk)
+                    (remhash agent agent-workspace--turn-ends)
+                    (agent-workspace-agent-buffer agent)))))
+       ,@body)))
+
+(ert-deftest agent-workspace-monitors/idle-started-again ()
+  "(:idle 10 :agents (\"#lead\" \"kim\")) and (:restart): an agent its
+:agents name (a lead, kim), at the desk or done 10 minutes since its
+session's last turn ended, started again, fresh, said as its restart is
+\(\"10m idle\"), the firing itself not said in the room, its outcome done
+at once.  Not ken (not named), not one napping, nor one whose session has
+had no turn.  Started again, it isn't idle until its next turn ends; then
+10 minutes after, started again."
+  (agent-workspace-test-monitors "idle"
+    (agent-workspace-test-monitors--restarts
+      (let ((file (agent-workspace-test-monitors--write
+                   project "refresh-idle"
+                   "(agent-workspace-monitor :when (:idle 10 :agents (\"#lead\" \"kim\")) :do (:restart))"))
+            (ada (agent-workspace-test-monitors--agent project "ada" 'desk nil "lead"))
+            (kim (agent-workspace-test-monitors--agent project "kim" 'done "p-1"))
+            (ken (agent-workspace-test-monitors--agent project "ken" 'done "p-2"))
+            (lee (agent-workspace-test-monitors--agent project "lee" 'nap nil "lead"))
+            (sue (agent-workspace-test-monitors--agent project "sue" 'desk nil "lead")))
+        (dolist (agent (list ada kim ken lee sue))
+          (agent-workspace-test-monitors--with-session agent))
+        (unwind-protect
+            (progn
+              (agent-ui-dashboard-trust file)
+              (agent-workspace-test-monitors--rest ada 'desk t0)
+              (agent-workspace-test-monitors--rest kim 'done (+ t0 60))
+              (agent-workspace-test-monitors--rest ken 'done t0)
+              (agent-workspace-test-monitors--rest lee 'nap t0)
+              (agent-workspace-test-monitors--start project)
+              (agent-workspace-test-monitors--run project (+ t0 (* 9 60)))
+              (should-not restarted)
+              (should (= (agent-workspace--monitor-next
+                          project (agent-workspace--monitor-get project "refresh-idle") (+ t0 (* 9 60)))
+                         (+ t0 600)))
+              (agent-workspace-test-monitors--run project (+ t0 600))
+              (should (equal restarted '(("ada" . "10m idle"))))
+              (agent-workspace-test-monitors--run project (+ t0 660))
+              (should (equal restarted '(("kim" . "10m idle") ("ada" . "10m idle"))))
+              (should-not (agent-workspace-test-monitors--texts said))
+              (should (equal (agent-workspace-test-monitors--logged project)
+                             '(("refresh-idle" "ada" 1 done) ("refresh-idle" "kim" 1 done))))
+              (should (equal (plist-get (plist-get (agent-workspace-test-monitors--status project "refresh-idle") :last)
+                                        :did)
+                             "started kim again, fresh"))
+              ;; Started again, fresh: not idle, however long it rests.
+              (agent-workspace-test-monitors--run project (+ t0 (* 60 60)))
+              (should (= (length restarted) 2))
+              ;; Its next turn over: idle 10 minutes later, started again.
+              (setf (agent-workspace-agent-state ada) 'working)
+              (agent-workspace-test-monitors--run project (+ t0 (* 61 60)))
+              (agent-workspace-test-monitors--rest ada 'done (+ t0 (* 62 60)))
+              (agent-workspace-test-monitors--run project (+ t0 (* 71 60)))
+              (should (= (length restarted) 2))
+              (agent-workspace-test-monitors--run project (+ t0 (* 73 60)))
+              (should (equal (car restarted) '("ada" . "11m idle")))
+              (should (= (length restarted) 3)))
+          (dolist (agent (list ada kim ken lee sue))
+            (kill-buffer (agent-workspace-agent-buffer agent))))))))
+
+(ert-deftest agent-workspace-monitors/idle-held-back ()
+  "An idle agent isn't started again while something would be lost: an
+event queued for it (its own or its role's), a prompt in its session's
+queue, its background work, text typed at its prompt.  Said, it waits for
+its next rest: not again in this one, whatever changes.  Its hand raised:
+not idle.  Its turn started since the event (or working): held back."
+  (agent-workspace-test-monitors "idle-held"
+    (agent-workspace-test-monitors--restarts
+      (let* ((file (agent-workspace-test-monitors--write
+                    project "refresh-idle" "(agent-workspace-monitor :when (:idle 10) :do (:restart))"))
+             (ada (agent-workspace-test-monitors--agent project "ada" 'desk nil "lead"))
+             (buffer (agent-workspace-test-monitors--with-session ada))
+             (agent-workspace--background (make-hash-table :test #'eq :weakness 'key))
+             (waiting nil)
+             (typed nil)
+             (rest t0))
+        (unwind-protect
+            (cl-letf (((symbol-function 'agent-workspace--inbox-waiting) (lambda (_project) waiting))
+                      ((symbol-function 'agent-workspace--loop-typed-p) (lambda (_agent) typed)))
+              (agent-ui-dashboard-trust file)
+              (agent-workspace-test-monitors--start project)
+              (pcase-dolist (`(,why ,on)
+                             `(("an event is queued for it"
+                                ,(lambda () (setq waiting (list (list :id 1 :to "ada" :text "CI failed")))))
+                               ("an event is queued for it"
+                                ,(lambda () (setq waiting (list (list :id 2 :to "#lead" :text "CI failed")))))
+                               ("a prompt waits in its queue"
+                                ,(lambda () (with-current-buffer buffer
+                                              (setq-local agent-shell--state
+                                                          (list (cons :pending-prompts (list "Later.")))))))
+                               ("it waits on its background work"
+                                ,(lambda () (puthash ada (list :commands 1) agent-workspace--background)))
+                               ("its prompt has text typed, not sent" ,(lambda () (setq typed t)))))
+                (setq said nil)
+                (agent-workspace-test-monitors--rest ada 'desk rest)
+                (funcall on)
+                (agent-workspace-test-monitors--run project (+ rest 600))
+                (should (equal (agent-workspace-test-monitors--texts said)
+                               (list (concat "ada idle 10m: not started again: " why))))
+                ;; Nothing holds it any more: it waits for its next rest all the same.
+                (setq waiting nil typed nil)
+                (remhash ada agent-workspace--background)
+                (with-current-buffer buffer (kill-local-variable 'agent-shell--state))
+                (agent-workspace-test-monitors--run project (+ rest 1200))
+                (should (= (length said) 1))
+                (should-not restarted)
+                ;; A turn: its rest over.
+                (setf (agent-workspace-agent-state ada) 'working)
+                (agent-workspace-test-monitors--run project (+ rest 1260))
+                (setq rest (+ rest 1320)))
+              ;; Its hand raised a long while: not idle.
+              (setq said nil)
+              (agent-workspace-test-monitors--rest ada 'hand rest)
+              (agent-workspace-test-monitors--run project (+ rest 3600))
+              (should-not said)
+              ;; Its turn started since the event, or at work.
+              (agent-workspace-test-monitors--rest ada 'desk (+ rest 3600))
+              (should (equal (agent-workspace--monitor-held ada (list :kind 'idle :since rest))
+                             "its turn started since"))
+              (should-not (agent-workspace--monitor-held ada (list :kind 'idle :since (+ rest 3600))))
+              (setf (agent-workspace-agent-state ada) 'working)
+              (should (equal (agent-workspace--monitor-held ada (list :kind 'idle :since (+ rest 3600)))
+                             "its turn started since"))
+              ;; Nothing held it: started again.
+              (agent-workspace-test-monitors--rest ada 'done (+ rest 3600))
+              (agent-workspace-test-monitors--run project (+ rest 4200))
+              (should (equal restarted '(("ada" . "10m idle"))))
+              (should (equal (mapcar #'cadddr (agent-workspace-test-monitors--logged project))
+                             '(done done done done done done))))
+          (kill-buffer buffer))))))
+
+(ert-deftest agent-workspace-monitors/restart-on-another-event ()
+  "(:restart) on another agent's event, (:stuck): started again as r does,
+whatever it holds (its prompt's typed text), its restart saying why
+\(\"stuck\").  Its session not starting: failed, said."
+  (agent-workspace-test-monitors "restart-stuck"
+    (agent-workspace-test-monitors--restarts
+      (let* ((file (agent-workspace-test-monitors--write
+                    project "restart" "(agent-workspace-monitor :when (:stuck) :do (:restart))"))
+             (linus (agent-workspace-test-monitors--agent project "linus" 'stuck "p-1"))
+             (ken (agent-workspace-test-monitors--agent project "ken" 'working "p-2")))
+        (dolist (agent (list linus ken))
+          (agent-workspace-test-monitors--with-session agent))
+        (unwind-protect
+            (cl-letf (((symbol-function 'agent-workspace--loop-typed-p) #'always))
+              (agent-ui-dashboard-trust file)
+              (agent-workspace-test-monitors--start project)
+              (agent-workspace-test-monitors--run project t0)
+              (should (equal restarted '(("linus" . "stuck"))))
+              (should-not (agent-workspace-test-monitors--texts said))
+              (setq failing '("ken"))
+              (setf (agent-workspace-agent-state ken) 'stuck)
+              (agent-workspace-test-monitors--run project (+ t0 60))
+              (should (= (length restarted) 1))
+              (should (equal (agent-workspace-test-monitors--texts said)
+                             '("ken stuck: failed: ken didn't start again: its session: no agent")))
+              (should (equal (agent-workspace-test-monitors--logged project)
+                             '(("restart" "linus" 1 done) ("restart" "ken" 1 failed)))))
+          (dolist (agent (list linus ken))
+            (kill-buffer (agent-workspace-agent-buffer agent))))))))
+
+(ert-deftest agent-workspace-monitors/idle-and-restart-as-written ()
+  "(:idle MINUTES :agents ...) and (:restart) read, in words; refused when
+wrong: minutes not above 0, :agents not names and #ROLEs, another key,
+\(:restart) given anything, or on a schedule.  A temporary monitor doesn't
+restart: it only sends."
+  (agent-workspace-test-monitors "idle-written"
+    (cl-flet ((problem (text)
+                (plist-get (agent-workspace--monitor-read (agent-workspace-test-monitors--write project "m" text))
+                           :problem)))
+      (should-not (problem "(agent-workspace-monitor :when (:idle 10) :do (:restart))"))
+      (should (equal (problem "(agent-workspace-monitor :when (:idle 0) :do (:restart))")
+                     "(:idle MINUTES) takes minutes above 0, not 0"))
+      (should (equal (problem "(agent-workspace-monitor :when (:idle 10 :agents \"ada\") :do (:restart))")
+                     "(:idle MINUTES :agents (\"ada\" \"#lead\")) takes agents' names and #ROLEs, not \"ada\""))
+      (should (equal (problem "(agent-workspace-monitor :when (:idle 10 :agents (\"Ada\")) :do (:restart))")
+                     "(:idle MINUTES :agents (\"ada\" \"#lead\")) takes agents' names and #ROLEs, not (\"Ada\")"))
+      (should (equal (problem "(agent-workspace-monitor :when (:idle 10 :agents ()) :do (:restart))")
+                     "(:idle MINUTES :agents (\"ada\" \"#lead\")) takes agents' names and #ROLEs, not nil"))
+      (should (equal (problem "(agent-workspace-monitor :when (:idle 10 :every 5) :do (:restart))")
+                     "(:idle MINUTES ...) has :every: it has :agents"))
+      (should (equal (problem "(agent-workspace-monitor :when (:idle 10) :do (:restart now))")
+                     "(:restart) takes nothing, not (now)"))
+      (should (equal (problem "(agent-workspace-monitor :when (:every 60) :do (:restart))")
+                     "a schedule is no agent's event: (:restart) has no agent to start again"))
+      (should (equal (problem "(agent-workspace-monitor :when (:check \"true\") :do (:restart))")
+                     "a check is no agent's event: (:restart) has no agent to start again")))
+    (agent-workspace-test-monitors--write
+     project "m" "(agent-workspace-monitor :when (:idle 90 :agents (\"#lead\" \"kim\")) :do (:restart))")
+    (let ((status (agent-workspace-test-monitors--status project "m")))
+      (should (equal (plist-get status :when) '(:idle 90 :agents ("#lead" "kim"))))
+      (should (equal (plist-get status :when-text) "idle 1h 30m (#lead, kim)"))
+      (should (equal (plist-get status :do-text) "start it again, fresh")))
+    (should (equal (agent-workspace--monitor-when-text '(:idle 10)) "idle 10m"))
+    (should-error (agent-workspace-monitor-add project "fresh" :when '(:idle 10) :do '(:restart) :once t)
+                  :type 'user-error)))
 
 ;; ====== SCHEDULES ======
 

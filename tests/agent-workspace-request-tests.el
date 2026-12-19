@@ -288,7 +288,7 @@ none, an empty list.  Its crew not open: as their files are."
                                              :did "sent linus: Say why." :outcome "still" :error :null)
                                  :next :null :warnings nil :temporary :false :ends :null :until :null :made_by :null)
                            (list :name "wrong" :file (expand-file-name "wrong.el" folder) :status "refused"
-                                 :why "its :when is (:every MINUTES), (:daily \"HH:MM\"), (:stalled MINUTES), (:hand MINUTES), (:stuck), (:issue-closed ID), (:agent-rest NAME) or (:check COMMAND :every MINUTES), not (:soon)"
+                                 :why "its :when is (:every MINUTES), (:daily \"HH:MM\"), (:stalled MINUTES), (:hand MINUTES), (:stuck), (:issue-closed ID), (:agent-rest NAME), (:idle MINUTES) or (:check COMMAND :every MINUTES), not (:soon)"
                                  :trusted :false :paused :false :when "" :do "" :then :null :tries 1 :cooldown 15
                                  :last :null :next :null :warnings nil :temporary :false :ends :null :until :null
                                  :made_by :null)))))))

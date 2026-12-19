@@ -50,14 +50,16 @@ The file is read as data, never run as it is: only a function in its `:do` is co
 | `(:hand MINUTES)` | For each agent whose hand has been raised for MINUTES |
 | `(:stuck)` | For each agent that's stuck |
 | `(:agent-rest NAME)` | When the agent NAME is at rest: at the desk, done or napping |
+| `(:idle MINUTES)` | For each agent at the desk or done for MINUTES since its session's last turn ended. Not one napping, which costs nothing, nor one whose session has had no turn yet (started again, fresh) |
+| `(:idle MINUTES :agents ("ada" "#lead"))` | The same, for the agents named alone: a name, or a role's agents (`"#lead"`) |
 | `(:issue-closed ID)` | When the issue ID is closed. `bd show ID` runs each minute, without waiting |
 | `(:check COMMAND :every MINUTES)` | When COMMAND exits 0. It runs each MINUTES (default 5) in the project's root, without waiting: a string for the shell, or a list (a program and its arguments). `gh run view 123 --exit-status`, `test -f build/done` |
 
 The first two are schedules: a schedule fires each time it comes, and `:tries` and `:then` don't apply to it. The
-stalled, hand, stuck and at-rest events are an agent's: each agent it happens to is tried on its own. An issue closed
-and a check are no agent's: like a schedule, their `:send` needs `:to`. Like an agent's, each is tried up to `:tries`
-times while it lasts (once by default), and anew when it begins again: the agent comes to rest again, the check starts
-passing again.
+stalled, hand, stuck, at-rest and idle events are an agent's: each agent it happens to is tried on its own. An issue
+closed and a check are no agent's: like a schedule, their `:send` needs `:to`. Like an agent's, each is tried up to
+`:tries` times while it lasts (once by default), and anew when it begins again: the agent comes to rest again, the check
+starts passing again.
 
 ### What it does
 
@@ -67,6 +69,7 @@ passing again.
 | `(:send TEXT :to NAME)` | Sends it to the agent NAME, to a role's first free agent (`"#builder"`), or to every agent awake (`"#all"`). An agent other than the event's gets who and what it's about under TEXT ([A message to another agent](#a-message-to-another-agent)). A schedule has no agent of its own, so it needs `:to` |
 | `(:workflow NAME :issue ID)` | Starts a run of the agent workflow NAME on the issue, and doesn't wait for it. `:issue it` is the event's agent's issue. It needs [agent-workflow](https://github.com/smyrgeorge/agent-workflow) |
 | `(:workflow NAME :input (:KEY VALUE...))` | Starts a run of a workflow that takes no issue, given its inputs |
+| `(:restart)` | Starts the event's agent again, fresh, as `r` does: its worktree, branch and issue stay, its conversation goes ([Starting an agent again](#starting-an-agent-again)). A schedule, an issue closed and a check have no agent of their own: it's refused there |
 | `(:tell-user)`, `(:tell-user TEXT)` | Tells you: what happened, or TEXT |
 | `(lambda (monitor event) ...)` | Calls your function, in the project's root. What it returns can say what it did ([What your function did](#what-your-function-did)) |
 
@@ -75,11 +78,12 @@ event, a plist:
 
 | Key | What |
 |---|---|
-| `:kind` | `stalled`, `hand`, `stuck`, `rest`, `issue-closed`, `check`, `every` or `daily` |
+| `:kind` | `stalled`, `hand`, `stuck`, `rest`, `idle`, `issue-closed`, `check`, `every` or `daily` |
 | `:agent` | The agent it happened to (an `agent-workspace-agent`), or nil for a schedule |
 | `:issue` | The agent's issue, or the issue closed |
-| `:state` | An agent at rest's state: `desk`, `done` or `nap` |
-| `:seconds` | How long it has been stalled, or its hand raised |
+| `:state` | An agent at rest's state: `desk`, `done` or `nap`; an idle one's, `desk` or `done` |
+| `:seconds` | How long it has been stalled, its hand raised, or idle |
+| `:since` | When an idle agent's last turn ended, a `float-time` |
 | `:on` | What a stalled agent is on: its command, its last tool call |
 | `:command` | Non-nil when the agent is stalled on a command that has run much longer than it usually takes: `:on` is that command. A check's: its command |
 | `:usual` | How long that command usually takes, in seconds, or nil if it isn't known yet |
@@ -166,10 +170,35 @@ Monitor report, about linus (builder):
 | A hand raised | `Its hand raised 30m` |
 | Stuck | `Stuck: ` and why |
 | At rest | `At rest: at the desk`, `done` or `napping` |
+| Idle | `Idle 12m: at the desk`, or `done` |
 
 An agent holding no issue says `It holds no issue`. A monitor you fire by hand says `Fired by the user, by hand`
 instead of its try. A `:send` to the event's own agent (no `:to`, or `:to` naming it) gets TEXT alone, as does every
 agent a schedule sends to.
+
+## Starting an agent again
+
+An agent that never loops through issues, a crew's lead say, keeps one conversation for as long as it runs, and each
+of its turns reads all of it again. `(:restart)` on `(:idle ...)` starts it again, fresh, once it has rested a while:
+
+```elisp
+;;; refresh-idle.el --- Monitor: start the lead again, fresh, after 10 minutes at rest -*- lexical-binding: t; -*-
+(agent-workspace-monitor
+ :when (:idle 10 :agents ("#lead"))
+ :do (:restart))
+```
+
+- It's said as a restart is, with why: `ada started again, fresh: 10m idle`. The monitor's own line isn't said; the
+  crew's log keeps it, its outcome `done`.
+- Once per rest: started again, its new session has had no turn, so it isn't idle until its next turn ends.
+- Not while something would be lost. When it would start the agent again, any of these holds it back: its hand is
+  raised, its turn started since, an event is queued for it (its own or its role's), a prompt waits in its session's
+  queue, it waits on its background work, its prompt has text typed in it and not sent. That's said
+  (`ada idle 10m: not started again: its prompt has text typed, not sent`), and it waits for the agent's next rest.
+- What was said only in its conversation is gone with it: an agent started this way keeps what matters in issues and
+  notes.
+
+On any other agent's event, `(:restart)` starts it again at once, as `r` does, saying why: `stuck`, `stalled 25m`.
 
 ## Tries, cooldown and telling you
 
@@ -203,7 +232,7 @@ firing that returned `(:quiet t)` is only written in the log ([What your functio
 | `moved` | The agent moved within the cooldown: a tool call, a change of its state, or a commit |
 | `still` | The agent didn't move within the cooldown |
 | `gone` | The agent left the crew first |
-| `done` | It did what it says, and had no agent to watch: a schedule's workflow or function |
+| `done` | It did what it says, and had no agent to watch: a schedule's workflow or function, a restart (or what held it back) |
 | `failed` | It couldn't: the agent asleep, the workflow refused, its function's error. The Activity panel says why |
 | `told` | You were told, after its last try |
 | `unknown` | The crew closed before the outcome was known |

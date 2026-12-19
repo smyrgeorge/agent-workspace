@@ -76,8 +76,15 @@
 ;;
 ;; :when also: (:issue-closed ID), the issue closed (bd show, each
 ;; minute); (:agent-rest NAME), the agent at the desk, done or napping;
-;; (:check COMMAND :every MINUTES), COMMAND run each MINUTES (5), not
-;; waited for, firing once it exits 0.
+;; (:idle MINUTES :agents (NAME #ROLE...)), an agent at the desk or done
+;; MINUTES since its session's last turn ended (napping costs nothing),
+;; those :agents names alone if it says; (:check COMMAND :every MINUTES),
+;; COMMAND run each MINUTES (5), not waited for, firing once it exits 0.
+;; :do also: (:restart), the event's agent started again, fresh, as r
+;; does, said in the room with why ("ada started again, fresh: 10m idle");
+;; an idle one not while anything would be lost (its hand raised, its
+;; turn started since, an event or a prompt queued for it, its background
+;; work, text typed at its prompt): it waits for its next rest.
 ;;
 ;; Temporary monitors: PROJECT/.agent-shell/agent-workspace/monitors/NAME.el,
 ;; local (out of git), made by bin/agent-workspace monitor add
@@ -123,6 +130,11 @@
 (declare-function agent-workspace-crew-read "agent-workspace-saved")
 (declare-function agent-workspace--pulse-duration "agent-workspace-pulse")
 (declare-function agent-workspace-message-send "agent-workspace-messages")
+(declare-function agent-workspace--inbox-for "agent-workspace-inbox")
+(declare-function agent-workspace--inbox-waiting "agent-workspace-inbox")
+(declare-function agent-workspace--loop-queued-p "agent-workspace-loops")
+(declare-function agent-workspace--loop-typed-p "agent-workspace-loops")
+(declare-function agent-workspace--background-p "agent-workspace-background")
 
 ;; agent-workflow's, used when it's there.
 (declare-function agent-workflow-run "ext:agent-workflow")
@@ -154,6 +166,9 @@
 
 (defconst agent-workspace--monitor-rest '(desk done nap)
   "The states an agent is at rest in, for (:agent-rest NAME).")
+
+(defconst agent-workspace--monitor-idle '(desk done)
+  "The states an agent is idle in, for (:idle MINUTES): napping costs nothing.")
 
 (defconst agent-workspace--monitor-cooldown 15
   "A monitor's minutes between tries, and for its agent to move.
@@ -314,6 +329,19 @@ ALLOWED: the keys it takes."
     (`(:agent-rest ,name) (unless (and (stringp name) (string-match-p "\\`[a-z][a-z0-9-]*\\'" name))
                             (format "(:agent-rest NAME) takes an agent's name, not %s"
                                     (agent-workspace--monitor-show name))))
+    (`(:idle ,n . ,keys)
+     (cond ((not (agent-workspace--monitor-minutes-p n))
+            (format "(:idle MINUTES) takes minutes above 0, not %s" (agent-workspace--monitor-show n)))
+           ((agent-workspace--monitor-keys-problem keys '(:agents) "(:idle MINUTES ...)"))
+           ((let ((agents (plist-get keys :agents))
+                  (case-fold-search nil))
+              (when (and (plist-member keys :agents)
+                         (not (and agents (proper-list-p agents)
+                                   (seq-every-p (lambda (name)
+                                                  (and (stringp name) (string-match-p "\\`#?[a-z][a-z0-9-]*\\'" name)))
+                                                agents))))
+                (format "(:idle MINUTES :agents (\"ada\" \"#lead\")) takes agents' names and #ROLEs, not %s"
+                        (agent-workspace--monitor-show agents)))))))
     (`(:check ,command . ,keys)
      (cond ((not (or (and (stringp command) (not (string-blank-p command)))
                      (and command (proper-list-p command) (seq-every-p #'stringp command))))
@@ -323,7 +351,7 @@ ALLOWED: the keys it takes."
            ((and (plist-member keys :every) (not (agent-workspace--monitor-minutes-p (plist-get keys :every))))
             (format "(:check COMMAND :every MINUTES) takes minutes above 0, not %s"
                     (agent-workspace--monitor-show (plist-get keys :every))))))
-    (_ (format "its :when is (:every MINUTES), (:daily \"HH:MM\"), (:stalled MINUTES), (:hand MINUTES), (:stuck), (:issue-closed ID), (:agent-rest NAME) or (:check COMMAND :every MINUTES), not %s"
+    (_ (format "its :when is (:every MINUTES), (:daily \"HH:MM\"), (:stalled MINUTES), (:hand MINUTES), (:stuck), (:issue-closed ID), (:agent-rest NAME), (:idle MINUTES) or (:check COMMAND :every MINUTES), not %s"
                (agent-workspace--monitor-show when)))))
 
 (defun agent-workspace--monitor-code-p (do)
@@ -367,7 +395,10 @@ schedule\", \"a check\")."
     (`(:tell-user . ,rest)
      (unless (or (null rest) (and (stringp (car rest)) (null (cdr rest))))
        "(:tell-user TEXT) takes a text, or nothing"))
-    (_ (format "its :do is (:send TEXT), (:workflow NAME), (:tell-user) or (lambda (monitor event) ...), not %s"
+    (`(:restart . ,rest)
+     (cond (rest (format "(:restart) takes nothing, not %s" (agent-workspace--monitor-show rest)))
+           (schedule (format "%s is no agent's event: (:restart) has no agent to start again" schedule))))
+    (_ (format "its :do is (:send TEXT), (:workflow NAME), (:restart), (:tell-user) or (lambda (monitor event) ...), not %s"
                (agent-workspace--monitor-show do)))))
 
 (defun agent-workspace--monitor-then-problem (then)
@@ -558,6 +589,9 @@ nothing.  Then what it does, nil yet: :status, :why, :due, :episodes,
     (`(:stuck) "stuck")
     (`(:issue-closed ,id) (format "%s closed" id))
     (`(:agent-rest ,name) (format "%s at rest" name))
+    (`(:idle ,n . ,keys)
+     (format "idle %s%s" (agent-workspace--monitor-minutes-text n)
+             (if-let* ((agents (plist-get keys :agents))) (format " (%s)" (string-join agents ", ")) "")))
     (`(:check ,command . ,keys)
      (format "check every %s: %s"
              (agent-workspace--monitor-minutes-text (or (plist-get keys :every) agent-workspace--monitor-check-minutes))
@@ -603,6 +637,7 @@ it, every line (\"send to ada: Monitor unstick: an agent has stalled
                                     ('it " on its issue")
                                     (issue (concat " on " issue)))))
     (`(:tell-user . ,_) "tell you")
+    (`(:restart . ,_) "start it again, fresh")
     ((pred agent-workspace--monitor-code-p) "its function")
     (_ "")))
 
@@ -617,6 +652,7 @@ Fired by you (x in the monitors' pane), said: \"every 1h, run by you\"."
               ('hand (format "%s's hand raised %s" name (agent-workspace--pulse-duration (plist-get event :seconds))))
               ('stuck (format "%s stuck" name))
               ('rest (format "%s at rest (%s)" name (agent-workspace--monitor-rest-text (plist-get event :state))))
+              ('idle (format "%s idle %s" name (agent-workspace--pulse-duration (plist-get event :seconds))))
               ('issue-closed (format "%s closed" (plist-get event :issue)))
               ('check (format "its check passed: %s"
                               (agent-workspace--monitor-text-start
@@ -640,8 +676,9 @@ its issue, what happened to it, the try.  For linus stalled:
 
 A command run too long: \"- Stalled: its command \\=`make test\\=` has run
 22m; it usually takes 4m\"; a hand: \"- Its hand raised 30m\"; stuck: \"-
-Stuck: Connection lost\"; at rest: \"- At rest: at the desk\"; fired by
-you, \"- Fired by the user, by hand\" instead of its try."
+Stuck: Connection lost\"; at rest: \"- At rest: at the desk\"; idle: \"-
+Idle 12m: done\"; fired by you, \"- Fired by the user, by hand\" instead
+of its try."
   (let* ((agent (plist-get event :agent))
          (title (agent-workspace-agent-issue-title agent))
          (on (plist-get event :on))
@@ -667,6 +704,7 @@ you, \"- Fired by the user, by hand\" instead of its try."
                           (if (or (null on) (string-empty-p on) (equal on title)) "" (format " (on: %s)" on)))))
                ('hand (format "Its hand raised %s" time))
                ('rest (format "At rest: %s" (agent-workspace--monitor-rest-text (plist-get event :state))))
+               ('idle (format "Idle %s: %s" time (agent-workspace--monitor-rest-text (plist-get event :state))))
                ('stuck (if-let* ((why (plist-get event :error))
                                  ((not (string-empty-p (string-trim why)))))
                            (concat "Stuck: " (car (split-string (string-trim why) "\n")))
@@ -802,12 +840,27 @@ a schedule: nil."
   (or (gethash agent agent-workspace--monitor-hands)
       (puthash agent now agent-workspace--monitor-hands)))
 
+(defun agent-workspace--monitor-agent-p (agent agents)
+  "Non-nil if AGENTS, an (:idle ...)'s :agents, names AGENT or its #ROLE.
+AGENTS nil: every agent.  (\"ada\" \"#lead\"): ada, and every lead."
+  (or (null agents)
+      (member (agent-workspace-agent-name agent) agents)
+      (member (concat "#" (agent-workspace-agent-role agent)) agents)))
+
+(defun agent-workspace--monitor-idle-since (agent)
+  "When AGENT's idle stretch began, a `float-time', or nil if it isn't idle.
+At the desk or done, since its session's last turn ended; a session that
+has had no turn yet isn't idle (started again, fresh: nothing to forget)."
+  (and (memq (agent-workspace-agent-state agent) agent-workspace--monitor-idle)
+       (gethash agent agent-workspace--turn-ends)))
+
 (defun agent-workspace--monitor-event (monitor agent now)
   "MONITOR's crew event for AGENT at NOW, a plist, or nil if there's none.
-:kind (stalled, hand, stuck), :agent, :issue, :seconds (how long),
-:minutes (the monitor's), :on (what it's stalled on), :command (non-nil:
-:on is a command run past its limit) and :usual (how long that usually
-takes, seconds, nil if not known), :error (stuck)."
+:kind (stalled, hand, stuck, rest, idle), :agent, :issue, :seconds (how
+long), :minutes (the monitor's), :on (what it's stalled on), :command
+\(non-nil: :on is a command run past its limit) and :usual (how long that
+usually takes, seconds, nil if not known), :error (stuck), :state (at
+rest, idle), :since (idle: when its last turn ended)."
   (let ((issue (agent-workspace-agent-issue agent)))
     (pcase (plist-get monitor :when)
       (`(:stalled ,minutes)
@@ -826,7 +879,13 @@ takes, seconds, nil if not known), :error (stuck)."
       (`(:agent-rest ,name)
        (when (and (equal (agent-workspace-agent-name agent) name)
                   (memq (agent-workspace-agent-state agent) agent-workspace--monitor-rest))
-         (list :kind 'rest :agent agent :issue issue :state (agent-workspace-agent-state agent)))))))
+         (list :kind 'rest :agent agent :issue issue :state (agent-workspace-agent-state agent))))
+      (`(:idle ,minutes . ,keys)
+       (when-let* (((agent-workspace--monitor-agent-p agent (plist-get keys :agents)))
+                   (since (agent-workspace--monitor-idle-since agent))
+                   ((>= (- now since) (* 60 minutes))))
+         (list :kind 'idle :agent agent :issue issue :state (agent-workspace-agent-state agent)
+               :seconds (- now since) :minutes minutes :since since))))))
 
 (defun agent-workspace--monitor-occurring (project monitor now)
   "MONITOR's events happening in PROJECT at NOW: ((KEY . EVENT)...).
@@ -954,6 +1013,51 @@ non-nil, nothing said in the room.  It returning anything else, or no
     (list :did (if (and (stringp did) (not (string-blank-p did))) did "ran its function")
           :quiet (and (plist-get said :quiet) t))))
 
+(defun agent-workspace--monitor-held (agent event)
+  "Why AGENT, idle (EVENT), isn't started again now, or nil if nothing holds it.
+Its hand raised, its turn started since EVENT, an event queued for it (the
+inbox's, its own or its role's), a prompt in its session's queue, its
+background work waited on, text typed at its prompt and not sent:
+\"its prompt has text typed, not sent\"."
+  (let ((state (agent-workspace-agent-state agent)))
+    (cond ((eq state 'hand) "its hand is raised")
+          ((or (eq state 'working)
+               (not (eql (agent-workspace--monitor-idle-since agent) (plist-get event :since))))
+           "its turn started since")
+          ((agent-workspace--inbox-for agent (agent-workspace--inbox-waiting (agent-workspace-agent-project agent)))
+           "an event is queued for it")
+          ((agent-workspace--loop-queued-p agent) "a prompt waits in its queue")
+          ((agent-workspace--background-p agent) "it waits on its background work")
+          ((agent-workspace--loop-typed-p agent) "its prompt has text typed, not sent"))))
+
+(defun agent-workspace--monitor-why (event)
+  "Why EVENT's agent is started again, said with it: \"10m idle\", \"stuck\"."
+  (let ((time (agent-workspace--pulse-duration (or (plist-get event :seconds) 0))))
+    (pcase (plist-get event :kind)
+      ('idle (format "%s idle" time))
+      ('stalled (format "stalled %s" time))
+      ('hand (format "its hand raised %s" time))
+      ('stuck "stuck")
+      ('rest "at rest"))))
+
+(defun agent-workspace--monitor-restart (event)
+  "EVENT's agent started again, fresh, as r does: what it did, a plist.
+Its worktree, branch and issue kept, its conversation gone.  Idle (an
+\(:idle MINUTES)'s), not while something would be lost
+\(`agent-workspace--monitor-held'): it waits for its next rest, said
+\(\"not started again: its hand is raised\").  Started, its restart in
+the room says why (\"ada started again, fresh: 10m idle\"): its firing
+:quiet.  Nothing to follow after: :settled.  A user error if its session
+didn't start."
+  (let* ((agent (plist-get event :agent))
+         (name (agent-workspace-agent-name agent))
+         (held (and (eq (plist-get event :kind) 'idle) (agent-workspace--monitor-held agent event))))
+    (cond (held (list :did (concat "not started again: " held) :settled t))
+          ((agent-workspace-restart agent (agent-workspace--monitor-why event))
+           (list :did (format "started %s again, fresh" name) :quiet t :settled t))
+          (t (agent-workspace--monitor-wrong "%s didn't start again: %s" name
+                                             (or (agent-workspace-agent-error agent) "its session didn't start"))))))
+
 (defun agent-workspace--monitor-tell (project monitor text)
   "TEXT told you, of PROJECT's MONITOR.
 By `agent-workspace-monitor-tell-functions', else the echo area."
@@ -965,8 +1069,9 @@ By `agent-workspace-monitor-tell-functions', else the echo area."
 
 (defun agent-workspace--monitor-act (project monitor event)
   "MONITOR's :do done on EVENT in PROJECT: what it did, a plist.
-:did, in words; :agents, those its message reached; :error, why it
-failed.  Its error caught, said: its code's too."
+:did, in words; :agents, those its message reached; :settled, nothing
+to follow (its outcome done at once); :quiet, not said in the room;
+:error, why it failed.  Its error caught, said: its code's too."
   (condition-case err
       (pcase (plist-get monitor :do)
         (`(:send ,text . ,keys)
@@ -977,6 +1082,7 @@ failed.  Its error caught, said: its code's too."
         (`(:tell-user . ,text)
          (agent-workspace--monitor-tell project monitor (or (car text) (agent-workspace--monitor-event-text event)))
          (list :did "told you"))
+        (`(:restart . ,_) (agent-workspace--monitor-restart event))
         (_ (agent-workspace--monitor-call project monitor event)))
     (error (list :error (error-message-string err)))))
 
@@ -991,8 +1097,9 @@ to watch."
   (let* ((result (agent-workspace--monitor-act project monitor event))
          (failure (plist-get result :error))
          (agent (plist-get event :agent))
-         ;; A temporary monitor's message isn't followed: it only says.
-         (watched (and (not failure) (not (plist-get monitor :temporary))
+         ;; A temporary monitor's message isn't followed: it only says. Nor
+         ;; is a restart: its agent's new session moves at once.
+         (watched (and (not failure) (not (plist-get monitor :temporary)) (not (plist-get result :settled))
                        (or (plist-get result :agents) (and agent (list agent)))))
          (try (plist-get event :try))
          (firing (list :fired now :event event :try try :did (or (plist-get result :did) failure)
@@ -1148,6 +1255,7 @@ in its event."
                       (`(:hand ,n) (format "no agent's hand has been raised for %s"
                                            (agent-workspace--monitor-minutes-text n)))
                       (`(:agent-rest ,agent) (format "%s isn't at rest" agent))
+                      (`(:idle ,n . ,_) (format "no agent has been idle for %s" (agent-workspace--monitor-minutes-text n)))
                       (`(:issue-closed ,id) (format "%s isn't closed, as last seen" id))
                       (`(:check . ,_) "its check hasn't passed, as last run")
                       (_ "no agent is stuck"))))
@@ -1198,7 +1306,7 @@ tried; then their next look set."
   "When PROJECT's MONITOR needs a look next, by NOW: a `float-time', or nil.
 Its schedule due, an event's next try or its :then, a firing's cooldown
 over, an agent becoming stalled (a stall a minute longer), a hand raised
-long enough."
+long enough, an agent idle long enough."
   (let ((cooldown (* 60 (plist-get monitor :cooldown)))
         (times nil))
     (dolist (firing (plist-get monitor :pending))
@@ -1220,7 +1328,13 @@ long enough."
          (dolist (agent (agent-workspace-agents project))
            (when (and (eq (agent-workspace-agent-state agent) 'hand)
                       (not (assq agent (plist-get monitor :episodes))))
-             (push (+ (agent-workspace--monitor-hand-since agent now) (* 60 minutes)) times))))))
+             (push (+ (agent-workspace--monitor-hand-since agent now) (* 60 minutes)) times))))
+        (`(:idle ,minutes . ,keys)
+         (dolist (agent (agent-workspace-agents project))
+           (when-let* (((agent-workspace--monitor-agent-p agent (plist-get keys :agents)))
+                       ((not (assq agent (plist-get monitor :episodes))))
+                       (since (agent-workspace--monitor-idle-since agent)))
+             (push (+ since (* 60 minutes)) times))))))
     (when-let* ((times (delq nil times)))
       (apply #'min times))))
 
