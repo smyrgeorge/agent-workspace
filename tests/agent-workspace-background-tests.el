@@ -225,7 +225,17 @@ soon again, all three by one ps.  None left followed: no look to come."
                                  (seq-count (lambda (entry) (eq (plist-get entry :look) 'next))
                                             (hash-table-values agent-workspace--background)))
                            listings)
-                     (funcall list callback))))
+                     (funcall list callback)))
+                  ;; The looks counted from both waiting: cleared as the
+                  ;; second starts to, not once the test sees it, by when
+                  ;; a loaded machine may have started the next look.
+                  (agent-workspace-state-change-functions
+                   (list (lambda (_agent _old new)
+                           (when (and (eq new 'waiting)
+                                      (seq-every-p (lambda (agent) (eq (agent-workspace-agent-state agent) 'waiting))
+                                                   (butlast agents))
+                                      (not (eq (agent-workspace-agent-state (car (last agents))) 'waiting)))
+                             (setq listings nil))))))
           (unwind-protect
               (progn
                 (dolist (agent (butlast agents))
@@ -235,7 +245,6 @@ soon again, all three by one ps.  None left followed: no look to come."
                                                  (butlast agents)))))
                 ;; Looked at twice, nothing changed: by one ps for both,
                 ;; the next look in 30 s.
-                (setq listings nil)
                 (should (agent-workspace-test-wait-for (lambda () (= agent-workspace--background-step 2))))
                 (should (= (length listings) 2))
                 (should (= (cdar listings) 2))
