@@ -165,7 +165,8 @@ the others in role order. The selected agent's pane is open, and the others are 
   agent reports its usage, and shows nothing until it has. Then come its permission mode, its model and its branch.
 - A raised hand tints the line in the warning colour, its options as buttons ([Raised hands](#raised-hands)).
 - In a window under 90 columns, a line keeps only the name, the state, the buttons, the context and the panels.
-- The stage arranges itself: drag a border, or resize the frame, and it's tiled again.
+- The stage arranges itself: drag a border, or resize the frame, and it's tiled again. A window opening in its frame
+  (a popup at the bottom, help) leaves each bar one row, the open pane giving up the room.
 
 ### Favourites
 

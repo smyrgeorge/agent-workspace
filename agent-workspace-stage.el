@@ -37,10 +37,12 @@
 ;; agent's bar (a window can't be its header line alone).  Every pane folded: a
 ;; hint below the bars.  The stage arranges itself: no border to drag; a border
 ;; dragged or the frame resized, it's tiled again (sizes taken as they are
-;; after 3 layouts in 3 seconds: never a loop).  Agent UI's own changes (its
-;; views fitted to what they show) are the stage's own, no border dragged; the
-;; stage takes its windows out before it lays out or tiles again, and puts them
-;; back in the open pane.
+;; after 3 layouts in 3 seconds: never a loop).  A resize it didn't make (a
+;; popup, the frame's), made by lines, rounds a bar up to two: a row again at
+;; once, pixelwise, the open pane (or the hint) given the rest.  Agent UI's
+;; own changes (its views fitted to what they show) are the stage's own, no
+;; border dragged; the stage takes its windows out before it lays out or tiles
+;; again, and puts them back in the open pane.
 ;;
 ;; The stage never changes an agent's session buffer: its windows' own
 ;; parameters hide their mode line and tab line and give the open pane its
@@ -361,19 +363,25 @@ Its project's pulse off (`agent-workspace--pulse-on-p'): AGENTS."
       (append (seq-take agents (max 0 (1- rows))) (list :pulse))
     agents))
 
+(defun agent-workspace--row-pixels (window)
+  "A row of the stage in WINDOW, in pixels: a line and the divider below it.
+17 and 1: 18; no divider (a terminal's frame), the line alone."
+  (+ (frame-char-height (window-frame window)) (window-bottom-divider-width window)))
+
 (defun agent-workspace--stack (area agents open)
   "AGENTS' panes stacked in window AREA, all folded but OPEN's.
 
 AGENTS' panes stacked in window AREA, all folded but OPEN's (its side
 area in it, or full size): their windows.  The pulse's last, if it's
-on (`agent-workspace--stack-entries'): OPEN :pulse, its pane."
+on (`agent-workspace--stack-entries'): OPEN :pulse, its pane.  A
+folded pane's window has its `agent-workspace-bar' parameter: a row,
+kept one (`agent-workspace--bars-fit')."
   (let* ((window-min-height 1)
          (window-resize-pixelwise t)       ; else a split's pixels round to lines
          (entries (agent-workspace--stack-entries agents (window-total-height area)))
          (sizes (agent-workspace--sizes entries open (window-total-height area)))
          (any-open (cl-some (lambda (entry) (> (cdr entry) agent-workspace--folded-rows)) sizes))
-         ;; A row: a line and the divider below it (if any: a pixel or so).
-         (line (+ (frame-char-height (window-frame area)) (window-bottom-divider-width area)))
+         (line (agent-workspace--row-pixels area))
          (rest (- (window-total-height area) (length sizes)))
          (sizes (if (and (not any-open) (> rest 0)) (append sizes (list (cons :hint rest))) sizes))
          (pixels (mapcar (lambda (entry) (* (cdr entry) line)) sizes))
@@ -410,11 +418,52 @@ on (`agent-workspace--stack-entries'): OPEN :pulse, its pane."
                          ;; are split (its views aren't the stage's to size).
                          (push (cons w agent) open-panes)))
                   (set-window-parameter w 'agent-workspace-pane (and (agent-workspace-agent-p agent) agent))
+                  (set-window-parameter w 'agent-workspace-bar
+                                        (and (not (eq agent :hint)) (<= rows agent-workspace--folded-rows)))
                   (push w windows)
                   (if next (setq w next) (cl-return))))
     (pcase-dolist (`(,window . ,agent) open-panes)
       (agent-workspace--views-attach window agent))
     (nreverse windows)))
+
+(defun agent-workspace--bars-fit (app frame)
+  "APP's folded panes in FRAME a row high again, each.
+
+APP's folded panes in FRAME a row high again, each, the pixels they give
+up its open pane's (the hint's, every pane folded), every other window
+as it is.  A resize the app didn't make (a popup at the frame's bottom,
+the echo area grown, the frame resized) is made by lines while
+`window-resize-pixelwise' is nil, and rounds a bar's least height, its
+line and its divider (17 and 1 pixels), up to two lines: a blank line
+under it.  In `agent-workspace--resized-h', before it compares the
+sizes."
+  (when-let* ((windows (seq-filter (lambda (window) (and (window-live-p window) (eq (window-frame window) frame)))
+                                   (agent-workspace--app-windows app)))
+              (big (seq-find (lambda (window) (not (window-parameter window 'agent-workspace-bar))) windows)))
+    (dolist (bar windows)
+      (when-let* (((window-parameter bar 'agent-workspace-bar))
+                  (delta (- (agent-workspace--row-pixels bar) (window-pixel-height bar)))
+                  ((< delta 0)))
+        (agent-workspace--resize-trading bar delta big)))))
+
+(defun agent-workspace--resize-trading (window delta other)
+  "WINDOW's height changed by DELTA pixels, OTHER's by as many the other way.
+Every other window of their frame keeps its height (preserved meanwhile:
+`window-preserve-size'); nothing if WINDOW can't (OTHER at its least, a
+size fixed).  WINDOW a bar 34 pixels high, DELTA -16: the bar 18, OTHER
+16 higher."
+  (let ((window-min-height 1)
+        (window-resize-pixelwise t)
+        (kept (mapcar (lambda (each) (cons each (window-parameter each 'window-preserved-size)))
+                      (seq-remove (lambda (each) (memq each (list window other)))
+                                  (window-list (window-frame window) 'nomini)))))
+    (pcase-dolist (`(,each . ,_) kept)
+      (window-preserve-size each nil t))
+    (unwind-protect
+        (when (window-resizable-p window delta nil nil t)
+          (window-resize window delta nil nil t))
+      (pcase-dolist (`(,each . ,preserved) kept)
+        (set-window-parameter each 'window-preserved-size preserved)))))
 
 ;; ====== ITS AGENT UI: ITS CANVASES AND PANELS ======
 ;; The open pane's Agent UI holds the agent's canvas, its other canvases

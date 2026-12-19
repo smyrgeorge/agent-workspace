@@ -1100,6 +1100,130 @@ once."
       (agent-workspace--resized-h (selected-frame))
       (should (= (agent-workspace-test-app--relayouts) 0)))))
 
+;; ====== ITS BARS A ROW, WHATEVER RESIZED THEM ======
+
+(defun agent-workspace-test-app--bars (project names)
+  "The windows of NAMES' bars in PROJECT's app."
+  (mapcar (lambda (name) (get-buffer-window (agent-workspace--bar-buffer (agent-workspace-agent name project))))
+          names))
+
+(defun agent-workspace-test-app--fitted (project names big)
+  "NAMES' bars in PROJECT's app rounded up, then the app's hook run.
+Rounded up as Emacs's resize by lines leaves them in a graphical frame (a
+bar's least height, its line and its divider's pixel, rounded up to two
+lines): two rows each, from the windows beside them. Then each a row
+again, their rows given to BIG's window (a buffer: the open pane's
+session, the hint), every other window as it was."
+  (let ((bars (agent-workspace-test-app--bars project names))
+        (big (get-buffer-window big)))
+    ;; Each kept two rows while the next grows (else it takes one back).
+    (dolist (bar bars)
+      (window-resize bar (- 2 (window-total-height bar)))
+      (window-preserve-size bar nil t))
+    (dolist (bar bars)
+      (window-preserve-size bar nil nil))
+    (should (equal (mapcar #'window-total-height bars) (make-list (length bars) 2)))
+    (let* ((stage (apply #'+ (mapcar #'window-total-height (cons big bars))))
+           (others (seq-difference (window-list nil 'nomini) (cons big bars)))
+           (before (mapcar #'window-total-height others)))
+      (agent-workspace--resized-h (selected-frame))
+      (should (equal (mapcar #'window-total-height bars) (make-list (length bars) 1)))
+      (should (= (window-total-height big) (- stage (length bars))))
+      (should (equal (mapcar #'window-total-height others) before)))))
+
+(ert-deftest agent-workspace-app/its-bars-a-row-whatever-resized-them ()
+  "Its bars grown by a resize it didn't make (Emacs's by lines rounds a
+bar's least height up to two lines in a graphical frame; here grown as it
+does it): each a row again at once, its rows the open pane's, the hint's
+when every pane is folded, every other window as it was. A popup coming:
+nothing laid out, and its hook run again changes nothing; going: laid out
+once, as before it came; the frame resized: laid out once, or not after 3
+layouts in 3 seconds, the bars a row all the same."
+  (agent-workspace-test-app "rows"
+    (agent-workspace-test-app--crew '("ada" "builder") '("ken" "builder") '("sam" "investigator"))
+    (let* ((app (agent-workspace-open t))
+           (laid-out (agent-workspace-test-app--windows))
+           (session (agent-workspace-agent-buffer (agent-workspace-agent "ada" project)))
+           (popup (display-buffer-in-side-window (get-buffer-create "*popup*")
+                                                 '((side . bottom) (window-height . 6)))))
+      ;; A popup came: a row each, nothing laid out; its hook again, nothing.
+      (agent-workspace-test-app--fitted project '("ken" "sam") session)
+      (should (= (window-total-height popup) 6))
+      (should (= (agent-workspace-test-app--relayouts) 0))
+      (let ((now (agent-workspace-test-app--windows)))
+        (agent-workspace--resized-h (selected-frame))
+        (should (= (agent-workspace-test-app--relayouts) 0))
+        (should (equal (agent-workspace-test-app--windows) now)))
+      ;; Gone: a row each at once, then laid out as before it came, once.
+      (delete-window popup)
+      (agent-workspace-test-app--fitted project '("ken" "sam") session)
+      (should (= (agent-workspace-test-app--relayouts) 1))
+      (should (equal (agent-workspace-test-app--windows) laid-out))
+      ;; The frame resized (wider: batch's frame keeps its height, a higher one
+      ;; read as the echo area grown): a row each at once, then laid out, once.
+      (agent-workspace-test-frame-size 240 40)
+      (agent-workspace-test-app--fitted project '("ken" "sam") session)
+      (should (= (agent-workspace-test-app--relayouts) 1))
+      (should (equal (mapcar #'window-total-height (agent-workspace-test-app--bars project '("ken" "sam"))) '(1 1)))
+      ;; After 3 layouts in 3 seconds: taken as they are, a row each.
+      (setf (agent-workspace--app-resizes app) (make-list 3 (float-time)))
+      (agent-workspace-test-frame-size 220 40)
+      (agent-workspace-test-app--fitted project '("ken" "sam") session)
+      (should (= (agent-workspace-test-app--relayouts) 0))
+      (setf (agent-workspace--app-resizes app) nil)
+      ;; Every pane folded: the hint's rows.
+      (with-selected-window (get-buffer-window session)
+        (agent-workspace-toggle))
+      (should-not (get-buffer-window session))
+      (setq popup (display-buffer-in-side-window (get-buffer-create "*popup*")
+                                                 '((side . bottom) (window-height . 6))))
+      (agent-workspace-test-app--fitted project '("ada" "ken" "sam") (agent-workspace--hint-buffer project))
+      (should (= (agent-workspace-test-app--relayouts) 0)))))
+
+(ert-deftest agent-workspace-app/its-bars-a-row-in-a-graphical-frame ()
+  "In a graphical frame with a bottom divider and `window-resize-pixelwise'
+nil (Emacs's default), a popup at the frame's bottom coming and going and
+the frame resized leave each bar a row, its line and its divider, the
+open pane the pixels they give up. Run in a graphical Emacs: batch's
+frame is a terminal's, a row a line, nothing rounded."
+  (skip-unless (display-graphic-p))
+  (agent-workspace-test-app "pixels"
+    (agent-workspace-test-app--crew '("ada" "builder") '("ken" "builder") '("sam" "investigator"))
+    (let ((window-resize-pixelwise nil)
+          (divider (frame-parameter nil 'bottom-divider-width))
+          (popup nil))
+      (set-frame-parameter nil 'bottom-divider-width 1)
+      (unwind-protect
+          (let* ((app (agent-workspace-open t))
+                 (row (1+ (frame-char-height)))
+                 (session (agent-workspace-agent-buffer (agent-workspace-agent "ada" project)))
+                 (bars (lambda ()
+                         (mapcar #'window-pixel-height (agent-workspace-test-app--bars project '("ken" "sam")))))
+                 (fitted (lambda ()
+                           (let ((pane (window-pixel-height (get-buffer-window session)))
+                                 (given (- (apply #'+ (funcall bars)) (* 2 row))))
+                             (agent-workspace--resized-h (selected-frame))
+                             (should (equal (funcall bars) (list row row)))
+                             (should (= (window-pixel-height (get-buffer-window session)) (+ pane given)))))))
+            (ignore app)
+            (should (equal (funcall bars) (list row row)))
+            ;; A popup came: Emacs rounded them up, making room for it; a row again.
+            (setq popup (display-buffer-in-side-window (get-buffer-create "*popup*")
+                                                       '((side . bottom) (window-height . 6))))
+            (should (> (apply #'max (funcall bars)) row))
+            (funcall fitted)
+            (should (= (agent-workspace-test-app--relayouts) 0))
+            ;; Gone, the frame resized: a row at once, and after the layout.
+            (delete-window popup)
+            (funcall fitted)
+            (should (= (agent-workspace-test-app--relayouts) 1))
+            (should (equal (funcall bars) (list row row)))
+            (agent-workspace-test-frame-size 220 46)
+            (funcall fitted)
+            (should (= (agent-workspace-test-app--relayouts) 1))
+            (should (equal (funcall bars) (list row row))))
+        (set-frame-parameter nil 'bottom-divider-width divider)))))
+
 (ert-deftest agent-workspace-app/help-opens-its-menu-across-the-bottom ()
   "? in the issue list, and in the minimap, opens the menu of its keys
 across the bottom of the app's frame, its full width, the groups side by

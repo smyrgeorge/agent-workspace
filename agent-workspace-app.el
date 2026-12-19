@@ -55,6 +55,7 @@
 (declare-function agent-ui-canvas-shows-p "agent-ui-canvas")
 (declare-function agent-workspace--bar-buffer "agent-workspace-stage")
 (declare-function agent-workspace--bar-draw "agent-workspace-stage")
+(declare-function agent-workspace--bars-fit "agent-workspace-stage")
 (declare-function agent-workspace--canvas "agent-workspace-stage")
 (declare-function agent-workspace--canvas-agent "agent-workspace-stage")
 (declare-function agent-workspace--full-p "agent-workspace-stage")
@@ -824,7 +825,8 @@ shown)."
     (set-frame-parameter nil 'agent-workspace project)
     (setf (agent-workspace--app-frame app) (selected-frame))
     (agent-workspace--clear app base)
-    (dolist (parameter '(window-side agent-workspace-room agent-workspace-pane agent-workspace-side))
+    (dolist (parameter '(window-side agent-workspace-room agent-workspace-pane agent-workspace-side
+                         agent-workspace-bar))
       (set-window-parameter base parameter nil))
     (set-window-dedicated-p base nil)
     (let ((issues (display-buffer-in-side-window
@@ -1073,8 +1075,13 @@ active, once it isn't (tried again every half second)."
   "FRAME, an app's, resized or a border dragged: laid out again, tiled;
 after 3 layouts in 3 seconds the sizes are taken as they are (never a
 loop).  A window not the app's coming (a popup) is no resize; one going,
-laid out again once.  In `window-size-change-functions'."
+laid out again once.  Its bars a row again first, at once
+\(`agent-workspace--bars-fit'), in the sizes it then compares.  In
+`window-size-change-functions'."
   (when-let* ((app (agent-workspace--app (frame-parameter frame 'agent-workspace))))
+    ;; Emacs's resize by lines rounded them up to two (a popup, the frame's):
+    ;; the app's own change, no resize to lay out for.
+    (agent-workspace--bars-fit app frame)
     (let ((now (agent-workspace--sizes-now frame))
           (was (agent-workspace--app-sizes app)))
       (unless (equal now was)
