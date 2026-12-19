@@ -120,6 +120,16 @@ value as bd writes it (\"{\\\"status\\\":\\\"open\\\"}\")."
 
 ;; ====== ITS FIGURES ======
 
+(ert-deftest agent-workspace-pulse/a-role-in-its-colour ()
+  "A role as the pulse names it, its icon and name in its colour: one of the
+theme's or one of the agent workspace's own."
+  (dolist (colour '("yellow" "orange"))
+    (let ((label (agent-workspace--pulse-role-label "builder" (list (list "builder" :glyph "▶" :colour colour))))
+          (fg (face-foreground (agent-workspace-colour-face colour) nil t)))
+      (should (stringp fg))
+      (should (equal (get-text-property (string-search "builder" label) 'face label)
+                     (list (list :foreground fg) 'bold))))))
+
 (ert-deftest agent-workspace-pulse/quantiles-and-times ()
   "A quantile between the two nearest values (numpy's); a time as the
 pulse says it, coarse its first unit alone."

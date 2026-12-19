@@ -85,15 +85,17 @@ Each agent has its own session, permission mode, worktree, colour and name.
   worktree is kept when the agent stops, so the next start finds its work, on the branch it was on. Renaming the agent
   or changing its role moves it. It's locked, with the agent's name as the reason (`git worktree list -v`).
   `.agent-shell/` stays out of git: a crew adds it to the repository's `.git/info/exclude` if no `.gitignore` does.
-- **Its colour** is one of the theme's ANSI colours (`agent-workspace-colours`). By default it's its role's, if that's
-  free, else a free one: none of the crew's, including saved agents not running.
+- **Its colour** is one of `agent-workspace-colours`: 21, as many as the names it's given, so a crew of 21 has no
+  colour twice. The first 8 are the theme's ANSI colours, the 13 after them the agent workspace's own, each with a
+  colour for a dark theme and one for a light one. By default it's its role's, if that's free, else a free one: none of
+  the crew's, including saved agents not running.
 - **Its name** goes into the issues' history: its `bd` commands run as `ada`.
 
 | Option | Default | What it does |
 |---|---|---|
 | `agent-workspace-permission-mode` | `"auto"` | The permission mode of Claude Code agents; nil: Claude Code's own default |
 | `agent-workspace-worktrees-directory` | `".agent-shell/worktrees"` | Where agents' worktrees go, in their project |
-| `agent-workspace-colours` | blue, magenta, green, yellow, cyan, red, white, black | The colours agents get, in the order a free one is taken |
+| `agent-workspace-colours` | blue, magenta, green, yellow, cyan, red, white, black, orange, violet, teal, pink... | The colours agents get, in the order a free one is taken |
 | `agent-workspace-names` | `ada`, `grace`, `linus`, `ken`, `margaret`... | The names a new agent gets when you leave its name empty |
 
 ## Its states

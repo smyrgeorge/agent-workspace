@@ -268,7 +268,7 @@ or no, it doesn't, as without it (doom-pbk.134)."
                   ("---\nmax: 0\ndescription: x\n---\nDo.\n" (error "tester.md:2: max 0: not a number above 0"))
                   ("---\ndescription: x\nleads: always\n---\nDo.\n" (error "tester.md:3: leads always: true or false"))
                   ("---\ncolour: #ff0000\ndescription: x\n---\nDo.\n"
-                   (error "tester.md:2: colour #ff0000: not one of blue, magenta, green, yellow, cyan, red, white, black"))
+                   (error "tester.md:2: colour #ff0000: not one of blue, magenta, green, yellow, cyan, red, white, black, orange, violet, teal, pink, emerald, lime, rose, sky, lavender, mint, peach, olive, brown"))
                   ("---\nname: builder\ndescription: x\n---\nDo.\n"
                    (error "tester.md:2: its name is builder, its file's tester: they must agree"))
                   ("---\nthis line\ndescription: x\n---\nDo.\n" (error "tester.md:2: not a key: this line"))
@@ -327,7 +327,11 @@ icon, a key given twice (the last used), a tool both allowed and denied
     (should (equal (plist-get role :model) "claude-opus-4-1"))
     (should (equal (plist-get role :colour) "red"))
     (should (equal (agent-workspace-test-roles--messages problems)
-                   '((warning "tester.md:5: color given twice (line 4 too): the last is used"))))))
+                   '((warning "tester.md:5: color given twice (line 4 too): the last is used")))))
+  ;; One of the agent workspace's own colours, past the theme's 8.
+  (pcase-let ((`(,role . ,problems) (agent-workspace-test-roles--read "---\ndescription: x\ncolour: orange\n---\nDo.\n")))
+    (should (equal (plist-get role :colour) "orange"))
+    (should-not problems)))
 
 (ert-deftest agent-workspace-roles/talks-to-and-hands-to-name-roles ()
   "A talks-to, hands-to or returns-to naming no role of the project's, or

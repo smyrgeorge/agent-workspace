@@ -339,7 +339,7 @@ read; an unknown key said, ignored."
  \"agents\": [
   {\"name\": \"ada\", \"role\": \"builder\", \"colour\": \"blue\"},
   {\"name\": \"Bad Name\", \"role\": \"builder\"},
-  {\"name\": \"ken\", \"role\": \"builder\", \"colour\": \"pink\"},
+  {\"name\": \"ken\", \"role\": \"builder\", \"colour\": \"gold\"},
   {\"name\": \"sam\", \"role\": \"investigator\", \"mode\": \"yolo\"},
   {\"name\": \"ada\", \"role\": \"scribe\"},
   {\"name\": \"tim\"},
@@ -359,7 +359,8 @@ read; an unknown key said, ignored."
       (should (equal problems
                      (list "crew.json: unknown key \"colours\": ignored"
                            "crew.json: agent 2: not a name: \"Bad Name\": left out"
-                           "crew.json: agent 3 (ken): its colour \"pink\" isn't one of blue, magenta, green, yellow, cyan, red, white, black: left out"
+                           (concat "crew.json: agent 3 (ken): its colour \"gold\" isn't one of "
+                                   (string-join agent-workspace-colours ", ") ": left out")
                            "crew.json: agent 4 (sam): its mode \"yolo\" isn't one of default, acceptEdits, plan, auto, dontAsk, bypassPermissions: left out"
                            "crew.json: agent 5 (ada): its name twice: left out"
                            "crew.json: agent 6 (tim): no role: left out"
@@ -386,14 +387,14 @@ string, left out."
       (should (equal problems '("crew.json: agent 2 (ken): its mode 3 isn't a string: left out"))))))
 
 (ert-deftest agent-workspace-saved/a-wrong-entry-kept-as-it-was ()
-  "An entry left out as wrong (ken's colour pink) stays in crew.json, as it
+  "An entry left out as wrong (ken's colour gold) stays in crew.json, as it
 was, after the running crew's agents, through every write after; mended
 and read again (gR), it's an agent of the crew (doom-pbk.61)."
   (agent-workspace-test-saved "kept-wrong"
     (agent-workspace-test-saved--write project "{\"version\": 2,
  \"agents\": [
   {\"name\": \"ada\", \"role\": \"builder\", \"colour\": \"blue\"},
-  {\"name\": \"ken\", \"role\": \"builder\", \"colour\": \"pink\", \"model\": \"opus\", \"loop\": true}
+  {\"name\": \"ken\", \"role\": \"builder\", \"colour\": \"gold\", \"model\": \"opus\", \"loop\": true}
  ],
  \"layout\": {\"view\": \"stage\", \"room\": \"bottom\", \"selected\": \"ada\", \"open\": true}}
 ")
@@ -408,10 +409,10 @@ and read again (gR), it's an agent of the crew (doom-pbk.61)."
         (let ((text (agent-workspace-test-saved--file project)))
           (should (string-search "{\"name\": \"ada\", \"role\": \"builder\", \"colour\": \"cyan\"}" text))
           (should (string-search "{\"name\": \"sam\"" text))
-          (should (string-search "  {\"name\": \"ken\", \"role\": \"builder\", \"colour\": \"pink\", \"model\": \"opus\", \"loop\": true}\n ]"
+          (should (string-search "  {\"name\": \"ken\", \"role\": \"builder\", \"colour\": \"gold\", \"model\": \"opus\", \"loop\": true}\n ]"
                                  text)))
         ;; Mended by hand, read again: in the crew.
-        (agent-workspace-test-saved--write project (replace-regexp-in-string "pink" "green" (agent-workspace-test-saved--file project)))
+        (agent-workspace-test-saved--write project (replace-regexp-in-string "gold" "green" (agent-workspace-test-saved--file project)))
         (cl-letf (((symbol-function 'y-or-n-p) #'always)
                   ((symbol-function 'agent-workspace--loop-soon) #'ignore)
                   ((symbol-function 'agent-workspace--loop-watch-update) #'ignore))

@@ -22,6 +22,21 @@ FIELDS (comment, new_value...) as keywords."
           (cl-loop for (key value) on fields by #'cddr
                    collect (cons (intern (substring (symbol-name key) 1)) value))))
 
+(ert-deftest agent-workspace-reader/a-label-in-its-role-s-colour ()
+  "The label saying which role an issue is for, in that role's colour: one
+of the theme's or one of the agent workspace's own."
+  (dolist (colour '("blue" "orange"))
+    (cl-letf (((symbol-function 'agent-workspace-label-role)
+               (lambda (_project label) (and (equal label "build") "builder")))
+              ((symbol-function 'agent-workspace--project-role)
+               (lambda (_project _role) (list :colour colour))))
+      (let ((chips (agent-workspace--reader-labels "/tmp/project/" '((labels . ["build" "later"])))))
+        (should (equal (substring-no-properties chips) "[build · for the builders] [later]"))
+        (should (equal (get-text-property 0 'face chips)
+                       (list (list :foreground (face-foreground (agent-workspace-colour-face colour) nil t))
+                             'bold)))
+        (should (stringp (face-foreground (agent-workspace-colour-face colour) nil t)))))))
+
 (ert-deftest agent-workspace-reader/notes-split-at-each-name-and-date ()
   "Notes split at each paragraph starting NAME, DATE: (a time after it too),
 the part before the first one's NAME and DATE nil; nothing to split, one part."

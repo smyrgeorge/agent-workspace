@@ -69,7 +69,7 @@ Write the tests first, then run them.
 | `leads` | `true`: its agents run the crew from their shell ([The lead](working-together.md#the-lead)). Default `false` | Neither `true` nor `false`: an error |
 | `repositories` | Other repositories its work changes, each `LABEL: PATH`: an issue labelled LABEL gets its agent a worktree of PATH ([Other repositories](#other-repositories)). A comma-separated line, or a YAML list | An item not `LABEL: PATH`, or two in folders of the same name: an error |
 | `icon` | A nerd icon (`md-NAME` or `cod-NAME`) for the GUI, then a glyph for a terminal | Not a nerd icon: a warning |
-| `colour` (or `color`) | Its agents' colour, while no other agent has it: `blue`, `magenta`, `green`, `yellow`, `cyan`, `red`, `white` or `black` | Another: an error |
+| `colour` (or `color`) | Its agents' colour, while no other agent has it: one of `agent-workspace-colours`, the theme's `blue`, `magenta`, `green`, `yellow`, `cyan`, `red`, `white` or `black`, or the agent workspace's `orange`, `violet`, `teal`, `pink`, `emerald`, `lime`, `rose`, `sky`, `lavender`, `mint`, `peach`, `olive` or `brown` | Another: an error |
 
 Claude Code enforces `tools`, `deny` and `mode`: they're its options, not only told. Other kinds: [What holds, kind by
 kind](#what-holds-kind-by-kind). Its instructions, the text after

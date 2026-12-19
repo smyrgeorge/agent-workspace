@@ -198,12 +198,48 @@ its agents selected): that crew, not the session's (doom-pbk.173)."
       (setf (agent-workspace-agent-colour (nth 2 (agent-workspace-agents "/tmp/project/"))) "blue")
       (should (equal (agent-workspace-free-colour "/tmp/project/") "red")))))
 
-(ert-deftest agent-workspace/colours-are-the-theme-s ()
-  "An agent's colour is a face of the theme's (never a hex)."
+(ert-deftest agent-workspace/colours-are-faces ()
+  "An agent's colour is a face (never a hex): the theme's 8 ANSI faces, in
+their order, red the last of their hues; then 13 of the agent workspace's
+own.  One for each name, none twice."
   (should (eq (agent-workspace-agent-face (agent-workspace-test-core--agent)) 'ansi-color-blue))
+  (should (eq (agent-workspace-agent-face (agent-workspace-test-core--agent :colour "orange"))
+              'agent-workspace-colour-orange))
+  (should (equal (seq-take agent-workspace-colours 8)
+                 '("blue" "magenta" "green" "yellow" "cyan" "red" "white" "black")))
+  (dolist (colour (seq-take agent-workspace-colours 8))
+    (should (eq (agent-workspace-colour-face colour) (intern (concat "ansi-color-" colour)))))
+  (dolist (colour (nthcdr 8 agent-workspace-colours))
+    (should (eq (agent-workspace-colour-face colour) (intern (concat "agent-workspace-colour-" colour)))))
   (dolist (colour agent-workspace-colours)
-    (should (facep (intern (concat "ansi-color-" colour)))))
-  (should (equal (car (last agent-workspace-colours 3)) "red")))
+    (should (facep (agent-workspace-colour-face colour))))
+  (should (= (length agent-workspace-colours) (length agent-workspace-names) 21))
+  (should (equal (seq-uniq agent-workspace-colours) agent-workspace-colours)))
+
+(ert-deftest agent-workspace/own-colours-differ ()
+  "The agent workspace's own colours: each a colour for a light background
+and one for a dark one, none of them twice on either."
+  (dolist (light '(t nil))
+    (let ((colours (mapcar (lambda (colour)
+                             (let ((spec (face-default-spec (agent-workspace-colour-face colour))))
+                               (plist-get (cdr (if light (assoc '((background light)) spec) (assq t spec)))
+                                          :foreground)))
+                           (nthcdr 8 agent-workspace-colours))))
+      (should (= (length colours) 13))
+      (should (seq-every-p (lambda (colour) (string-match-p "\\`#[0-9a-f]\\{6\\}\\'" colour)) colours))
+      (should (equal (seq-uniq colours) colours)))))
+
+(ert-deftest agent-workspace/a-crew-of-21-has-no-colour-twice ()
+  "As many colours as names: a crew of 21, its agents made one after the
+other, each given a free colour, has none twice."
+  (agent-workspace-test-core--with-crew "/tmp/project/" nil
+    (dolist (name agent-workspace-names)
+      (push (agent-workspace-test-core--agent :name name :colour (agent-workspace-free-colour "/tmp/project/"))
+            (gethash (agent-workspace--root "/tmp/project/") agent-workspace--crews)))
+    (let ((colours (mapcar #'agent-workspace-agent-colour (agent-workspace-agents "/tmp/project/"))))
+      (should (= (length colours) 21))
+      (should (equal (sort (copy-sequence colours) #'string<)
+                     (sort (copy-sequence agent-workspace-colours) #'string<))))))
 
 (ert-deftest agent-workspace/create-checks-what-it-gets ()
   "A role and a valid, free name, a known colour, a git repository: else

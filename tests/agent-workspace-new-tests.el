@@ -168,6 +168,16 @@ dimmed, \"at its max\" in place of its last columns."
         (should (eq (get-text-property 0 'face icon) 'shadow))
         (should (memq 'shadow (ensure-list (get-text-property (string-search "at its max" rest) 'face rest))))))))
 
+(ert-deftest agent-workspace-new/a-role-s-icon-in-its-colour ()
+  "A role's icon in the role picker in its colour: one of the theme's or
+one of the agent workspace's own."
+  (dolist (colour '("blue" "orange"))
+    (let ((icon (plist-get (agent-workspace--role-cells-1 (list "tidier" :spec (list :colour colour :glyph "▶") :count 0))
+                           :icon))
+          (fg (face-foreground (agent-workspace-colour-face colour) nil t)))
+      (should (stringp fg))
+      (should (equal (get-text-property 0 'face icon) (list :foreground fg))))))
+
 (ert-deftest agent-workspace-new/the-role-picker-says-deny-not-held ()
   "A role whose deny its kind can't hold (neither its own rules nor a mode
 that asks): \"deny not held\" after its mode, as the check warns; one

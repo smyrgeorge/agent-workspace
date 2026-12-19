@@ -182,7 +182,8 @@ one only when there's no other way. CI runs against both packages' latest commit
 ### The terminal and the theme
 
 Agent workspace works in a terminal: every nerd icon has a glyph to fall back on (`agent-workspace-glyphs`, a role's
-`icon: md-flask ⚗`). Agents' colours are the theme's ANSI faces (`agent-workspace-colours`), and nothing hard-codes a
+`icon: md-flask ⚗`). Agents' colours are faces (`agent-workspace-colours`, `agent-workspace-colour-face`): the theme's
+ANSI faces, then 13 of our own with a colour for a dark background and one for a light one. Nothing else hard-codes a
 colour. Check a change to the app in `emacs -nw` and in a graphical frame, with a dark theme and a light one.
 
 ### Agents are trusted no further than their role

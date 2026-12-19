@@ -487,9 +487,8 @@ nil without labels."
                        (agent-workspace--reader-chip
                         (format "%s · for the %ss" label role)
                         (if colour
-                            (progn (require 'ansi-color)
-                                   (list (list :foreground (face-foreground (intern (concat "ansi-color-" colour)) nil t))
-                                         'bold))
+                            (list (list :foreground (face-foreground (agent-workspace-colour-face colour) nil t))
+                                  'bold)
                           'bold)))
                    (agent-workspace--reader-chip label 'shadow)))
                labels " ")))

@@ -1059,8 +1059,7 @@ icon: and colour:); one not there, its name alone.  MARK: after it (the
 bottleneck's ⚠)."
   (if-let* ((spec (cdr (assoc role specs))))
       (let ((face (when-let* ((colour (plist-get spec :colour))
-                              (face (progn (require 'ansi-color)
-                                           (intern (concat "ansi-color-" colour))))
+                              (face (agent-workspace-colour-face colour))
                               ((facep face)))
                     (list :foreground (face-foreground face nil t))))
             (icon (plist-get spec :icon)))

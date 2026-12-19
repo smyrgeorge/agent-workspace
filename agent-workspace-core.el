@@ -76,11 +76,88 @@
 ;; ====== VARIABLES ======
 
 (defcustom agent-workspace-colours
-  '("blue" "magenta" "green" "yellow" "cyan" "red" "white" "black")
-  "The colours agents get, in the order a free one is taken:
-the theme's ANSI faces (`ansi-color-blue'...), their foreground.  Red
-last: on a bar it reads as an error."
+  '("blue" "magenta" "green" "yellow" "cyan" "red" "white" "black"
+    "orange" "violet" "teal" "pink" "emerald" "lime" "rose" "sky" "lavender" "mint" "peach" "olive"
+    "brown")
+  "The colours agents get, in the order a free one is taken.
+
+The colours agents get, in the order a free one is taken, one for each
+of `agent-workspace-names': a face's foreground each
+\(`agent-workspace-colour-face').  First the theme's ANSI faces
+\(`ansi-color-blue'...), red the last of their hues (on a bar it reads
+as an error); then the agent workspace's own
+\(`agent-workspace-colour-orange'...)."
   :type '(repeat string)
+  :group 'agent-workspace)
+
+;; Past the theme's 8 ANSI colours, 13 of our own.  Each is told apart from
+;; those (doom-one's and doom-one-light's) and from the others, side by side,
+;; readable on its theme's background, and a colour of its own in a
+;; 256-colour terminal.  None of them is a red: on a bar red reads as an
+;; error.
+(defface agent-workspace-colour-orange
+  '((((background light)) :foreground "#c25602") (t :foreground "#fe933b"))
+  "An agent's colour, orange (see `agent-workspace-colours')."
+  :group 'agent-workspace)
+
+(defface agent-workspace-colour-violet
+  '((((background light)) :foreground "#4a4aa3") (t :foreground "#8d8dff"))
+  "An agent's colour, violet (see `agent-workspace-colours')."
+  :group 'agent-workspace)
+
+(defface agent-workspace-colour-teal
+  '((((background light)) :foreground "#157e7d") (t :foreground "#56b9b6"))
+  "An agent's colour, teal (see `agent-workspace-colours')."
+  :group 'agent-workspace)
+
+(defface agent-workspace-colour-pink
+  '((((background light)) :foreground "#d04a9c") (t :foreground "#ffaed4"))
+  "An agent's colour, pink (see `agent-workspace-colours')."
+  :group 'agent-workspace)
+
+(defface agent-workspace-colour-emerald
+  '((((background light)) :foreground "#0c743b") (t :foreground "#48ab67"))
+  "An agent's colour, emerald (see `agent-workspace-colours')."
+  :group 'agent-workspace)
+
+(defface agent-workspace-colour-lime
+  '((((background light)) :foreground "#76820f") (t :foreground "#e1ec6f"))
+  "An agent's colour, lime (see `agent-workspace-colours')."
+  :group 'agent-workspace)
+
+(defface agent-workspace-colour-rose
+  '((((background light)) :foreground "#a33a55") (t :foreground "#e57eae"))
+  "An agent's colour, rose (see `agent-workspace-colours')."
+  :group 'agent-workspace)
+
+(defface agent-workspace-colour-sky
+  '((((background light)) :foreground "#015a80") (t :foreground "#aae9ff"))
+  "An agent's colour, sky (see `agent-workspace-colours')."
+  :group 'agent-workspace)
+
+(defface agent-workspace-colour-lavender
+  '((((background light)) :foreground "#856dbc") (t :foreground "#e6d1ff"))
+  "An agent's colour, lavender (see `agent-workspace-colours')."
+  :group 'agent-workspace)
+
+(defface agent-workspace-colour-mint
+  '((((background light)) :foreground "#055b48") (t :foreground "#90e9c0"))
+  "An agent's colour, mint (see `agent-workspace-colours')."
+  :group 'agent-workspace)
+
+(defface agent-workspace-colour-peach
+  '((((background light)) :foreground "#ad745d") (t :foreground "#fdddc9"))
+  "An agent's colour, peach (see `agent-workspace-colours')."
+  :group 'agent-workspace)
+
+(defface agent-workspace-colour-olive
+  '((((background light)) :foreground "#525008") (t :foreground "#999740"))
+  "An agent's colour, olive (see `agent-workspace-colours')."
+  :group 'agent-workspace)
+
+(defface agent-workspace-colour-brown
+  '((((background light)) :foreground "#774c33") (t :foreground "#bca191"))
+  "An agent's colour, brown (see `agent-workspace-colours')."
   :group 'agent-workspace)
 
 (defvar agent-workspace-change-functions nil
@@ -334,10 +411,21 @@ its lock gone, if it's this Emacs's."
   loop                       ; non-nil: it loops, taking the next ready issue (loops.el)
   stopping)                  ; non-nil while its session is stopped on purpose
 
-(defun agent-workspace-agent-face (agent)
-  "AGENT's colour as a face: the theme's ANSI face (use its foreground)."
+(defun agent-workspace-colour-face (colour)
+  "COLOUR's face, COLOUR one of `agent-workspace-colours' (use its foreground).
+
+COLOUR's face, COLOUR one of `agent-workspace-colours' (use its
+foreground): the agent workspace's own (\"orange\":
+`agent-workspace-colour-orange'), else the theme's ANSI face (\"blue\":
+`ansi-color-blue')."
   (require 'ansi-color)                 ; its faces: loaded when first used
-  (intern (concat "ansi-color-" (or (agent-workspace-agent-colour agent) "blue"))))
+  (let ((own (intern-soft (concat "agent-workspace-colour-" colour))))
+    (if (facep own) own (intern (concat "ansi-color-" colour)))))
+
+(defun agent-workspace-agent-face (agent)
+  "AGENT's colour as a face (use its foreground).
+See `agent-workspace-colour-face'."
+  (agent-workspace-colour-face (or (agent-workspace-agent-colour agent) "blue")))
 
 (defun agent-workspace-buffer-name (agent)
   "The name of AGENT's session buffer: \"ada · builder\"."
