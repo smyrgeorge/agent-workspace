@@ -373,6 +373,13 @@ Made again once their figures change (`agent-workspace--monitors-redraw')."
   "NAME, a monitor's, in its pane: bold, its row's monitor for its keys."
   (propertize name 'face 'bold 'agent-workspace-monitor name))
 
+(defun agent-workspace--monitors-cells (name cells)
+  "CELLS, a table's row of the monitor NAME, each cell its monitor's.
+Its `agent-workspace-monitor' NAME, as its name's: a row wrapped onto
+several lines (a long Why) has it on each, for its keys
+\(`agent-workspace--monitors-rows')."
+  (mapcar (lambda (cell) (propertize cell 'agent-workspace-monitor name)) cells))
+
 (defun agent-workspace--monitors-status (monitor)
   "MONITOR's status in words, in its face: on, paused, not trusted, refused."
   (pcase (plist-get monitor :status)
@@ -397,15 +404,17 @@ for it, watching its agent), when it fires next."
            :align '("left" "left" "left" "left" "right" "left" "right")
            :rows (mapcar (lambda (monitor)
                            (let ((last (or (car (last (plist-get monitor :pending))) (plist-get monitor :last))))
-                             (list (agent-workspace--monitors-name (plist-get monitor :name))
-                                   (agent-workspace--monitors-status monitor)
-                                   (plist-get monitor :when-text)
-                                   (plist-get monitor :do-text)
-                                   (if last (agent-workspace--monitors-ago (plist-get last :time) now) dash)
-                                   (if last (agent-workspace--monitors-outcome last) dash)
-                                   (if (plist-get monitor :next)
-                                       (agent-workspace--monitors-at-time (plist-get monitor :next) now)
-                                     dash))))
+                             (agent-workspace--monitors-cells
+                              (plist-get monitor :name)
+                              (list (agent-workspace--monitors-name (plist-get monitor :name))
+                                    (agent-workspace--monitors-status monitor)
+                                    (plist-get monitor :when-text)
+                                    (plist-get monitor :do-text)
+                                    (if last (agent-workspace--monitors-ago (plist-get last :time) now) dash)
+                                    (if last (agent-workspace--monitors-outcome last) dash)
+                                    (if (plist-get monitor :next)
+                                        (agent-workspace--monitors-at-time (plist-get monitor :next) now)
+                                      dash)))))
                          monitors)))))
 
 (defun agent-workspace--monitors-idle-box (figures)
@@ -418,9 +427,11 @@ Not trusted yet, or refused (its file wrong, or calling what waits)."
      (list :type "table" :id "idle" :fill "Why"
            :columns '("Monitor" "Status" "Why")
            :rows (mapcar (lambda (monitor)
-                           (list (agent-workspace--monitors-name (plist-get monitor :name))
-                                 (agent-workspace--monitors-status monitor)
-                                 (or (plist-get monitor :why) "")))
+                           (agent-workspace--monitors-cells
+                            (plist-get monitor :name)
+                            (list (agent-workspace--monitors-name (plist-get monitor :name))
+                                  (agent-workspace--monitors-status monitor)
+                                  (or (plist-get monitor :why) ""))))
                          idle)))))
 
 (defun agent-workspace--monitors-firings-box (figures agents)
@@ -438,15 +449,17 @@ outcome; none, a line saying so."
          (list :type "table" :id "firings" :nowrap t :fill "Did"
                :columns '("When" "Monitor" "Agent" "Did" "Outcome")
                :rows (mapcar (pcase-lambda (`(,name . ,firing))
-                               (list (propertize (agent-workspace--monitors-at-time (plist-get firing :time) now)
-                                                 'face 'shadow)
-                                     (agent-workspace--monitors-name name)
-                                     (if (plist-get firing :agent)
-                                         (agent-workspace--pulse-agent-label (plist-get firing :agent) agents)
-                                       (propertize "–" 'face 'shadow))
-                                     (concat (if (plist-get firing :by-you) (propertize "by you: " 'face 'shadow) "")
-                                             (or (plist-get firing :did) ""))
-                                     (agent-workspace--monitors-outcome firing)))
+                               (agent-workspace--monitors-cells
+                                name
+                                (list (propertize (agent-workspace--monitors-at-time (plist-get firing :time) now)
+                                                  'face 'shadow)
+                                      (agent-workspace--monitors-name name)
+                                      (if (plist-get firing :agent)
+                                          (agent-workspace--pulse-agent-label (plist-get firing :agent) agents)
+                                        (propertize "–" 'face 'shadow))
+                                      (concat (if (plist-get firing :by-you) (propertize "by you: " 'face 'shadow) "")
+                                              (or (plist-get firing :did) ""))
+                                      (agent-workspace--monitors-outcome firing))))
                              firings))
        (list :type "text" :id "firings" :face "muted"
              :text (if (plist-get figures :log-reading)
@@ -463,9 +476,10 @@ run (`agent-workspace--monitors-idle-box'), the recent firings
                   (agent-workspace--monitors-firings-box figures agents))))
 
 (defun agent-workspace--monitors-rows ()
-  "Each line of the current buffer that names a monitor, its monitor's:
-the `agent-workspace-monitor' property of its name, all along the line,
-for its keys (`agent-workspace--monitors-at')."
+  "Each line of the current buffer holding a monitor's row, its monitor's.
+The `agent-workspace-monitor' property of its cells (its name's, or a
+cell's wrapped onto it: `agent-workspace--monitors-cells'), all along
+the line, for its keys (`agent-workspace--monitors-at')."
   (save-excursion
     (goto-char (point-min))
     (while (not (eobp))

@@ -505,6 +505,39 @@ own, with why.  Each row naming a monitor its monitor's, for its keys."
           (goto-char (point-min))
           (should-not (agent-workspace--monitors-at)))))))
 
+(ert-deftest agent-workspace-monitors-pane/each-line-of-a-wrapped-row-its-monitor-s ()
+  "A row wrapped onto several lines (a long Why) is its monitor's on each
+of them, for its keys; the table's other lines nobody's."
+  (let ((figures (agent-workspace-test-monitors-pane--figures
+                  :monitors (list (list :name "later" :status 'untrusted
+                                        :why "not trusted yet: M-x agent-workspace-trust-monitor once its file is read")
+                                  (list :name "wrong" :status 'refused
+                                        :why "its :when is (:soon), not every, daily, stalled, hand or stuck")))))
+    (with-temp-buffer
+      (insert (agent-ui-render (agent-workspace--monitors-idle-box figures) (list :width 50 :graphic nil)))
+      (agent-workspace--monitors-rows)
+      (goto-char (point-min))
+      (let ((lines nil))
+        (while (not (eobp))
+          ;; Its first cell (nil: a border's), its monitor.
+          (push (list (when-let* ((cell (nth 1 (split-string (buffer-substring (line-beginning-position)
+                                                                               (line-end-position))
+                                                             "│"))))
+                        (string-trim cell))
+                      (get-text-property (line-beginning-position) 'agent-workspace-monitor))
+                lines)
+          (forward-line 1))
+        (setq lines (nreverse lines))
+        ;; Each wrapped: its first line named, the next not, both its.
+        (should (member '("later" "later") lines))
+        (should (member '("" "later") lines))
+        (should (member '("wrong" "wrong") lines))
+        (should (member '("" "wrong") lines))
+        ;; Every other line nobody's.
+        (dolist (line lines)
+          (unless (member (car line) '("later" "wrong" ""))
+            (should-not (cadr line))))))))
+
 (provide 'agent-workspace-monitors-pane-tests)
 
 ;;; agent-workspace-monitors-pane-tests.el ends here
