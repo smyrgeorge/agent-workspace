@@ -204,6 +204,75 @@ issue reopened, not filed."
     ;; Nothing changed: nothing said.
     (should-not (agent-workspace--issues-said project after after "ada" since))))
 
+(ert-deftest agent-workspace-room/an-agent-holding-two-issues ()
+  "An agent of the crew that takes an issue while it holds one (in progress,
+assigned to it): said once, under its name, those it held first, in the
+warning colour, its line reading the new one; not again while it holds
+the same; again as it takes a third, or another once one is closed.  One
+outside the crew's, and an issue open or closed, not held."
+  (let* ((project (agent-workspace--root (agent-workspace-test-room--project "holds")))
+         (agent-workspace--crews (make-hash-table :test #'equal))
+         (since (float-time))
+         ;; p-1 to p-4 linus's, in STATUSES; p-5 and p-6 Yorgos's, p-6 in
+         ;; OTHER.
+         (issues (lambda (statuses other)
+                   (append (cl-loop for status in statuses for n from 1
+                                    collect (agent-workspace-test-room--issue
+                                             (format "p-%d" n) :status status :assignee "linus"))
+                           (list (agent-workspace-test-room--issue "p-5" :status 'in_progress :assignee "Yorgos")
+                                 (agent-workspace-test-room--issue "p-6" :status other :assignee "Yorgos")))))
+         (one (funcall issues '(in_progress open closed open) 'open))
+         (two (funcall issues '(in_progress in_progress closed open) 'in_progress)))
+    (puthash project (list (agent-workspace--make-agent :name "ada" :role "scribe" :project project)
+                           (agent-workspace--make-agent :name "linus" :role "builder" :project project))
+             agent-workspace--crews)
+    ;; linus claims p-2 while holding p-1 (Yorgos p-6 while holding p-5:
+    ;; not the crew's).
+    (let* ((said (agent-workspace--issues-said project one two "linus" since))
+           (holds (cdr (cadr said))))
+      (should (equal said '(("linus" . "claimed p-2") ("linus" . "holds 2 issues: p-1, p-2"))))
+      (should (equal (get-text-property 0 'agent-workspace-issue-id holds) "p-2"))
+      (should (eq (get-text-property 0 'agent-workspace-level holds) 'warning))
+      ;; The claim's line, as ever.
+      (should-not (get-text-property 0 'agent-workspace-level (cdar said))))
+    ;; Still the same two: not said again.
+    (should-not (agent-workspace--issues-said project two two nil since))
+    ;; A third: said again, the two first.
+    (should (equal (agent-workspace--issues-said
+                    project two (funcall issues '(in_progress in_progress closed in_progress) 'in_progress) nil since)
+                   '(("linus" . "claimed p-4") ("linus" . "holds 3 issues: p-1, p-2, p-4"))))
+    ;; p-1 closed, p-4 claimed: two again, one of them new.
+    (should (equal (agent-workspace--issues-said
+                    project two (funcall issues '(closed in_progress closed in_progress) 'in_progress) nil since)
+                   '(("linus" . "closed p-1") ("linus" . "claimed p-4") ("linus" . "holds 2 issues: p-2, p-4"))))
+    ;; One closed, one left: nothing of holding.
+    (should (equal (agent-workspace--issues-said
+                    project two (funcall issues '(closed in_progress closed open) 'in_progress) nil since)
+                   '(("linus" . "closed p-1"))))
+    ;; Posted as an issue's line, its level with it.
+    (with-temp-buffer
+      (let ((room (current-buffer))
+            (posted nil))
+        (cl-letf (((symbol-function 'agent-workspace--room-buffer) (lambda (_project) room))
+                  ((symbol-function 'agent-workspace-room-post)
+                   (lambda (_project &rest entry) (push entry posted))))
+          (agent-workspace--room-issues-h project (list :issues one))
+          (agent-workspace--room-issues-h project (list :issues two :actor "linus")))
+        (should (equal (mapcar (lambda (entry) (list (plist-get entry :text) (plist-get entry :issue-id)
+                                                     (plist-get entry :level)))
+                               (reverse posted))
+                       '(("claimed p-2" "p-2" nil) ("holds 2 issues: p-1, p-2" "p-2" warning))))))
+    ;; Drawn in the warning colour, as an issue's line.
+    (let ((line (car (agent-workspace--room-entry-lines
+                      "/nowhere/" (list :kind 'issue :agent "linus" :text "holds 2 issues: p-1, p-2"
+                                        :issue-id "p-2" :level "warning")
+                      80))))
+      (should (string-search "◆ holds 2 issues: p-1, p-2" line))
+      (should (memq 'warning (ensure-list (get-text-property (string-search "holds" line) 'face line)))))
+    (let ((line (car (agent-workspace--room-entry-lines
+                      "/nowhere/" (list :kind 'issue :agent "linus" :text "claimed p-2" :issue-id "p-2") 80))))
+      (should-not (memq 'warning (ensure-list (get-text-property (string-search "claimed" line) 'face line)))))))
+
 (ert-deftest agent-workspace-room/what-agents-did-to-issues-in-the-feed ()
   "An agent's command with bd in it (on several lines, through a variable)
 asks for a fetch, noted as its: the first after the app opens is the

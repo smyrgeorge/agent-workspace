@@ -418,7 +418,9 @@ Each line of the feed is talk, yours and the agents' answers, or the crew's acti
 - hands: raised hands, with their buttons;
 - issues: the issues an agent files, claims, labels, hands on and closes, as the issues show them after its `bd`
   commands and turns (your own changes, and what was there when the app opened, aren't shown), and the ready issues
-  offered to a free agent;
+  offered to a free agent. An agent that takes an issue while it holds another (both in progress, assigned to it) gets
+  a line in the warning colour, once: `linus ◆ holds 2 issues: demo-3, demo-7`. An agent holds one issue at a time
+  ([What an agent is told](getting-started.md#what-an-agent-is-told));
 - messages: the agents' messages to each other and the events from outside, while they wait (with their buttons: Send
   now, Steer, Drop) and once delivered ([Working together](working-together.md));
 - monitors: each [monitor](monitors.md) firing, and whether it helped;

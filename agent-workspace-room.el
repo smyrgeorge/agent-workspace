@@ -309,8 +309,9 @@ renamed, left, stuck, hand, note, event, event-done, monitor: each talk
 or the crew's activity, `agent-workspace-room-kinds'), :agent (its name,
 an event's source), :text, :to (who a message of yours, an event or a
 monitor's firing went to), :event (an event's id), :monitor (a monitor's
-name), :level (a monitor's: error, warning), :issue-id (the issue an
-issue's entry is about), :issue (the issue a message's sender is on)."
+name), :level (a monitor's or an issue's: error, warning), :issue-id
+\(the issue an issue's entry is about), :issue (the issue a message's
+sender is on)."
   (let ((entry (append (list :time (format-time-string "%H:%M")) entry)))
     (agent-workspace--room-keep project entry)
     (when-let* ((app (agent-workspace--app project))
@@ -469,11 +470,12 @@ its thread folded, how many lines of it it stands for."
                  ((or 'joined 'home 'restarted 'renamed 'left 'note 'event-done) (propertize text 'face 'shadow))
                  ('stuck (propertize text 'face 'error))
                  ('hand (propertize text 'face 'warning))
-                 ;; A monitor's: its failures and what it tells you stand out.
-                 ('monitor (pcase (plist-get entry :level)
-                             ((or 'error "error") (propertize text 'face 'error))
-                             ((or 'warning "warning") (propertize text 'face 'warning))
-                             (_ text)))
+                 ;; A monitor's: its failures and what it tells you stand out;
+                 ;; an issue's, an agent holding two.
+                 ((or 'monitor 'issue) (pcase (plist-get entry :level)
+                                         ((or 'error "error") (propertize text 'face 'error))
+                                         ((or 'warning "warning") (propertize text 'face 'warning))
+                                         (_ text)))
                  (_ text)))
          ;; The issue its sender is on (a message between agents).
          (text (if-let* ((issue (plist-get entry :issue)))
@@ -809,7 +811,12 @@ made before it, new to AFTER, was reopened: not filed).  What's no agent's
   no one's, ACTOR) to another role's: \"handed ID to the builders\"
   unassigned, \"handed ID back to ken\" assigned to ken;
 - labelled: a label added otherwise, by ACTOR: \"labelled ID build\";
-- closed: by its assignee (no one's, ACTOR): \"closed ID\".
+- closed: by its assignee (no one's, ACTOR): \"closed ID\";
+- holding more than one: an agent of the crew with two or more issues in
+  progress, assigned to it, one of them not before: \"holds 2 issues:
+  p-1, p-2\", those it held before first, its id the first new one's,
+  its `agent-workspace-level' property `warning'.  Said as it takes one
+  more, not again while it holds the same.
 An issue assigned to someone outside the crew is theirs: not said."
   (let* ((crew (lambda (name)
                  (and (stringp name) (not (string-empty-p name)) (agent-workspace-agent name project) name)))
@@ -853,6 +860,25 @@ An issue assigned to someone outside the crew is theirs: not said."
         ;; Each said of it carries its id: RET on its line reads it.
         (cl-loop for each on said until (eq each said-before)
                  do (put-text-property 0 (length (cdar each)) 'agent-workspace-issue-id id (cdar each)))))
+    ;; An agent holds one issue at a time (what it's told): one that took
+    ;; another while holding one said, once.
+    (dolist (agent (agent-workspace-agents project))
+      (let* ((name (agent-workspace-agent-name agent))
+             (held (lambda (issues)
+                     (seq-keep (lambda (issue)
+                                 (and (eq (plist-get issue :status) 'in_progress)
+                                      (equal (plist-get issue :assignee) name)
+                                      (plist-get issue :id)))
+                               issues)))
+             (was (funcall held before))
+             (now (funcall held after))
+             (new (seq-difference now was)))
+        (when (and (cdr now) new)
+          (push (cons name (propertize (format "holds %d issues: %s" (length now)
+                                               (string-join (append (seq-intersection now was) new) ", "))
+                                       'agent-workspace-issue-id (car new)
+                                       'agent-workspace-level 'warning))
+                said))))
     (nreverse said)))
 
 (defun agent-workspace--room-issues-h (project data)
@@ -868,7 +894,8 @@ the first fetch, the baseline, says nothing.  In
           (pcase-dolist (`(,name . ,text) (agent-workspace--issues-said project (cdr before) (plist-get data :issues)
                                                                          (plist-get data :actor) (car before)))
             (agent-workspace-room-post project :kind 'issue :agent name :text (substring-no-properties text)
-                                       :issue-id (get-text-property 0 'agent-workspace-issue-id text))))))))
+                                       :issue-id (get-text-property 0 'agent-workspace-issue-id text)
+                                       :level (get-text-property 0 'agent-workspace-level text))))))))
 
 
 ;; ====== THE COMPOSE LINE ======
