@@ -165,6 +165,9 @@ hook failing after) stopped, its processes with it."
     (agent-workspace--stop agent 'waking))
   (setf (agent-workspace-agent-buffer agent) nil)
   (agent-workspace--set-state agent 'waking)
+  ;; Its last turn was its old session's: a fresh one has had none (a
+  ;; monitor's (:idle MINUTES) counts from its turn's end).
+  (remhash agent agent-workspace--turn-ends)
   ;; Its role's kind, its role file changed meanwhile (one given: kept).
   (condition-case nil (agent-workspace--follow-role-kind agent) (error nil))
   (let ((made nil))

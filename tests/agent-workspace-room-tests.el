@@ -129,6 +129,21 @@ home, started again, leaving: each a line, its time and name."
         (should (string-search part feed)))
       (should (string-match-p "\\` [0-9][0-9]:[0-9][0-9] ▌A ada" feed)))))
 
+(ert-deftest agent-workspace-room/started-again-says-why ()
+  "An agent started again with why (a monitor's, idle): its line says it,
+\"started again, fresh: 10m idle\"; without, as r says it."
+  (agent-workspace-test-room "restart-why"
+    (let* ((said nil)
+           (agent-workspace-room-post-functions
+            (list (lambda (_project entry)
+                    (when (eq (plist-get entry :kind) 'restarted)
+                      (push (list (plist-get entry :agent) (plist-get entry :text)) said)))))
+           (ada (agent-workspace-create :role "builder" :name "ada")))
+      (agent-workspace-restart ada "10m idle")
+      (agent-workspace-restart ada)
+      (should (equal (reverse said) '(("ada" "started again, fresh: 10m idle") ("ada" "started again, fresh"))))
+      (should (string-search "started again, fresh: 10m idle" (agent-workspace-test-room--feed project))))))
+
 (ert-deftest agent-workspace-room/its-posts-told ()
   "Each entry posted: `agent-workspace-room-post-functions' told, with its
 project and the entry, its time too."

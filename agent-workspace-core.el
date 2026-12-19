@@ -759,7 +759,8 @@ question on its canvas its hand was raised for as the turn started, or
 nil).")
 
 (defvar agent-workspace--turn-ends (make-hash-table :test #'eq :weakness 'key)
-  "When each agent's last turn ended, a `float-time'.")
+  "When each agent's last turn in its session ended, a `float-time'.
+None: its session has had no turn (a session starting forgets it).")
 
 (defun agent-workspace--turn-ended (agent)
   "AGENT's turn ended (it worked or had its hand raised, now neither):
@@ -1279,13 +1280,19 @@ back: open, unassigned."
   (agent-workspace--stop agent 'home)
   (agent-workspace--give-back agent))
 
-(defun agent-workspace-restart (agent)
+(defvar agent-workspace--restart-why nil
+  "Why the agent whose session starts again does, while it starts: \"10m idle\".")
+
+(defun agent-workspace-restart (agent &optional why)
   "Start AGENT again, with a fresh session;
 not running (asleep, gone home), only if its role has room for one more,
-as when it's woken."
+as when it's woken.  WHY, said with it in the room: \"10m idle\" (ada
+started again, fresh: 10m idle).  Its session's buffer, or nil if it
+didn't start (AGENT stuck, saying why)."
   (unless (agent-workspace-live-p agent)
     (agent-workspace--check-room (agent-workspace-agent-project agent) (agent-workspace-agent-role agent)))
-  (agent-workspace--start agent))
+  (let ((agent-workspace--restart-why why))
+    (agent-workspace--start agent)))
 
 (defun agent-workspace-sleep (agent)
   "Put AGENT to sleep: its session stopped, it stays in the crew."

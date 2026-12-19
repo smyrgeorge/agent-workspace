@@ -79,7 +79,7 @@ raised), `done`, `waiting` (on its background work), `nap` (napping), `stuck`, `
 | `(agent-workspace-issue-prompt ISSUE &optional TITLE)` | The message giving an issue: `"Work on demo-a1b: TITLE"`. |
 | `(agent-workspace-interrupt AGENT)` | Interrupts its turn, its raised hands refused. |
 | `(agent-workspace-kill AGENT)` | Ends its session: it's gone home, its worktree kept. The issue you gave it, still in progress and its, goes back. |
-| `(agent-workspace-restart AGENT)` | Starts it again, with a fresh session. |
+| `(agent-workspace-restart AGENT &optional WHY)` | Starts it again, with a fresh session: its buffer, or nil if it didn't start. WHY is said with it in the Activity panel: `ada started again, fresh: 10m idle` |
 | `(agent-workspace-sleep AGENT)` | Puts it to sleep: its session stopped, it stays in the crew. |
 | `(agent-workspace-wake AGENT)` | Wakes it (asleep or gone home): a fresh session. A user error if it's awake, or its role has no room. |
 | `(agent-workspace-forget AGENT &optional WORKTREE)` | Takes it out of its crew. Its worktree and branches: WORKTREE `keep` or `remove`; nil: removed when they hold nothing the main checkout hasn't, else you're asked. |

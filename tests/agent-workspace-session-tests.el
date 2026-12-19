@@ -882,14 +882,17 @@ issue you gave it no longer its (given back in bd: test-agent-workspace-loops.el
       (should (agent-workspace-test-session--state agent 'desk)))))
 
 (ert-deftest agent-workspace-session/restart ()
-  "Restarted: a fresh session, the old one gone."
+  "Restarted: a fresh session, the old one gone, its buffer returned.  Its
+last turn was the old session's: the new one has had none."
   (agent-workspace-test-session--with-crew "restart"
     (let* ((agent (agent-workspace-test-session--create "ada"))
            (old (agent-workspace-agent-buffer agent)))
       (agent-workspace-send agent "hello" :submit t)
       (should (agent-workspace-test-session--state agent 'done))
-      (agent-workspace-test-session--no-questions
-        (agent-workspace-restart agent))
+      (should (gethash agent agent-workspace--turn-ends))
+      (should (buffer-live-p (agent-workspace-test-session--no-questions
+                               (agent-workspace-restart agent))))
+      (should-not (gethash agent agent-workspace--turn-ends))
       (should-not (buffer-live-p old))
       (should (agent-workspace-test-session--state agent 'desk))
       (should (buffer-live-p (agent-workspace-agent-buffer agent)))

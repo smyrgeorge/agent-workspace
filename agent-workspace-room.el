@@ -662,7 +662,10 @@ Made again once it changes (`agent-workspace--room-header-stale')."
       ('forgotten (agent-workspace-room-post project :kind 'left :agent name :text "left the crew"))
       ('session
        (when (agent-workspace--room-seen-p agent)
-         (agent-workspace-room-post project :kind 'restarted :agent name :text "started again, fresh"))))))
+         (agent-workspace-room-post project :kind 'restarted :agent name
+                                    :text (concat "started again, fresh"
+                                                  (and agent-workspace--restart-why
+                                                       (concat ": " agent-workspace--restart-why)))))))))
 
 (defvar agent-workspace--room-sessions (make-hash-table :test #'eq :weakness 'key)
   "The agents that had a session already: a new one is said as started again.")
