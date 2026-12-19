@@ -187,8 +187,9 @@ a chat, and otherwise in the echo area.
 ## What it did
 
 Each firing is said in the Activity panel, under the monitor's name, and written in the crew's log
-(`.agent-shell/agent-workspace/log.jsonl`) with its outcome. A function's firing that returned `(:quiet t)` is only
-written in the log ([What your function did](#what-your-function-did)):
+(`.agent-shell/agent-workspace/log.jsonl`) with its outcome. The Activity panel says a message it sent by its first
+line, cut to 50 characters; the log keeps it whole too (`"did-whole"`), for the app's recent firings. A function's
+firing that returned `(:quiet t)` is only written in the log ([What your function did](#what-your-function-did)):
 
 ```text
  10:04 ◎  unstick  linus stalled 25m: sent linus: You've shown no progress for 20 minutes. (try 1 of 3)
@@ -271,9 +272,9 @@ followed: its outcome is `done` (or `failed`) at once.
 
 The crew's app has a bar for its monitors on the stage, after the pulse's: how many are on and paused, the last firing
 and its outcome, and what fires next. It opens into a pane with each monitor's status and its last firing, and the
-recent firings, where `RET` opens a monitor's file, `x` fires it, `p` pauses or resumes it. A temporary one's When
-says how it ends, after the timer's glyph: `barbara at rest  ⏱ once, until 18:30`. See
-[The monitors](the-app.md#the-monitors).
+recent firings (a message one sent whole, every line), where `RET` opens a monitor's file, `x` fires it, `p` pauses or
+resumes it. A temporary one's When says how it ends, after the timer's glyph: `barbara at rest  ⏱ once, until 18:30`.
+See [The monitors](the-app.md#the-monitors).
 
 ## Firing one by hand
 
@@ -323,7 +324,7 @@ A paused monitor stays paused after Emacs restarts: the [saved crew](agents.md#t
 
 | Function or hook | What it is |
 |---|---|
-| `(agent-workspace-monitors &optional PROJECT)` | Every monitor's status, a plist each: `:name`, `:file`, `:status` (`on`, `paused`, `untrusted`, `refused`), `:why`, `:trusted`, `:paused`, `:when`, `:do`, `:tries`, `:cooldown`, `:then`, `:when-text`, `:do-text`, `:last` (its last firing and its outcome, `:by-you` if you fired it), `:next` (when it next fires), `:warnings`; a temporary one's `:temporary`, `:once`, `:until` (a `float-time`), `:made-by` and `:ends-text` (`"once, until 18:30"`). With the crew not open, as their files are now |
+| `(agent-workspace-monitors &optional PROJECT)` | Every monitor's status, a plist each: `:name`, `:file`, `:status` (`on`, `paused`, `untrusted`, `refused`), `:why`, `:trusted`, `:paused`, `:when`, `:do`, `:tries`, `:cooldown`, `:then`, `:when-text`, `:do-text`, `:last` (its last firing and its outcome, `:by-you` if you fired it, `:did-whole` a message it sent whole), `:next` (when it next fires), `:warnings`; a temporary one's `:temporary`, `:once`, `:until` (a `float-time`), `:made-by` and `:ends-text` (`"once, until 18:30"`). With the crew not open, as their files are now |
 | `(agent-workspace-monitor-add PROJECT NAME &key when do once until made-by)` | Makes a [temporary monitor](#temporary-monitors): WHEN and DO as its file's `:when` and `:do`, ONCE non-nil, UNTIL a `float-time`, MADE-BY an agent's name. Its status; a user error, nothing made, if NAME is taken or it's wrong |
 | `(agent-workspace-monitor-remove PROJECT NAME &optional BY)` | Removes a temporary monitor before its end, said in the Activity panel as removed by BY |
 | `(agent-workspace-monitor-fire PROJECT NAME)` | Fires the monitor NAME now ([Firing one by hand](#firing-one-by-hand)): how many times it fired |

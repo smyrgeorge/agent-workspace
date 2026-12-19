@@ -641,10 +641,52 @@ break, whatever the time of day makes the columns' widths."
         (dolist (line (split-string text "\n"))
           (should (<= (string-width line) 80)))))))
 
+(ert-deftest agent-workspace-monitors-pane/a-firing-s-message-whole ()
+  "A firing that sent a long message of two lines: its Did in the pane
+who it went to and the message whole, every line, wrapped as the Do
+column's, no … cut.  So while it waits for its outcome, and once Emacs
+starts again, read back from the crew's log's file.  A firing logged
+before the whole was kept: its text as it was, cut."
+  (agent-workspace-test-monitors-pane "message"
+    (let ((now (float-time))
+          (did (concat "by you: sent ada: Monitor nudge: an agent has stalled (below). Check it, then nudge it or "
+                       "stop its hung command.⏎Tell the user what you found and what you did."))
+          (old "sent linus: Monitor unstick: an agent has stalled (below). Ch…"))
+      (agent-workspace-test-monitors-pane--write project "nudge" agent-workspace-test-monitors-pane--nudge)
+      (agent-workspace--log-write project (list :kind 'monitor :monitor "unstick" :fired (round (- now 7200))
+                                                :agent "linus" :event 'stalled :did old :outcome 'moved))
+      (agent-workspace-test-monitors-pane--crew '("ada" "builder"))
+      (agent-workspace-open t)
+      (agent-workspace-monitor-fire project "nudge")
+      (agent-workspace--monitors-open (agent-workspace--app project) t)
+      (let ((text (with-current-buffer "*monitors · message*" (substring-no-properties (buffer-string)))))
+        (should (equal (agent-workspace-test-monitors-pane--whole-cell text "nudge" 2 4)
+                       (agent-workspace-test-monitors-pane--whole did)))
+        (should (equal (agent-workspace-test-monitors-pane--whole-cell text "unstick" 2 4)
+                       (agent-workspace-test-monitors-pane--whole old))))
+      ;; Emacs starting again: the crew closed (its firing's outcome unknown,
+      ;; written), its log read anew from its file.
+      (agent-workspace--close-app project)
+      (agent-workspace-close project)
+      (agent-workspace--monitors-stop project)
+      (agent-workspace--log-flush project)
+      (clrhash agent-workspace--logs)
+      (agent-workspace--monitors-start project)
+      (let ((text (substring-no-properties
+                   (mapconcat (lambda (component) (agent-ui-render component (list :width 100 :graphic nil)))
+                              (agent-workspace--monitors-components
+                               (agent-workspace--monitors-figures project (float-time)) nil)
+                              "\n"))))
+        (should (equal (agent-workspace-test-monitors-pane--whole-cell text "nudge" 2 4)
+                       (agent-workspace-test-monitors-pane--whole did)))
+        (should (equal (agent-workspace-test-monitors-pane--whole-cell text "unstick" 2 4)
+                       (agent-workspace-test-monitors-pane--whole old)))))))
+
 (ert-deftest agent-workspace-monitors-pane/the-short-form-elsewhere ()
-  "Its whole Do in the pane only: the room's line, the firing the crew's
-log and the folded bar keep, and `agent-workspace-monitors', say its
-message's first line cut to 50 characters."
+  "Its whole Do in the pane only: the room's line, a firing's :did (the
+folded bar's; the crew's log keeps its :did-whole beside it) and
+`agent-workspace-monitors' say its message's first line cut to 50
+characters."
   (agent-workspace-test-monitors-pane "short"
     (let ((said nil)
           (short "Monitor nudge: an agent has stalled (below). Chec…"))

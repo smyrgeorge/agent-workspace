@@ -186,7 +186,8 @@ nil, its agent's name the one watched."
               (list :time (plist-get firing :fired)
                     :agent (agent-workspace-agent-name (plist-get firing :watch))
                     :issue (plist-get event :issue) :event (plist-get event :kind) :try (plist-get firing :try)
-                    :did (plist-get firing :did) :outcome nil :error nil :by-you (plist-get event :by-you))))
+                    :did (plist-get firing :did) :did-whole (plist-get firing :did-whole)
+                    :outcome nil :error nil :by-you (plist-get event :by-you))))
           (plist-get monitor :pending)))
 
 (defun agent-workspace--monitors-row (monitor)
@@ -454,9 +455,10 @@ Not trusted yet, or refused (its file wrong, or calling what waits)."
 (defun agent-workspace--monitors-firings-box (figures agents)
   "The recent firings, from FIGURES: a box, its table.
 The newest first: when, the monitor, its agent (one of AGENTS, the crew:
-its avatar and name), what it did (\"by you:\" before one you fired;
-wrapped onto as many lines as it needs, the row as tall), its outcome;
-none, a line saying so."
+its avatar and name), what it did (\"by you:\" before one you fired; a
+message it sent whole, every line, as the Do column has it, cut only in
+a firing logged before it was kept; wrapped onto as many lines as it
+needs, the row as tall), its outcome; none, a line saying so."
   (let ((firings (plist-get figures :firings))
         (now (plist-get figures :now))
         (reading (if (plist-get figures :log-reading) " · reading the log…" "")))
@@ -476,7 +478,7 @@ none, a line saying so."
                                           (agent-workspace--pulse-agent-label (plist-get firing :agent) agents)
                                         (propertize "–" 'face 'shadow))
                                       (concat (if (plist-get firing :by-you) (propertize "by you: " 'face 'shadow) "")
-                                              (or (plist-get firing :did) ""))
+                                              (or (plist-get firing :did-whole) (plist-get firing :did) ""))
                                       (agent-workspace--monitors-outcome firing))))
                              firings))
        (list :type "text" :id "firings" :face "muted"

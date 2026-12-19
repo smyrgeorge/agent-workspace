@@ -968,6 +968,49 @@ and to the agent itself as the room does."
         (should (member "ken at rest (at the desk): sent ada: ken rests."
                         (agent-workspace-test-monitors--texts said)))))))
 
+(ert-deftest agent-workspace-monitors/a-message-whole-in-its-firing ()
+  "A message a monitor sent, as the room sends it, as its maker's message
+or to its maker itself: its firing in the crew's log with who it went to
+and the message whole, every line (:did-whole), without what its event
+is about; its :did and the room's line its first line cut to 50
+characters.  A short message's firing: its :did alone."
+  (agent-workspace-test-monitors "whole"
+    (let ((ada (agent-workspace-test-monitors--agent project "ada" 'working))
+          (ken (agent-workspace-test-monitors--agent project "ken" 'working))
+          (long (concat "Monitor nudge: an agent has stalled (below). Check it, then nudge it or stop its hung "
+                        "command.\nTell the user what you found and what you did."))
+          (short "Monitor nudge: an agent has stalled (below). Chec…"))
+      (agent-workspace-test-monitors--start project)
+      (cl-letf (((symbol-function 'agent-workspace-message-send)
+                 (lambda (&rest _) (list :state "delivered"))))
+        (agent-workspace-monitor-add project "room" :when '(:agent-rest "ada") :do `(:send ,long :to "ken") :once t)
+        (agent-workspace-monitor-add project "as-ada" :when '(:agent-rest "ada") :do `(:send ,long :to "ken")
+                                     :once t :made-by "ada")
+        (agent-workspace-monitor-add project "to-ada" :when '(:agent-rest "ken") :do `(:send ,long :to "ada")
+                                     :once t :made-by "ada")
+        (agent-workspace-monitor-add project "brief" :when '(:agent-rest "ken") :do '(:send "Short." :to "ada")
+                                     :once t)
+        (agent-workspace-test-monitors--quiet project)
+        (setf (agent-workspace-agent-state ada) 'desk)
+        (setf (agent-workspace-agent-state ken) 'desk)
+        (agent-workspace-test-monitors--run project (+ t0 60))
+        (let ((logged (lambda (name)
+                        (let ((entry (seq-find (lambda (entry) (equal (plist-get entry :monitor) name))
+                                               (agent-workspace-log-entries project))))
+                          (list (plist-get entry :did) (plist-get entry :did-whole))))))
+          (should (equal (funcall logged "room") (list (concat "sent ken: " short) (concat "sent ken: " long))))
+          (should (equal (funcall logged "as-ada")
+                         (list (concat "ada's message to ken: " short) (concat "ada's message to ken: " long))))
+          (should (equal (funcall logged "to-ada") (list (concat "sent ada: " short) (concat "sent ada: " long))))
+          (should (equal (funcall logged "brief") '("sent ada: Short." nil))))
+        (should (equal (sort (seq-filter (lambda (text) (string-match-p " at rest (at the desk): " text))
+                                         (agent-workspace-test-monitors--texts said))
+                             #'string<)
+                       (list (concat "ada at rest (at the desk): ada's message to ken: " short)
+                             (concat "ada at rest (at the desk): sent ken: " short)
+                             (concat "ken at rest (at the desk): sent ada: " short)
+                             "ken at rest (at the desk): sent ada: Short.")))))))
+
 (ert-deftest agent-workspace-monitors/issue-closed-and-a-check ()
   "(:issue-closed ID): bd show ID --json run in the project's root, not
 waited for, each minute; fired once it says the issue is closed.

@@ -843,14 +843,26 @@ an issue's (no agent's) by t, while its last run passed."
 
 ;; ====== DOING ======
 
+(defun agent-workspace--monitor-sent (words text)
+  "What a firing that sent TEXT did, WORDS saying to whom: a plist.
+:did, WORDS then TEXT's first line cut to 50 characters, as the room
+says it (\"sent ada: Monitor unstick: an agent has stalled (below).
+Ch…\"); :did-whole, WORDS then TEXT whole, every line, as the monitors'
+pane shows it (\"sent ada: Monitor unstick: ...\" to its end), nil when
+it's :did."
+  (let ((did (concat words ": " (agent-workspace--monitor-text-start text)))
+        (whole (concat words ": " (string-trim text))))
+    (list :did did :did-whole (unless (equal whole did) whole))))
+
 (defun agent-workspace--monitor-send (project monitor text to event)
   "MONITOR's TEXT sent in PROJECT as the room sends it: to TO, or EVENT's agent.
 TO: an agent's name, #ROLE (its first free agent) or #all.  An agent
 other than EVENT's gets TEXT with what EVENT is about under it
 \(`agent-workspace--monitor-about'); EVENT's own agent, and anyone on a
 schedule (no agent's event), TEXT alone.  What it did, a plist: :did, in
-words (\"sent linus: You've shown...\"); :agents, those it reached.  A
-user error if it reached none."
+words (\"sent linus: You've shown...\"), and :did-whole
+\(`agent-workspace--monitor-sent'); :agents, those it reached.  A user
+error if it reached none."
   (pcase-let ((`(,agents . ,why)
                (cond (to (agent-workspace--recipients
                           project (concat (if (string-prefix-p "#" to) "" "#") to " " text)))
@@ -870,10 +882,11 @@ user error if it reached none."
                             failed))))
       (unless reached
         (agent-workspace--monitor-wrong "not sent: %s" (string-join (nreverse failed) "; ")))
-      (list :did (concat "sent " (string-join (nreverse said) ", ")
-                         (if failed (format " (not sent: %s)" (string-join (nreverse failed) "; ")) "")
-                         ": " (agent-workspace--monitor-text-start text))
-            :agents (nreverse reached)))))
+      (append (agent-workspace--monitor-sent
+               (concat "sent " (string-join (nreverse said) ", ")
+                       (if failed (format " (not sent: %s)" (string-join (nreverse failed) "; ")) ""))
+               text)
+              (list :agents (nreverse reached))))))
 
 (defun agent-workspace--monitor-send-as (project monitor text to event)
   "MONITOR's TEXT sent in PROJECT as the message of its maker, an agent.
@@ -881,23 +894,25 @@ To TO (an agent's name, #ROLE), or EVENT's agent: as the maker's message
 \(`agent-workspace-message-send'), the crew's talk switch applying (off:
 refused; ask: waiting for your OK), with what EVENT is about under it
 when it's another agent's.  To the maker itself, as the room sends it.
-What it did, a plist (:did); a user error if it wasn't sent."
+What it did, a plist (:did, :did-whole: `agent-workspace--monitor-sent',
+TEXT without what EVENT is about); a user error if it wasn't sent."
   (let* ((maker (plist-get monitor :made-by))
          (sender (or (agent-workspace-agent maker project)
                      (agent-workspace--monitor-wrong "its maker, %s, isn't in the crew" maker)))
          (agent (plist-get event :agent))
          (target (or to (and agent (agent-workspace-agent-name agent))
                      (agent-workspace--monitor-wrong "no agent to send it to")))
-         (text (if (and agent (not (equal target (agent-workspace-agent-name agent))))
-                   (concat (string-trim-right text) "\n\n" (agent-workspace--monitor-about monitor event))
-                 text)))
+         (message (if (and agent (not (equal target (agent-workspace-agent-name agent))))
+                      (concat (string-trim-right text) "\n\n" (agent-workspace--monitor-about monitor event))
+                    text)))
     (if (equal target maker)
-        (progn (agent-workspace-send sender text :submit t)
-               (list :did (concat "sent " maker ": " (agent-workspace--monitor-text-start text))))
-      (let ((result (agent-workspace-message-send sender target text)))
-        (list :did (format "%s's message to %s%s: %s" maker target
-                           (if (equal (plist-get result :state) "waiting") " waits for your OK" "")
-                           (agent-workspace--monitor-text-start text)))))))
+        (progn (agent-workspace-send sender message :submit t)
+               (agent-workspace--monitor-sent (concat "sent " maker) text))
+      (let ((result (agent-workspace-message-send sender target message)))
+        (agent-workspace--monitor-sent
+         (format "%s's message to %s%s" maker target
+                 (if (equal (plist-get result :state) "waiting") " waits for your OK" ""))
+         text)))))
 
 (defun agent-workspace--monitor-workflow (project name keys event)
   "Workflow NAME's run started in PROJECT, not waited for.
@@ -981,7 +996,7 @@ to watch."
                        (or (plist-get result :agents) (and agent (list agent)))))
          (try (plist-get event :try))
          (firing (list :fired now :event event :try try :did (or (plist-get result :did) failure)
-                       :quiet (plist-get result :quiet)))
+                       :did-whole (plist-get result :did-whole) :quiet (plist-get result :quiet)))
          (to (or agent (car (plist-get result :agents)))))
     (unless (plist-get result :quiet)
       (agent-workspace--monitor-say
@@ -1022,13 +1037,13 @@ first.  An agent's said in the room, unless FIRING was quiet."
                      ((plist-get event :agent) (agent-workspace-agent-name (plist-get event :agent)))))
          (last (list :time (round (plist-get firing :fired)) :agent name :issue (plist-get event :issue)
                      :event (plist-get event :kind) :try (plist-get firing :try)
-                     :did (plist-get firing :did) :outcome outcome :error error
-                     :by-you (plist-get event :by-you))))
+                     :did (plist-get firing :did) :did-whole (plist-get firing :did-whole)
+                     :outcome outcome :error error :by-you (plist-get event :by-you))))
     (plist-put monitor :last last)
     (agent-workspace--log-open project)
     (agent-workspace--log-write
      project (append (list :kind 'monitor :monitor (plist-get monitor :name) :fired (plist-get last :time))
-                     (cl-loop for key in '(:agent :issue :event :try :did :outcome :error :by-you)
+                     (cl-loop for key in '(:agent :issue :event :try :did :did-whole :outcome :error :by-you)
                               append (list key (plist-get last key)))))
     (when (and agent (memq outcome '(moved still gone)) (not (plist-get firing :quiet)))
       (agent-workspace--monitor-say
@@ -1363,11 +1378,12 @@ trying forgotten.  Each change told."
 
 (defun agent-workspace--monitor-entry-firing (entry)
   "ENTRY, a monitor's of the crew's log, as its firing: its :last's plist.
-:time, :agent, :issue, :event, :try, :did, :outcome, :error, :by-you;
-its event and outcome symbols, as read back from the log's file too."
+:time, :agent, :issue, :event, :try, :did, :did-whole (none in a firing
+logged before it was kept), :outcome, :error, :by-you; its event and
+outcome symbols, as read back from the log's file too."
   (list :time (plist-get entry :fired) :agent (plist-get entry :agent) :issue (plist-get entry :issue)
         :event (and (plist-get entry :event) (intern (format "%s" (plist-get entry :event))))
-        :try (plist-get entry :try) :did (plist-get entry :did)
+        :try (plist-get entry :try) :did (plist-get entry :did) :did-whole (plist-get entry :did-whole)
         :outcome (and (plist-get entry :outcome) (intern (format "%s" (plist-get entry :outcome))))
         :error (plist-get entry :error) :by-you (and (plist-get entry :by-you) t)))
 
@@ -1486,8 +1502,9 @@ plists: :name, :file, :project; :status, on, paused, untrusted or
 refused, and :why when it isn't on; :trusted, :paused; :when, :do (its
 form, or `function'), :tries, :cooldown, :then as its file has them, and
 :when-text (\"stalled 20m\"), :do-text (\"send: You've shown...\"); :last,
-its last firing (:time, :agent, :issue, :event, :try, :did, :outcome:
-moved, still, gone, done, failed, told, unknown; :error), nil if none;
+its last firing (:time, :agent, :issue, :event, :try, :did, :did-whole,
+the message it sent whole, when :did cuts it; :outcome: moved, still,
+gone, done, failed, told, unknown; :error), nil if none;
 :next, when it next fires (a `float-time': its schedule, or the next try
 of an event), nil if not known; :warnings.  Its crew not open: as their
 files are now."
