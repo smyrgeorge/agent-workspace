@@ -147,6 +147,21 @@ names it."
                      ((not (string-empty-p piece)) (push piece pieces)))))))
     (and pieces (string-replace "⏎ " "⏎" (string-join (nreverse pieces) " ")))))
 
+(defun agent-workspace-test-monitors-pane--whole (text)
+  "TEXT without its spaces: a cell's text, wherever its lines broke.
+Agent UI breaks a cell's lines at spaces, and a word longer than its
+column (\"command.⏎Tell\", a line break shown as ⏎) wherever the column
+ends: \"command.⏎T\" in a column 10 wide.  How wide each column is
+depends on the others' cells, a next firing's time among them (\"09:00\"
+before then, \"Sun 09:00\" after)."
+  (and text (replace-regexp-in-string " " "" text)))
+
+(defun agent-workspace-test-monitors-pane--whole-cell (text name key column)
+  "A cell of TEXT's table, its spaces left out, wherever its lines broke.
+NAME, KEY and COLUMN as `agent-workspace-test-monitors-pane--cell' takes
+them; see `agent-workspace-test-monitors-pane--whole'."
+  (agent-workspace-test-monitors-pane--whole (agent-workspace-test-monitors-pane--cell text name key column)))
+
 (defun agent-workspace-test-monitors-pane--on (buffer key)
   "KEY typed in BUFFER, its window selected: its command run."
   (select-window (get-buffer-window buffer))
@@ -577,7 +592,8 @@ Tell the user what you found and what you did.\" :to \"ada\"))"
   "A monitor's Do in its pane: its message whole, every line of it,
 wrapped onto as many lines as it needs, its row as tall; a firing's long
 Did the same.  Each line of a wrapped row its monitor's, for its keys.
-In a narrow pane, in a terminal, the same."
+In a narrow pane, in a terminal, the same.  Whole wherever its lines
+break, whatever the time of day makes the columns' widths."
   (agent-workspace-test-monitors-pane "whole"
     (let ((now (float-time))
           (do (concat "send to ada: Monitor nudge: an agent has stalled (below). Check it, then nudge it or stop "
@@ -592,8 +608,10 @@ In a narrow pane, in a terminal, the same."
       (agent-workspace--monitors-open (agent-workspace--app project) t)
       (with-current-buffer "*monitors · whole*"
         (let ((text (substring-no-properties (buffer-string))))
-          (should (equal (agent-workspace-test-monitors-pane--cell text "nudge" 1 4) do))
-          (should (equal (agent-workspace-test-monitors-pane--cell text "nudge" 2 4) did))
+          (should (equal (agent-workspace-test-monitors-pane--whole-cell text "nudge" 1 4)
+                         (agent-workspace-test-monitors-pane--whole do)))
+          (should (equal (agent-workspace-test-monitors-pane--whole-cell text "nudge" 2 4)
+                         (agent-workspace-test-monitors-pane--whole did)))
           ;; Its row several lines; a short one one.
           (should (string-match-p "│ +nudge +│ on +│ every 1h +│ send to ada: Monitor nudge:.*\n│ +│ +│ +│ " text))
           (should (string-match-p "│ +unstick +│ on +│ stalled 20m +│ send: Say why\\. +│[^\n]*\n╰" text)))
@@ -616,8 +634,10 @@ In a narrow pane, in a terminal, the same."
                     (mapconcat (lambda (component) (agent-ui-render component (list :width 80 :graphic nil)))
                                (agent-workspace--monitors-components figures (agent-workspace-agents project))
                                "\n"))))
-        (should (equal (agent-workspace-test-monitors-pane--cell text "nudge" 1 4) do))
-        (should (equal (agent-workspace-test-monitors-pane--cell text "nudge" 2 4) did))
+        (should (equal (agent-workspace-test-monitors-pane--whole-cell text "nudge" 1 4)
+                       (agent-workspace-test-monitors-pane--whole do)))
+        (should (equal (agent-workspace-test-monitors-pane--whole-cell text "nudge" 2 4)
+                       (agent-workspace-test-monitors-pane--whole did)))
         (dolist (line (split-string text "\n"))
           (should (<= (string-width line) 80)))))))
 
