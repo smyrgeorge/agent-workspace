@@ -47,6 +47,11 @@
 ;;     "favourites": [
 ;;       "ada"
 ;;     ],
+;;     "monitors": {
+;;       "paused": [
+;;         "unstick"
+;;       ]
+;;     },
 ;;     "layout": {
 ;;       "view": "stage",
 ;;       ...
@@ -58,7 +63,8 @@
 ;; role's; whether it's asleep; whether it loops (loops.el); its kind when not
 ;; Claude Code; its open panels, by name, never their data), the favourites
 ;; (favourites.el: their names in the order marked, only once one was marked
-;; or unmarked; no key, its lead) and the layout; never its session, its
+;; or unmarked; no key, its lead), the monitors paused (monitors.el: no key,
+;; none) and the layout; never its session, its
 ;; state, its issue or its branch (its worktree keeps the one it's on:
 ;; worktree.el).  Written when the crew changes
 ;; (debounced), in a stable order (role order, then name), only if it
@@ -106,6 +112,8 @@
 (declare-function agent-workspace--favourites-load "agent-workspace-favourites")
 (declare-function agent-workspace--favourites-redraw "agent-workspace-favourites")
 (declare-function agent-workspace--favourites-saved "agent-workspace-favourites")
+(declare-function agent-workspace--monitors-load "agent-workspace-monitors")
+(declare-function agent-workspace--monitors-paused "agent-workspace-monitors")
 (defvar agent-workspace-kinds)
 
 ;; ====== VARIABLES ======
@@ -217,7 +225,8 @@ them."
 (defun agent-workspace-crew-read (project &optional peek)
   "Read PROJECT's crew.json (JSON, never evaluated):
 \(CREW . PROBLEMS), CREW a plist (:agents, a list of agent plists that
-are right, :favourites if it says, a list of names, :layout) as the code
+are right, :favourites if it says, a list of names, :paused-monitors,
+the monitors paused, :layout) as the code
 takes them (symbols where it takes
 symbols, false and null nil), nil without a file or with one that isn't
 JSON or isn't a crew; PROBLEMS, each \"crew.json: what\". An agent entry
@@ -230,6 +239,7 @@ changed by hand still isn't written)."
              (agents nil)
              (left-out nil)
              (favourites nil)
+             (paused nil)
              (layout nil)
              ;; Not JSON: t, or the line where it isn't.
              (not-json nil)
@@ -258,7 +268,7 @@ changed by hand still isn't written)."
             (setq layout :wrong))
            (t
             (cl-loop for key in data by #'cddr
-                     unless (memq key '(:version :agents :favourites :layout))
+                     unless (memq key '(:version :agents :favourites :monitors :layout))
                      do (problem "unknown key %s: ignored"
                                  (agent-workspace--crew-json (substring (symbol-name key) 1))))
             (seq-do-indexed
@@ -281,6 +291,19 @@ changed by hand still isn't written)."
                     (setq favourites (list :favourites (delete-dups (append json nil))))
                   (problem "its favourites %s aren't a list of agents' names: ignored"
                            (agent-workspace--crew-json json)))))
+            (when-let* ((json (plist-get data :monitors)))
+              (if (and (consp json) (keywordp (car json))
+                       (vectorp (plist-get json :paused))
+                       (seq-every-p (lambda (name) (and (stringp name) (not (string-empty-p name))))
+                                    (plist-get json :paused)))
+                  (progn
+                    (cl-loop for key in json by #'cddr
+                             unless (eq key :paused)
+                             do (problem "its monitors' %s: unknown, ignored"
+                                         (agent-workspace--crew-json (substring (symbol-name key) 1))))
+                    (setq paused (list :paused-monitors (delete-dups (append (plist-get json :paused) nil)))))
+                (problem "its monitors %s aren't {\"paused\": [their names]}: ignored"
+                         (agent-workspace--crew-json json))))
             (let ((json (plist-get data :layout)))
               (cond ((null json))
                     ((not (and (consp json) (keywordp (car json))))
@@ -289,6 +312,7 @@ changed by hand still isn't written)."
         (cons (unless (eq layout :wrong)
                 (append (list :agents (nreverse agents) :layout layout)
                         favourites
+                        paused
                         (and left-out (list :left-out (nreverse left-out)))))
               (nreverse problems))))))
 
@@ -503,7 +527,9 @@ not running too."
          (app (and (fboundp 'agent-workspace--app) (agent-workspace--app project)))
          (favourites (if (fboundp 'agent-workspace--favourites-saved)
                          (agent-workspace--favourites-saved project)
-                       :lead)))
+                       :lead))
+         (paused (and (fboundp 'agent-workspace--monitors-paused)
+                      (agent-workspace--monitors-paused project))))
     (concat (agent-workspace--crew-json-pretty
              (append (list :version 2
                            :agents (vconcat entries))
@@ -518,6 +544,9 @@ not running too."
                                                           (equal (plist-get entry :name) name)))
                                                    entries))
                                        favourites))))
+                     ;; Only while one is paused.
+                     (when paused
+                       (list :monitors (list :paused (vconcat paused))))
                      (list :layout (agent-workspace--crew-layout project app (plist-get kept :layout)))))
             "\n")))
 
@@ -617,6 +646,8 @@ crew.json, started as its app opens."
                                (plist-get crew :agents))))
       (puthash (agent-workspace--root project) (plist-get crew :left-out) agent-workspace--crew-left-out)
       (agent-workspace--favourites-load project crew)
+      (when (fboundp 'agent-workspace--monitors-load)
+        (agent-workspace--monitors-load project crew))
       (when others
         (puthash (agent-workspace--root project) (plist-put (copy-sequence crew) :agents others)
                  agent-workspace--crew-kept)))))
@@ -737,8 +768,10 @@ its layout applied."
     (when crew
       (puthash (agent-workspace--root project) (plist-get crew :left-out) agent-workspace--crew-left-out))
     ;; Before any agent is in the crew: its stage in their order from its
-    ;; first bar.
+    ;; first bar; its monitors paused before they start.
     (agent-workspace--favourites-load project crew)
+    (when (fboundp 'agent-workspace--monitors-load)
+      (agent-workspace--monitors-load project crew))
     (when entries
       (let ((agent-workspace--crew-loading t))
         ;; All in the crew, its layout set (its talk switch), before any
@@ -783,7 +816,8 @@ off set."
 an agent added there is started, one taken out forgotten (each asked
 first); a colour changed applied, its panels as listed (opened, closed;
 an asleep one's when it wakes), its loop turned off, or on (asked
-first); its favourites as it says (none said: its lead)."
+first); its favourites as it says (none said: its lead), and its
+monitors paused."
   (interactive)
   (let* ((app (agent-workspace--here-or-error))
          (project (agent-workspace--app-project app)))
@@ -828,6 +862,8 @@ first); its favourites as it says (none said: its lead)."
               (agent-workspace-forget agent 'keep)))))
       (when (agent-workspace--favourites-load project crew)
         (agent-workspace--favourites-redraw project))
+      (when (fboundp 'agent-workspace--monitors-load)
+        (agent-workspace--monitors-load project crew))
       (agent-workspace--crew-save-soon project))))
 
 (provide 'agent-workspace-saved)

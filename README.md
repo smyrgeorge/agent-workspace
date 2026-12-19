@@ -48,6 +48,9 @@ ready issues by themselves, hand work on to each other through the issues, and w
 - **Agents asking each other**, through an inbox, as data: on, ask you first, or off.
 - **An inbox for events from outside**: a script, CI or a timer sends one, delivered when its agent is free.
 - **A lead**: a role that answers your questions about the crew, and runs it on your word.
+- **Monitors**: what you'd do by hand to the crew, written once in a file of the project's, done by the crew on a
+  schedule or when something happens (an agent stalled, a hand left raised, an agent stuck): a message sent, a
+  workflow started, your function called, you told after its last try; each said in the room with whether it helped.
 - **Saved crews**, per project, started again as the app opens.
 - **Driven from the shell** with one command, `bin/agent-workspace` (JSON replies): for you, your scripts, and the
   agents.
@@ -205,6 +208,7 @@ ran a command by its processes, not by what its shell says. The crew is saved pe
 - [Roles and crews](docs/roles.md): role files, the starters, crew files, agents other than Claude Code
 - [Working together](docs/working-together.md): loops, work handed on through issues, agents asking each other, the
   lead, the inbox
+- [Monitors](docs/monitors.md): files that act on the crew on a schedule or an event, their trust, their outcomes
 - [The command line](docs/command-line.md)
 - [Customization](docs/customization.md), [the Emacs Lisp interface](docs/lisp.md)
 

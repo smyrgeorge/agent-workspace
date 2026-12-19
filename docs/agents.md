@@ -330,6 +330,7 @@ It keeps:
 - the [panels](#its-panels) it has open, by name, never their data;
 - your [favourites](the-app.md#favourites), by name, in the order you marked them, once you've marked or unmarked one.
   Without them, an older file's too, the crew's lead is a favourite. An empty list means none, the lead included;
+- the [monitors](monitors.md#pausing) you paused, by name, while one is (`"monitors": {"paused": ["unstick"]}`);
 - which agent is selected, whether the minimap is shown, whether the room is open under the stage (`"open"`) or closed
   there (`"closed"`; an older file's `"bottom"` goes by `agent-workspace-room-shown`), whether its agents may message
   each other, and the event sources you turned off.

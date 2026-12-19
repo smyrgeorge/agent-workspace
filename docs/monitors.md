@@ -1,0 +1,176 @@
+# Monitors
+
+A monitor is something you'd otherwise do by hand to the crew, again and again: nudge an agent that has stopped moving,
+remind yourself of a hand left raised, start a workflow every morning. You write it down once, in a file, and the crew
+does it by itself, on a schedule or when something happens in it. Each time, the room says what it did, and the crew's
+log keeps whether it helped.
+
+```elisp
+;;; unstick.el --- Monitor: nudge a stalled agent -*- lexical-binding: t; -*-
+(agent-workspace-monitor
+ :version 1
+ :when (:stalled 20)
+ :do (:send "You've shown no progress for 20 minutes. Check your background command: if it's stuck, stop it and say why.")
+ :tries 3 :cooldown 15
+ :then (:tell-user))
+```
+
+This one sends a message to any agent that has shown no progress for 20 minutes. If the agent still hasn't moved 15
+minutes later, it sends it again, up to 3 times, and then tells you.
+
+## Its file
+
+Each monitor is a file, `.agent-workspace/monitors/NAME.el` in the project, committed with it. It holds one
+`(agent-workspace-monitor ...)` form. The files are read as the crew opens (its first agent in this Emacs), and again
+when the folder changes. They run while the crew is open.
+
+| Key | What it is |
+|---|---|
+| `:when` | When it fires: a schedule, or something that happens to an agent ([When](#when)) |
+| `:do` | What it does ([What it does](#what-it-does)) |
+| `:tries` | How many times at most it tries, for an agent, while that lasts. Default `1` |
+| `:cooldown` | The minutes between its tries, and the minutes an agent has to move before a try counts as not helping. Default `15` |
+| `:then` | `(:tell-user)`, or `(:tell-user TEXT)`: after its last try, if that didn't help, you're told once |
+| `:version` | `1` |
+
+The file is read as data, never run as it is: only a function in its `:do` is code, and it runs once you trust it
+([Trusting a monitor](#trusting-a-monitor)).
+
+### When
+
+| `:when` | It fires |
+|---|---|
+| `(:every MINUTES)` | Every MINUTES, the first time MINUTES after the crew opened |
+| `(:daily "HH:MM")` | Each day at that time. If Emacs wasn't running then, it waits for the next day |
+| `(:stalled MINUTES)` | For each agent stalled for MINUTES, as the [pulse](the-app.md) says it: holding an issue, working or waiting on its background work, with no tool call, no change of state and no commit for that long (a command running for much longer than it usually takes, too) |
+| `(:hand MINUTES)` | For each agent whose hand has been raised for MINUTES |
+| `(:stuck)` | For each agent that's stuck |
+
+The first two are schedules: a schedule fires each time it comes, and `:tries` and `:then` don't apply to it. The others
+are an agent's events: each agent it happens to is tried on its own.
+
+### What it does
+
+| `:do` | It does |
+|---|---|
+| `(:send TEXT)` | Sends TEXT to the event's agent, as the room sends it: at once, or after its turn if it's busy |
+| `(:send TEXT :to NAME)` | Sends it to the agent NAME, to a role's first free agent (`"#builder"`), or to every agent awake (`"#all"`). A schedule has no agent of its own, so it needs `:to` |
+| `(:workflow NAME :issue ID)` | Starts a run of the agent workflow NAME on the issue, and doesn't wait for it. `:issue it` is the event's agent's issue. It needs [agent-workflow](https://github.com/smyrgeorge/agent-workflow) |
+| `(:workflow NAME :input (:KEY VALUE...))` | Starts a run of a workflow that takes no issue, given its inputs |
+| `(:tell-user)`, `(:tell-user TEXT)` | Tells you: what happened, or TEXT |
+| `(lambda (monitor event) ...)` | Calls your function, in the project's root |
+
+Your function gets the monitor's status (as [`agent-workspace-monitors`](#from-lisp-and-the-shell) gives it) and the
+event, a plist:
+
+| Key | What |
+|---|---|
+| `:kind` | `stalled`, `hand`, `stuck`, `every` or `daily` |
+| `:agent` | The agent it happened to (an `agent-workspace-agent`), or nil for a schedule |
+| `:issue` | The agent's issue |
+| `:seconds` | How long it has been stalled, or its hand raised |
+| `:on` | What a stalled agent is on: its command, its last tool call |
+| `:error` | Why a stuck agent is stuck |
+| `:try` | Which try this is |
+
+```elisp
+;;; restart.el --- Monitor: start a stuck agent again -*- lexical-binding: t; -*-
+(agent-workspace-monitor
+ :when (:stuck)
+ :do (lambda (_monitor event) (agent-workspace-restart (plist-get event :agent)))
+ :tries 2 :cooldown 5
+ :then (:tell-user))
+```
+
+A function must never wait: it runs in your Emacs, frozen meanwhile. Run a command with `agent-workspace-monitor-run`
+instead of `call-process` or `shell-command-to-string`:
+
+```elisp
+(lambda (monitor _event)
+  (agent-workspace-monitor-run monitor '("gh" "run" "list" "-L" "1" "--json" "conclusion")
+    (lambda (runs)
+      (when (equal (alist-get 'conclusion (car runs)) "failure")
+        (agent-workspace-send (agent-workspace-agent "ada") "CI failed on main: have a look." :submit t)))))
+```
+
+`(agent-workspace-monitor-run MONITOR COMMAND CALLBACK :timeout SECONDS)` runs COMMAND (a list, or a string for the
+shell) in the project's root without waiting. Once it ends well, CALLBACK gets its output, parsed when it reads as JSON
+(objects as alists, arrays as lists), else as text. A failure is said in `*Messages*`. It's killed when the crew
+closes, or after `:timeout` seconds (60).
+
+## Tries, cooldown and telling you
+
+For an agent's event, a monitor works on each agent on its own, for as long as the event lasts:
+
+1. It fires as soon as the event happens: the agent has been stalled 20 minutes, say.
+2. It fires again each `:cooldown` minutes while the event lasts, up to `:tries` times in all.
+3. After its last try's cooldown, if the event still lasts, `:then (:tell-user)` tells you, once.
+4. Once the event is over (the agent moved, its hand was answered, it isn't stuck any more), it's forgotten: if it
+   happens again, the monitor starts again from its first try.
+
+You're told through `agent-workspace-monitor-tell-functions`, which your configuration can point at a notification or
+a chat, and otherwise in the echo area.
+
+## What it did
+
+Each firing is said in the room, under the monitor's name, and written in the crew's log
+(`.agent-shell/agent-workspace/log.jsonl`) with its outcome:
+
+```text
+ 10:04 ◎  unstick  linus stalled 25m: sent linus: You've shown no progress for 20 minutes. (try 1 of 3)
+ 10:19 ◎  unstick  linus didn't move in 15m
+ 10:19 ◎  unstick  linus stalled 40m: sent linus: You've shown no progress for 20 minutes. (try 2 of 3)
+ 10:22 ◎  unstick  linus moved, 3m after
+```
+
+| Outcome | It means |
+|---|---|
+| `moved` | The agent moved within the cooldown: a tool call, a change of its state, or a commit |
+| `still` | The agent didn't move within the cooldown |
+| `gone` | The agent left the crew first |
+| `done` | It did what it says, and had no agent to watch: a schedule's workflow or function |
+| `failed` | It couldn't: the agent asleep, the workflow refused, its function's error. The room says why |
+| `told` | You were told, after its last try |
+| `unknown` | The crew closed before the outcome was known |
+
+The room filters a firing with its agent (`F`), and its line stands out when it failed or told you.
+
+## Trusting a monitor
+
+A monitor's file comes from the project's repository, and it makes the crew act: it runs only once you've trusted it,
+as Agent UI's [project dashboards](https://github.com/smyrgeorge/agent-ui/blob/main/docs/dashboards.md) do, and
+shares their trust.
+
+| Command | What it does |
+|---|---|
+| `M-x agent-workspace-trust-monitor` | Pick a monitor not trusted yet, then: `y` run it, `p` trust the project, `v` view its file first, `n` not now |
+| `M-x agent-ui-trust-project` | Trust the current project: all of its code runs without asking, its monitors too |
+| `M-x agent-ui-forget-project` | Stop trusting a project you trusted |
+
+- A monitor not trusted doesn't run. The room says so once, and its status says why.
+- A `y` is remembered for the file's content (its sha256), in Agent UI's trust file. When the file changes, it isn't
+  trusted any more until you say so again, unless its project is trusted.
+- The check refuses a file that's wrong, saying what's wrong and where, and one whose code calls what waits (Agent UI's
+  `agent-ui-dashboard-blocking`: `call-process`, `shell-command-to-string`, `sleep-for` and the like), with its line. A
+  refused monitor never runs, trusted or not.
+
+## Pausing
+
+| Command | What it does |
+|---|---|
+| `M-x agent-workspace-monitor-pause` | Pause a monitor: it fires nothing |
+| `M-x agent-workspace-monitor-resume` | Resume a paused monitor |
+| `M-x agent-workspace-monitors-reload` | Read the monitors' files again, when a change wasn't noticed |
+
+A paused monitor stays paused after Emacs restarts: the [saved crew](agents.md#the-saved-crew) keeps it, in
+`crew.json`'s `"monitors": {"paused": [...]}`. Resumed, a schedule starts again from then.
+
+## From Lisp and the shell
+
+`agent-workspace monitors` prints every monitor's status as JSON ([monitors](command-line.md#monitors)).
+
+| Function or hook | What it is |
+|---|---|
+| `(agent-workspace-monitors &optional PROJECT)` | Every monitor's status, a plist each: `:name`, `:file`, `:status` (`on`, `paused`, `untrusted`, `refused`), `:why`, `:trusted`, `:paused`, `:when`, `:do`, `:tries`, `:cooldown`, `:then`, `:when-text`, `:do-text`, `:last` (its last firing and its outcome), `:next` (when it next fires), `:warnings`. With the crew not open, as their files are now |
+| `agent-workspace-monitor-functions` | Called with a project and a monitor's status each time it changes: read, read again, removed (`:status` `removed`), paused or resumed, trusted, fired, its outcome known, you told |
+| `agent-workspace-monitor-tell-functions` | Called with a project, a text and a monitor's status to tell you, until one returns non-nil. None does: the echo area |

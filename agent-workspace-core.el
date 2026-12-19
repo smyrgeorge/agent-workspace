@@ -144,13 +144,13 @@ for each request, a second one while the first still waits too.")
     agent-workspace--room-changed-h agent-workspace--issues-changed-h
     agent-workspace--reader-changed-h agent-workspace--log-changed-h
     agent-workspace--changed-h agent-workspace--loop-created-h
-    agent-workspace--repositories-changed-h)
+    agent-workspace--repositories-changed-h agent-workspace--monitors-changed-h)
   "Its parts' own handlers:
 called first where `agent-workspace-change-functions' runs.")
 
 (defconst agent-workspace--closing-handlers
-  '(agent-workspace--crew-closing-h agent-workspace--log-closing-h
-    agent-workspace--loop-closing-h
+  '(agent-workspace--crew-closing-h agent-workspace--monitors-closing-h
+    agent-workspace--log-closing-h agent-workspace--loop-closing-h
     agent-workspace--sidebar-closing-h agent-workspace--minimap-cancel)
   "Its parts' own handlers:
 called first where `agent-workspace-closing-functions' runs.")
@@ -167,7 +167,7 @@ called first where `agent-workspace-moving-functions' runs.")
     agent-workspace--branches-turn-end-h agent-workspace--inbox-state-h
     agent-workspace--room-state-h agent-workspace--log-state-h
     agent-workspace--stalls-state-h agent-workspace--pulse-state-h
-    agent-workspace--repositories-state-h)
+    agent-workspace--repositories-state-h agent-workspace--monitors-state-h)
   "Its parts' own handlers:
 called first where `agent-workspace-state-change-functions' runs.")
 

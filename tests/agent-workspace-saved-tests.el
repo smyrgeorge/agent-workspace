@@ -1412,6 +1412,68 @@ list of names, said and ignored (its lead then)."
                                    (agent-workspace--crew-json
                                     (json-parse-string wrong :array-type 'array :null-object nil)))))))))
 
+(ert-deftest agent-workspace-saved/monitors-paused ()
+  "crew.json's monitors paused: their names, read, written back as one is
+paused or resumed; kept as the crew closes and opens again (this Emacs's
+own forgotten); none paused, no key.  Not {\"paused\": [names]}: said and
+ignored.  A crew.json without it reads as it did: none paused."
+  (agent-workspace-test-saved "monitors-paused"
+    (let ((agent-workspace--monitors (make-hash-table :test #'equal))
+          (agent-workspace--monitors-paused (make-hash-table :test #'equal))
+          (folder (expand-file-name ".agent-workspace/monitors/" project)))
+      (cl-flet ((paused ()
+                  (plist-get (plist-get (json-parse-string
+                                         (with-temp-buffer
+                                           (insert-file-contents (agent-workspace-test-saved--path project))
+                                           (buffer-string))
+                                         :object-type 'plist :array-type 'list)
+                                        :monitors)
+                             :paused))
+                (statuses ()
+                  (mapcar (lambda (m) (list (plist-get m :name) (plist-get m :status)))
+                          (agent-workspace-monitors project))))
+        (make-directory folder t)
+        (dolist (name '("other" "unstick"))
+          (with-temp-file (expand-file-name (concat name ".el") folder)
+            (insert "(agent-workspace-monitor :when (:stuck) :do (:tell-user))\n")))
+        (agent-workspace-test-saved--write project "{\"version\": 2,
+ \"agents\": [{\"name\": \"ada\", \"role\": \"builder\"}],
+ \"monitors\": {\"paused\": [\"unstick\", \"unstick\"]}}
+")
+        (should (equal (agent-workspace-crew-read project)
+                       '((:agents ((:name "ada" :role "builder")) :layout nil :paused-monitors ("unstick")))))
+        (agent-workspace-open t)
+        (should (equal (statuses) '(("other" untrusted) ("unstick" paused))))
+        (agent-workspace-monitor-pause project "other")
+        (should (equal (paused) '("unstick" "other")))
+        (with-current-buffer (agent-workspace--issues-buffer project)
+          (agent-workspace-quit))
+        (should-not (agent-workspace-agents project))
+        (clrhash agent-workspace--monitors-paused)
+        (agent-workspace-open t)
+        (should (equal (statuses) '(("other" paused) ("unstick" paused))))
+        (agent-workspace-monitor-resume project "unstick")
+        (agent-workspace-monitor-resume project "other")
+        (should-not (paused))
+        (should-not (string-search "monitors" (with-temp-buffer
+                                                (insert-file-contents (agent-workspace-test-saved--path project))
+                                                (buffer-string))))
+        (dolist (wrong '("[\"unstick\"]" "{\"paused\": \"unstick\"}" "{\"paused\": [3]}"))
+          (agent-workspace-test-saved--write
+           project (format "{\"agents\": [{\"name\": \"ada\", \"role\": \"builder\"}], \"monitors\": %s}\n" wrong))
+          (should (equal (agent-workspace-crew-read project)
+                         (list '(:agents ((:name "ada" :role "builder")) :layout nil)
+                               (format "crew.json: its monitors %s aren't {\"paused\": [their names]}: ignored"
+                                       (agent-workspace--crew-json
+                                        (json-parse-string wrong :object-type 'plist :array-type 'array)))))))
+        (agent-workspace-test-saved--write
+         project "{\"agents\": [{\"name\": \"ada\", \"role\": \"builder\"}], \"monitors\": {\"paused\": [], \"on\": 1}}\n")
+        (should (equal (agent-workspace-crew-read project)
+                       '((:agents ((:name "ada" :role "builder")) :layout nil :paused-monitors nil)
+                         "crew.json: its monitors' \"on\": unknown, ignored")))
+        (agent-workspace-test-saved--write project "{\"agents\": [{\"name\": \"ada\", \"role\": \"builder\"}]}\n")
+        (should (equal (agent-workspace-crew-read project) '((:agents ((:name "ada" :role "builder")) :layout nil))))))))
+
 (ert-deftest agent-workspace-saved/favourites-read-again ()
   "gR: the favourites crew.json says now, the stage in their order; none
 said, its lead again."

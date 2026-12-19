@@ -211,6 +211,16 @@ own, or a package's:
 | `(agent-workspace-crew-saved PROJECT)` | The agents of its saved crew not running, as `crew.json` keeps them. |
 | `(agent-workspace-crew-save &optional PROJECT)` | Writes its `crew.json` now, if it changed. |
 
+## Monitors
+
+| Function | What it does |
+|---|---|
+| `(agent-workspace-monitors &optional PROJECT)` | Its [monitors](monitors.md)' statuses, a plist each (`:name`, `:status`, `:why`, `:when-text`, `:do-text`, `:last`, `:next`...). With its crew not open, as their files are now. |
+| `(agent-workspace-monitor-pause PROJECT NAME)`, `(agent-workspace-monitor-resume PROJECT NAME)` | Pauses or resumes the monitor NAME, kept in its `crew.json`. |
+| `(agent-workspace-trust-monitor PROJECT NAME)` | Asks you whether the monitor NAME may run, as Agent UI asks of a dashboard. |
+| `(agent-workspace-monitors-reload &optional PROJECT)` | Reads its monitors' files again. |
+| `(agent-workspace-monitor-run MONITOR COMMAND CALLBACK &key TIMEOUT)` | From a monitor's function: runs COMMAND without waiting, CALLBACK given its output. |
+
 ## What agents are told
 
 With `agent-workspace-system-prompt` set to nil, a crew's agent is told nothing of its crew. This gives the text to
@@ -264,6 +274,8 @@ These hooks are yours: the agent workspace's own handlers aren't on them, and ru
 | `agent-workspace-room-event-line-functions` | With a project and a room entry of kind `event`, until one returns its buttons' line. |
 | `agent-workspace-room-post-functions` | With a project and an entry just posted in its room (as `agent-workspace-room-post` takes it, with its `:time`). |
 | `agent-workspace-offer-skip-functions` | With an agent, until one returns non-nil: it's never offered an issue in the room. |
+| `agent-workspace-monitor-functions` | With a project and a [monitor](monitors.md)'s status, each time it changes: read, removed (its `:status` `removed`), paused, trusted, fired, its outcome known, you told. |
+| `agent-workspace-monitor-tell-functions` | With a project, a text and a monitor's status, to tell you (a monitor's `(:tell-user)`, its `:then` after its last try), until one returns non-nil. None does: the echo area. |
 
 For example, a message when an agent raises its hand or gets stuck (swap in your notification tool of choice), the
 app opened on it with a click of yours:
