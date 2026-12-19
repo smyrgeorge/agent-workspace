@@ -430,12 +430,15 @@ with it (refused), nil if nothing.  Then what it does, nil yet: :status,
   "TEXT's first line, cut to 50 characters."
   (truncate-string-to-width (car (split-string (string-trim text) "\n")) 50 nil nil "…"))
 
-(defun agent-workspace--monitor-do-text (do)
-  "DO, a monitor's :do, in words: \"send: You've shown...\", \"workflow review\"."
+(defun agent-workspace--monitor-do-text (do &optional whole)
+  "DO, a monitor's :do, in words: \"send: You've shown...\", \"workflow review\".
+A message's text cut to its first line's 50 characters; WHOLE, all of
+it, every line (\"send to ada: Monitor unstick: an agent has stalled
+\(below). Check it...\" to its end, the monitors' pane's)."
   (pcase do
     (`(:send ,text . ,keys)
      (format "send%s: %s" (if (plist-get keys :to) (concat " to " (plist-get keys :to)) "")
-             (agent-workspace--monitor-text-start text)))
+             (if whole (string-trim text) (agent-workspace--monitor-text-start text))))
     (`(:workflow ,name . ,keys)
      (format "workflow %s%s" name (pcase (plist-get keys :issue)
                                     ('nil "")

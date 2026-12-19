@@ -191,15 +191,17 @@ nil, its agent's name the one watched."
 
 (defun agent-workspace--monitors-row (monitor)
   "MONITOR (its crew's, as it keeps it) as its pane shows it, a plist.
-:name, :status and :why, :when-text, :do-text, :last and :next as
+:name, :status and :why, :when-text, :last and :next as
 `agent-workspace-monitors' gives them (not whether it's trusted: its
-status says, and asking costs); :pending, its firings waiting for their
-outcome (`agent-workspace--monitors-pending')."
+status says, and asking costs); :do-text, its message's text whole, not
+cut (\"send to ada: Monitor unstick: an agent has stalled (below)...\" to
+its end); :pending, its firings waiting for their outcome
+\(`agent-workspace--monitors-pending')."
   (list :name (plist-get monitor :name)
         :status (plist-get monitor :status)
         :why (plist-get monitor :why)
         :when-text (agent-workspace--monitor-when-text (plist-get monitor :when))
-        :do-text (agent-workspace--monitor-do-text (plist-get monitor :do))
+        :do-text (agent-workspace--monitor-do-text (plist-get monitor :do) t)
         :last (plist-get monitor :last)
         :next (and (eq (plist-get monitor :status) 'on)
                    (or (plist-get monitor :due) (agent-workspace--monitor-next-try monitor)))
@@ -376,7 +378,7 @@ Made again once their figures change (`agent-workspace--monitors-redraw')."
 (defun agent-workspace--monitors-cells (name cells)
   "CELLS, a table's row of the monitor NAME, each cell its monitor's.
 Its `agent-workspace-monitor' NAME, as its name's: a row wrapped onto
-several lines (a long Why) has it on each, for its keys
+several lines (its Do, its Did, its Why) has it on each, for its keys
 \(`agent-workspace--monitors-rows')."
   (mapcar (lambda (cell) (propertize cell 'agent-workspace-monitor name)) cells))
 
@@ -392,14 +394,15 @@ several lines (a long Why) has it on each, for its keys
 (defun agent-workspace--monitors-table-box (figures)
   "The monitors, from FIGURES: a box, its table.
 A monitor a row: its name, its status (a paused one marked so), when it
-fires, what it does, when it last fired and its outcome (one waiting
-for it, watching its agent), when it fires next."
+fires, what it does (its message whole, wrapped onto as many lines as
+it needs, the row as tall), when it last fired and its outcome (one
+waiting for it, watching its agent), when it fires next."
   (let* ((monitors (plist-get figures :monitors))
          (now (plist-get figures :now))
          (dash (propertize "–" 'face 'shadow)))
     (agent-workspace--pulse-box
      "monitors-box" (format "Monitors · %d · %s" (length monitors) (agent-workspace--monitors-counts figures))
-     (list :type "table" :id "monitors" :nowrap t :fill "Do"
+     (list :type "table" :id "monitors" :fill "Do"
            :columns '("Monitor" "Status" "When" "Do" "Last fired" "Outcome" "Next")
            :align '("left" "left" "left" "left" "right" "left" "right")
            :rows (mapcar (lambda (monitor)
@@ -437,8 +440,9 @@ Not trusted yet, or refused (its file wrong, or calling what waits)."
 (defun agent-workspace--monitors-firings-box (figures agents)
   "The recent firings, from FIGURES: a box, its table.
 The newest first: when, the monitor, its agent (one of AGENTS, the crew:
-its avatar and name), what it did (\"by you:\" before one you fired), its
-outcome; none, a line saying so."
+its avatar and name), what it did (\"by you:\" before one you fired;
+wrapped onto as many lines as it needs, the row as tall), its outcome;
+none, a line saying so."
   (let ((firings (plist-get figures :firings))
         (now (plist-get figures :now))
         (reading (if (plist-get figures :log-reading) " · reading the log…" "")))
@@ -446,7 +450,7 @@ outcome; none, a line saying so."
      "firings-box" (concat (if firings (format "Recent firings · the last %d" (length firings)) "Recent firings")
                            reading)
      (if firings
-         (list :type "table" :id "firings" :nowrap t :fill "Did"
+         (list :type "table" :id "firings" :fill "Did"
                :columns '("When" "Monitor" "Agent" "Did" "Outcome")
                :rows (mapcar (pcase-lambda (`(,name . ,firing))
                                (agent-workspace--monitors-cells

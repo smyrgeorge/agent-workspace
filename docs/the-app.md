@@ -348,9 +348,9 @@ Its pane, drawn with Agent UI's components as the pulse's is:
 
 | Part | What it shows |
 |---|---|
-| Monitors | Each monitor, a row: its name, its status (`on`, `paused`, `not trusted`, `refused`), when it fires (`stalled 20m`, `daily at 09:00`), what it does (`send: You've shown...`), how long ago it last fired and its outcome (one waiting for it: `watching linus`), when it next fires |
+| Monitors | Each monitor, a row: its name, its status (`on`, `paused`, `not trusted`, `refused`), when it fires (`stalled 20m`, `daily at 09:00`), what it does (`send to ada: ...` with its message whole, every line, wrapped onto as many lines as it needs), how long ago it last fired and its outcome (one waiting for it: `watching linus`), when it next fires |
 | Not running | Only when some don't run: each monitor not trusted or refused, and why |
-| Recent firings | The last 15, the newest first: when, the monitor, its agent (its avatar and name), what it did (`by you:` before one you fired), its outcome. Those waiting for their outcome, then the crew's log's |
+| Recent firings | The last 15, the newest first: when, the monitor, its agent (its avatar and name), what it did (`by you:` before one you fired; wrapped as it needs), its outcome. Those waiting for their outcome, then the crew's log's |
 
 On a monitor's row (in Recent firings too, on any of a wrapped row's lines), its keys act on it; elsewhere, they ask
 which.

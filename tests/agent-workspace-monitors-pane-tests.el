@@ -7,7 +7,8 @@
 ;; last firing and its outcome, the next), lined up with the agents'; their
 ;; bar last on the stage, after the pulse, in view when the bars are more
 ;; than fit, only with monitors, hidden by its option; their pane opened as
-;; the pulse's (RET, TAB, a click), its tables, drawn again as a monitor
+;; the pulse's (RET, TAB, a click), its tables (a Do and a Did whole,
+;; wrapped; the short form elsewhere), drawn again as a monitor
 ;; changes; its keys (RET its file, x fires it, p pauses it, gr, ?), the
 ;; keys acting on an agent saying it isn't one, j/k reaching it, M-] and
 ;; M-[ skipping it.
@@ -126,6 +127,26 @@ left out)."
   "The monitors' figures, KEYS over none on, at 10:00 on 2026-12-18."
   (append keys (list :on 0 :paused 0 :untrusted 0 :refused 0
                      :now (agent-workspace-test-monitors-pane--time "2026-12-18 10:00"))))
+
+(defun agent-workspace-test-monitors-pane--cell (text name key column)
+  "The cell COLUMN of NAME's row in TEXT's table: its lines, joined by spaces.
+None after a line ending with ⏎ (a line of its text): Agent UI wraps
+there too.  KEY and COLUMN are fields of a line split at its │ (1: the
+first after the box's border); its row, from the line whose field KEY is
+NAME to the next naming one, those under it blank there.  Nil if no row
+names it."
+  (let ((pieces nil) (state 'before))
+    (dolist (line (split-string text "\n"))
+      (let* ((fields (split-string line "│"))
+             (key-field (and (> (length fields) column) (string-trim (nth key fields))))
+             (piece (and key-field (string-trim (nth column fields)))))
+        (pcase state
+          ('before (when (equal key-field name)
+                     (setq state 'in)
+                     (push piece pieces)))
+          ('in (cond ((not (equal key-field "")) (setq state 'after))
+                     ((not (string-empty-p piece)) (push piece pieces)))))))
+    (and pieces (string-replace "⏎ " "⏎" (string-join (nreverse pieces) " ")))))
 
 (defun agent-workspace-test-monitors-pane--on (buffer key)
   "KEY typed in BUFFER, its window selected: its command run."
@@ -537,6 +558,81 @@ of them, for its keys; the table's other lines nobody's."
         (dolist (line lines)
           (unless (member (car line) '("later" "wrong" ""))
             (should-not (cadr line))))))))
+
+(defconst agent-workspace-test-monitors-pane--nudge
+  "(agent-workspace-monitor :when (:every 60) :do (:send \"Monitor nudge: an agent has stalled (below). Check it, \
+then nudge it or stop its hung command.
+Tell the user what you found and what you did.\" :to \"ada\"))"
+  "A monitor sending ada a message of two lines, longer than 50 characters.")
+
+(ert-deftest agent-workspace-monitors-pane/its-do-and-did-whole-wrapped ()
+  "A monitor's Do in its pane: its message whole, every line of it,
+wrapped onto as many lines as it needs, its row as tall; a firing's long
+Did the same.  Each line of a wrapped row its monitor's, for its keys.
+In a narrow pane, in a terminal, the same."
+  (agent-workspace-test-monitors-pane "whole"
+    (let ((now (float-time))
+          (do (concat "send to ada: Monitor nudge: an agent has stalled (below). Check it, then nudge it or stop "
+                      "its hung command.⏎Tell the user what you found and what you did."))
+          (did (concat "sent ada (queued: busy), ken (not sent: ken's session is closed: k reopens it): "
+                       "Monitor nudge: an agent has stalled (be…")))
+      (agent-workspace-test-monitors-pane--write project "nudge" agent-workspace-test-monitors-pane--nudge)
+      (agent-workspace--log-write project (list :kind 'monitor :monitor "nudge" :fired (round (- now 600))
+                                                :agent "ada" :event 'every :did did :outcome 'moved))
+      (agent-workspace-test-monitors-pane--crew '("ada" "builder"))
+      (agent-workspace-open t)
+      (agent-workspace--monitors-open (agent-workspace--app project) t)
+      (with-current-buffer "*monitors · whole*"
+        (let ((text (substring-no-properties (buffer-string))))
+          (should (equal (agent-workspace-test-monitors-pane--cell text "nudge" 1 4) do))
+          (should (equal (agent-workspace-test-monitors-pane--cell text "nudge" 2 4) did))
+          ;; Its row several lines; a short one one.
+          (should (string-match-p "│ +nudge +│ on +│ every 1h +│ send to ada: Monitor nudge:.*\n│ +│ +│ +│ " text))
+          (should (string-match-p "│ +unstick +│ on +│ stalled 20m +│ send: Say why\\. +│[^\n]*\n╰" text)))
+        ;; The keys on its row's last line, its Do's end, and on its firing's:
+        ;; lines not naming it.
+        (cl-flet ((named (key) (string-trim (nth key (split-string (buffer-substring (line-beginning-position)
+                                                                                     (line-end-position))
+                                                                   "│")))))
+          (let ((case-fold-search nil))
+            (goto-char (point-min))
+            (search-forward "did.")
+            (should (equal (named 1) ""))
+            (should (equal (agent-workspace--monitors-at) "nudge"))
+            (search-forward "(be…")
+            (should (equal (named 2) ""))
+            (should (equal (agent-workspace--monitors-at) "nudge")))))
+      ;; Narrow, in a terminal: its Do and Did whole, within its width.
+      (let* ((figures (agent-workspace--monitors-figures project now))
+             (text (substring-no-properties
+                    (mapconcat (lambda (component) (agent-ui-render component (list :width 80 :graphic nil)))
+                               (agent-workspace--monitors-components figures (agent-workspace-agents project))
+                               "\n"))))
+        (should (equal (agent-workspace-test-monitors-pane--cell text "nudge" 1 4) do))
+        (should (equal (agent-workspace-test-monitors-pane--cell text "nudge" 2 4) did))
+        (dolist (line (split-string text "\n"))
+          (should (<= (string-width line) 80)))))))
+
+(ert-deftest agent-workspace-monitors-pane/the-short-form-elsewhere ()
+  "Its whole Do in the pane only: the room's line, the firing the crew's
+log and the folded bar keep, and `agent-workspace-monitors', say its
+message's first line cut to 50 characters."
+  (agent-workspace-test-monitors-pane "short"
+    (let ((said nil)
+          (short "Monitor nudge: an agent has stalled (below). Chec…"))
+      (agent-workspace-test-monitors-pane--write project "nudge" agent-workspace-test-monitors-pane--nudge)
+      (agent-workspace-test-monitors-pane--crew '("ada" "builder"))
+      (agent-workspace-open t)
+      (let ((agent-workspace-room-post-functions (list (lambda (_project entry) (push entry said)))))
+        (agent-workspace-monitor-fire project "nudge"))
+      (should (string-match-p "Monitor nudge: an agent has stalled" (cdr (car sent))))
+      (should (equal (plist-get (car said) :text) (concat "every 1h, run by you: sent ada: " short)))
+      (let ((monitor (agent-workspace--monitor-get project "nudge")))
+        (should (equal (plist-get (car (plist-get monitor :pending)) :did) (concat "sent ada: " short))))
+      (should (equal (plist-get (seq-find (lambda (monitor) (equal (plist-get monitor :name) "nudge"))
+                                          (agent-workspace-monitors project))
+                                :do-text)
+                     (concat "send to ada: " short))))))
 
 (provide 'agent-workspace-monitors-pane-tests)
 
