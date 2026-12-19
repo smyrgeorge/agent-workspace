@@ -7,8 +7,9 @@
 ;; free, framed as data, their turn in its own mode (in plan mode with
 ;; `agent-workspace-event-mode' "plan"); kept across a restart;
 ;; never waking one asleep; [Send now], [Steer], [Drop], P; the limits;
-;; steered into a turn running (send --steer), declined: queued again. Stand-in
-;; agents (tests/stand-in.el), their messages logged.
+;; steered into a turn running (send --steer), declined: queued again; two
+;; crews in one Emacs, each with an agent of the same name, each crew's events
+;; its own. Stand-in agents (tests/stand-in.el), their messages logged.
 ;; run.sh: slow (~45 s in a full run: stand-in sessions).
 
 ;;; Code:
@@ -419,6 +420,73 @@ her worktree too; wrong ones said."
     (let ((reply (agent-workspace-test-inbox--request "{\"text\":\"hi\"}")))
       (should-not (plist-get reply :ok))
       (should (string-search "send: To whom?" (plist-get reply :error))))))
+
+(ert-deftest agent-workspace-inbox/two-crews-each-with-an-ada ()
+  "Two crews in one Emacs, each with a builder named ada: send from a crew's
+folder (by name, #builder) and from its ada's worktree (#all) reaches its own
+ada alone. Each crew numbers its events from 1; neither crew's inbox file nor
+room has the other's. Each crew's stand-in logs to a file of its own, the two
+agents sharing a name."
+  (agent-workspace-test-inbox "crew-one" (("ada" "builder"))
+    (let* ((one project)
+           (one-log agent-workspace-test-inbox--log)
+           (two (agent-workspace-test-inbox--project "crew-two"))
+           (two-log (expand-file-name "awi/crew-two.log" agent-workspace-test-tmp))
+           (two-ada (let ((default-directory two)
+                          (process-environment (cons (concat "MOCK_ACP_LOG=" two-log) process-environment)))
+                      (when (file-exists-p two-log) (delete-file two-log))
+                      (agent-workspace-create :role "builder" :name "ada" :kind 'mock)))
+           (one-texts '("one by name" "one by role" "one to all"))
+           (two-texts '("two by name" "two by role" "two to all"))
+           (send (lambda (directory to text)
+                   (let ((default-directory directory))
+                     (agent-workspace-test-inbox--request (json-serialize (list :to to :from "ci" :text text))))))
+           (told (lambda (log)
+                   (let ((agent-workspace-test-inbox--log log))
+                     (seq-filter (lambda (text) (string-prefix-p "Event" text))
+                                 (agent-workspace-test-inbox--said "ada"))))))
+      (should (agent-workspace-test-wait-for (lambda () (eq (agent-workspace-agent-state two-ada) 'desk)) 20))
+      (should (equal (mapcar #'agent-workspace-agent-name (agent-workspace-agents two)) '("ada")))
+      ;; A stand-in each, each logging to its crew's file.
+      (dolist (log (list one-log two-log))
+        (should (= (seq-count (lambda (entry) (plist-get entry :start)) (agent-workspace-test-json-lines log)) 1)))
+      ;; Paused: what each crew queued stays in its inbox file.
+      (dolist (crew (list one two))
+        (puthash (agent-workspace--root crew) t agent-workspace--inbox-paused))
+      (should (equal (funcall send one "ada" "one by name") '(:ok t :events ((:id 1 :to "ada" :state "queued")))))
+      (should (equal (funcall send two "ada" "two by name") '(:ok t :events ((:id 1 :to "ada" :state "queued")))))
+      (should (equal (funcall send two "#builder" "two by role")
+                     '(:ok t :events ((:id 2 :to "#builder" :state "queued")))))
+      (should (equal (funcall send one "#builder" "one by role")
+                     '(:ok t :events ((:id 2 :to "#builder" :state "queued")))))
+      (should (equal (funcall send (agent-workspace-agent-worktree two-ada) "#all" "two to all")
+                     '(:ok t :events ((:id 3 :to "ada" :state "queued")))))
+      (should (equal (funcall send (agent-workspace-agent-worktree ada) "#all" "one to all")
+                     '(:ok t :events ((:id 3 :to "ada" :state "queued")))))
+      (pcase-dolist (`(,crew ,own ,other) (list (list one one-texts two-texts) (list two two-texts one-texts)))
+        (should (equal (mapcar (lambda (event) (plist-get event :text)) (agent-workspace-inbox crew)) own))
+        (let ((file (with-temp-buffer
+                      (insert-file-contents (agent-workspace--inbox-path crew))
+                      (buffer-string))))
+          (dolist (text own) (should (string-search text file)))
+          (dolist (text other) (should-not (string-search text file)))))
+      ;; Delivered: each ada told her own crew's, in order, and nothing else.
+      (dolist (crew (list one two))
+        (remhash (agent-workspace--root crew) agent-workspace--inbox-paused)
+        (agent-workspace--inbox-deliver crew))
+      (dolist (log (list one-log two-log))
+        (should (agent-workspace-test-wait-for (lambda () (= (length (funcall told log)) 3)) 30)))
+      (agent-workspace-test-inbox--free ada)
+      (agent-workspace-test-inbox--free two-ada)
+      (agent-workspace-test-sleep 0.3)
+      (pcase-dolist (`(,crew ,log ,own ,other) (list (list one one-log one-texts two-texts)
+                                                     (list two two-log two-texts one-texts)))
+        (should (equal (funcall told log)
+                       (mapcar (lambda (text) (agent-workspace-test-inbox--event-text "ci" text)) own)))
+        (should-not (agent-workspace-inbox crew))
+        (let ((room (agent-workspace-test-inbox--room crew)))
+          (dolist (text own) (should (string-search text room)))
+          (dolist (text other) (should-not (string-search text room))))))))
 
 (ert-deftest agent-workspace-inbox/a-source-off ()
   "A source off for ada: its events for her dropped, said; for ken still
