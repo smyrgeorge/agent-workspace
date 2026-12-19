@@ -1327,11 +1327,13 @@ takes its updates for a turn of its own."
             (ken (agent-workspace-test-session--create "ken")))
         (agent-workspace-send ada "sub-agent" :submit t)
         (agent-workspace-send ken "sub-agent" :submit t)
-        (should (agent-workspace-test-session--state ada 'waiting 10))
+        ;; As long as the other waits on the stand-in (20 seconds): in a
+        ;; busy machine (the tests side by side, melpazoid), 10 missed.
+        (should (agent-workspace-test-session--state ada 'waiting))
         (should (equal (agent-workspace-state-text ada) "waiting on 1 sub-agent"))
-        (should (agent-workspace-test-session--state ken 'working 10))
+        (should (agent-workspace-test-session--state ken 'working))
         (should (agent-workspace-test-session--wait
-                 (lambda () (memq (agent-workspace-agent-state ada) '(done desk))) 10))
+                 (lambda () (memq (agent-workspace-agent-state ada) '(done desk)))))
         (should (eq (agent-workspace-agent-state ken) 'working))))))
 
 (ert-deftest agent-workspace-session/a-kind-s-asking-mode-for-a-role-s-deny ()
