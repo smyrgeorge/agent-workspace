@@ -313,9 +313,10 @@ Called with a project and an entry just posted in its room: a plist, as
 (defun agent-workspace-room-post (project &rest entry)
   "Post ENTRY in PROJECT's room:
 a plist, :kind (you, reply, issue, joined, home, restarted, renamed,
-left, stuck, hand, note, event, event-done), :agent (its name, an
-event's source), :text, :to (who a message of yours or an event went
-to), :event (an event's id)."
+left, stuck, hand, note, event, event-done, monitor), :agent (its name,
+an event's source), :text, :to (who a message of yours, an event or a
+monitor's firing went to), :event (an event's id), :monitor (a monitor's
+name), :level (a monitor's: error, warning)."
   (let ((entry (append (list :time (format-time-string "%H:%M")) entry)))
     (agent-workspace--room-keep project entry)
     (when-let* ((app (agent-workspace--app project))
@@ -403,7 +404,10 @@ its thread folded, how many lines of it it stands for."
   (let* ((name (plist-get entry :agent))
          (agent (and name (agent-workspace-agent name project)))
          (kind (plist-get entry :kind))
-         (who (cond (agent (concat (agent-workspace-agent-avatar agent) " "
+         (who (cond ((eq kind 'monitor)
+                     (concat (agent-workspace-glyph 'monitor 'shadow) " "
+                             (agent-workspace--pad (propertize (or (plist-get entry :monitor) "") 'face 'shadow) 8)))
+                    (agent (concat (agent-workspace-agent-avatar agent) " "
                                    (agent-workspace--pad (agent-workspace-agent-name-text agent) 8)))
                     ((eq kind 'you) (concat "   " (agent-workspace--pad (propertize "you" 'face 'bold) 8)))
                     (name (concat (propertize (concat "▌" (upcase (substring name 0 1))) 'face 'shadow) " "
@@ -429,6 +433,11 @@ its thread folded, how many lines of it it stands for."
                  ((or 'joined 'home 'restarted 'renamed 'left 'note 'event-done) (propertize text 'face 'shadow))
                  ('stuck (propertize text 'face 'error))
                  ('hand (propertize text 'face 'warning))
+                 ;; A monitor's: its failures and what it tells you stand out.
+                 ('monitor (pcase (plist-get entry :level)
+                             ((or 'error "error") (propertize text 'face 'error))
+                             ((or 'warning "warning") (propertize text 'face 'warning))
+                             (_ text)))
                  (_ text)))
          ;; The issue its sender is on (a message between agents).
          (text (if-let* ((issue (plist-get entry :issue)))

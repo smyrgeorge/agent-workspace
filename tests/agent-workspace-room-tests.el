@@ -575,6 +575,19 @@ cut as a reply's, never a line at column 0; kept whole (doom-pbk.52)."
                                                 (insert-file-contents (expand-file-name ".agent-shell/agent-workspace/room.jsonl" project))
                                                 (buffer-string))))))
 
+(ert-deftest agent-workspace-room/a-monitor-s-line ()
+  "A monitor's line: its glyph and name where an agent's avatar and name go,
+its text under the room's text column, in the face its level says (as
+the room's file keeps it too): error, warning, else the text's own."
+  (dolist (case '((error . error) ("warning" . warning) (nil . nil)))
+    (let* ((entry (list :time "10:00" :kind 'monitor :monitor "unstick" :to "linus"
+                        :text "linus stalled 25m: sent linus" :level (car case)))
+           (line (car (agent-workspace--room-entry-lines "/nowhere/" entry 80)))
+           (at (string-search "linus stalled" line)))
+      (should (string-match-p "\\` 10:00 .  unstick  linus stalled 25m: sent linus\\'" line))
+      (should (= (string-width (substring line 0 at)) agent-workspace--room-indent))
+      (should (eq (get-text-property at 'face line) (cdr case))))))
+
 (ert-deftest agent-workspace-room/kept-without-nil ()
   "A line's nil values aren't kept as \"nil\": read back, none; t read back
 true (doom-pbk.172)."

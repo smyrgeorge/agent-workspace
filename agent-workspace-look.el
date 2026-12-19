@@ -95,7 +95,8 @@
     (branch       "nf-md-source_branch"             "⑂")
     (timer        "nf-md-timer_outline"             "⏱")
     (bottleneck   "nf-md-alert"                     "⚠")
-    (stalled      "nf-md-timer_sand_paused"         "⧗"))
+    (stalled      "nf-md-timer_sand_paused"         "⧗")
+    (monitor      "nf-md-radar"                     "◎"))
   "Each glyph: a nerd icon (GUI) and its terminal glyph.
 A role's comes from its file (icon: NERD GLYPH).")
 
