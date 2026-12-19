@@ -169,16 +169,18 @@ The lead answers your questions about the crew, and runs it when you tell it to.
   no labels, so `L` is refused.
 - It can't edit. A change you give it (the code, tests, docs) goes, on that word of yours, to an agent of the crew whose
   role makes it: a builder for the code, a tester for tests, a documenter for docs. Its issue first, yours or one it
-  files labelled for that role, then given to one of that role who's free (`agent-workspace give`); none free, one
-  added (`agent-workspace new`) if the crew may have one more of that role. It tells you who has it.
+  files labelled for that role, then given to one of that role who's free (`agent-workspace give`), and it tells you
+  who has it. None free, it tells you who has that role's agents and what they're on, that the issue waits labelled
+  for that role, for its looping agents to take once free, and asks whether to add one (`agent-workspace new`). It
+  never adds an agent without your OK: a change you give it isn't that.
 - It gets no branch, and stays on `agent/max` ([Its branches](agents.md#its-branches)).
 - It keeps the project's issues as you ask, with all of `bd`: it opens them, changes them (title, description,
   priority, type, status, assignee, labels, notes, dependencies, comments), closes, reopens or deletes them. It deletes
   one only when you say delete, since that can't be undone. An issue another agent holds is that agent's work: the lead
   closes, deletes or reassigns it only when you say so, and tells you whose it was.
-- It never hands work to another agent by itself: an issue given, a message, a wake, a loop, a new agent's first
-  prompt, or an issue written for another role (whose looping agents would take it) only on your word. A change you
-  give it is that word.
+- It never hands work to another agent by itself: an issue given, a message, a wake, a loop, an agent added or its
+  first prompt, or an issue written for another role (whose looping agents would take it) only on your word. A change
+  you give it is that word for one of the crew who's free, not for an agent added.
 - When you ask, it moves an issue on or back, changing its labels from one role's to another's.
 - With [agent-workflow](https://github.com/smyrgeorge/agent-workflow) loaded, it answers about the project's workflow
   runs from `agent-workflow status` and `logs`, and runs them on your word: it starts one, sends one back, answers what

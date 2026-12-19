@@ -459,8 +459,9 @@ builder anything but push, the reviewer merging what it approves (git -C
 but never pushing; no merger (doom-pbk.163); no git rule with a * before
 its subcommand; what each does alone is allowed (bd). The triager on
 haiku, the others on your default; the reviewer handing nothing on (it
-merges), its changes back to the builders. Only the lead leads: one per crew, no labels (no issue its, no loop),
-handing nothing on."
+merges), its changes back to the builders. Only the lead leads: one per
+crew, no labels (no issue its, no loop), handing nothing on, adding no
+agent by itself: none of a role free for a change you gave it, it asks."
   (let ((dir agent-workspace-starter-roles-directory))
     (should (equal (mapcar #'file-name-base (directory-files dir nil "\\.md\\'"))
                    (sort (mapcar #'car agent-workspace-test-roles--starters) #'string<)))
@@ -492,7 +493,11 @@ handing nothing on."
     (let ((lead (car (agent-workspace-role-read (expand-file-name "lead.md" dir)))))
       (should (eql (plist-get lead :max) 1))
       (dolist (key '(:labels :hands-to :returns-to :talks-to))
-        (should-not (plist-get lead key))))))
+        (should-not (plist-get lead key)))
+      ;; It added one by itself when none was free, the user's change its
+      ;; only word: an agent costs a session, the crew's size is theirs.
+      (should (string-match-p "None free: [^.]*ask whether to add one" (plist-get lead :instructions)))
+      (should (string-match-p "Never add an agent without their OK" (plist-get lead :instructions))))))
 
 (ert-deftest agent-workspace-roles/a-project-with-none-of-its-own ()
   "A project with no roles of its own has the starters."
