@@ -314,9 +314,15 @@ file slower than its share of the run (all the files' times over `JOBS`) runs in
 times. It says each file's result as it ends, then one summary of all: each unexpected result named with its file,
 after that file's log.
 
+It keeps the tests out of reach of your Emacs server. Each test Emacs gets an `XDG_RUNTIME_DIR` and a `TMPDIR` of its
+own (where Emacs puts its server's socket and `emacsclient` looks for it), and no `EMACS_SOCKET_NAME`. A test that
+starts a server binds `server-socket-dir` to a temp folder of its own too. If your socket (`server`, in
+`$TMPDIR/emacsUID/` or `$XDG_RUNTIME_DIR/emacs/`) was deleted or made anew during the run, the run fails and says so:
+`M-x server-start` makes it again.
+
 Run the tests in batch, not in your own Emacs: the test helper points `user-emacs-directory` and
-`temporary-file-directory` at a temp folder, sets git's global config to none, and turns file watches off, which you
-don't want in your session.
+`temporary-file-directory` at a temp folder, sets git's global config to none, turns file watches off, and advises
+`server-start`, which you don't want in your session.
 
 ## Documentation
 

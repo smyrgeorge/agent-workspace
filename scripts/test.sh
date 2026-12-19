@@ -15,7 +15,18 @@
 # JOBS (default: the number of CPUs): Emacs at once; JOBS=1, every file in
 # one Emacs, one after the other. A file failing: its log shown, then the
 # summary; the run's folder kept (its tests' temp folders, their logs).
-# Exit status: 0 every test as expected, 1 not.
+#
+# Out of reach of the user's Emacs server: Emacs puts a server's socket in
+# a folder, XDG_RUNTIME_DIR's emacs/ (else TMPDIR's emacsUID/), where
+# emacsclient looks for it. An Emacs that ever started a server stops, as
+# it exits, the one its global `server-name' names there, and deletes its
+# socket when it doesn't answer at once (an Emacs busy): in the user's
+# folder, the user's. So each test Emacs runs with an XDG_RUNTIME_DIR and
+# a TMPDIR of its own (in /tmp: a socket's path has at most about 104
+# characters), without EMACS_SOCKET_NAME, and the user's folders given as
+# TEST_USER_SOCKET_DIRS (a colon between two). The user's socket there
+# (`server') deleted or made anew by the end, the run fails, saying so.
+# Exit status: 0 every test as expected, 1 not, or the user's socket changed.
 
 set -o pipefail
 
@@ -40,11 +51,66 @@ for file in "${helpers[@]}"; do loads+=(--load "$file"); done
 
 JOBS=${JOBS:-$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4)}
 
+# ====== THE USER'S EMACS SERVER ======
+
+# Their socket folders, as Emacs finds them: TMPDIR's, and XDG_RUNTIME_DIR's
+# (Emacs's first, when set).
+user_dirs=${TMPDIR:-/tmp}
+user_dirs=${user_dirs%/}/emacs$(id -u)
+[ -z "${XDG_RUNTIME_DIR:-}" ] || user_dirs=$user_dirs:${XDG_RUNTIME_DIR%/}/emacs
+
+inode() { ls -di "$1" 2>/dev/null | awk '{ print $1 }'; }
+
+# Their sockets: "INODE FILE" each, `server' in each folder that has it.
+user_sockets() {
+  local IFS=: dir
+  for dir in $user_dirs; do
+    if [ -e "$dir/server" ]; then echo "$(inode "$dir/server") $dir/server"; fi
+  done
+}
+
+# Those of BEFORE (`user_sockets' lines) still as they were; else each
+# deleted or made anew said, status 1.
+user_sockets_kept() {
+  local status=0 was file now
+  while read -r was file; do
+    [ -n "$file" ] || continue
+    now=$(inode "$file")
+    if [ -z "$now" ]; then
+      echo "test.sh: the run deleted your Emacs server's socket, $file (or your Emacs stopped its server meanwhile): M-x server-start makes it again" >&2
+      status=1
+    elif [ "$now" != "$was" ]; then
+      echo "test.sh: the run made your Emacs server's socket anew, $file (or your Emacs started its server again meanwhile)" >&2
+      status=1
+    fi
+  done <<EOF
+$1
+EOF
+  return "$status"
+}
+
+before=$(user_sockets)
+own=$(mktemp -d /tmp/agent-workspace-tests.XXXXXX) || exit 2
+trap 'rm -rf "$own"' EXIT
+unset EMACS_SOCKET_NAME
+
+# COMMAND... with a socket folder of its own, ID in OWN: XDG_RUNTIME_DIR,
+# its TMPDIR in it.
+in_own() {
+  local dir=$own/$1
+  shift
+  mkdir -p "$dir/tmp"
+  XDG_RUNTIME_DIR=$dir TMPDIR=$dir/tmp/ TEST_USER_SOCKET_DIRS=$user_dirs "$@"
+}
+
 # One Emacs, as before: its own output, its exit status.
 if [ "$JOBS" -le 1 ]; then
   for file in "${tests[@]}"; do loads+=(--load "$file"); done
-  exec "${emacs[@]}" --eval '(setq ert-load-file-name "test-results")' "${loads[@]}" \
-       -f ert-run-tests-batch-and-exit
+  in_own all "${emacs[@]}" --eval '(setq ert-load-file-name "test-results")' "${loads[@]}" \
+         -f ert-run-tests-batch-and-exit
+  status=$?
+  user_sockets_kept "$before" || status=1
+  exit "$status"
 fi
 
 # The last run's times: "SECONDS FILE" a file's (all its tests), "SECONDS
@@ -142,10 +208,11 @@ run_job() {
     but) select="(satisfies (lambda (test) (not (memq (ert-test-name test) '($*)))))" ;;
   esac
   mkdir -p "$run/$id"
-  TEST_TMP="$run/$id" "${emacs[@]}" --eval "(setq ert-load-file-name \"test-results-$id\")" \
+  TEST_TMP="$run/$id" in_own "$id" "${emacs[@]}" --eval "(setq ert-load-file-name \"test-results-$id\")" \
     "${loads[@]}" --load "$file" --eval "(ert-run-tests-batch-and-exit '$select)" \
     >"$run/$id.log" 2>&1 </dev/null
   status=$?
+  rm -rf "${own:?}/$id"
   echo "$status" >"$run/$id.status"
   line=$(numbers "$run/$id.log")
   if [ -z "$line" ]; then
@@ -255,6 +322,8 @@ if [ ${#failed[@]} -gt 0 ]; then
   done
   echo
   echo "Its logs and temp folders: $run"
+  user_sockets_kept "$before"
   exit 1
 fi
 rm -rf "${run:?}"
+user_sockets_kept "$before" || exit 1
