@@ -170,7 +170,8 @@ PROPS as they are, data, not evaluated: but its :do when it's a function,
            do (error "Agent workspace: agent-workspace-monitor has %S: it has %s" key
                      "version, when, do, tries, cooldown, then"))
   `(list ,@(cl-loop for (key value) on props by #'cddr
-                    append (list key (if (and (eq key :do) (memq (car-safe value) '(lambda function)))
+                    append (list key (if (and (eq key :do)
+                                              (or (eq (car-safe value) 'lambda) (eq (car-safe value) 'function)))
                                          value
                                        (list 'quote value))))))
 
@@ -253,7 +254,7 @@ ALLOWED: the keys it takes."
 
 (defun agent-workspace--monitor-code-p (do)
   "Non-nil if DO, a monitor's :do, is a function: (lambda ...), #\\='NAME."
-  (memq (car-safe do) '(lambda function)))
+  (or (eq (car-safe do) 'lambda) (eq (car-safe do) 'function)))
 
 (defun agent-workspace--monitor-do-problem (do schedule)
   "What's wrong with DO, a monitor's :do, or nil.
