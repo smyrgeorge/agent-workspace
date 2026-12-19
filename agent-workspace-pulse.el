@@ -1325,7 +1325,7 @@ The last 14 days each; their titles the busiest day, the cost over them."
 By role (a table: its agents' avatars, today, over 7 days, then all of
 them), per issue (a table: the 10 that cost the most over 7 days, the
 avatars of the agents whose turns they were, PREFIX left out of their
-ids)."
+ids, their titles whole, wrapped)."
   (let* ((usage (plist-get (plist-get figures :log) :usage))
          (currency (plist-get usage :currency))
          (money (lambda (cost) (agent-workspace--pulse-money cost currency)))
@@ -1361,7 +1361,8 @@ ids)."
      (agent-workspace--pulse-box
       "cost-issues-box" "Cost per issue · the last 7 days"
       (if-let* ((costs (plist-get figures :costs)))
-          (list :type "table" :id "cost-issues" :nowrap t :fill "Title"
+          ;; Its titles whole, wrapped: a title is what tells the issues apart.
+          (list :type "table" :id "cost-issues" :fill "Title"
                 :columns '("Issue" "Agents" "Tokens" "Cost" "Title")
                 :align '("left" "left" "right" "right" "left")
                 :rows (mapcar (pcase-lambda (`(,id ,title ,tokens ,cost ,names))

@@ -241,7 +241,7 @@ in its colour, a role as its icon and name in its colour, what's secondary muted
 | Who did what, hour by hour | The last 24 hours (since the crew's log began, until it covers them: `Who did what · since 21:00`), an agent a row (its avatar and name): each hour what it spent the most of on, working (in the background too), waiting on you (a hand raised), idle (at the desk, done, napping, stuck) or closed (the crew closed, Emacs not running, the agent asleep or gone home), each its colour, drawn as blocks |
 | Closed a day, cost a day | Side by side, the last 14 days each, as bars: the issues closed (the busiest day in its title), what the turns cost |
 | Tokens and cost by role | Each role, the avatars of its agents whose turns they were, its tokens and cost today and over 7 days, then all of them |
-| Cost per issue | The 10 issues whose turns cost the most over 7 days, and the turns on none, each with the avatars of the agents whose turns they were |
+| Cost per issue | The 10 issues whose turns cost the most over 7 days, and the turns on none, each with the avatars of the agents whose turns they were and its title whole, a long one wrapped onto the lines under it |
 | Sent back | The issues returned over the last 7 days to a role that had them before (a reviewer's back to its builder), from their labels' changes in `bd`'s history: when, the issue, from which role to which |
 
 - Its figures come from `bd` alone, in the background, never holding Emacs: the issue list's fetch (as the app opens,

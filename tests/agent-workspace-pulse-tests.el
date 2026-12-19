@@ -788,6 +788,49 @@ of text that one widened."
           (should (= (string-width line) 140)))
         (should (seq-some (lambda (line) (string-match-p "\\`│ ─[─┼]*─ │\\'" line)) lines))))))
 
+(ert-deftest agent-workspace-pulse/its-cost-per-issue-titles-whole ()
+  "Cost per issue: a title too long for its column whole, wrapped onto
+the lines under it, its row as tall, the row's other cells on its first
+line (it was cut with …); a short title a line.  In a narrow pane too.
+The pane's other tables still cut a long cell, a row a line."
+  (let* ((title (concat "Agent workspace: monitors, files that act on the crew on a schedule or on an event, "
+                        "each a line of its pane, whole however long"))
+         (figures (plist-put (agent-workspace-test-pulse--figures) :costs
+                             (list (list "p-1" "Lex it" 6000 2.5 '("ada")) (list "p-2" title 3000 1.0 '("ken"))
+                                   (list nil nil 0 0.25 '("rex"))))))
+    (dolist (width '(100 60))
+      (let* ((components (agent-workspace--pulse-components figures "p-" width))
+             (box (seq-some (lambda (c) (agent-workspace-test-pulse--child c "cost-issues-box")) components))
+             (lines (split-string (substring-no-properties (agent-ui-render box (agent-ui-context :width width)))
+                                  "\n"))
+             ;; A line's cells: the box's border, Issue, Agents, Tokens, Cost, Title.
+             (cells (lambda (line) (mapcar #'string-trim (split-string line "│"))))
+             (at (cl-position-if (lambda (line) (string-search "Agent workspace:" line)) lines))
+             ;; Its row's lines: its first, then those with no issue of their own.
+             (row (cons (nth at lines)
+                        (seq-take-while (lambda (line) (and (> (length (funcall cells line)) 5)
+                                                            (string-empty-p (nth 1 (funcall cells line)))))
+                                        (nthcdr (1+ at) lines)))))
+        (should-not (seq-some (lambda (line) (string-search "…" line)) lines))
+        (should (cdr row))
+        (should (equal (mapconcat (lambda (line) (nth 5 (funcall cells line))) row " ") title))
+        (should (equal (seq-subseq (funcall cells (car row)) 1 5) '("2" "▌K" "3k" "$1.00")))
+        (dolist (line (cdr row))
+          (should (equal (seq-subseq (funcall cells line) 1 5) '("" "" "" ""))))
+        ;; The short title a line, the next row's right under it; the turns on
+        ;; no issue right under the long one's.
+        (should (string-search "Lex it" (nth (1- at) lines)))
+        (should (equal (nth 1 (funcall cells (nth (+ at (length row)) lines))) "–"))))
+    (let ((components (agent-workspace--pulse-components
+                       (plist-put figures :stalls (list (list :agent (car (plist-get figures :agents)) :issue "p-1"
+                                                              :on "Read lexer.el" :seconds 1320)))
+                       "p-" 100)))
+      (should-not (plist-get (seq-some (lambda (c) (agent-workspace-test-pulse--child c "cost-issues")) components)
+                             :nowrap))
+      (dolist (table '("stalls" "crew" "hands" "returns"))
+        (should (eq (plist-get (seq-some (lambda (c) (agent-workspace-test-pulse--child c table)) components) :nowrap)
+                    t))))))
+
 (ert-deftest agent-workspace-pulse/its-bar-lined-up-with-the-agents ()
   "Its bar's name in the agents' names' column: its avatar as wide as
 theirs, two columns (▌∿ in a terminal; in the GUI an image the size of
