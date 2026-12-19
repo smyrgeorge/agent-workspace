@@ -41,11 +41,12 @@
 ;; for each agent it happens to: (:stalled MINUTES), the pulse's stall
 ;; (stalls.el) with MINUTES its set time; (:hand MINUTES), its hand raised
 ;; that long; (:stuck).  :do: (:send TEXT :to NAME|#ROLE), sent as the
-;; room sends it, to the event's agent without :to; (:workflow NAME :issue
-;; ID|it :input (:NAME VALUE...)), an agent workflow's run started, not
-;; waited for (agent-workflow, when it's there; `it', the event's agent's
-;; issue); (:tell-user TEXT); or a function of the monitor and the event,
-;; (lambda (monitor event) ...).
+;; room sends it, to the event's agent without :to (an agent other than
+;; the event's gets who and what it's about under TEXT); (:workflow NAME
+;; :issue ID|it :input (:NAME VALUE...)), an agent workflow's run started,
+;; not waited for (agent-workflow, when it's there; `it', the event's
+;; agent's issue); (:tell-user TEXT); or a function of the monitor and the
+;; event, (lambda (monitor event) ...).
 ;;
 ;; An event is tried at most :tries times (1), :cooldown minutes (15)
 ;; apart, for as long as it lasts; after the last, :then (:tell-user) tells
@@ -457,6 +458,52 @@ Fired by you (x in the monitors' pane), said: \"every 1h, run by you\"."
               (_ ""))
             (if (plist-get event :by-you) ", run by you" ""))))
 
+(defun agent-workspace--monitor-about (monitor event)
+  "EVENT, what MONITOR fired on, as an agent not EVENT's own is told it.
+The lines under the text it's sent: who it's about (its name and role),
+its issue, what happened to it, the try.  For linus stalled:
+
+  Monitor unstick, about linus (builder):
+  - Its issue: p-1 (Fix the lexer)
+  - Stalled 25m: no tool call, no change of state, no commit (on: make test)
+  - Try 1 of 3
+
+A command run too long: \"- Stalled: its command \\=`make test\\=` has run
+22m; it usually takes 4m\"; a hand: \"- Its hand raised 30m\"; stuck: \"-
+Stuck: Connection lost\"; fired by you, \"- Fired by the user, by hand\"
+instead of its try."
+  (let* ((agent (plist-get event :agent))
+         (title (agent-workspace-agent-issue-title agent))
+         (on (plist-get event :on))
+         (time (agent-workspace--pulse-duration (or (plist-get event :seconds) 0))))
+    (concat
+     (format "Monitor %s, about %s%s:" (plist-get monitor :name) (agent-workspace-agent-name agent)
+             (if-let* ((role (agent-workspace-agent-role agent))) (format " (%s)" role) ""))
+     (mapconcat
+      (lambda (line) (concat "\n- " line))
+      (delq nil
+            (list
+             (if-let* ((issue (plist-get event :issue)))
+                 (format "Its issue: %s%s" issue (if (and title (not (string-empty-p title))) (format " (%s)" title) ""))
+               "It holds no issue")
+             (pcase (plist-get event :kind)
+               ('stalled
+                (if (plist-get event :command)
+                    (format "Stalled: its command `%s` has run %s; %s" on time
+                            (if-let* ((usual (plist-get event :usual)))
+                                (format "it usually takes %s" (agent-workspace--pulse-duration usual))
+                              "its usual time isn't known yet"))
+                  (format "Stalled %s: no tool call, no change of state, no commit%s" time
+                          (if (or (null on) (string-empty-p on) (equal on title)) "" (format " (on: %s)" on)))))
+               ('hand (format "Its hand raised %s" time))
+               ('stuck (if-let* ((why (plist-get event :error))
+                                 ((not (string-empty-p (string-trim why)))))
+                           (concat "Stuck: " (car (split-string (string-trim why) "\n")))
+                         "Stuck")))
+             (cond ((plist-get event :try) (format "Try %d of %d" (plist-get event :try) (plist-get monitor :tries)))
+                   ((plist-get event :by-you) "Fired by the user, by hand"))))
+      ""))))
+
 ;; ====== ITS STATUS ======
 
 (defun agent-workspace--monitors-paused (project)
@@ -582,14 +629,16 @@ a schedule: nil."
 (defun agent-workspace--monitor-event (monitor agent now)
   "MONITOR's crew event for AGENT at NOW, a plist, or nil if there's none.
 :kind (stalled, hand, stuck), :agent, :issue, :seconds (how long),
-:minutes (the monitor's), :on (what it's stalled on), :error (stuck)."
+:minutes (the monitor's), :on (what it's stalled on), :command (non-nil:
+:on is a command run past its limit) and :usual (how long that usually
+takes, seconds, nil if not known), :error (stuck)."
   (let ((issue (agent-workspace-agent-issue agent)))
     (pcase (plist-get monitor :when)
       (`(:stalled ,minutes)
        (when-let* ((stall (let ((agent-workspace-stall-minutes minutes))
                             (agent-workspace--stall agent now))))
          (list :kind 'stalled :agent agent :issue issue :seconds (plist-get stall :seconds) :minutes minutes
-               :on (plist-get stall :on))))
+               :on (plist-get stall :on) :command (plist-get stall :command) :usual (plist-get stall :usual))))
       (`(:hand ,minutes)
        (when-let* (((eq (agent-workspace-agent-state agent) 'hand))
                    (seconds (- now (agent-workspace--monitor-hand-since agent now)))
@@ -601,21 +650,27 @@ a schedule: nil."
 
 ;; ====== DOING ======
 
-(defun agent-workspace--monitor-send (project text to event)
-  "TEXT sent in PROJECT as the room sends it: to TO, else to EVENT's agent.
-TO: an agent's name, #ROLE (its first free agent) or #all.  What it did,
-a plist: :did, in words (\"sent linus: You've shown...\"); :agents, those
-it reached.  A user error if it reached none."
+(defun agent-workspace--monitor-send (project monitor text to event)
+  "MONITOR's TEXT sent in PROJECT as the room sends it: to TO, or EVENT's agent.
+TO: an agent's name, #ROLE (its first free agent) or #all.  An agent
+other than EVENT's gets TEXT with what EVENT is about under it
+\(`agent-workspace--monitor-about'); EVENT's own agent, and anyone on a
+schedule (no agent's event), TEXT alone.  What it did, a plist: :did, in
+words (\"sent linus: You've shown...\"); :agents, those it reached.  A
+user error if it reached none."
   (pcase-let ((`(,agents . ,why)
                (cond (to (agent-workspace--recipients
                           project (concat (if (string-prefix-p "#" to) "" "#") to " " text)))
                      ((plist-get event :agent) (cons (list (plist-get event :agent)) text))
-                     (t (cons nil "no agent to send it to")))))
+                     (t (cons nil "no agent to send it to"))))
+              (about (and to (plist-get event :agent)
+                          (concat (string-trim-right text) "\n\n" (agent-workspace--monitor-about monitor event)))))
     (unless agents (agent-workspace--monitor-wrong "%s" why))
     (let (reached said failed)
       (dolist (agent agents)
         (condition-case err
-            (let ((how (agent-workspace-send agent text :submit t)))
+            (let ((how (agent-workspace-send agent (if (and about (not (eq agent (plist-get event :agent)))) about text)
+                                             :submit t)))
               (push agent reached)
               (push (concat (agent-workspace-agent-name agent) (if (eq how 'queued) " (queued: busy)" "")) said))
           (user-error (push (format "%s: %s" (agent-workspace-agent-name agent) (error-message-string err))
@@ -677,7 +732,7 @@ By `agent-workspace-monitor-tell-functions', else the echo area."
 failed.  Its error caught, said: its code's too."
   (condition-case err
       (pcase (plist-get monitor :do)
-        (`(:send ,text . ,keys) (agent-workspace--monitor-send project text (plist-get keys :to) event))
+        (`(:send ,text . ,keys) (agent-workspace--monitor-send project monitor text (plist-get keys :to) event))
         (`(:workflow ,name . ,keys) (agent-workspace--monitor-workflow project name keys event))
         (`(:tell-user . ,text)
          (agent-workspace--monitor-tell project monitor (or (car text) (agent-workspace--monitor-event-text event)))

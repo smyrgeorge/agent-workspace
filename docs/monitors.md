@@ -54,7 +54,7 @@ are an agent's events: each agent it happens to is tried on its own.
 | `:do` | It does |
 |---|---|
 | `(:send TEXT)` | Sends TEXT to the event's agent, as the room sends it: at once, or after its turn if it's busy |
-| `(:send TEXT :to NAME)` | Sends it to the agent NAME, to a role's first free agent (`"#builder"`), or to every agent awake (`"#all"`). A schedule has no agent of its own, so it needs `:to` |
+| `(:send TEXT :to NAME)` | Sends it to the agent NAME, to a role's first free agent (`"#builder"`), or to every agent awake (`"#all"`). An agent other than the event's gets who and what it's about under TEXT ([A message to another agent](#a-message-to-another-agent)). A schedule has no agent of its own, so it needs `:to` |
 | `(:workflow NAME :issue ID)` | Starts a run of the agent workflow NAME on the issue, and doesn't wait for it. `:issue it` is the event's agent's issue. It needs [agent-workflow](https://github.com/smyrgeorge/agent-workflow) |
 | `(:workflow NAME :input (:KEY VALUE...))` | Starts a run of a workflow that takes no issue, given its inputs |
 | `(:tell-user)`, `(:tell-user TEXT)` | Tells you: what happened, or TEXT |
@@ -70,6 +70,8 @@ event, a plist:
 | `:issue` | The agent's issue |
 | `:seconds` | How long it has been stalled, or its hand raised |
 | `:on` | What a stalled agent is on: its command, its last tool call |
+| `:command` | Non-nil when the agent is stalled on a command that has run much longer than it usually takes: `:on` is that command |
+| `:usual` | How long that command usually takes, in seconds, or nil if it isn't known yet |
 | `:error` | Why a stuck agent is stuck |
 | `:try` | Which try this is |
 
@@ -97,6 +99,40 @@ instead of `call-process` or `shell-command-to-string`:
 shell) in the project's root without waiting. Once it ends well, CALLBACK gets its output, parsed when it reads as JSON
 (objects as alists, arrays as lists), else as text. A failure is said in `*Messages*`. It's killed when the crew
 closes, or after `:timeout` seconds (60).
+
+### A message to another agent
+
+A `:send` can report an agent's event to someone else, the crew's lead say, who then decides what to do:
+
+```elisp
+;;; report.el --- Monitor: tell the lead about a stalled agent -*- lexical-binding: t; -*-
+(agent-workspace-monitor
+ :when (:stalled 20)
+ :do (:send "An agent has stalled: look into it and decide what to do." :to "ada")
+ :tries 3 :cooldown 15)
+```
+
+The agent it goes to isn't the one the event is about, so TEXT is followed by who and what it's about:
+
+```text
+An agent has stalled: look into it and decide what to do.
+
+Monitor report, about linus (builder):
+- Its issue: p-1 (Fix the lexer)
+- Stalled 25m: no tool call, no change of state, no commit (on: make test)
+- Try 1 of 3
+```
+
+| Event | Its line |
+|---|---|
+| Stalled | `Stalled 25m: no tool call, no change of state, no commit`, then what it was on |
+| Stalled on a command | ``Stalled: its command `make test` has run 22m; it usually takes 4m``, or `its usual time isn't known yet` |
+| A hand raised | `Its hand raised 30m` |
+| Stuck | `Stuck: ` and why |
+
+An agent holding no issue says `It holds no issue`. A monitor you fire by hand says `Fired by the user, by hand`
+instead of its try. A `:send` to the event's own agent (no `:to`, or `:to` naming it) gets TEXT alone, as does every
+agent a schedule sends to.
 
 ## Tries, cooldown and telling you
 

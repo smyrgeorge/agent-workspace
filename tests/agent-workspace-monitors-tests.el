@@ -431,6 +431,123 @@ raised; (:tell-user) tells you.  Lowered, forgotten."
       (should (eq (plist-get (car said) :level) 'error))
       (should (equal (agent-workspace-test-monitors--logged project) '(("broken" "linus" 1 failed)))))))
 
+;; ====== SENT TO ANOTHER AGENT ======
+
+(ert-deftest agent-workspace-monitors/sent-to-another-agent ()
+  "A stall's (:send TEXT :to NAME) to an agent other than the stalled one:
+TEXT, then who it's about (its name and role), its issue (its id and
+title), the stall (its time, what it's on) and the try, each try anew.
+To the stalled agent itself, named: TEXT alone."
+  (agent-workspace-test-monitors "to-another"
+    (let ((report (agent-workspace-test-monitors--write
+                   project "report"
+                   "(agent-workspace-monitor :when (:stalled 20)
+ :do (:send \"linus has stalled: decide what to do.\" :to \"ada\") :tries 3 :cooldown 15)"))
+          (self (agent-workspace-test-monitors--write
+                 project "self" "(agent-workspace-monitor :when (:stalled 20) :do (:send \"Say why.\" :to \"linus\"))"))
+          (linus (agent-workspace-test-monitors--agent project "linus" 'working "p-1")))
+      (agent-workspace-test-monitors--agent project "ada" 'desk nil "lead")
+      (agent-ui-dashboard-trust report)
+      (agent-ui-dashboard-trust self)
+      (puthash linus (list :heard (- t0 (* 25 60)) :last "Read agent-workspace-monitors.el")
+               agent-workspace--stalls-progress)
+      (agent-workspace-test-monitors--start project)
+      (agent-workspace-test-monitors--run project t0)
+      (should (equal (cdr (assoc "ada" sent))
+                     "linus has stalled: decide what to do.
+
+Monitor report, about linus (builder):
+- Its issue: p-1 (Issue p-1)
+- Stalled 25m: no tool call, no change of state, no commit (on: Read agent-workspace-monitors.el)
+- Try 1 of 3"))
+      (should (equal (cdr (assoc "linus" sent)) "Say why."))
+      (should (member "linus stalled 25m: sent ada: linus has stalled: decide what to do. (try 1 of 3)"
+                      (agent-workspace-test-monitors--texts said)))
+      (setq sent nil)
+      (agent-workspace-test-monitors--run project (+ t0 (* 15 60)))
+      (should (equal sent '(("ada" . "linus has stalled: decide what to do.
+
+Monitor report, about linus (builder):
+- Its issue: p-1 (Issue p-1)
+- Stalled 40m: no tool call, no change of state, no commit (on: Read agent-workspace-monitors.el)
+- Try 2 of 3")))))))
+
+(ert-deftest agent-workspace-monitors/sent-to-another-a-command ()
+  "A command run past its limit, sent to another agent: its command and how
+long it has run, against how long it usually takes (the crew's log's), or
+its usual time not known."
+  (agent-workspace-test-monitors "to-another-command"
+    (let ((file (agent-workspace-test-monitors--write
+                 project "report" "(agent-workspace-monitor :when (:stalled 20) :do (:send \"A stall.\" :to \"ada\"))"))
+          (linus (agent-workspace-test-monitors--agent project "linus" 'working "p-1"))
+          (ken (agent-workspace-test-monitors--agent project "ken" 'working "p-2")))
+      (agent-workspace-test-monitors--agent project "ada" 'desk nil "lead")
+      (agent-ui-dashboard-trust file)
+      (dolist (seconds '(220 240 260))
+        (agent-workspace--log-write project (list :time (round (- t0 3600)) :kind 'command :agent "linus"
+                                                  :role "builder" :command "make test" :seconds seconds)))
+      (puthash linus (list :heard t0 :commands (list (list "c1" "make test" (- t0 (* 22 60)))))
+               agent-workspace--stalls-progress)
+      (puthash ken (list :heard t0 :commands (list (list "c2" "make lint" (- t0 (* 25 60)))))
+               agent-workspace--stalls-progress)
+      (agent-workspace-test-monitors--start project)
+      (agent-workspace-test-monitors--run project t0)
+      (should (equal (sort (mapcar #'cdr sent) #'string<)
+                     '("A stall.
+
+Monitor report, about ken (builder):
+- Its issue: p-2 (Issue p-2)
+- Stalled: its command `make lint` has run 25m; its usual time isn't known yet
+- Try 1 of 1"
+                       "A stall.
+
+Monitor report, about linus (builder):
+- Its issue: p-1 (Issue p-1)
+- Stalled: its command `make test` has run 22m; it usually takes 4m
+- Try 1 of 1"))))))
+
+(ert-deftest agent-workspace-monitors/sent-to-another-hand-and-stuck ()
+  "A hand raised and an agent stuck, sent to another agent: how long its
+hand has been raised, or why it's stuck; an agent holding no issue said
+so.  Fired by you: said so, instead of its try."
+  (agent-workspace-test-monitors "to-another-hand"
+    (let ((hands (agent-workspace-test-monitors--write
+                  project "hands" "(agent-workspace-monitor :when (:hand 30) :do (:send \"A hand.\" :to \"ada\"))"))
+          (stuck (agent-workspace-test-monitors--write
+                  project "stuck" "(agent-workspace-monitor :when (:stuck) :do (:send \"Stuck.\" :to \"ada\") :tries 2)"))
+          (linus (agent-workspace-test-monitors--agent project "linus" 'hand))
+          (ken (agent-workspace-test-monitors--agent project "ken" 'working "p-2")))
+      (agent-workspace-test-monitors--agent project "ada" 'desk nil "lead")
+      (agent-ui-dashboard-trust hands)
+      (agent-ui-dashboard-trust stuck)
+      (puthash linus t0 agent-workspace--monitor-hands)
+      (setf (agent-workspace-agent-state ken) 'stuck
+            (agent-workspace-agent-error ken) "Connection lost\nat line 3")
+      (agent-workspace-test-monitors--start project)
+      (agent-workspace-test-monitors--run project (+ t0 (* 30 60)))
+      (should (equal (sort (mapcar #'cdr sent) #'string<)
+                     '("A hand.
+
+Monitor hands, about linus (builder):
+- It holds no issue
+- Its hand raised 30m
+- Try 1 of 1"
+                       "Stuck.
+
+Monitor stuck, about ken (builder):
+- Its issue: p-2 (Issue p-2)
+- Stuck: Connection lost
+- Try 1 of 2")))
+      (setq sent nil)
+      (agent-workspace--monitor-fire-now project (agent-workspace--monitor-get project "stuck") (+ t0 (* 31 60)))
+      (agent-workspace-test-monitors--quiet project)
+      (should (equal sent '(("ada" . "Stuck.
+
+Monitor stuck, about ken (builder):
+- Its issue: p-2 (Issue p-2)
+- Stuck: Connection lost
+- Fired by the user, by hand")))))))
+
 ;; ====== SCHEDULES ======
 
 (ert-deftest agent-workspace-monitors/every ()
