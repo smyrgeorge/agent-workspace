@@ -107,6 +107,7 @@ or to a role's first free agent (`#reviewer`). `T` in the app says whether agent
 | Key or command | Action |
 |---|---|
 | `bin/agent-workspace send --to ken "What does the lexer return?"` | An agent asks another one (from its session) |
+| `bin/agent-workspace send --to ken --steer "Your command hangs: stop it"` | The same, into the turn ken works on now ([Steered into a turn](#steered-into-a-turn)) |
 | `T` | Whether agents may message each other: on, ask me, off |
 | `[Send]` / `[Edit]` / `[Drop]` (in the room) | A message waiting for your OK |
 | `[Answer]` (on a message) | Answer its sender yourself, instead of the agent it was for |
@@ -196,7 +197,8 @@ from its source.
 | Key or command | Action |
 |---|---|
 | `bin/agent-workspace send --to ada --from ci "The build broke"` | Send an event ([The command line](command-line.md#send)) |
-| `[Send now]` / `[Drop]` (in the room) | Deliver a waiting event now / drop it |
+| `bin/agent-workspace send --to ada --steer "Stop the hung command"` | Send it into the turn ada works on now ([Steered into a turn](#steered-into-a-turn)) |
+| `[Send now]` / `[Steer]` / `[Drop]` (in the room) | Deliver a waiting event now / into its agent's turn now / drop it |
 | `P` | Pause every event, or let them go again |
 | `E` | The events waiting, in the room's place |
 
@@ -205,6 +207,7 @@ In `E`'s list:
 | Key | Action |
 |---|---|
 | `RET` | Send it now |
+| `s` | Steer it into its agent's turn now |
 | `d` | Drop it |
 | `M-↑` / `M-↓` (or `M-k` / `M-j`) | Move it: the order events are delivered in |
 | `o` | Turn its source off, for its agent or for everyone |
@@ -220,9 +223,9 @@ In `E`'s list:
   `"plan"`, it runs in plan mode instead: the agent reads and investigates on its own, and editing asks you. Its own
   mode comes back after.
 - Events wait in the project, in `.agent-shell/agent-workspace/inbox.jsonl`, so a restart keeps them.
-- The room shows each event queued, with `[Send now]` and `[Drop]` while it waits, then delivered or dropped. Send now
-  delivers it at once (after the agent's turn), in the agent's own mode, whatever `agent-workspace-event-mode` says: you
-  let it.
+- The room shows each event queued, with `[Send now]`, `[Steer]` and `[Drop]` while it waits, then delivered, steered or
+  dropped. Send now delivers it at once (after the agent's turn), in the agent's own mode, whatever
+  `agent-workspace-event-mode` says: you let it.
 - The agent's bar shows how many events wait for it: `✉2`.
 - `P` queues every event without delivering it, until `P` again.
 - An event from a source that's off is dropped as it comes, and the room says so. `crew.json` keeps the sources you
@@ -232,6 +235,25 @@ In `E`'s list:
 - With `agent-workspace-outside-events` set to nil, `send` is refused, saying why. Events queued before then wait,
   unshown and not delivered, until it's `t` again. `E` and `P` work while either events from outside or messages
   between agents are on; with both off, they say so.
+
+### Steered into a turn
+
+An event or a message waits for the end of its agent's turn. An agent stuck in a turn that doesn't end (a command that
+hangs) never gets it. Steered, it goes into that turn now instead, through agent-shell's steering, as `C-u RET` steers a
+prompt of yours.
+
+- `send --steer` steers it if its agent can take it now; `[Steer]` in the room (or `s` in `E`) steers one already
+  waiting. A role's event goes to its first agent that can.
+- An agent can take it while it works, in a turn its session runs, with no question waiting in that turn (a
+  permission's, a form's): a prompt steered there would answer the question, or cancel it. Its agent must say it can
+  steer, as Claude Code and Codex do.
+- When it can't, `send --steer` queues it or delivers it as without, and its reply says which: `queued`, `delivered`.
+  `[Steer]` says why not, and the event keeps waiting.
+- Steered, it's framed as data as any event, in the agent's own mode (a turn running can't switch), and the room says
+  `steered into ada's turn`. A message steered gets its answer back as one delivered does: the agent's reply from there
+  on.
+- An agent may decline it. agent-shell then interrupts the turn, and the event is queued again, said in the room,
+  and delivered once the agent is free.
 
 | Option | Default | What it does |
 |---|---|---|

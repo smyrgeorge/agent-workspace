@@ -6,7 +6,8 @@
 ;; for an agent, a role or everyone, queued and delivered when the agent is
 ;; free, framed as data, their turn in its own mode (in plan mode with
 ;; `agent-workspace-event-mode' "plan"); kept across a restart;
-;; never waking one asleep; [Send now], [Drop], P; the limits. Stand-in
+;; never waking one asleep; [Send now], [Steer], [Drop], P; the limits;
+;; steered into a turn running (send --steer), declined: queued again. Stand-in
 ;; agents (tests/stand-in.el), their messages logged.
 ;; run.sh: slow (~45 s in a full run: stand-in sessions).
 
@@ -221,7 +222,7 @@ queued, not delivered, until P again."
            (two (plist-get (car (agent-workspace-inbox-add project "ada" "two" :from "ci")) :id))
            (feed (with-current-buffer (agent-workspace--room-buffer project) (buffer-string))))
       (should (string-search "✉ → ada one" feed))
-      (should (string-search "[Send now] [Drop]" feed))
+      (should (string-search "[Send now] [Steer] [Drop]" feed))
       (agent-workspace-inbox-drop project one)
       (should (string-search "dropped (you)" (agent-workspace-test-inbox--room project)))
       (agent-workspace-inbox-send-now project two)
@@ -548,6 +549,130 @@ say so."
     (should (agent-workspace-test-wait-for (lambda () (member (agent-workspace-test-inbox--event-text "ci" "left from before") (agent-workspace-test-inbox--said "ada")))
                             20))
     (should-not (agent-workspace-inbox project))))
+
+;; ====== STEERED INTO ITS TURN ======
+;; The stand-in steers once a test says it can (tests/stand-in.el);
+;; agent-shell without steering (another build): skipped, said.
+
+(defun agent-workspace-test-inbox--steering (&rest agents)
+  "Skip the test, saying why, unless agent-shell steers; AGENTS saying they
+can steer, as an agent says it as its session starts."
+  (unless (fboundp 'agent-shell-prompt-steer)
+    (ert-skip "agent-shell has no steering (agent-shell-prompt-steer): not the pinned one"))
+  (dolist (agent agents)
+    (with-current-buffer (agent-workspace-agent-buffer agent)
+      (map-put! agent-shell--state :supports-steering t))))
+
+(defun agent-workspace-test-inbox--steered (name)
+  "The prompts steered into the agent NAME's turns, in order."
+  (cl-loop for (method . params) in (agent-workspace-test-inbox--log-entries name)
+           when (equal method "_session/steering")
+           collect (mapconcat (lambda (b) (plist-get b :text)) (plist-get params :prompt) "")))
+
+(defun agent-workspace-test-inbox--working (agent)
+  "AGENT made to work, its turn held until it's interrupted."
+  (agent-workspace-send agent "hold on" :submit t)
+  (should (agent-workspace-test-wait-for (lambda () (member "hold on" (agent-workspace-test-inbox--said
+                                                                        (agent-workspace-agent-name agent))))
+                                         10))
+  (should (eq (agent-workspace-agent-state agent) 'working)))
+
+(ert-deftest agent-workspace-inbox/steered-into-its-turn ()
+  "An event sent with :steer (send --steer) for ada while she works: into her
+turn now, framed as data, in her own mode (none switched: a turn running
+can't), out of the queue, the reply and the room saying steered. At rest:
+delivered, as without. A permission's question waiting in her turn: queued,
+as without, delivered once she's free. Nothing asked."
+  (let ((agent-workspace-event-mode "plan"))
+    (agent-workspace-test-inbox "steer" (("ada" "builder"))
+      (agent-workspace-test-inbox--steering ada)
+      (cl-letf (((symbol-function 'y-or-n-p) (lambda (&rest args) (error "Asked: %S" args))))
+        (agent-workspace-test-inbox--working ada)
+        (should (equal (agent-workspace-test-inbox--request
+                        "{\"to\":\"ada\",\"from\":\"ci\",\"text\":\"the build broke on main\",\"steer\":true}")
+                       '(:ok t :events ((:id 1 :to "ada" :state "steered")))))
+        (should-not (agent-workspace-inbox project))
+        (should-not (agent-workspace-inbox-badge ada))
+        (should (agent-workspace-test-wait-for
+                 (lambda () (equal (agent-workspace-test-inbox--steered "ada")
+                                   (list (agent-workspace-test-inbox--event-text "ci" "the build broke on main"))))
+                 10))
+        (should (string-search "steered into ada's turn" (agent-workspace-test-inbox--room project)))
+        (should-not (member "mode plan" (agent-workspace-test-inbox--said "ada")))
+        (should (eq (agent-workspace-agent-state ada) 'working))
+        (agent-workspace-interrupt ada)
+        (agent-workspace-test-inbox--free ada)
+        ;; At rest: delivered (its mode not switched first: at once).
+        (let ((agent-workspace-event-mode nil))
+          (should (equal (plist-get (car (agent-workspace-inbox-add project "ada" "nightly" :from "cron" :steer t))
+                                    :state)
+                         "delivered")))
+        (should (agent-workspace-test-wait-for (lambda () (member (agent-workspace-test-inbox--event-text "cron" "nightly")
+                                                                  (agent-workspace-test-inbox--said "ada")))
+                                               20))
+        (agent-workspace-test-inbox--free ada)
+        (agent-workspace-test-sleep 0.3)
+        (agent-workspace-test-inbox--free ada)
+        ;; A permission's question waiting: queued.
+        (agent-workspace-send ada "permission please" :submit t)
+        (should (agent-workspace-test-wait-for (lambda () (eq (agent-workspace-agent-state ada) 'hand)) 10))
+        (should (equal (plist-get (car (agent-workspace-inbox-add project "ada" "after the question" :from "ci" :steer t))
+                                  :state)
+                       "queued"))
+        (agent-workspace-interrupt ada)
+        (should (agent-workspace-test-wait-for (lambda () (member (agent-workspace-test-inbox--event-text "ci" "after the question")
+                                                                  (agent-workspace-test-inbox--said "ada")))
+                                               20))
+        (should (= (length (agent-workspace-test-inbox--steered "ada")) 1))))))
+
+(ert-deftest agent-workspace-inbox/a-steer-declined-queues-it-again ()
+  "An event steered into ada's turn, declined by her agent (agent-shell
+interrupts the turn): queued again, said, then delivered once she's free,
+as a turn of its own; nothing lost, nothing given twice."
+  (agent-workspace-test-inbox "declined" (("ada" "builder"))
+    (agent-workspace-test-inbox--steering ada)
+    (agent-workspace-test-inbox--working ada)
+    (should (equal (plist-get (car (agent-workspace-inbox-add project "ada" "please decline this" :from "ci" :steer t))
+                              :state)
+                   "steered"))
+    (should (agent-workspace-test-wait-for (lambda () (string-search "ada's agent declined the steer: queued again"
+                                                                     (agent-workspace-test-inbox--room project)))
+                                           10))
+    (let ((text (agent-workspace-test-inbox--event-text "ci" "please decline this")))
+      (should (agent-workspace-test-wait-for (lambda () (member text (agent-workspace-test-inbox--said "ada"))) 20))
+      (agent-workspace-test-inbox--free ada)
+      (agent-workspace-test-sleep 0.3)
+      (should (equal (agent-workspace-test-inbox--steered "ada") (list text)))
+      (should (= (seq-count (lambda (said) (equal said text)) (agent-workspace-test-inbox--said "ada")) 1)))
+    (should-not (agent-workspace-inbox project))
+    (should (string-search "delivered to ada" (agent-workspace-test-inbox--room project)))))
+
+(ert-deftest agent-workspace-inbox/steer-a-queued-one ()
+  "An event queued for ada while she works (no :steer): [Steer] in the room
+puts it into her turn now. For ken asleep: [Steer] says why not, and it
+stays queued; in E, s does the same."
+  (agent-workspace-test-inbox "steer-queued" (("ada" "builder") ("ken" "builder"))
+    (agent-workspace-open t)
+    (agent-workspace-test-inbox--steering ada)
+    (agent-workspace-test-inbox--working ada)
+    (let ((id (plist-get (car (agent-workspace-inbox-add project "ada" "one" :from "ci")) :id)))
+      (should (agent-workspace--inbox-event project id))
+      (agent-workspace-inbox-steer project id)
+      (should-not (agent-workspace-inbox project))
+      (should (agent-workspace-test-wait-for (lambda () (equal (agent-workspace-test-inbox--steered "ada")
+                                                                (list (agent-workspace-test-inbox--event-text "ci" "one"))))
+                                             10))
+      (should (string-search "steered into ada's turn" (agent-workspace-test-inbox--room project))))
+    (agent-workspace-sleep ken)
+    (let ((id (plist-get (car (agent-workspace-inbox-add project "ken" "two" :from "ci")) :id)))
+      (should-error (agent-workspace-inbox-steer project id) :type 'user-error)
+      (should (agent-workspace--inbox-event project id))
+      (with-current-buffer (agent-workspace--issues-buffer project)
+        (agent-workspace-inbox-view))
+      (with-current-buffer (agent-workspace--inbox-view-buffer project)
+        (goto-char (point-min))
+        (should (eq (key-binding "s") #'agent-workspace-inbox-view-steer))
+        (should (string-search "s steer" (agent-workspace--inbox-view-header)))))))
 
 (provide 'agent-workspace-inbox-tests)
 

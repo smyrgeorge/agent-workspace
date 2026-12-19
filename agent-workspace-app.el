@@ -1901,6 +1901,7 @@ its agent selected, the cursor on what it asks."
      (agent-workspace-room-fold . "fold a thread")
      (agent-workspace-room-stop . "stop a thread")
      (agent-workspace-inbox-view-send-now . "send it now")
+     (agent-workspace-inbox-view-steer . "steer it into its agent's turn")
      (agent-workspace-inbox-view-drop . "drop it")
      (agent-workspace-inbox-view-source-off . "its source off")
      ((agent-workspace-inbox-view-up agent-workspace-inbox-view-down) . "move it up / down")

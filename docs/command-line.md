@@ -27,6 +27,7 @@ agent-workspace new --role investigator --name sam --prompt "Look into demo-a1b"
 agent-workspace crew full                           # the agents of the crew file full the crew lacks
 agent-workspace send --to ada --from ci "The build broke on main"
 agent-workspace send --to '#builder' --from cron - < triage.txt   # a role's first free agent; - reads stdin
+agent-workspace send --to linus --steer "Your command hangs: stop it"  # into the turn linus works on now
 agent-workspace status                              # the crew as it is
 agent-workspace monitors                            # the crew's monitors, their statuses
 agent-workspace give demo-a1b --to grace            # as t: claimed as grace, sent now or after her turn
@@ -39,7 +40,7 @@ agent-workspace loop linus on                       # as L; off turns it off
 |---|---|---|
 | `new` | `--role ROLE [--name NAME] [--prompt TEXT]` | Makes an agent: its worktree, its session; NAME left out, one is made for it; TEXT its first message |
 | `crew` | `NAME` | Makes the agents the crew file NAME has that the crew lacks |
-| `send` | `--to NAME\|#ROLE\|#all [--from SOURCE] TEXT\|-` | An event for an agent, a role's first free agent or every agent; from an agent's session, its message |
+| `send` | `--to NAME\|#ROLE\|#all [--from SOURCE] [--steer] TEXT\|-` | An event for an agent, a role's first free agent or every agent; from an agent's session, its message; `--steer`: into the turn it works on |
 | `status` | | The crew as it is |
 | `monitors` | | The crew's [monitors](monitors.md), their statuses |
 | `give` | `ISSUE --to NAME` | Gives the issue to the agent, as `t` does |
@@ -110,7 +111,7 @@ there are: `No crew fast: small, full, extended`. A crew file left out for a mis
 ## send
 
 ```sh
-agent-workspace send --to NAME|#ROLE|#all [--from SOURCE] TEXT|-
+agent-workspace send --to NAME|#ROLE|#all [--from SOURCE] [--steer] TEXT|-
 ```
 
 From your shell or a script: an event for an agent, a role's first free agent (`#builder`), or every agent (`#all`, a
@@ -121,14 +122,21 @@ instructions ([The inbox](working-together.md#the-inbox)).
 {"ok": true, "events": [{"id": 12, "to": "ada", "state": "queued"}]}
 ```
 
-An event's `state` is `queued`, or `delivered` when its agent was free at once. It's refused while events from outside
+`--steer` (before TEXT) sends it into the turn its agent works on now, instead of after it: for an agent stuck in a
+turn that doesn't end, say ([Steered into a turn](working-together.md#steered-into-a-turn)). The room says it was
+steered.
+
+An event's `state` is `queued`, `delivered` when its agent was free at once, or `steered` when `--steer` sent it into
+its agent's turn. With `--steer`, an agent at rest gets it `delivered`, and one whose turn waits on a question (a
+permission's, a form's) gets it `queued`, as without. It's refused while events from outside
 are off (`agent-workspace-outside-events`), for a role nobody in the crew has, and past a source's or an agent's limit.
 A SOURCE is named with letters, digits, `.`, `_` and `-`. The copy for an agent you turned SOURCE off for is dropped,
 said in the room, and left out of `events`.
 
 From an agent's session, `send` is that agent's message to another one
 ([Agents asking each other](working-together.md#agents-asking-each-other)). It takes no `--from` (refused, saying
-so). Its event's `state` is `waiting` while the crew asks for your OK. It's refused while agents may not talk
+so). Its event's `state` is `waiting` while the crew asks for your OK; with `--steer`, it's steered once you let it go.
+It's refused while agents may not talk
 (`agent-workspace-agents-talk`, or `T` off), on a stopped thread, and past the agent's limit.
 
 ## status

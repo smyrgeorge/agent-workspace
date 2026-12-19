@@ -417,7 +417,7 @@ agent's canvas have keys of their own only.
 | `m` | anywhere | Show or hide the minimap |
 | `P` | anywhere | Pause the crew's events, or let them go again ([The inbox](working-together.md#the-inbox)) |
 | `T` | anywhere | May its agents message each other: off, ask me, on ([Agents asking each other](working-together.md#agents-asking-each-other)) |
-| `E` | anywhere | The events waiting, in the room's place: reorder, drop, send now, turn a source off |
+| `E` | anywhere | The events waiting, in the room's place: reorder, drop, send now, steer into a turn, turn a source off |
 | `gr` / `gR` | anywhere | Lay the app out again / read `crew.json` again |
 | `q` / `Q` | anywhere | Leave / close |
 | `?` | anywhere | [A menu of the keys of where you are](#the-keys-menu), a key in it running its command |

@@ -191,11 +191,12 @@ own, or a package's:
 | Function | What it does |
 |---|---|
 | `(agent-workspace-room-post PROJECT &rest ENTRY)` | Posts ENTRY in its room: a plist, `:kind` (`note`, `you`, `reply`, `issue`, `joined`, `home`, `stuck`, `hand`...), `:agent` (its name), `:text`, `:to`. |
-| `(agent-workspace-inbox-add PROJECT TO TEXT &key from)` | Queues an event from FROM (a source's name, default `"shell"`) for TO: an agent's name, `"#ROLE"` or `"#all"`. Returns the events, each with its `:state` (`"queued"` or `"delivered"`). Refused while `agent-workspace-outside-events` is nil. |
+| `(agent-workspace-inbox-add PROJECT TO TEXT &key from steer)` | Queues an event from FROM (a source's name, default `"shell"`) for TO: an agent's name, `"#ROLE"` or `"#all"`. STEER: one not free but working gets it in its turn now, unless events are paused or quiet. Returns the events, each with its `:state` (`"queued"`, `"delivered"` or `"steered"`). Refused while `agent-workspace-outside-events` is nil. |
+| `(agent-workspace-inbox-steer PROJECT ID)` | Steers its queued event ID into its agent's turn now (`[Steer]`); a user error if no agent of it can take it. |
 | `(agent-workspace-inbox PROJECT)` | Its queued events, the oldest first. |
 | `(agent-workspace-inbox-count AGENT)` | How many events wait for AGENT. |
 | `(agent-workspace-inbox-paused-p PROJECT)` | Non-nil if its events are paused (`P`). |
-| `(agent-workspace-message-send SENDER TO TEXT)` | A message from the agent SENDER to TO (an agent's name, `"#ROLE"`), as `T` says: refused, waiting for your OK, or queued. |
+| `(agent-workspace-message-send SENDER TO TEXT &optional STEER)` | A message from the agent SENDER to TO (an agent's name, `"#ROLE"`), as `T` says: refused, waiting for your OK, or queued. STEER: steered into its agent's turn if it works, once you let it if it waits for your OK. |
 | `(agent-workspace-talk-mode PROJECT)` | Whether its agents may message each other now: `off`, `ask` or `on`. |
 
 ```elisp

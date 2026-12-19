@@ -38,14 +38,15 @@
 ;; it reads and investigates; editing asks you, a raised hand), its own mode
 ;; back once it ends.
 ;;
-;; Every event in the room: queued (with [Send now] [Drop] while it waits),
-;; then delivered or dropped; [Send now] gives it at once, in the agent's own
-;; mode, whatever `agent-workspace-event-mode' says (you let it).  Its agent's
-;; bar shows ✉N. P pauses them all.  A source
-;; can be off for an agent, a role or everyone (its events dropped as they
-;; come, said; crew.json keeps it).  In `agent-workspace-inbox-quiet-hours' none
-;; is delivered.  E lists the queued ones: reorder, drop, send now, a source
-;; off.
+;; Every event in the room: queued (with [Send now] [Steer] [Drop] while it
+;; waits), then delivered, steered or dropped; [Send now] gives it at once,
+;; in the agent's own mode, whatever `agent-workspace-event-mode' says (you
+;; let it); [Steer] puts it into the agent's turn running (STEERED INTO A
+;; TURN), as send --steer does.  Its agent's bar shows ✉N. P pauses them
+;; all.  A source can be off for an agent, a role or everyone (its events
+;; dropped as they come, said; crew.json keeps it).  In
+;; `agent-workspace-inbox-quiet-hours' none is delivered.  E lists the queued
+;; ones: reorder, drop, send now, steer, a source off.
 ;; At most `agent-workspace-inbox-source-limit' events an hour from a source,
 ;; `agent-workspace-inbox-agent-limit' a day for an agent: more is refused.
 ;;
@@ -75,6 +76,7 @@
 (declare-function agent-workspace-room-id-floor "agent-workspace-room")
 (declare-function agent-workspace-room-post "agent-workspace-room")
 (declare-function agent-workspace-send "agent-workspace-session")
+(declare-function agent-workspace-steerable-p "agent-workspace-session")
 (defvar agent-workspace--room-indent)
 
 (declare-function agent-shell--config-option-set-mode-id "agent-shell")
@@ -285,15 +287,17 @@ TARGETS has had its day's."
         (user-error "%s had %d events today: refused (agent-workspace-inbox-agent-limit)"
                     to agent-workspace-inbox-agent-limit)))))
 
-(cl-defun agent-workspace-inbox-add (project to text &key (from "shell") kind (limits t) extra)
+(cl-defun agent-workspace-inbox-add (project to text &key (from "shell") kind (limits t) extra steer)
   "Queue TEXT from FROM (a source's name) for TO in PROJECT's crew:
 an agent's name, \"#ROLE\" (its first free agent) or \"#all\" (a copy
 each).  KIND, a string kept with it (\"message\", \"answer\":
 messages.el); LIMITS nil: not counted (a message: messages.el's own);
 EXTRA, a plist kept with it too (its :thread, :issue: in the
 room). Delivered when the agent is free; a source off for one: its copy
-dropped. Return the events, each as it is now (:state queued or
-delivered)."
+dropped.  STEER: one not free but working, steered into its turn now
+\(`agent-workspace-inbox-steer'), unless events are paused or quiet.
+Return the events, each as it is now (:state queued, delivered or
+steered)."
   (unless (or kind agent-workspace-outside-events)
     (user-error "Events from outside are off: nothing but the user prompts the agents \
 \(agent-workspace-outside-events)"))
@@ -326,10 +330,17 @@ delivered)."
       (apply #'agent-workspace-room-post project :kind 'event :agent from :to (plist-get event :to)
              :event (plist-get event :id) :text text extra))
     (agent-workspace--inbox-deliver project)
-    (mapcar (lambda (event)
-              (append event (list :state (if (agent-workspace--inbox-event project (plist-get event :id))
-                                             "queued" "delivered"))))
-            events)))
+    (let ((steered (and steer (not (agent-workspace--inbox-held-back-p project))
+                        (seq-filter (lambda (event)
+                                      (when-let* ((queued (agent-workspace--inbox-event project (plist-get event :id)))
+                                                  (agent (agent-workspace--inbox-steer-agent project (plist-get event :to))))
+                                        (agent-workspace--inbox-steer-into project agent queued)))
+                                    events))))
+      (mapcar (lambda (event)
+                (append event (list :state (cond ((memq event steered) "steered")
+                                                 ((agent-workspace--inbox-event project (plist-get event :id)) "queued")
+                                                 (t "delivered")))))
+              events))))
 
 (defun agent-workspace--inbox-next-id (project)
   "A new event's id in PROJECT:
@@ -372,13 +383,17 @@ queued."
                                 (not (plist-get turn :sent))))
             (hash-table-values agent-workspace--event-turns)))
 
+(defun agent-workspace--inbox-held-back-p (project)
+  "Non-nil if PROJECT's events wait: paused, or in its quiet hours."
+  (or (gethash (agent-workspace--root project) agent-workspace--inbox-paused)
+      (agent-workspace--inbox-quiet project)))
+
 (defun agent-workspace--inbox-deliver (project)
   "PROJECT's queued events given to their agents that are free, one each.
 
 PROJECT's queued events given to their agents that are free, one each,
 in order (unless its events are paused)."
-  (unless (or (gethash (agent-workspace--root project) agent-workspace--inbox-paused)
-              (agent-workspace--inbox-quiet project))
+  (unless (agent-workspace--inbox-held-back-p project)
     (dolist (agent (agent-workspace--ordered project))
       (when (agent-workspace--inbox-free-p agent)
         (when-let* ((event (agent-workspace--inbox-for
@@ -487,6 +502,66 @@ its mode back (if it was switched and its session runs)."
                        (agent-workspace-agent-name agent) why)
          (agent-workspace--event-room-keys event)))
 
+;; STEERED INTO A TURN
+;; An event for an agent that works waits for its turn to end. Steered
+;; (send --steer, [Steer]), it goes into that turn now instead, through
+;; agent-shell's steering: only while the turn runs with no question
+;; waiting in it (`agent-workspace-steerable-p'), in the agent's own mode
+;; (a turn running can't switch). Its agent declining it (agent-shell
+;; interrupts the turn then), it's queued again, delivered once it's free.
+
+(defun agent-workspace--inbox-steer-agent (project to)
+  "The agent of PROJECT's crew an event for TO can be steered into now.
+
+The agent of PROJECT's crew an event for TO (an agent's name, \"#ROLE\")
+can be steered into now (`agent-workspace-steerable-p'): it, or the
+role's first one; nil if none."
+  (seq-find (lambda (agent)
+              (and (if (string-prefix-p "#" to)
+                       (equal (agent-workspace-agent-role agent) (substring to 1))
+                     (equal (agent-workspace-agent-name agent) to))
+                   (agent-workspace-steerable-p agent)))
+            (agent-workspace--ordered project)))
+
+(defun agent-workspace--inbox-steer-into (project agent event)
+  "PROJECT's queued EVENT steered into AGENT's turn running.
+
+PROJECT's queued EVENT steered into AGENT's turn running (it can take it:
+`agent-workspace-steerable-p'), out of the queue, said in the room.  Not
+sent: it stays queued, said.  Return non-nil if steered (else delivered
+or queued)."
+  (let ((name (agent-workspace-agent-name agent)))
+    (condition-case err
+        (progn
+          (agent-workspace--run-hook agent-workspace--event-given-handlers 'agent-workspace-event-given-functions
+                                     agent event)
+          (let ((how (agent-workspace-send agent (agent-workspace-event-text event) :submit t :no-branch t
+                                           :steer (lambda () (agent-workspace--inbox-steer-declined project agent event)))))
+            (agent-workspace--inbox-take project event)
+            (apply #'agent-workspace-room-post project :kind 'event-done :agent (plist-get event :from)
+                   :to name :event (plist-get event :id)
+                   :text (if (eq how 'steered) (format "steered into %s's turn" name) (format "delivered to %s" name))
+                   (agent-workspace--event-room-keys event))
+            (eq how 'steered)))
+      (error
+       (agent-workspace--inbox-not-given project agent event (error-message-string err))
+       nil))))
+
+(defun agent-workspace--inbox-steer-declined (project agent event)
+  "EVENT, steered into AGENT's turn, declined by its agent:
+queued again in PROJECT, said, and delivered once AGENT is free (its
+turn interrupted)."
+  (let ((key (agent-workspace--root project)))
+    (puthash key (delq event (gethash key agent-workspace--inboxes-taken)) agent-workspace--inboxes-taken)
+    (agent-workspace--inbox-write project (sort (cons event (copy-sequence (agent-workspace-inbox project)))
+                                                (lambda (a b) (< (plist-get a :id) (plist-get b :id)))))
+    (apply #'agent-workspace-room-post project :kind 'event-done :agent (plist-get event :from)
+           :to (agent-workspace-agent-name agent) :event (plist-get event :id)
+           :text (format "%s's agent declined the steer: queued again, its turn interrupted"
+                         (agent-workspace-agent-name agent))
+           (agent-workspace--event-room-keys event))
+    (agent-workspace--inbox-deliver project)))
+
 (defun agent-workspace--inbox-renamed-h (agent was)
   "AGENT renamed from WAS: the events queued for it by name, its;
 its messages and answers queued, from its new name (their answers go to
@@ -579,6 +654,20 @@ asleep (woken), in its own mode."
         (agent-workspace-wake agent))
       (agent-workspace--inbox-give project agent event t))))
 
+(defun agent-workspace-inbox-steer (project id)
+  "PROJECT's queued event ID steered into its agent's turn now.
+
+PROJECT's queued event ID steered into its agent's turn now (its role's
+first one that can take it: `agent-workspace-steerable-p'), in its own
+mode, paused or quiet as they may be (you let it); a user error if
+none can."
+  (when-let* ((event (agent-workspace--inbox-event project id)))
+    (let* ((to (plist-get event :to))
+           (agent (or (agent-workspace--inbox-steer-agent project to)
+                      (user-error "%s: no turn to steer it into now (working, no question waiting, its agent able to steer); [Send now] gives it after"
+                                  to))))
+      (agent-workspace--inbox-steer-into project agent event))))
+
 (defun agent-workspace-inbox-pause ()
   "Pause the crew's events (they're queued, not delivered).
 
@@ -625,16 +714,18 @@ its buttons' line (a message waiting for your OK: messages.el).")
 
 (defun agent-workspace--room-event-line (project entry)
   "An event ENTRY's buttons in PROJECT's room while it's queued:
-[Send now] [Drop]."
+[Send now] [Steer] [Drop]."
   (or (agent-workspace--run-hook-until-success agent-workspace--room-event-line-handlers 'agent-workspace-room-event-line-functions project entry)
       (agent-workspace--room-queued-line project entry)))
 
 (defun agent-workspace--room-queued-line (project entry)
-  "A queued event ENTRY's buttons in PROJECT's room: [Send now] [Drop]."
+  "A queued event ENTRY's buttons in PROJECT's room: [Send now] [Steer] [Drop]."
   (when-let* ((id (plist-get entry :event))
               ((agent-workspace--inbox-event project id)))
     (concat (make-string agent-workspace--room-indent ?\s)
             (agent-workspace--inbox-button "Send now" (lambda () (agent-workspace-inbox-send-now project id)))
+            " "
+            (agent-workspace--inbox-button "Steer" (lambda () (agent-workspace-inbox-steer project id)))
             " "
             (agent-workspace--inbox-button "Drop" (lambda () (agent-workspace-inbox-drop project id))))))
 
@@ -745,7 +836,7 @@ wait)."
                                                (mapconcat (lambda (pair) (format "%s for %s" (car pair) (cdr pair)))
                                                           (agent-workspace-inbox-sources-off project) ", "))
                                      "")
-                                   "   RET send now · d drop · M-↑/M-↓ move · o source off · q back")
+                                   "   RET send now · s steer · d drop · M-↑/M-↓ move · o source off · q back")
                            'face 'shadow))))))
 
 (defun agent-workspace--inbox-view-buffer (project)
@@ -796,8 +887,8 @@ wait)."
 
 (defun agent-workspace-inbox-view ()
   "The crew's queued events, in the room's place (q gives it back):
-RET sends one now, d drops it, M-up / M-down move it, o turns its source
-off for its agent (E)."
+RET sends one now, s steers it into its agent's turn, d drops it, M-up /
+M-down move it, o turns its source off for its agent (E)."
   (interactive)
   (agent-workspace--inbox-refuse)
   (let* ((app (agent-workspace--here-or-error))
@@ -829,6 +920,14 @@ off for its agent (E)."
   "The event here given now (see `agent-workspace-inbox-send-now')."
   (interactive)
   (agent-workspace-inbox-send-now agent-workspace--inbox-view-project (agent-workspace--inbox-view-id)))
+
+(defun agent-workspace-inbox-view-steer ()
+  "The event here steered into its agent's turn now.
+
+The event here steered into its agent's turn now (see
+`agent-workspace-inbox-steer')."
+  (interactive)
+  (agent-workspace-inbox-steer agent-workspace--inbox-view-project (agent-workspace--inbox-view-id)))
 
 (defun agent-workspace-inbox-view-drop ()
   "The event here dropped."

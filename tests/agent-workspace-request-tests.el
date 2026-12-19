@@ -548,6 +548,26 @@ sleep."
                      '(("shell" "note" "ada" "put ada to sleep")
                        ("shell" "note" "ada" "woke ada")))))))
 
+(ert-deftest agent-workspace-request/the-script-steers ()
+  "bin/agent-workspace send --steer to ada while she works: her event
+steered into her turn, the reply and the room saying so; without --steer,
+queued as before."
+  (unless (fboundp 'agent-shell-prompt-steer)
+    (ert-skip "agent-shell has no steering (agent-shell-prompt-steer): not the pinned one"))
+  (agent-workspace-test-request "script-steer" nil (("ada" "builder"))
+    (with-current-buffer (agent-workspace-agent-buffer ada)
+      (map-put! agent-shell--state :supports-steering t))
+    (agent-workspace-test-request--with-server
+      (agent-workspace-send ada "hold on" :submit t)
+      (should (agent-workspace-test-wait-for (lambda () (eq (agent-workspace-agent-state ada) 'working)) 20))
+      (let ((run (agent-workspace-test-request--run "send" "--to" "ada" "--from" "ci" "--steer" "look at the log")))
+        (should (= (car run) 0))
+        (should (equal (cdr run) "{\"ok\":true,\"events\":[{\"id\":1,\"to\":\"ada\",\"state\":\"steered\"}]}")))
+      (should (member '("ci" "event-done" "ada" "steered into ada's turn") (agent-workspace-test-request--room project)))
+      (let ((run (agent-workspace-test-request--run "send" "--to" "ada" "--from" "ci" "after it")))
+        (should (= (car run) 0))
+        (should (string-search "\"state\":\"queued\"" (cdr run)))))))
+
 (defun agent-workspace-test-request--run-from (pid-var &rest args)
   "Run bin/agent-workspace with ARGS as a command an agent's session runs:
 its child, the session's process a sh whose id PID-VAR (a symbol) is set

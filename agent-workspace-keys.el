@@ -149,6 +149,7 @@ an agent's session too (M-], M-[, M-\\=`, M-*)."
     ;; The inbox's view (E).
     (agent-workspace-inbox-mode-map
      nil ("RET" . agent-workspace-inbox-view-send-now) ("<return>" . agent-workspace-inbox-view-send-now)
+     ("s" . agent-workspace-inbox-view-steer)
      ("d" . agent-workspace-inbox-view-drop) ("o" . agent-workspace-inbox-view-source-off)
      ("M-<up>" . agent-workspace-inbox-view-up) ("M-<down>" . agent-workspace-inbox-view-down)
      ("M-k" . agent-workspace-inbox-view-up) ("M-j" . agent-workspace-inbox-view-down)

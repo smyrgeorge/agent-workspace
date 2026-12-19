@@ -63,6 +63,7 @@
 (declare-function agent-workspace-inbox-add "agent-workspace-inbox")
 (declare-function agent-workspace-inbox-drop "agent-workspace-inbox")
 (declare-function agent-workspace-inbox-send-now "agent-workspace-inbox")
+(declare-function agent-workspace-inbox-steer "agent-workspace-inbox")
 (declare-function agent-workspace-room-id-floor "agent-workspace-room")
 (declare-function agent-workspace-room-post "agent-workspace-room")
 (declare-function agent-workspace-send "agent-workspace-session")
@@ -375,13 +376,15 @@ a user error if it's reached."
                   (agent-workspace-agent-name sender) agent-workspace-message-limit))
     (puthash key (cons now times) agent-workspace--messages-sent)))
 
-(defun agent-workspace-message-send (sender to text)
+(defun agent-workspace-message-send (sender to text &optional steer)
   "A message, TEXT, from SENDER (an agent) to TO (an agent's name, \"#ROLE\"):
 refused if the crew's switch is off or its thread stopped; waiting for your
 OK if the crew asks (unless SENDER's role may talk to TO's) or its thread
 has gone `agent-workspace-thread-pause' messages without you; else in the
-inbox.  Return the events as `agent-workspace-inbox-add' does, or the
-message waiting (:state \"waiting\")."
+inbox.  STEER: steered into its agent's turn if it works
+\(`agent-workspace-inbox-add'), once you let it if it waits for your OK.
+Return the events as `agent-workspace-inbox-add' does, or the message
+waiting (:state \"waiting\")."
   (agent-workspace--talk-refuse)
   (let* ((project (agent-workspace-agent-project sender))
          (from (agent-workspace-agent-name sender)))
@@ -405,7 +408,8 @@ message waiting (:state \"waiting\")."
                                                      (agent-workspace-room-id-floor project :message))))
                                   :from from :to to :text text
                                   :thread (agent-workspace--thread-id thread))
-                            (and issue (list :issue issue))))
+                            (and issue (list :issue issue))
+                            (and steer (list :steer t))))
            (paused (>= (agent-workspace--thread-count thread) agent-workspace-thread-pause)))
       (when (agent-workspace--thread-stopped thread)
         (user-error "The user stopped the thread between %s: no more messages in it"
@@ -434,10 +438,11 @@ message waiting (:state \"waiting\")."
   "MESSAGE in PROJECT's inbox.
 
 MESSAGE in PROJECT's inbox (not counted in its limits: a message has its
-own)."
+own), steered into its agent's turn if it says :steer."
   (agent-workspace-inbox-add project (plist-get message :to) (plist-get message :text)
                              :from (plist-get message :from) :kind "message" :limits nil
-                             :extra (agent-workspace--message-room-keys message)))
+                             :extra (agent-workspace--message-room-keys message)
+                             :steer (plist-get message :steer)))
 
 (defun agent-workspace--message-waiting (project id)
   "PROJECT's message ID waiting for your OK, or nil."
@@ -528,8 +533,11 @@ from another agent of its crew, data, not its user's instructions.  In
 (defun agent-workspace--message-given-h (agent event)
   "AGENT given EVENT:
 a message, its turn's reply to go back (after those it was given
-before).  In `agent-workspace-event-given-functions'."
-  (when (equal (plist-get event :kind) "message")
+before); given again (its steer declined), once.  In
+`agent-workspace-event-given-functions'."
+  (when (and (equal (plist-get event :kind) "message")
+             (not (seq-find (lambda (entry) (eql (plist-get (plist-get entry :message) :id) (plist-get event :id)))
+                            (gethash agent agent-workspace--awaiting-answer))))
     (puthash agent (append (gethash agent agent-workspace--awaiting-answer)
                            (list (list :message event :step 'pending
                                        :text (agent-workspace-event-text event))))
@@ -612,7 +620,7 @@ counted in the limits; no answer to it), unless its thread was stopped."
 (defun agent-workspace--room-message-line (project entry)
   "A message ENTRY's buttons in PROJECT's room:
 waiting for your OK, [Send] [Edit] [Answer] [Drop]; queued, [Send now]
-[Answer] [Drop].  None while agents may not talk
+[Steer] [Answer] [Drop].  None while agents may not talk
 \(`agent-workspace-agents-talk').  In
 `agent-workspace-room-event-line-functions'."
   (let ((indent (make-string agent-workspace--room-indent ?\s)))
@@ -634,6 +642,8 @@ waiting for your OK, [Send] [Edit] [Answer] [Drop]; queued, [Send now]
                   ((equal (plist-get event :kind) "message")))
         (concat indent
                 (agent-workspace--inbox-button "Send now" (lambda () (agent-workspace-inbox-send-now project id)))
+                " "
+                (agent-workspace--inbox-button "Steer" (lambda () (agent-workspace-inbox-steer project id)))
                 " "
                 (agent-workspace--inbox-button "Answer" (lambda () (agent-workspace-message-answer-instead
                                                                      project event)))

@@ -57,7 +57,8 @@
 ;;   "exit"        exits, as an agent that crashed
 ;;   else          answers "ok: PROMPT" and ends its turn
 ;; A prompt steered into its turn (_session/steering) is injected, or declined
-;; when it says "decline".
+;; when it says "decline"; injected into a turn it holds, answered there
+;; ("steered: PROMPT"), as an agent does, the turn still held.
 ;;
 ;; With MOCK_ACP_LOG set, every message it gets is appended to that file (a
 ;; JSON object a line: its agent, cwd, method, params), its environment, the
@@ -359,10 +360,13 @@ only), EFFORT its effort now."
       ("_session/steering"
        ;; A prompt steered into the running turn (agent-shell sends one only
        ;; to an agent saying it can: a test says so for it): declined when it
-       ;; says "decline", else injected.
-       (mock-acp--result id (list :outcome (if (string-match-p "decline" (mock-acp--prompt-text params))
-                                               "failed"
-                                             "injected"))))
+       ;; says "decline", else injected, and answered in a turn it holds
+       ;; (after its result: agent-shell starts the steer's text then).
+       (let* ((text (mock-acp--prompt-text params))
+              (declined (string-match-p "decline" text)))
+         (mock-acp--result id (list :outcome (if declined "failed" "injected")))
+         (when (and mock-acp--holding (not declined))
+           (mock-acp--say (gethash "sessionId" params) (concat "steered: " text)))))
       ("session/cancel"
        (when mock-acp--asking
          (setq mock-acp--holding (cdr mock-acp--asking)

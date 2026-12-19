@@ -85,14 +85,15 @@ these tests were written: the default, on, has its own test."
            when (and (equal (plist-get entry :agent) name) (equal (plist-get entry :method) "session/prompt"))
            collect (mapconcat (lambda (b) (plist-get b :text)) (plist-get (plist-get entry :params) :prompt) "")))
 
-(defun agent-workspace-test-messages--send (from to text)
+(defun agent-workspace-test-messages--send (from to text &optional steer)
   "TEXT sent by the agent FROM to TO, as from FROM's shell (bin/agent-workspace
-send, AGENT_WORKSPACE_AGENT): the reply's events."
+send, AGENT_WORKSPACE_AGENT; STEER: --steer): the reply's events."
   (let ((dir (make-temp-file (agent-workspace-test-tmp-file "awg-request-") t)))
     (with-temp-file (expand-file-name "request" dir)
       (insert "send\n" default-directory "\n"))
     (with-temp-file (expand-file-name "payload" dir)
-      (insert (json-serialize (list :to to :from "" :text text :agent from))))
+      (insert (json-serialize (append (list :to to :from "" :text text :agent from)
+                                      (and steer (list :steer t))))))
     (should (eq (agent-workspace-request dir) t))
     (let ((reply (with-temp-buffer
                    (insert-file-contents (expand-file-name "reply" dir))
@@ -200,6 +201,54 @@ it)."
         (should (agent-workspace-test-wait-for (lambda () (member both (agent-workspace-test-messages--prompts "ken"))) 20))
         (should (agent-workspace-test-wait-for (lambda () (member answer (agent-workspace-test-messages--prompts "ada"))) 20))
         (should (agent-workspace-test-wait-for (lambda () (member answer (agent-workspace-test-messages--prompts "bob"))) 20))))))
+
+(defun agent-workspace-test-messages--steered (name)
+  "The prompts steered into the agent NAME's turns, in order."
+  (cl-loop for entry in (agent-workspace-test-json-lines agent-workspace-test-messages--log)
+           when (and (equal (plist-get entry :agent) name) (equal (plist-get entry :method) "_session/steering"))
+           collect (mapconcat (lambda (b) (plist-get b :text)) (plist-get (plist-get entry :params) :prompt) "")))
+
+(ert-deftest agent-workspace-messages/steered-into-its-turn ()
+  "ada's message to ken sent with --steer while he works: into his turn now
+(steered); his reply from there on goes back to her as an answer. Declined
+by his agent: queued again, delivered once he's free, answered once."
+  (unless (fboundp 'agent-shell-prompt-steer)
+    (ert-skip "agent-shell has no steering (agent-shell-prompt-steer): not the pinned one"))
+  (let ((agent-workspace-test-messages--talk 'on))
+    (agent-workspace-test-messages "steer" nil (("ada" "builder") ("ken" "builder"))
+      (with-current-buffer (agent-workspace-agent-buffer ken)
+        (map-put! agent-shell--state :supports-steering t))
+      (agent-workspace-send ken "hold on" :submit t)
+      (should (agent-workspace-test-wait-for (lambda () (eq (agent-workspace-agent-state ken) 'working)) 20))
+      (should (equal (plist-get (car (agent-workspace-test-messages--send "ada" "ken" "Is the lexer done?" t)) :state)
+                     "steered"))
+      (let ((asked (agent-workspace-test-messages--asked "ada" "builder" "Is the lexer done?")))
+        (should (agent-workspace-test-wait-for (lambda () (equal (agent-workspace-test-messages--steered "ken") (list asked)))
+                                               20))
+        (should (agent-workspace-test-wait-for (lambda () (string-search (concat "steered: " asked)
+                                                                         (with-current-buffer (agent-workspace-agent-buffer ken)
+                                                                           (buffer-string))))
+                                               20))
+        (agent-workspace-interrupt ken)
+        (should (agent-workspace-test-wait-for (lambda () (equal (agent-workspace-test-messages--prompts "ada")
+                                                                  (list (agent-workspace-test-messages--answer
+                                                                         "ken (builder)" (concat "steered: " asked)))))
+                                               20)))
+      (should (agent-workspace-test-wait-for (lambda () (memq (agent-workspace-agent-state ada) '(desk done))) 20))
+      ;; Declined: queued again, then a turn of its own, answered once.
+      (agent-workspace-send ken "hold on" :submit t)
+      (should (agent-workspace-test-wait-for (lambda () (eq (agent-workspace-agent-state ken) 'working)) 20))
+      (should (equal (plist-get (car (agent-workspace-test-messages--send "ada" "ken" "Please decline: done?" t)) :state)
+                     "steered"))
+      (let ((asked (agent-workspace-test-messages--asked "ada" "builder" "Please decline: done?")))
+        (should (agent-workspace-test-wait-for (lambda () (member asked (agent-workspace-test-messages--prompts "ken"))) 20))
+        (should (agent-workspace-test-wait-for (lambda () (member (agent-workspace-test-messages--answer
+                                                                   "ken (builder)" (concat "ok: " asked))
+                                                                  (agent-workspace-test-messages--prompts "ada")))
+                                               20))
+        (should (agent-workspace-test-wait-for (lambda () (memq (agent-workspace-agent-state ada) '(desk done))) 20))
+        (agent-workspace-test-sleep 0.5)
+        (should (= (length (agent-workspace-test-messages--prompts "ada")) 2))))))
 
 (ert-deftest agent-workspace-messages/to-a-role-nobody-has ()
   "A message to a role nobody in the crew has (#reviewer, ada and ken both

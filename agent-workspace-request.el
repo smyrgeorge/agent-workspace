@@ -38,9 +38,10 @@
 ;;        crew file full made (crews.el), none if it lacks nothing; those not
 ;;        made (their worktree), "failed": [{"role", "error"}...] too.  An
 ;;        unknown crew: {"ok": false, "error"} naming the crews there are
-;;   send {"to": "ada" | "#builder" | "#all", "from": "ci", "text": "..."}
-;;        (from: optional, "shell") -> {"ok": true, "events": [{"id", "to",
-;;        "state": "queued" | "delivered"}]} (inbox.el); with "agent": "ada"
+;;   send {"to": "ada" | "#builder" | "#all", "from": "ci", "text": "...",
+;;        "steer": true} (from: optional, "shell"; steer: optional, into the
+;;        turn its agent works on) -> {"ok": true, "events": [{"id", "to",
+;;        "state": "queued" | "delivered" | "steered"}]} (inbox.el); with "agent": "ada"
 ;;        (from her shell, AGENT_WORKSPACE_AGENT, no from): her message
 ;;        (messages.el), its state "waiting" too, for your OK.  Refused
 ;;        ({"ok": false, "error"}) while events from outside are off
@@ -222,11 +223,13 @@ the reply, a plist."
                                    :state (plist-get event :state)))
                            (if sender
                                ;; From an agent's shell: its message.
-                               (agent-workspace-message-send sender to (plist-get payload :text))
+                               (agent-workspace-message-send sender to (plist-get payload :text)
+                                                             (eq (plist-get payload :steer) t))
                              (agent-workspace-inbox-add project to (plist-get payload :text)
                                                         :from (if (and (stringp from) (not (string-empty-p from)))
                                                                   from
-                                                                "shell"))))))))
+                                                                "shell")
+                                                        :steer (eq (plist-get payload :steer) t))))))))
 
 ;; ====== THE CREW SEEN ======
 
