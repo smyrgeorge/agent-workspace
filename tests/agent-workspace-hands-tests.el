@@ -600,6 +600,37 @@ said in the room.  One left unanswered: a user error, nothing sent."
                                          (agent-workspace-test-hands--feed project)))))
       (should (agent-workspace-test-hands--wait (lambda () (memq (agent-workspace-agent-state ada) '(done desk))))))))
 
+(ert-deftest agent-workspace-hands/a-hand-s-questions-declined ()
+  "sam's two questions in its session declined: its form's Decline, no
+answer sent; ada's two asked as a permission (Qwen Code's): its Cancel
+pressed; each said in the room.  No questions asked, or a hand no
+longer the one named: a user error, nothing sent."
+  (let ((agent-workspace-kinds (cons (append (assq 'mock agent-workspace-kinds) '(:question-permission answers))
+                                     agent-workspace-kinds)))
+    (agent-workspace-test-hands--asking "declined"
+      (should (string-search "sam asks no questions (no hand raised)"
+                             (cadr (should-error (agent-workspace-hand-decline-questions sam) :type 'user-error))))
+      (agent-workspace-send sam "ask two" :submit t)
+      (agent-workspace-send ada "question permission two" :submit t)
+      (should (agent-workspace-test-hands--wait (lambda () (and (eq (agent-workspace-agent-state sam) 'hand)
+                                                               (eq (agent-workspace-agent-state ada) 'hand)))))
+      (should-error (agent-workspace-hand-decline-questions sam "another hand's") :type 'user-error)
+      (should (eq (agent-workspace-agent-state sam) 'hand))
+      (should-not (agent-workspace-test-hands--answers "sam"))
+      (agent-workspace-hand-decline-questions sam (agent-workspace-hand-key sam))
+      (agent-workspace-hand-decline-questions ada (agent-workspace-hand-key ada))
+      (should (agent-workspace-test-hands--wait (lambda () (agent-workspace-test-hands--answers "sam"))))
+      (should (equal (agent-workspace-test-hands--answers "sam") '((:action "decline"))))
+      (should (agent-workspace-test-hands--wait (lambda () (agent-workspace-test-hands--permission-results "ada"))))
+      (should (equal (plist-get (car (agent-workspace-test-hands--permission-results "ada")) :outcome)
+                     '(:outcome "selected" :optionId "cancel")))
+      (should (agent-workspace-test-hands--wait (lambda () (and (memq (agent-workspace-agent-state sam) '(done desk))
+                                                               (memq (agent-workspace-agent-state ada) '(done desk))))))
+      (should (= (with-temp-buffer
+                   (insert (agent-workspace-test-hands--feed project))
+                   (how-many "→ declined (you)" (point-min)))
+                 2)))))
+
 ;; ====== IN A TURN IT STARTS BY ITSELF ======
 
 (defmacro agent-workspace-test-hands--model-results (&rest body)

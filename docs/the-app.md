@@ -691,8 +691,8 @@ the room, on its agent's bar and on its pane's header line.
 - Anything else (several questions, a field to fill) has "Go to it", which opens the agent's pane at the question: its
   view, with the cursor on it.
 - From elsewhere (a chat on your phone, your own command), a hand's questions, one or several, each with its options,
-  are read with `agent-workspace-hand-questions` and answered at once with `agent-workspace-hand-answer-questions`
-  ([Lisp](lisp.md#raised-hands)).
+  are read with `agent-workspace-hand-questions`, answered at once with `agent-workspace-hand-answer-questions`, or
+  declined with `agent-workspace-hand-decline-questions` ([Lisp](lisp.md#raised-hands)).
 - When you answer from the room, it says what you picked: "→ Allow (you)".
 - A hand answered in its session leaves the room.
 - While its question in its session waits, the agent's hand stays raised, even if you send it a prompt meanwhile (one

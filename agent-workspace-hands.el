@@ -45,8 +45,9 @@
 ;; own words too: `agent-workspace-hand-answer-text', or typed at A's prompt.
 ;;
 ;; A hand's questions, one or several, each with its options, are read
-;; with `agent-workspace-hand-questions' and answered all at once with
-;; `agent-workspace-hand-answer-questions': from Lisp, for elsewhere (a
+;; with `agent-workspace-hand-questions', answered all at once with
+;; `agent-workspace-hand-answer-questions' or declined with
+;; `agent-workspace-hand-decline-questions': from Lisp, for elsewhere (a
 ;; chat on your phone), its key (`agent-workspace-hand-key') saying which
 ;; hand.
 
@@ -622,6 +623,37 @@ or with KEY, a hand no longer the one KEY names
                                             (concat (car (split-string shown "\n")) " …")
                                           shown))))
                             questions "; ")))))
+
+(defun agent-workspace-hand-decline-questions (agent &optional key)
+  "Decline AGENT's raised hand's questions, answering none.
+
+Decline AGENT's raised hand's questions (`agent-workspace-hand-questions'):
+its form's Decline pressed (questions asked as a permission: its Cancel),
+said in its room.  A user error, nothing sent, if it asks none, or with
+KEY, if it's no longer the hand KEY names (`agent-workspace-hand-key')."
+  (let ((name (agent-workspace-agent-name agent))
+        (ask (agent-workspace-agent-ask agent)))
+    (when (and key (not (equal (agent-workspace-hand-key agent) key)))
+      (user-error "%s no longer asks that: nothing declined" name))
+    (unless (agent-workspace-hand-questions agent)
+      (user-error "%s asks no questions (%s): nothing declined"
+                  name (if (eq (agent-workspace-agent-state agent) 'hand)
+                           (agent-workspace-state-text agent)
+                         "no hand raised")))
+    (if (agent-workspace--permission-asked agent)
+        (let* ((buffer (agent-workspace-agent-buffer agent))
+               (cancel (car (seq-find (lambda (button)
+                                        (string-match-p "\\`\\(?:Cancel\\|Decline\\|Reject\\)" (car button)))
+                                      (and (buffer-live-p buffer) (agent-ui-permission-buttons buffer))))))
+          (unless cancel
+            (user-error "%s's questions have no Cancel: go to them" name))
+          (agent-ui-press-permission buffer cancel))
+      (pcase-let ((`(,state ,elicitation) (agent-workspace--session-question agent)))
+        (with-current-buffer (agent-workspace-agent-buffer agent)
+          (if (fboundp 'agent-shell-elicitation--respond)
+              (agent-shell-elicitation--respond :state state :id (alist-get :id elicitation) :action 'decline)
+            (user-error "This agent-shell declines no form from elsewhere: go to %s's" name)))))
+    (agent-workspace--room-answered agent ask "declined")))
 
 ;; ====== IN THE ROOM ======
 
