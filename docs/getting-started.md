@@ -2,8 +2,8 @@
 
 Agent workspace has several coding agents work on one project at once, as a **crew**. Each agent is an
 [agent-shell](https://github.com/xenodium/agent-shell) session in a git worktree of its own, with a name, a role, a
-colour and a state. One app in Emacs shows the project's issues, a stage with a pane per agent, and a room where the
-crew talks to you. From a shell, one command does the same: `bin/agent-workspace`.
+colour and a state. One app in Emacs shows the project's issues, a stage with a pane per agent, and an Activity panel
+where the crew talks to you. From a shell, one command does the same: `bin/agent-workspace`.
 
 ![The crew's app: the issues and the minimap on the left, the stage with an agent's pane open and two folded to bars, the room under them](images/app.png)
 
@@ -20,9 +20,8 @@ crew talks to you. From a shell, one command does the same: `bin/agent-workspace
   the crew lacks.
 - The **issues** are the project's [Beads](https://github.com/gastownhall/beads) issues, read and written with `bd`.
   An agent takes one you give it, or, when it **loops**, the next ready issue its role's labels say.
-- The **app** shows the issues on the left (with the **minimap** under them), the **stage** beside them (a pane per
-  agent, the selected one open), and the **room**: one chat for the whole crew, alone in the stage's place (`2`), or
-  under the stage once `R` opens it there.
+- The **app** shows the issues on the left (with the **minimap** under them), and the **stage** beside them: a pane per
+  agent, the selected one open, and the **Activity panel**, the crew's chat and all it does, its bar last.
 - You review each branch and merge it, or the crew's reviewer does. Agents never push.
 
 ## Requirements
@@ -45,7 +44,7 @@ Optional, used when they're there:
 | [treemacs](https://github.com/Alexander-Miller/treemacs) | The crew's lanes under treemacs once you've left the app ([The crew under treemacs](the-app.md#the-crew-under-treemacs)). |
 | [persp-mode](https://github.com/Bad-ptr/persp-mode.el) | The app in a workspace of its own. Without it, in the selected frame, your windows given back as you leave. |
 | [nerd-icons](https://github.com/rainstormstudio/nerd-icons.el) and its font | The icons of roles, states and issue types. Without them, plain glyphs, as in a terminal. |
-| [Corfu](https://github.com/minad/corfu) | The room's `#` list popping up as you type. `TAB` completes without it. |
+| [Corfu](https://github.com/minad/corfu) | The Activity panel's `#` list popping up as you type. `TAB` completes without it. |
 | projectile or project.el | The projects offered when you open the app outside one. |
 
 ## Installing
@@ -118,8 +117,8 @@ workspace to Emacs, agent-shell and Agent UI, and turning it off removes it agai
 - **Its mode line entries**: the crew's tally in the frames not showing it, and an agent's name on the files of its
   worktree ([Its name on its worktree](agents.md#its-name-on-its-worktree)).
 - **The crew under treemacs**, once you've left the app, while treemacs shows its project.
-- **agent-shell's queue and steering**, so the room tells your messages from the app's; projectile's and project.el's
-  name for an agent's worktree, `demo · ada`.
+- **agent-shell's queue and steering**, so the Activity panel tells your messages from the app's; projectile's and
+  project.el's name for an agent's worktree, `demo · ada`.
 - **The crews' agents stop as Emacs quits**, asking nothing, and no process of theirs is left.
 
 Emacs must run a server: the command talks to it through `emacsclient`. Without one, the command fails with exit
@@ -160,14 +159,14 @@ In a git repository with a commit, whose issues Beads tracks (`bd init`):
    mode, the issues it takes), then the crews. Pick the crew `full`: a scribe, a builder and a reviewer are made at
    once, each named from `agent-workspace-names` (in a new project: the scribe `ada`, the builder `grace`, the
    reviewer `linus`), each in its own worktree. The builder and the reviewer loop: their roles have labels.
-3. `2` shows the room alone (`R` opens it under the stage). In its compose line, at the bottom of the room:
+3. `#` opens the Activity panel on the stage, the cursor in its compose line, at its bottom:
    `#scribe we need string escapes in the lexer`. The scribe writes the issue with you, with `bd`, labelled for the
    builders.
 4. The issue shows under **Ready**, for the builders. The builder, free and looping, takes it: it claims it as itself,
    its worktree goes on the branch `feat/demo-a1b-lexer-string-escapes`, and its fresh session gets
    `Work on demo-a1b: Lexer: string escapes`. The issue moves to **In progress**, with the builder on it.
-5. When it wants to run a command its role doesn't allow, it raises its hand: the room, its bar and its pane's header
-   line show the options as buttons. `a` goes to the next raised hand, `A` answers it.
+5. When it wants to run a command its role doesn't allow, it raises its hand: the Activity panel, its bar and its
+   pane's header line show the options as buttons. `a` goes to the next raised hand, `A` answers it.
 6. Done, the builder hands the issue to the reviewers. The reviewer reviews its branch, tries the merge with the whole
    suite in a worktree of its own, then merges it into the main branch and closes the issue. Changes asked go back to
    the builder.
@@ -204,7 +203,7 @@ agent-workspace loop grace off           # as L
 A crew's agent is told, in its system prompt, after agent-shell's (`agent-shell-system-prompt`):
 
 - who it is: `You are grace, the builder in a crew of coding agents the user runs at once on demo, from Emacs`;
-- that it works for you: its work comes from you, in its session, the room or an issue you give it;
+- that it works for you: its work comes from you, in its session, the Activity panel or an issue you give it;
 - where it works: its own worktree, never your checkout; on the branch made for it, never switching, making or renaming
   one; its `bd` commands run as itself (`BEADS_ACTOR`);
 - the project's roles and the labels of the issues each is for;
@@ -224,7 +223,7 @@ agents yourself, with `(agent-workspace-agent-context)`, called while an agent's
 
 ## Next steps
 
-- [The app](the-app.md): every key, the room, the minimap, the branches to merge.
+- [The app](the-app.md): every key, the Activity panel, the minimap, the branches to merge.
 - [Roles and crews](roles.md): writing your own.
 - [Working together](working-together.md): loops, handing work on, the lead, the inbox.
 - [Customization](customization.md): the options.

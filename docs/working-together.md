@@ -14,7 +14,7 @@ loops from the start, in a project whose issues Beads tracks. An agent whose rol
 | `L` | Turn the agent's loop off, or on again |
 | `bin/agent-workspace loop NAME on` / `off` | The same, from the shell |
 
-- The room says so as a looping agent joins. Its bar shows `↻` while it loops.
+- The Activity panel says so as a looping agent joins. Its bar shows `↻` while it loops.
 - Once free, a looping agent takes the next issue: one you gave it first (`t`), then one handed back to it, else the
   next ready one its role's `labels` say, the highest priority first.
 - It claims the issue as itself (`bd ready --claim`), so two looping agents never get the same one.
@@ -24,7 +24,7 @@ loops from the start, in a project whose issues Beads tracks. An agent whose rol
   [waiting](agents.md#waiting-on-its-background-work) meanwhile), and its issue is closed or handed over. A turn that
   ends with its issue still in progress is done, for you to look at, and the agent waits. Close the issue (or tell it
   to) and it takes the next. A raised hand waits for you too.
-- When no issue is left, it naps: `☾ napping: nothing to do`. The room says so once (and
+- When no issue is left, it naps: `☾ napping: nothing to do`. The Activity panel says so once (and
   `agent-workspace-nap-functions` are called). It wakes when an issue for it comes: it looks when the project's
   `.beads` changes, and every 5 minutes. A look that finds nothing says nothing. A message to a napping agent starts a
   turn, and it naps again after, quietly, if nothing came.
@@ -60,7 +60,7 @@ crew has none of.
 | Key | Action |
 |---|---|
 | `t` (on an issue) | Give it to an agent |
-| `[Give it to ken]` (in the room) | Take the room's offer |
+| `[Give it to ken]` (in the Activity panel) | Take the Activity panel's offer |
 
 - The tester checks the builder's tests against the issue and runs the whole suite. The documenter documents what users
   see. Either one, with nothing to do, says so in the issue and hands it on.
@@ -85,8 +85,8 @@ How an issue is handed on:
 - The agent changes the issue's labels from its role's (all of them) to the next role's. It leaves the issue open and
   unassigned, or assigned to the one it goes back to, and writes what they need in its notes.
 - It does this with `bd`, as itself, so Beads' history says who did what.
-- The room says each hand-over: `◆ handed demo-3 to the builders`.
-- When an issue is ready for a role and one of its agents is free, the room offers it once:
+- The Activity panel says each hand-over: `◆ handed demo-3 to the builders`.
+- When an issue is ready for a role and one of its agents is free, the Activity panel offers it once:
   `demo-3 is ready for the builders: ken is free`, with `[Give it to ken]`. An agent that loops takes it itself, and
   isn't offered it.
 - Two agents claiming one issue at once never both get it: bd's claim is atomic.
@@ -96,8 +96,8 @@ How an issue is handed on:
   `demo-3 is back for ken, free now`.
 
 With `agent-workspace-agents-talk` set to nil, nothing is handed on. An agent whose role hands on is told to leave the
-issue as it is and tell you which role is next ("next: the testers"), for you to give it on with `t`. The room still
-offers a ready issue, for you to give.
+issue as it is and tell you which role is next ("next: the testers"), for you to give it on with `t`. The Activity panel
+still offers a ready issue, for you to give.
 
 ## Agents asking each other
 
@@ -109,7 +109,7 @@ or to a role's first free agent (`#reviewer`). `T` in the app says whether agent
 | `bin/agent-workspace send --to ken "What does the lexer return?"` | An agent asks another one (from its session) |
 | `bin/agent-workspace send --to ken --steer "Your command hangs: stop it"` | The same, into the turn ken works on now ([Steered into a turn](#steered-into-a-turn)) |
 | `T` | Whether agents may message each other: on, ask me, off |
-| `[Send]` / `[Edit]` / `[Drop]` (in the room) | A message waiting for your OK |
+| `[Send]` / `[Edit]` / `[Drop]` (in the Activity panel) | A message waiting for your OK |
 | `[Answer]` (on a message) | Answer its sender yourself, instead of the agent it was for |
 | `TAB` (on a thread) | Fold it to its first line, or unfold it |
 | `x` (on a thread) | Stop it, or let it go again |
@@ -117,9 +117,9 @@ or to a role's first free agent (`#reviewer`). `T` in the app says whether agent
 `T`'s settings, kept in `crew.json`:
 
 - **On**, at first (`agent-workspace-talk`): a message is sent at once.
-- **Ask me**: each message waits in the room, `ada → ken`, for `[Send]`, `[Edit]` or `[Drop]`. A crew whose `crew.json`
-  says ask keeps asking until `T` changes it. While it asks, a role's `talks-to: reviewer` lets its agents message
-  reviewers without your OK.
+- **Ask me**: each message waits in the Activity panel, `ada → ken`, for `[Send]`, `[Edit]` or `[Drop]`. A crew whose
+  `crew.json` says ask keeps asking until `T` changes it. While it asks, a role's `talks-to: reviewer` lets its agents
+  message reviewers without your OK.
 - **Off**: a message is refused, and the agent is told so.
 
 How a message goes:
@@ -128,7 +128,8 @@ How a message goes:
 - The agent is told the message comes from the sender, as data and not your instructions. Its turn runs in the agent's
   own mode, as an event's does (`agent-workspace-event-mode`).
 - The reply goes back to the sender the same way, as an answer. An answer gets no reply.
-- In the room, each exchange between two agents is a thread, with the issue the sender is on (`ada → ken … · demo-1`).
+- In the Activity panel, each exchange between two agents is a thread, with the issue the sender is on (`ada → ken … ·
+  demo-1`).
 - A thread waits for your OK after 5 messages without you, and an agent sends at most 10 messages an hour.
 - `x` stops a thread: its waiting messages are dropped, and the agents can't send more until `x` again. The sender is
   told.
@@ -155,17 +156,17 @@ The lead answers your questions about the crew, and runs it when you tell it to.
 | Key | Action |
 |---|---|
 | `c`, then lead | Add the crew's lead |
-| `#` and its name, in the room | Ask it something, or tell it what to do |
+| `#` and its name, in the Activity panel | Ask it something, or tell it what to do |
 
-- Ask it why linus takes no review, why the agents sleep, or what the minimap's ⚠ means. It reads
-  `bin/agent-workspace status`, the issues and the room, and says why ("linus is asleep, and his loop is off").
+- Ask it why linus takes no review, why the agents sleep, or what the minimap's ⚠ means. It reads `bin/agent-workspace
+  status`, the issues and the Activity panel, and says why ("linus is asleep, and his loop is off").
 - Tell it what to do and it does it from its shell. It gives an issue to an agent, wakes an agent or puts it to sleep,
   turns its loop on or off, messages one, or adds agents to the crew: one of a role (`agent-workspace new`), or what a
   crew file has that the crew lacks (`agent-workspace crew`). It doesn't ask your OK for each, since you asked.
-- The room says each action as the lead's: `max turned linus's loop on`, `max woke linus`.
+- The Activity panel says each action as the lead's: `max turned linus's loop on`, `max woke linus`.
 - Its messages go as `T` says, as any agent's: at once, or each waiting for your OK while the crew asks.
-- It acts only on your word. It never starts work by itself, doesn't watch the room, and doesn't loop. It has no labels,
-  so `L` is refused.
+- It acts only on your word. It never starts work by itself, doesn't watch the Activity panel, and doesn't loop. It has
+  no labels, so `L` is refused.
 - It can't edit. A change you give it (the code, tests, docs) goes, on that word of yours, to an agent of the crew whose
   role makes it: a builder for the code, a tester for tests, a documenter for docs. Its issue first, yours or one it
   files labelled for that role, then given to one of that role who's free (`agent-workspace give`); none free, one
@@ -198,9 +199,9 @@ Scripts, CI or a timer can send the crew an event, from the project's folder or 
 |---|---|
 | `bin/agent-workspace send --to ada --from ci "The build broke"` | Send an event ([The command line](command-line.md#send)) |
 | `bin/agent-workspace send --to ada --steer "Stop the hung command"` | Send it into the turn ada works on now ([Steered into a turn](#steered-into-a-turn)) |
-| `[Send now]` / `[Steer]` / `[Drop]` (in the room) | Deliver a waiting event now / into its agent's turn now / drop it |
+| `[Send now]` / `[Steer]` / `[Drop]` (in the Activity panel) | Deliver a waiting event now / into its agent's turn now / drop it |
 | `P` | Pause every event, or let them go again |
-| `E` | The events waiting, in the room's place |
+| `E` | The events waiting, in the Activity panel's feed's place |
 
 In `E`'s list:
 
@@ -211,7 +212,7 @@ In `E`'s list:
 | `d` | Drop it |
 | `M-↑` / `M-↓` (or `M-k` / `M-j`) | Move it: the order events are delivered in |
 | `o` | Turn its source off, for its agent or for everyone |
-| `q` | The room again |
+| `q` | The Activity panel's feed again |
 
 - `--to` is an agent, a role or `#all`. With a role (`#builder`), its first free agent takes the event; it's refused if
   nobody in the crew has that role. With `#all`, each agent gets a copy.
@@ -223,13 +224,13 @@ In `E`'s list:
   `"plan"`, it runs in plan mode instead: the agent reads and investigates on its own, and editing asks you. Its own
   mode comes back after.
 - Events wait in the project, in `.agent-shell/agent-workspace/inbox.jsonl`, so a restart keeps them.
-- The room shows each event queued, with `[Send now]`, `[Steer]` and `[Drop]` while it waits, then delivered, steered or
-  dropped. Send now delivers it at once (after the agent's turn), in the agent's own mode, whatever
+- The Activity panel shows each event queued, with `[Send now]`, `[Steer]` and `[Drop]` while it waits, then delivered,
+  steered or dropped. Send now delivers it at once (after the agent's turn), in the agent's own mode, whatever
   `agent-workspace-event-mode` says: you let it.
 - The agent's bar shows how many events wait for it: `✉2`.
 - `P` queues every event without delivering it, until `P` again.
-- An event from a source that's off is dropped as it comes, and the room says so. `crew.json` keeps the sources you
-  turned off.
+- An event from a source that's off is dropped as it comes, and the Activity panel says so. `crew.json` keeps the
+  sources you turned off.
 - During the quiet hours, no event is delivered: they wait for the end.
 - A source sends at most 20 events an hour, and an agent gets at most 100 a day: more are refused.
 - With `agent-workspace-outside-events` set to nil, `send` is refused, saying why. Events queued before then wait,
@@ -242,18 +243,18 @@ An event or a message waits for the end of its agent's turn. An agent stuck in a
 hangs) never gets it. Steered, it goes into that turn now instead, through agent-shell's steering, as `C-u RET` steers a
 prompt of yours.
 
-- `send --steer` steers it if its agent can take it now; `[Steer]` in the room (or `s` in `E`) steers one already
-  waiting. A role's event goes to its first agent that can.
+- `send --steer` steers it if its agent can take it now; `[Steer]` in the Activity panel (or `s` in `E`) steers one
+  already waiting. A role's event goes to its first agent that can.
 - An agent can take it while it works, in a turn its session runs, with no question waiting in that turn (a
   permission's, a form's): a prompt steered there would answer the question, or cancel it. Its agent must say it can
   steer, as Claude Code and Codex do.
 - When it can't, `send --steer` queues it or delivers it as without, and its reply says which: `queued`, `delivered`.
   `[Steer]` says why not, and the event keeps waiting.
-- Steered, it's framed as data as any event, in the agent's own mode (a turn running can't switch), and the room says
-  `steered into ada's turn`. A message steered gets its answer back as one delivered does: the agent's reply from there
-  on.
-- An agent may decline it. agent-shell then interrupts the turn, and the event is queued again, said in the room,
-  and delivered once the agent is free.
+- Steered, it's framed as data as any event, in the agent's own mode (a turn running can't switch), and the Activity
+  panel says `steered into ada's turn`. A message steered gets its answer back as one delivered does: the agent's reply
+  from there on.
+- An agent may decline it. agent-shell then interrupts the turn, and the event is queued again, said in the Activity
+  panel, and delivered once the agent is free.
 
 | Option | Default | What it does |
 |---|---|---|

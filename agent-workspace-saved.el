@@ -106,8 +106,6 @@
 (declare-function agent-workspace--inbox-set-sources-off "agent-workspace-inbox")
 (declare-function agent-workspace--minimap-set "agent-workspace-minimap")
 (declare-function agent-workspace--project-role "agent-workspace-roles")
-(declare-function agent-workspace--room-bottom-p "agent-workspace-room")
-(declare-function agent-workspace--room-bottom-set "agent-workspace-room")
 (declare-function agent-workspace--talk-set "agent-workspace-messages")
 (declare-function agent-workspace-agent-panel-names "agent-workspace-panels")
 (declare-function agent-workspace-loop-set "agent-workspace-loops")
@@ -455,12 +453,12 @@ a list."
 
 (defun agent-workspace--crew-layout-read (layout problem)
   "LAYOUT, crew.json's, as the code takes it:
-view, room and talk symbols, sources_off an alist ((SOURCE . TARGET)...)
-under :sources-off; PROBLEM, a function as `format', said of what's
-wrong (left out)."
+view, activity, talk and an older file's room symbols, sources_off an
+alist ((SOURCE . TARGET)...) under :sources-off; PROBLEM, a function as
+`format', said of what's wrong (left out)."
   (cl-loop for (key value) on layout by #'cddr
            append (pcase key
-                    ((or :view :room :talk)
+                    ((or :view :activity :room :talk)
                      (if (stringp value)
                          (list key (intern value))
                        (funcall problem "its layout's %s %s isn't a name: ignored"
@@ -541,13 +539,13 @@ crew.json has it again, for `agent-workspace--crew-json'."
 with no app, KEPT's (a kept crew's layout, as read) where it says."
   (let* ((selected (and app (agent-workspace--app-selected app)))
          (layout (list :view "stage"
-                       ;; Under the stage open or closed (R).  Not
-                       ;; "bottom", which every crew.json said before
-                       ;; it could be closed: read as the setting says.
-                       :room (if (and (fboundp 'agent-workspace--room-bottom-p)
-                                      (agent-workspace--room-bottom-p project))
-                                 "open"
-                               "closed")
+                       ;; Its Activity panel full size (V), open on the
+                       ;; stage, or folded there.  An older file's room
+                       ;; under the stage ("room") is read, not written.
+                       :activity (cond ((not app) "folded")
+                                       ((eq (agent-workspace--app-view app) 'activity) "full")
+                                       ((agent-workspace--activity-pane-open-p app) "open")
+                                       (t "folded"))
                        :selected (and selected (agent-workspace-agent-name selected))
                        :open (if (and app (agent-workspace--app-open app)) t :false)
                        :minimap (if (and (fboundp 'agent-workspace-minimap-shown-p)
@@ -568,8 +566,8 @@ with no app, KEPT's (a kept crew's layout, as read) where it says."
       (dolist (key '(:open :minimap))
         (when (plist-member saved key)
           (setq layout (plist-put layout key (if (plist-get saved key) t :false)))))
-      (when (memq (plist-get saved :room) '(open closed))
-        (setq layout (plist-put layout :room (symbol-name (plist-get saved :room)))))
+      (when (memq (plist-get saved :activity) '(open folded full))
+        (setq layout (plist-put layout :activity (symbol-name (plist-get saved :activity)))))
       (when (memq (plist-get saved :talk) '(off ask on))
         (setq layout (plist-put layout :talk (symbol-name (plist-get saved :talk)))))
       (when (plist-member saved :sources-off)
@@ -870,23 +868,34 @@ its layout applied."
                     (layout (plist-get crew :layout))
                     (selected (agent-workspace-agent (plist-get layout :selected) project)))
           (setf (agent-workspace--app-selected app) selected
-                (agent-workspace--app-open app) (and (plist-get layout :open) selected))))
+                (agent-workspace--app-open app) (and (plist-get layout :open) selected)))
+        (when-let* ((app (agent-workspace--app project)))
+          (agent-workspace--crew-activity-set app (plist-get (plist-get crew :layout) :activity))))
       t)))
+
+(defun agent-workspace--crew-activity-set (app how)
+  "APP's Activity panel as crew.json's layout says, HOW: open, full or folded.
+Open: open on the stage, no agent's pane open; full: full size, the
+stage's place (V); folded, or anything else: as it is.  Laid out as the
+app is next."
+  (when (memq how '(open full))
+    (puthash app t agent-workspace--activity-pane-opened)
+    (remhash app agent-workspace--pulse-opened)
+    (remhash app agent-workspace--monitors-opened)
+    (setf (agent-workspace--app-open app) nil)
+    (when (eq how 'full)
+      (setf (agent-workspace--app-view app) 'activity))))
 
 (defun agent-workspace--crew-start-entries (project crew entries)
   "PROJECT's crew.json's ENTRIES (agents of CREW, as read)
-in its crew again, its layout's minimap, room, talk switch and sources
-off set."
+in its crew again, its layout's minimap, talk switch and sources off
+set."
   (dolist (entry entries)
     (agent-workspace--restore project entry))
   (when-let* ((layout (plist-get crew :layout))
               ((plist-member layout :minimap))
               ((fboundp 'agent-workspace--minimap-set)))
     (agent-workspace--minimap-set project (plist-get layout :minimap)))
-  (when-let* ((layout (plist-get crew :layout))
-              ((memq (plist-get layout :room) '(open closed)))
-              ((fboundp 'agent-workspace--room-bottom-set)))
-    (agent-workspace--room-bottom-set project (eq (plist-get layout :room) 'open)))
   (when-let* ((layout (plist-get crew :layout))
               ((memq (plist-get layout :talk) '(off ask on)))
               ((fboundp 'agent-workspace--talk-set)))

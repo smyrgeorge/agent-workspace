@@ -118,6 +118,11 @@
 ;; The pulse's own tests set it.
 (setq agent-workspace-pulse nil)
 
+;; No Activity panel on the stage either, for the same reason: the room's
+;; tests and the panel's set it.
+(defvar agent-workspace--activity-pane-shown)
+(setq agent-workspace--activity-pane-shown nil)
+
 ;; The stand-in agent, as agent-shell's mock agent kind runs it.
 (defconst agent-workspace-test-stand-in (expand-file-name "stand-in.el" agent-workspace-test-dir)
   "The stand-in agent.")

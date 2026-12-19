@@ -57,12 +57,9 @@ desk; bd not run (`issues': what it answers, plists of bd's JSON)."
             (agent-workspace--crews (make-hash-table :test #'equal))
             (agent-workspace--apps (make-hash-table :test #'equal))
             (agent-workspace-new-asked nil)
-            ;; The stage's layout, the minimap off (the minimap's tests have it),
-            ;; the room open under it.
-            (agent-workspace-minimap nil)
-            (agent-workspace-room-shown t))
+            ;; The stage's layout, the minimap off (the minimap's tests have it).
+            (agent-workspace-minimap nil))
        (ignore agent-workspace-new-asked)
-       ;; Wide enough for the room on the right (its own tests: test-agent-workspace-room.el).
        (agent-workspace-test-frame-size 220 40)
        (cl-letf (((symbol-function 'agent-workspace--start)
                   (lambda (agent)
@@ -87,7 +84,7 @@ desk; bd not run (`issues': what it answers, plists of bd's JSON)."
            (set-frame-parameter nil 'agent-workspace nil))))))
 
 (defun agent-workspace-test-app--windows ()
-  "The frame's windows but the room's: (BUFFER-NAME WIDTH HEIGHT), in order."
+  "The frame's windows but the Activity panel's: (BUFFER-NAME WIDTH HEIGHT)."
   (mapcar (lambda (w) (list (buffer-name (window-buffer w)) (window-total-width w) (window-total-height w)))
           (seq-remove (lambda (w) (window-parameter w 'agent-workspace-room))
                       (window-list nil 'nomini (frame-first-window)))))
@@ -392,8 +389,9 @@ there; what's off left out (doom-pbk.110, doom-pbk.206)."
                        '((("i" . agent-workspace-interrupt-here)) "interrupt")))
         (should (equal (line (cdr (assoc "Hands" groups))) "a next hand · A answer it"))
         (should (string-prefix-p (concat "c new agent or crew · b branches to merge · s the crew's pulse · "
-                                         "1/2 the stage / the room · R the room under the stage")
+                                         "1 the stage · m minimap")
                                  (line (cdr (assoc "The app" groups)))))
+        (should-not (string-match-p "\\_<[R2] " (line (cdr (assoc "The app" groups)))))
         ;; ? itself: the menu it opens.
         (should-not (string-search "?" (line (mapcan (lambda (group) (copy-sequence (cdr group))) groups)))))
       ;; The minimap: its RET, o, d; no TAB.
@@ -437,15 +435,17 @@ there; what's off left out (doom-pbk.110, doom-pbk.206)."
         (should (string-match-p "q the stage again" here))
         (should (string-match-p "D delete it" here))
         (should-not (string-match-p "q leave" app)))
-      ;; The room and the inbox.
+      ;; The Activity panel's feed and the inbox.
       (pcase-let ((`(,here ,app) (help agent-workspace-room-mode-map)))
-        (should (string-match-p "R the room under the stage" app))
+        (should-not (string-match-p "\\_<[R2] " (concat here " " app)))
+        (should (string-match-p "V full size / the stage" here))
+        (should (string-match-p "RET its issue, or its agent's pane" here))
         (should (string-match-p "F filter" here))
         (should (string-match-p "i/a/# write" here))
         (should (string-match-p "x stop a thread" here)))
       (pcase-let ((`(,here ,app) (help agent-workspace-inbox-mode-map)))
         (should (string-match-p "M-k/M-j move it up / down" here))
-        (should (string-match-p "q the room again" here))
+        (should (string-match-p "q the Activity panel again" here))
         (should-not (string-match-p "c new agent" app)))
       ;; What's off: the inbox's P and E, T.
       (let ((all (string-join (help agent-workspace-bar-mode-map) " ")))
@@ -542,7 +542,7 @@ unreadable); with more colours (24-bit, the GUI), tinted as before
 
 (ert-deftest agent-workspace-app/laid-out ()
   "The issues on the left (50 columns, full height); the stage beside them,
-above the room (16 rows), in role order: the selected agent's pane open (no
+in role order: the selected agent's pane open (no
 mode line or tab line, its line as its header line), the others a bar a row
 high; its frame marked (tiling leaves it alone)."
   (agent-workspace-test-app "layout"
@@ -550,7 +550,7 @@ high; its frame marked (tiling leaves it alone)."
       (let ((app (agent-workspace-open t)))
         (should (equal (agent-workspace-test-app--windows)
                        `(("*issues · layout*" 50 ,(agent-workspace-test-app--height))
-                         ("ada · builder" 170 ,(- (agent-workspace-test-app--height) 16 2)) (" *bar · ken · layout*" 170 1)
+                         ("ada · builder" 170 ,(- (agent-workspace-test-app--height) 2)) (" *bar · ken · layout*" 170 1)
                          (" *bar · sam · layout*" 170 1))))
         (should (eq (agent-workspace--app-selected app) ada))
         (let ((pane (get-buffer-window (agent-workspace-agent-buffer ada))))
@@ -719,7 +719,7 @@ kept; TAB folds it: every pane a bar, the hint below them."
       (agent-workspace-select ken t)
       (should (equal (agent-workspace-test-app--windows)
                      `(("*issues · select*" 50 ,(agent-workspace-test-app--height)) (" *bar · ada · select*" 170 1)
-                       ("ken · builder" 170 ,(- (agent-workspace-test-app--height) 16 1)))))
+                       ("ken · builder" 170 ,(- (agent-workspace-test-app--height) 1)))))
       (should (eq (window-buffer) (agent-workspace-agent-buffer ken)))
       ;; Done becomes at the desk when selected.
       (setf (agent-workspace-agent-state ada) 'done)
@@ -1264,9 +1264,9 @@ rows given back, the app laid out as it was, once (doom-pbk.206)."
 
 (ert-deftest agent-workspace-app/a-drag-or-a-resize-laid-out-once-at-its-end ()
   "A border dragged (20 moves) or the frame widened (8 steps): one layout,
-after the last change, for the final size: bars a row, the room still at
-the bottom, the stage's width; a layout while the minibuffer is open done
-once it closes (doom-pbk.68)."
+after the last change, for the final size: bars a row, the stage's
+width; a layout while the minibuffer is open done once it closes
+\(doom-pbk.68)."
   (agent-workspace-test-app "drag"
     (agent-workspace-test-app--crew '("ada" "builder") '("ken" "builder") '("sam" "investigator"))
     (agent-workspace-test-frame-size 142 40)
@@ -1282,16 +1282,14 @@ once it closes (doom-pbk.68)."
       (should (= (agent-workspace-test-app--relayouts) 1))
       (should (= (window-total-width (agent-workspace-test-app--issues-window project)) 50))
       (should (equal (funcall bars) '(1 1)))
-      ;; The frame widened in 8 steps: one layout, the room at the bottom.
+      ;; The frame widened in 8 steps: one layout, the stage its width.
       (dolist (width '(150 160 170 180 190 200 205 210))
         (agent-workspace-test-frame-size width 40)
         (agent-workspace--resized-h (selected-frame)))
       (should (= (agent-workspace-test-app--relayouts) 1))
-      (let ((room (get-buffer-window (agent-workspace--room-buffer project))))
-        (should (= (window-total-width room) (- 210 50)))
-        (should (= (window-left-column room) 50))
-        (should (> (window-top-line room) (window-top-line (get-buffer-window (agent-workspace-agent-buffer
-                                                                                (agent-workspace-agent "ada" project)))))))
+      (let ((pane (get-buffer-window (agent-workspace-agent-buffer (agent-workspace-agent "ada" project)))))
+        (should (= (window-total-width pane) (- 210 50)))
+        (should (= (window-left-column pane) 50)))
       (should (equal (funcall bars) '(1 1)))
       ;; While the minibuffer is open: done once it closes.
       (ignore-errors (window-resize (agent-workspace-test-app--issues-window project) 3 t))
@@ -1738,9 +1736,7 @@ share when nothing's left to show. Its canvas emptied (cleared, its last
 element removed): the same. Never another buffer in its views' windows
 \(Emacs's replacement for a killed buffer). Something new on it: back."
   (agent-workspace-test-app "closed"
-    (let ((agent-ui-trust-file (agent-workspace-test-tmp-file "awa-closed-trust.eld"))
-          ;; The room low, below the stage: room for Agent UI.
-          (agent-workspace-room-height 4))
+    (let ((agent-ui-trust-file (agent-workspace-test-tmp-file "awa-closed-trust.eld")))
       (agent-workspace-test-app--panels project "logs")
       (pcase-let ((`(,ada ,_ken) (agent-workspace-test-app--crew '("ada" "builder") '("ken" "builder"))))
         (agent-workspace-open t)
@@ -2260,8 +2256,8 @@ terminal's size again once it's redisplayed: a test's waits.)"
 
 (ert-deftest agent-workspace-app/ret-reads-the-issue-in-the-stage-s-place ()
   "RET on an issue, `agent-workspace-issue-view-place' `stage': it read in
-the stage's place, the cursor in it; the list, the minimap and the room
-stay, nothing opens below the list.  Its
+the stage's place, the cursor in it; the list and the minimap stay,
+nothing opens below the list.  Its
 header line its type, id, title and badges; its labels, its sections as
 Markdown (a list item's rows under its text), its acceptance criteria as
 boxes, counted.  The list's cursor moving (j, k): the reader follows, the
@@ -2304,10 +2300,9 @@ the list."
                                     list (agent-workspace-test-app--list project))))))
             (should (eq (agent-workspace--app-view app) 'reader))
             (should (eq (selected-window) window))
-            ;; In the stage's place: the left column and the room as they were.
+            ;; In the stage's place: the left column as it was.
             (should-not (window-parameter window 'window-side))
             (should (equal (mapcar #'car (agent-workspace-test-app--left)) left))
-            (should (get-buffer-window (agent-workspace--room-buffer project)))
             (should-not (get-buffer-window (agent-workspace-agent-buffer ada)))
             (should (funcall fetched "b-1"))
             (with-current-buffer buffer
@@ -2543,12 +2538,12 @@ gives it, d its branch's changes."
                                             (alist-get 'comments (agent-workspace--reader-issue))))))
               (funcall wide)
               (should (string-match-p "comment: It works" (funcall text))))
-            ;; #: the lead asked, in the room's compose line.
+            ;; #: the lead asked, in the Activity panel's compose line.
             (select-window window)
             (with-current-buffer buffer (agent-workspace-reader-ask))
             (should (equal (with-current-buffer (agent-workspace--compose-buffer project) (buffer-string))
                            "#lena r-1: "))
-            (should (eq (agent-workspace--app-view app) 'reader))))))))
+            (should (eq (window-buffer (selected-window)) (agent-workspace--compose-buffer project)))))))))
 
 (ert-deftest agent-workspace-app/ret-reads-the-issue-below-the-list ()
   "RET on an issue, `agent-workspace-issue-view-place' below (its
@@ -2603,7 +2598,6 @@ cursor in it."
                              ("*issue · below*" ,rows)
                              ,(cadr before))))
             (should (get-buffer-window (agent-workspace-agent-buffer ada)))
-            (should (get-buffer-window (agent-workspace--room-buffer project)))
             (should (funcall fetched "b-1"))
             ;; The same reader: its header line, labels, sections, keys.
             (with-current-buffer buffer
@@ -3719,41 +3713,47 @@ height as it was (doom-pbk.78)."
 
 (ert-deftest agent-workspace-app/at-80x24-a-pane-opens ()
   "In a frame 80x24 (a terminal's), three agents: the issue list 24 wide
-\(the stage 56), the room at the bottom smaller, the stage keeping an open pane of
-10 rows or more; another agent opened (TAB, a click): its pane, as tall;
-the room alone (2) a key away. Lower still: no room at the bottom, the
-pane bigger (doom-pbk.79)."
+\(the stage 56), the stage keeping an open pane of 10 rows or more, the
+Activity panel's bar in view; another agent opened (TAB, a click): its
+pane, as tall; the Activity panel opened there (#), its feed as tall.
+Lower still, too low for it on the stage: # shows it full size
+\(doom-pbk.79)."
   (agent-workspace-test-app "small-pane"
-    (pcase-let ((`(,ada ,ken ,_sam) (agent-workspace-test-app--crew '("ada" "builder") '("ken" "builder") '("sam" "investigator"))))
-      (agent-workspace-test-frame-size 80 24)
-      (let ((app (agent-workspace-open t)))
-        (agent-workspace-layout app)
-        (should (= (window-total-width (agent-workspace-test-app--issues-window project)) 24))
-        (let ((pane (get-buffer-window (agent-workspace-agent-buffer ada)))
-              (room (get-buffer-window (agent-workspace--room-buffer project))))
-          (should pane)
-          (should (>= (window-body-height pane) 10))
-          (should room)
-          (should (get-buffer-window (agent-workspace--compose-buffer project))))
-        ;; Another opened.
-        (agent-workspace-select ken t)
-        (let ((pane (get-buffer-window (agent-workspace-agent-buffer ken))))
-          (should pane)
-          (should (eq (selected-window) pane))
-          (should (>= (window-body-height pane) 10)))
-        ;; The room alone, a key away.
-        (agent-workspace-view-room)
-        (should (> (window-total-width (get-buffer-window (agent-workspace--room-buffer project))) 50))
-        (agent-workspace-view-stage)
-        ;; Lower: no room at the bottom.
-        (agent-workspace-test-frame-size 80 18)
-        (agent-workspace-layout app)
-        (should-not (get-buffer-window (agent-workspace--room-buffer project)))
-        (should (>= (window-body-height (get-buffer-window (agent-workspace-agent-buffer ken))) 10))))))
+    (let ((agent-workspace--activity-pane-shown t)
+          (agent-workspace--activity-pane-opened (make-hash-table :test #'eq :weakness 'key)))
+      (pcase-let ((`(,ada ,ken ,_sam) (agent-workspace-test-app--crew '("ada" "builder") '("ken" "builder") '("sam" "investigator"))))
+        (agent-workspace-test-frame-size 80 24)
+        (let ((app (agent-workspace-open t)))
+          (agent-workspace-layout app)
+          (should (= (window-total-width (agent-workspace-test-app--issues-window project)) 24))
+          (let ((pane (get-buffer-window (agent-workspace-agent-buffer ada))))
+            (should pane)
+            (should (>= (window-body-height pane) 10))
+            (should (get-buffer-window (agent-workspace--activity-pane-bar-buffer project))))
+          ;; Another opened.
+          (agent-workspace-select ken t)
+          (let ((pane (get-buffer-window (agent-workspace-agent-buffer ken))))
+            (should pane)
+            (should (eq (selected-window) pane))
+            (should (>= (window-body-height pane) 10)))
+          ;; The Activity panel, on the stage.
+          (with-current-buffer (agent-workspace--issues-buffer project)
+            (agent-workspace-room-compose))
+          (should (eq (agent-workspace--app-view app) 'stage))
+          (should (>= (window-body-height (get-buffer-window (agent-workspace--room-buffer project))) 10))
+          (should (eq (window-buffer) (agent-workspace--compose-buffer project)))
+          ;; Lower: full size.
+          (agent-workspace--activity-pane-toggle app)
+          (agent-workspace-test-frame-size 80 7)
+          (agent-workspace-layout app)
+          (with-current-buffer (agent-workspace--issues-buffer project)
+            (agent-workspace-room-compose))
+          (should (eq (agent-workspace--app-view app) 'activity))
+          (should (eq (window-buffer) (agent-workspace--compose-buffer project))))))))
 
 (ert-deftest agent-workspace-app/the-stage-away-the-cursor-stays ()
-  "The stage not shown (the room alone, 2; the branches, b), the cursor in
-the compose line or the branches: an agent's canvas showing something new
+  "The stage not shown (the Activity panel full size, V; the branches, b),
+the cursor in the compose line or the branches: an agent's canvas showing something new
 (Agent UI showing it, the canvas current), a panel, its session started
 again, an agent made lay nothing out, the cursor where it was; a layout
 with another buffer current (a resize's) keeps it there too. Back on the
@@ -3774,8 +3774,8 @@ stage, the canvas's tab is shown (doom-pbk.67)."
                         (with-current-buffer canvas
                           (agent-workspace--changed ada 'panels)
                           (agent-workspace--changed ada 'session))))
-              ;; The room alone, the cursor in the compose line.
-              (agent-workspace-view-room)
+              ;; The Activity panel full size, the cursor in the compose line.
+              (agent-workspace-activity-pane-full)
               (let ((compose (get-buffer-window (agent-workspace--compose-buffer project))))
                 (select-window compose)
                 (setq layouts 0)

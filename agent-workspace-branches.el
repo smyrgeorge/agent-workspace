@@ -366,8 +366,8 @@ its place)."
 (defun agent-workspace--branches-place (app area anew)
   "APP's branches' view in window AREA, the stage's place.
 
-APP's branches' view in window AREA, the stage's place (the issue list,
-the minimap and the room stay).  Worked out if it's shown ANEW (the app
+APP's branches' view in window AREA, the stage's place (the issue list
+and the minimap stay).  Worked out if it's shown ANEW (the app
 shown again) or never was; else drawn again (laid out anew: a border
 dragged, a popup gone)."
   (let* ((project (agent-workspace--app-project app))
@@ -407,8 +407,9 @@ deletes it, gr again."
 
 (defun agent-workspace-branches-quit ()
   "The branches' view closed (q):
-the stage back in the branches' place, as it was (the room alone, or
-the issue reader, if b came from there), the cursor where it was."
+the stage back in the branches' place, as it was (the Activity panel
+full size, or the issue reader, if b came from there), the cursor where
+it was."
   (interactive)
   (let* ((project agent-workspace--branches-project)
          (app (or (agent-workspace--app project) (user-error "The crew's app is closed"))))
@@ -417,10 +418,11 @@ the issue reader, if b came from there), the cursor where it was."
 
 (defun agent-workspace--branches-view-back (project back)
   "PROJECT's app's view q gives back from the branches, b come from BACK.
-\(VIEW . BUFFER), see `agent-workspace--branches-back': the room alone;
-the issue reader, unless it was killed since; else the stage."
+\(VIEW . BUFFER), see `agent-workspace--branches-back': the Activity
+panel full size; the issue reader, unless it was killed since; else the
+stage."
   (pcase (car back)
-    ('room 'room)
+    ('activity 'activity)
     ((and 'reader (guard (agent-workspace--reader-find project))) 'reader)
     (_ 'stage)))
 

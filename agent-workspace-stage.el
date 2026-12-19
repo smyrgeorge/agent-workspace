@@ -79,8 +79,11 @@
 (declare-function agent-workspace--pulse-show "agent-workspace-pulse")
 (declare-function agent-workspace--monitors-line-of "agent-workspace-monitors-pane")
 (declare-function agent-workspace--monitors-show "agent-workspace-monitors-pane")
+(declare-function agent-workspace--activity-pane-line-of "agent-workspace-activity-pane")
+(declare-function agent-workspace--activity-pane-show "agent-workspace-activity-pane")
 (defvar agent-workspace--pulse-help)
 (defvar agent-workspace--monitors-help)
+(defvar agent-workspace--activity-pane-help)
 (defvar agent-ui-focus-questions)
 
 ;; ====== VARIABLES ======
@@ -163,7 +166,7 @@ keys, never in their place."
 
 (defun agent-workspace--bar-draw (window)
   "WINDOW's bar drawn again, as wide as WINDOW.
-Its agent's, the pulse's or the monitors'."
+Its agent's, the pulse's, the monitors' or the Activity panel's."
   (with-current-buffer (window-buffer window)
     (agent-workspace--in-drawing-frame
       (when-let* ((line (cond (agent-workspace--bar-of
@@ -179,7 +182,12 @@ Its agent's, the pulse's or the monitors'."
                                (agent-workspace--clickable
                                 (agent-workspace--monitors-line-of agent-workspace--monitors-of
                                                                    (window-body-width window) nil t)
-                                agent-workspace-line-map nil agent-workspace--monitors-help)))))
+                                agent-workspace-line-map nil agent-workspace--monitors-help))
+                              (agent-workspace--activity-pane-of
+                               (agent-workspace--clickable
+                                (agent-workspace--activity-pane-line-of agent-workspace--activity-pane-of
+                                                                        (window-body-width window) nil t)
+                                agent-workspace-line-map nil agent-workspace--activity-pane-help)))))
         (let* ((inhibit-read-only t)
                (tint (plist-get (seq-find (lambda (f) (and (consp f) (plist-get f :background)))
                                           (let ((f (get-text-property 0 'face line)))
@@ -364,15 +372,17 @@ the window had (a window's wins over its buffer's)."
   (agent-workspace--bar-draw window))
 
 (defun agent-workspace--stack-entries (agents rows)
-  "What the stage stacks in ROWS rows: AGENTS, then :pulse and :monitors.
-Each if it's on, always in view: AGENTS more than fit with them, those
-past the rows left out (a crew of 30 in 25 rows: its first 23, then the
-pulse, then the monitors).  Its project's pulse off and no monitors'
-bar (`agent-workspace--pulse-on-p', `agent-workspace--monitors-on-p'):
-AGENTS."
+  "What the stage stacks in ROWS rows: AGENTS, :pulse, :monitors, :activity.
+Each of the last three if it's on, always in view: AGENTS more than fit
+with them, those past the rows left out (a crew of 30 in 25 rows: its
+first 22, then the pulse, the monitors, the Activity panel).  Its
+project's pulse off, no monitors' bar and no Activity panel
+\(`agent-workspace--pulse-on-p', `agent-workspace--monitors-on-p',
+`agent-workspace--activity-pane-on-p'): AGENTS."
   (if-let* ((project (and agents (agent-workspace-agent-project (car agents))))
             (last (append (and (agent-workspace--pulse-on-p project) (list :pulse))
-                          (and (agent-workspace--monitors-on-p project) (list :monitors)))))
+                          (and (agent-workspace--monitors-on-p project) (list :monitors))
+                          (and (agent-workspace--activity-pane-on-p project) (list :activity)))))
       (append (seq-take agents (max 0 (- rows (length last)))) last)
     agents))
 
@@ -385,11 +395,12 @@ AGENTS."
   "AGENTS' panes stacked in window AREA, all folded but OPEN's.
 
 AGENTS' panes stacked in window AREA, all folded but OPEN's (its side
-area in it, or full size): their windows.  The pulse's and the
-monitors' last, if they're on (`agent-workspace--stack-entries'): OPEN
-:pulse or :monitors, its pane.  A
-folded pane's window has its `agent-workspace-bar' parameter: a row,
-kept one (`agent-workspace--bars-fit')."
+area in it, or full size): their windows.  The pulse's, the monitors'
+and the Activity panel last, if they're on
+\(`agent-workspace--stack-entries'): OPEN :pulse, :monitors or :activity,
+its pane (the Activity panel's two windows, its feed and its compose
+line).  A folded pane's window has its `agent-workspace-bar' parameter: a
+row, kept one (`agent-workspace--bars-fit')."
   (let* ((window-min-height 1)
          (window-resize-pixelwise t)       ; else a split's pixels round to lines
          (entries (agent-workspace--stack-entries agents (window-total-height area)))
@@ -403,6 +414,7 @@ kept one (`agent-workspace--bars-fit')."
                   (1- (length sizes))))
          (windows nil)
          (open-panes nil)
+         (below nil)
          (w area))
     ;; The pixels left over to the open pane (or the hint).
     (when sizes
@@ -427,6 +439,11 @@ kept one (`agent-workspace--bars-fit')."
                         ((eq agent :monitors)
                          (agent-workspace--monitors-show w (agent-workspace-agent-project (car agents))
                                                          (> rows agent-workspace--folded-rows)))
+                        ((eq agent :activity)
+                         ;; Open, its compose line's window below it, one of the stage's.
+                         (setq below (agent-workspace--activity-pane-show
+                                      w (agent-workspace-agent-project (car agents))
+                                      (> rows agent-workspace--folded-rows))))
                         ((<= rows agent-workspace--folded-rows)
                          (agent-workspace--show-bar w agent))
                         (t
@@ -438,6 +455,9 @@ kept one (`agent-workspace--bars-fit')."
                   (set-window-parameter w 'agent-workspace-bar
                                         (and (not (eq agent :hint)) (<= rows agent-workspace--folded-rows)))
                   (push w windows)
+                  (when below
+                    (push below windows)
+                    (setq below nil))
                   (if next (setq w next) (cl-return))))
     (pcase-dolist (`(,window . ,agent) open-panes)
       (agent-workspace--views-attach window agent))

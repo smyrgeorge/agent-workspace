@@ -87,7 +87,7 @@ raised), `done`, `waiting` (on its background work), `nap` (napping), `stuck`, `
 | `(agent-workspace-colour-face COLOUR)` | COLOUR's face, its foreground the colour: `agent-workspace-colour-orange` for one of the agent workspace's own, else the theme's ANSI face (`ansi-color-blue`). `(agent-workspace-agent-face AGENT)`: an agent's. |
 | `(agent-workspace-rename AGENT NAME)` | Renames it: its session, its worktree and its rest branch too. Not while it works. |
 | `(agent-workspace-set-role AGENT ROLE)` | Gives it ROLE: its worktree moved after it. Not while it works. |
-| `(agent-workspace-loop-set AGENT ON &optional WHY)` | Turns its loop ON (non-nil) or off. WHY is said in the room. |
+| `(agent-workspace-loop-set AGENT ON &optional WHY)` | Turns its loop ON (non-nil) or off. WHY is said in the Activity panel. |
 | `(agent-workspace-loop-p AGENT)` | Non-nil if it loops. |
 | `(agent-workspace-close &optional PROJECT)` | Closes PROJECT's crew at once: every agent exits, asking nothing, no process of theirs left. Their worktrees and branches stay. Returns their processes. |
 | `(agent-workspace-close-all)` | Closes every crew, as Emacs quits. |
@@ -106,13 +106,13 @@ raised), `done`, `waiting` (on its background work), `nap` (napping), `stuck`, `
 | Function | What it does |
 |---|---|
 | `(agent-workspace-hand-options AGENT)` | Its raised hand's options: `((LABEL . PRESS)...)`, PRESS a function of no argument answering it so; nil if its hand isn't raised. |
-| `(agent-workspace-hand-answer AGENT LABEL &optional KEY)` | Answers its raised hand with its option LABEL, said in the room. KEY: only if it's still that hand, else a user error. |
-| `(agent-workspace-hand-answer-text AGENT TEXT &optional KEY)` | Answers its question in its session with TEXT, as its free answer (its "Other"), submitted and said in the room; or its one question asked as a permission (Qwen Code's). A user error, nothing answered, if it takes none: a permission, a question on its canvas, several questions, a select with no free answer. |
+| `(agent-workspace-hand-answer AGENT LABEL &optional KEY)` | Answers its raised hand with its option LABEL, said in the Activity panel. KEY: only if it's still that hand, else a user error. |
+| `(agent-workspace-hand-answer-text AGENT TEXT &optional KEY)` | Answers its question in its session with TEXT, as its free answer (its "Other"), submitted and said in the Activity panel; or its one question asked as a permission (Qwen Code's). A user error, nothing answered, if it takes none: a permission, a question on its canvas, several questions, a select with no free answer. |
 | `(agent-workspace-hand-takes-text-p AGENT)` | Non-nil if its raised hand takes your own words, as `agent-workspace-hand-answer-text` gives them. |
 | `(agent-workspace-hand-key AGENT)` | Its raised hand's key, a string no other hand has; nil if its hand isn't raised. Given to the functions above and below as KEY, they answer only that hand. |
 | `(agent-workspace-hand-questions AGENT)` | Its raised hand's questions, one or several: its question in its session (agent-shell's form), or its questions asked as a permission (Qwen Code's). A plist each: `:key`, `:title` (its header), `:question`, `:type` (`single-select`, `multi-select`, `string`, `number`, `integer`, `boolean`), `:options` (each `:label`, `:value`, `:description`, `:recommended`), `:multiple` (several options picked) and `:free` (your own words taken). nil if it asks none. |
-| `(agent-workspace-hand-answer-questions AGENT ANSWERS &optional KEY)` | Answers its raised hand's questions all at once, submitted as its form's Submit does, said in the room. ANSWERS: `((KEY . ANSWER)...)`, a question's `:key` and an option's label or value, else your own words; for a multi-select, a list of them. A user error, nothing answered, if a question is left unanswered, an answer isn't one it takes, or with KEY, if it's no longer that hand. |
-| `(agent-workspace-hand-decline-questions AGENT &optional KEY)` | Declines its raised hand's questions, answering none: its form's Decline pressed (questions asked as a permission: its Cancel), said in the room. A user error, nothing sent, if it asks none, or with KEY, if it's no longer that hand. |
+| `(agent-workspace-hand-answer-questions AGENT ANSWERS &optional KEY)` | Answers its raised hand's questions all at once, submitted as its form's Submit does, said in the Activity panel. ANSWERS: `((KEY . ANSWER)...)`, a question's `:key` and an option's label or value, else your own words; for a multi-select, a list of them. A user error, nothing answered, if a question is left unanswered, an answer isn't one it takes, or with KEY, if it's no longer that hand. |
+| `(agent-workspace-hand-decline-questions AGENT &optional KEY)` | Declines its raised hand's questions, answering none: its form's Decline pressed (questions asked as a permission: its Cancel), said in the Activity panel. A user error, nothing sent, if it asks none, or with KEY, if it's no longer that hand. |
 
 ```elisp
 ;; Allow what sam asks, from anywhere.
@@ -189,7 +189,7 @@ raised), `done`, `waiting` (on its background work), `nap` (napping), `stuck`, `
 | `(agent-workspace-role-read FILE)` | Reads the role FILE: `(ROLE . PROBLEMS)`, ROLE nil if it has errors. |
 | `(agent-workspace-role-count PROJECT ROLE &optional ALL)` | How many agents of ROLE run in its crew; ALL: asleep and gone home too. |
 | `(agent-workspace-crew-specs &optional PROJECT)` | Its crew files: an alist of a name and its crew (a plist, its `:agents` `((ROLE . COUNT)...)`). |
-| `(agent-workspace-crew-make PROJECT NAME)` | Makes what its crew lacks of the crew file NAME. Returns `(MADE FAILED TEXT)`: the agents made, those not made `((ROLE . WHY)...)`, and what the room was told. |
+| `(agent-workspace-crew-make PROJECT NAME)` | Makes what its crew lacks of the crew file NAME. Returns `(MADE FAILED TEXT)`: the agents made, those not made `((ROLE . WHY)...)`, and what the Activity panel was told. |
 | `(agent-workspace-check-roles &optional PROJECT)` | Reads every role and crew file again and lists their problems in a buffer. A command; returns the problems. |
 
 What a role may name in braces, filled in as its agent's session starts ([What it may name](roles.md#what-it-may-name)),
@@ -204,11 +204,34 @@ own, or a package's:
                (cons "my-tool" (lambda (_agent) (bound-and-true-p my-tool-command)))))
 ```
 
-## The room, messages and the inbox
+## The Activity panel
+
+The [Activity panel](the-app.md#the-activity-panel)'s feed is the crew's room: each entry a plist, its `:kind` talk
+(yours, the agents' answers) or the crew's activity, in groups defined once, here. A package showing the crew's
+activity elsewhere (a chat, a notification) reads the same entries as they're posted, with
+`agent-workspace-room-post-functions` ([Hooks](#hooks)), and sorts them as the panel's filters do.
+
+| Function or variable | What it does |
+|---|---|
+| `(agent-workspace-room-post PROJECT &rest ENTRY)` | Posts ENTRY in its room: a plist, `:kind` (`note`, `you`, `reply`, `issue`, `joined`, `home`, `stuck`, `hand`...), `:agent` (its name), `:text`, `:to`; an issue's line its `:issue-id`. Returns it, with its `:time`. |
+| `(agent-workspace-room-group ENTRY)` | ENTRY's group: `talk` (`you`, `reply`), `hand`, `issue` (`issue`, `offer`), `message` (`event`, `event-done`), `monitor`, `crew` (`joined`, `home`, `restarted`, `renamed`, `left`, `stuck`) or `note` (the rest). Its `:kind` a symbol, or a string as read back from `room.jsonl`. |
+| `(agent-workspace-room-activity-p ENTRY)` | Non-nil if ENTRY is the crew's activity, not talk: what the panel shows filtered to activity. |
+| `agent-workspace-room-kinds` | Each kind and its group: `((you . talk) (reply . talk) (hand . hand) ...)`. A kind not in it is a `note`. |
+| `(agent-workspace-activity-pane-open)` | Opens the crew's Activity panel on its stage, the cursor in its feed. A command. |
+| `(agent-workspace-activity-pane-full)` | The Activity panel full size, in the stage's place (`V`); full size already, the stage again. A command. |
+
+```elisp
+;; The crew's activity, without the talk, to a log of your own.
+(add-hook 'agent-workspace-room-post-functions
+          (lambda (project entry)
+            (when (agent-workspace-room-activity-p entry)
+              (my-log project (agent-workspace-room-group entry) (plist-get entry :text)))))
+```
+
+## Messages and the inbox
 
 | Function | What it does |
 |---|---|
-| `(agent-workspace-room-post PROJECT &rest ENTRY)` | Posts ENTRY in its room: a plist, `:kind` (`note`, `you`, `reply`, `issue`, `joined`, `home`, `stuck`, `hand`...), `:agent` (its name), `:text`, `:to`. |
 | `(agent-workspace-inbox-add PROJECT TO TEXT &key from steer)` | Queues an event from FROM (a source's name, default `"shell"`) for TO: an agent's name, `"#ROLE"` or `"#all"`. STEER: one not free but working gets it in its turn now, unless events are paused or quiet. Returns the events, each with its `:state` (`"queued"`, `"delivered"` or `"steered"`). Refused while `agent-workspace-outside-events` is nil. |
 | `(agent-workspace-inbox-steer PROJECT ID)` | Steers its queued event ID into its agent's turn now (`[Steer]`); a user error if no agent of it can take it. |
 | `(agent-workspace-inbox PROJECT)` | Its queued events, the oldest first. |
@@ -312,7 +335,7 @@ These hooks are yours: the agent workspace's own handlers aren't on them, and ru
 | `agent-workspace-event-text-functions` | With an event, until one returns its text as its agent is told it. |
 | `agent-workspace-room-event-line-functions` | With a project and a room entry of kind `event`, until one returns its buttons' line. |
 | `agent-workspace-room-post-functions` | With a project and an entry just posted in its room (as `agent-workspace-room-post` takes it, with its `:time`). |
-| `agent-workspace-offer-skip-functions` | With an agent, until one returns non-nil: it's never offered an issue in the room. |
+| `agent-workspace-offer-skip-functions` | With an agent, until one returns non-nil: it's never offered an issue in the Activity panel. |
 | `agent-workspace-monitor-functions` | With a project and a [monitor](monitors.md)'s status, each time it changes: read, removed (its `:status` `removed`), paused, trusted, fired, its outcome known, you told. |
 | `agent-workspace-monitor-tell-functions` | With a project, a text and a monitor's status, to tell you (a monitor's `(:tell-user)`, its `:then` after its last try), until one returns non-nil. None does: the echo area. |
 

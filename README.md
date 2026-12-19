@@ -6,7 +6,7 @@ Agent workspace has several coding agents work on one project at once, as a **cr
 colour and a state, and works in its own git worktree, on a branch of its own for each piece of work, so agents don't
 get in each other's way or touch your checkout. Each is an [agent-shell](https://github.com/xenodium/agent-shell)
 session. Its role, a Markdown file, says what it does and may do. One app shows it all: the project's issues on the
-left, a stage with a pane per agent beside them, and a room where the crew talks to you. Agents take
+left, a stage with a pane per agent beside them, and an Activity panel where the crew talks to you. Agents take
 ready issues by themselves, hand work on to each other through the issues, and wait for you to merge what they built.
 
 ![The crew's app: the issues and the minimap on the left, the stage with an agent's pane open and two folded to bars, the room under them](docs/images/app.png)
@@ -19,7 +19,7 @@ ready issues by themselves, hand work on to each other through the issues, and w
 ## Features
 
 - **A crew on one project**, each agent with a name, a role, a colour and a state, in one app: the issues, a stage
-  with a pane per agent (your favourites first, `M-*` going through them), and a room.
+  with a pane per agent (your favourites first, `M-*` going through them), and an Activity panel.
 - **A worktree per agent, a branch per piece of work**, named after its issue (`fix/demo-a1b-lexer-escapes`). Your
   checkout stays yours: you review and merge each branch, or the crew's reviewer does. A role's other repositories
   too: an issue labelled for one gets its agent a worktree of it, on the issue's branch.
@@ -35,8 +35,8 @@ ready issues by themselves, hand work on to each other through the issues, and w
   when nothing is left.
 - **Work handed on through issues**: builder, tester, documenter, reviewer, which merges what it approves; changes go
   back to the builder who made them.
-- **The room**: one chat for the crew. Their answers, their issues, raised hands, and your messages
-  (`#ada fix the test`).
+- **The Activity panel**: one chat for the crew, and all it does, on the stage. Their answers, their issues, raised
+  hands, messages between agents, monitors firing, and your messages (`#ada fix the test`), filtered as you like.
 - **Raised hands answered from one place**: a permission or a question, as buttons, across the crew.
 - **A minimap**: what each agent did, minute by minute, and the files two agents change (a merge conflict later).
 - **The crew's pulse**: a bar after the agents' with the issues closed, how long they take, what they cost today, the
@@ -44,16 +44,17 @@ ready issues by themselves, hand work on to each other through the issues, and w
   role's issues clear, and with one more agent), each agent (its state, for how long, what it closed and cost today),
   the hands waiting on you, who did what hour by hour, closed a day, the tokens and cost by role, issue and day, and the
   work sent back.
-- **Monitors**: what you'd do to the crew by hand, again and again, written once in a file: nudge a stalled agent,
-  start a workflow every morning. Each firing in the room with whether it helped; a bar after the pulse's with the last
-  firing and the next, its pane each monitor and its recent firings.
+- **Monitors**: what you'd do to the crew by hand, again and again, written once in a file: nudge a stalled agent, start
+  a workflow every morning. Each firing in the Activity panel with whether it helped; a bar after the pulse's with the
+  last firing and the next, its pane each monitor and its recent firings.
 - **Branches to merge**: each with its commits ahead and behind, and whether it merges cleanly, merged with one key.
 - **Agents asking each other**, through an inbox, as data: on, ask you first, or off.
 - **An inbox for events from outside**: a script, CI or a timer sends one, delivered when its agent is free.
 - **A lead**: a role that answers your questions about the crew, and runs it on your word.
 - **Monitors**: what you'd do by hand to the crew, written once in a file of the project's, done by the crew on a
   schedule or when something happens (an agent stalled, a hand left raised, an agent stuck): a message sent, a
-  workflow started, your function called, you told after its last try; each said in the room with whether it helped.
+  workflow started, your function called, you told after its last try; each said in the Activity panel with whether it
+  helped.
   Temporary ones too, made from the shell by an agent or a script waiting for something (an agent at rest, an issue
   closed, CI done): its message sent once it happens, then gone.
 - **Saved crews**, per project, started again as the app opens.
@@ -86,11 +87,11 @@ The text after it is their instructions. The package ships starters: the roles `
 
 ## Screenshots
 
-The app: the issues and the minimap, the stage, the room at the bottom (`R` opens it there):
+The app: the issues and the minimap, the stage, the Activity panel's bar last on it:
 
 ![The crew's app: the issues and the minimap on the left, the stage with an agent's pane open and two folded to bars, the room under them](docs/images/app.png)
 
-| The room alone (`2`) | The branches to merge (`b`) |
+| The Activity panel full size (`V`) | The branches to merge (`b`) |
 |---|---|
 | ![The room alone: agents joining, an answer, a raised hand with its buttons, the room's offers to give an issue, the compose line](docs/images/room.png) | ![The branches to merge, in the stage's place: each agent's branch, ahead and behind, whether it merges cleanly, its agent's state](docs/images/branches.png) |
 
@@ -201,13 +202,13 @@ its session's events: its state is never polled. The issues come from `bd`, in t
 agent's `bd` command and at the end of each turn. An agent works on the branch made for its issue, claims and hands on
 issues with `bd` as itself, and sees its crew and messages another with `bin/agent-workspace`. Emacs tells which agent
 ran a command by its processes, not by what its shell says. The crew is saved per project in
-`.agent-shell/agent-workspace/crew.json`, beside its room and its inbox, never committed.
+`.agent-shell/agent-workspace/crew.json`, beside its Activity panel's feed and its inbox, never committed.
 
 ## Documentation
 
 - [Getting started](docs/getting-started.md)
 - [The app](docs/the-app.md): opening it, the issues, the stage, the pulse, the monitors, the keys, the minimap, the
-  crew under treemacs, the room, raised hands, the branches to merge
+  crew under treemacs, the Activity panel, raised hands, the branches to merge
 - [Agents](docs/agents.md): making one, its worktree, its states, its branches, what you do to one, its panels, the
   saved crew
 - [Roles and crews](docs/roles.md): role files, the starters, crew files, agents other than Claude Code

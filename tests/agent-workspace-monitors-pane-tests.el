@@ -74,7 +74,6 @@ run."
             (agent-workspace-pulse t)
             (agent-workspace-monitors-bar t)
             (agent-workspace-minimap nil)
-            (agent-workspace-room-shown nil)
             (sent nil))
        (ignore sent)
        (agent-workspace-test-monitors-pane--write project "unstick" agent-workspace-test-monitors-pane--unstick)

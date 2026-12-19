@@ -32,8 +32,9 @@
 ;; its own for each piece of work; its role (a Markdown file: its tools,
 ;; its permission mode, its instructions) says what it does and may do.
 ;; The app shows the crew's issues (Beads') beside a stage where every
-;; agent has a pane, a room where they talk, and raised hands (a
-;; permission, a question) answered from one place.  Agents loop on ready
+;; agent has a pane, an Activity panel where they talk and what they do
+;; shows, and raised hands (a permission, a question) answered from one
+;; place.  Agents loop on ready
 ;; issues of their role, hand work on to each other through issues, and
 ;; take events from outside (bin/agent-workspace, the shell's way in).
 ;;
@@ -316,28 +317,32 @@ reopening never starts work by itself, waking one does."
 ;; asking nothing, and leaves no process of theirs: what hasn't exited
 ;; `agent-workspace-exit-timeout' seconds later is killed. Their worktrees stay.
 
-;; THE ROOM
-;; One chat for the whole crew (agent-workspace-room.el), at the bottom of
-;; the stage (`agent-workspace-room-height'; less in a low frame, none if not
-;; even its least fits) once R opens it there, closed by default (R again
-;; closes it; `agent-workspace-room-shown'; crew.json keeps it), all that
-;; happens kept while closed; 2 the room alone either way, 1 the stage
-;; again. Its feed: each
-;; agent's turns (their answers' first lines; RET opens its pane), the issues
-;; it files, claims, labels, hands on and closes (as they change, fetched
-;; before and after: never yours, nor what was there as the app opened), the
-;; crew's changes (an agent joining, going home, started again, stuck), raised
-;; hands, your messages (the compose line's,
-;; and those typed in an agent's session or answered on its canvas: you →
-;; ada; what the app sends an agent isn't yours); F filters it. Its compose
-;; line: #ada to ada, #builders to the first free builder, #all to everyone,
-;; no # to the selected agent; busy, it gets it after its turn; # at its start
-;; offers the agents, roles and all as it's typed (with Corfu; TAB completes
-;; it), M-p / M-n your messages; a line of text
+;; THE ROOM, IN THE ACTIVITY PANEL
+;; One chat for the whole crew, and all it does (agent-workspace-room.el),
+;; in the Activity panel (agent-workspace-activity-pane.el): a bar last on
+;; the stage, after the pulse's and the monitors' (its latest line on its
+;; right; hands raised, events waiting), RET, TAB or a click opening it in
+;; place as a pane's; V there full size, the stage's whole place (V again,
+;; or 1, the stage); open, folded or full size, crew.json keeps it. Its feed:
+;; each agent's turns (their answers' first lines), the issues it files,
+;; claims, labels, hands on and closes (as they change, fetched before and
+;; after: never yours, nor what was there as the app opened), the ready ones
+;; offered, the crew's changes (an agent joining, going home, started again,
+;; stuck), raised hands, messages between agents and events, monitors
+;; firing, merges, your messages (the compose line's, and those typed in an
+;; agent's session or answered on its canvas: you → ada; what the app sends
+;; an agent isn't yours). Each line talk (yours, the answers) or the crew's
+;; activity, in groups (`agent-workspace-room-kinds'); F filters it: all,
+;; talk, activity, hands, issues, messages, monitors, an agent's. RET on an
+;; issue's line reads the issue, on another opens its agent's pane. Its
+;; compose line: #ada to ada, #builders to the first free builder, #all to
+;; everyone, no # to the selected agent; busy, it gets it after its turn; #
+;; at its start offers the agents, roles and all as it's typed (with Corfu;
+;; TAB completes it), M-p / M-n your messages; a line of text
 ;; (`agent-workspace-compose-lines'), growing into the feed as its text needs,
-;; up to 5 (`agent-workspace-compose-max-lines') or half the room. # in the app
-;; talks to the agent there. Kept per project, per machine, in
-;; .agent-shell/agent-workspace/room.jsonl.
+;; up to 5 (`agent-workspace-compose-max-lines') or half the panel. # in the
+;; app talks to the agent there, the panel opened. Kept per project, per
+;; machine, in .agent-shell/agent-workspace/room.jsonl.
 
 ;; RAISED HANDS, ANSWERED FROM ONE PLACE
 ;; (agent-workspace-hands.el) A permission's options are agent-shell's
@@ -357,9 +362,9 @@ reopening never starts work by itself, waking one does."
 ;; asks you, its own mode back after). In the room:
 ;; queued ([Send now] [Drop]), delivered, dropped; ✉N on its agent's bar; P
 ;; pauses them all. Limits: 20 an hour from a source, 100 a day for an agent.
-;; E lists them in the room's place: RET sends one now, d drops it, M-up /
-;; M-down move it, o turns its source off for its agent or everyone (kept in
-;; crew.json), q back. None delivered in `agent-workspace-inbox-quiet-hours'.
+;; E lists them in the Activity panel's feed's place: RET sends one now, d
+;; drops it, M-up / M-down move it, o turns its source off for its agent or
+;; everyone (kept in crew.json), q the feed again. None delivered in `agent-workspace-inbox-quiet-hours'.
 ;; Only with `agent-workspace-outside-events' (E and P: while messages use
 ;; it too).
 
@@ -428,7 +433,7 @@ reopening never starts work by itself, waking one does."
 ;; window you're in. A project that can't have a crew (not a git repository, no
 ;; commit yet) says why (`agent-workspace-no-crew-function' can offer
 ;; more). The first time, the stage is empty: c makes an agent, or a crew (see
-;; CREWS). Two columns (the room at the bottom of the second): - the issues
+;; CREWS). Two columns: - the issues
 ;; (agent-workspace-issues.el), on the left: in progress (each with its agent),
 ;; ready by the role they're for then by epic (its heading, its issues under
 ;; it, those of none last), blocked, done today, each its type before its id

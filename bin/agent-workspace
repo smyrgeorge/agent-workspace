@@ -87,9 +87,9 @@
 # relay run elsewhere. Its reply then says the project it used: {"ok":
 # true, "project", ...}.
 #
-# give, wake, sleep and loop are said in the room, with who did them (the
-# agent, or shell). From an agent's session they're refused unless its role
-# leads (leads: true), new and crew too; status, monitors and monitor work
+# give, wake, sleep and loop are said in the Activity panel, with who did
+# them (the agent, or shell). From an agent's session they're refused unless
+# its role leads (leads: true), new and crew too; status, monitors and monitor work
 # from any (monitor add's check, and removing another's monitor, from a
 # lead's). Emacs tells
 # an agent's session by this script's process (one of its descendants),

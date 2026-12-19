@@ -43,23 +43,19 @@
       (call-process "git" nil nil nil "-c" "user.name=T" "-c" "user.email=t@t" "commit" "-q" "-m" "first"))
     (file-name-as-directory (file-truename dir))))
 
-(defvar agent-workspace-test-room--shown t
-  "`agent-workspace-room-shown' in `agent-workspace-test-room':
-the room open at the bottom of the stage, where most of its tests look
-for it; a test of what ships binds it to the option's default.")
-
 (defmacro agent-workspace-test-room (name &rest body)
   "BODY in a new project NAME (`project'), its app open (a frame 220x40),
-agents' sessions plain buffers; `sent' what they were sent.  The room
-open at the bottom of the stage (`agent-workspace-test-room--shown')."
+agents' sessions plain buffers; `sent' what they were sent.  The
+Activity panel on the stage, folded (`agent-workspace-test-room--open'
+opens it)."
   (declare (indent 1))
   `(agent-workspace-test-with-reset
      (let* ((project (agent-workspace-test-room--project ,name))
             (default-directory project)
             (agent-workspace--crews (make-hash-table :test #'equal))
             (agent-workspace--apps (make-hash-table :test #'equal))
-            (agent-workspace--room-bottom (make-hash-table :test #'equal))
-            (agent-workspace-room-shown agent-workspace-test-room--shown)
+            (agent-workspace--activity-pane-shown t)
+            (agent-workspace--activity-pane-opened (make-hash-table :test #'eq :weakness 'key))
             (sent nil))
        (ignore sent)
        (agent-workspace-test-frame-size 220 40)
@@ -107,199 +103,15 @@ over that."
           (seq-filter (lambda (w) (window-parameter w 'agent-workspace-room))
                       (window-list nil 'nomini (frame-first-window)))))
 
-;; ====== ITS PLACE ======
+(defun agent-workspace-test-room--open (project)
+  "PROJECT's Activity panel opened on its stage: its feed and compose line."
+  (agent-workspace--activity-pane-open (agent-workspace--app project)))
 
 (defun agent-workspace-test-room--compose-window (project)
   "PROJECT's compose line's window."
   (get-buffer-window (agent-workspace--compose-buffer project)))
 
-(ert-deftest agent-workspace-room/its-place ()
-  "At the bottom of the stage (16 rows), under the open pane, in a wide
-frame (220 columns) as in a narrower one: the feed, the compose line (its
-header line, a line of text) below it; the room alone (2) the whole
-stage's place, the stage back with 1."
-  (agent-workspace-test-room "place"
-    (agent-workspace-create :role "builder" :name "ada")
-    (should (= (window-total-width (frame-root-window)) 220))
-    (should (equal (agent-workspace-test-room--room-windows)
-                   '(("*room · place*" 170 14) ("*compose · place*" 170 2))))
-    (should (> (window-top-line (get-buffer-window (agent-workspace--room-buffer project)))
-               (window-top-line (get-buffer-window (agent-workspace-agent-buffer (agent-workspace-agent "ada" project))))))
-    (should (= (window-body-height (agent-workspace-test-room--compose-window project)) 1))
-    (with-current-buffer (agent-workspace--compose-buffer project)
-      (should (string-search "→ ada" (overlay-get agent-workspace--compose-prompt 'before-string))))
-    (with-current-buffer (agent-workspace--issues-buffer project)
-      (agent-workspace-view-room))
-    (should (equal (mapcar #'car (agent-workspace-test-room--room-windows)) '("*room · place*" "*compose · place*")))
-    (should-not (get-buffer-window (agent-workspace-agent-buffer (agent-workspace-agent "ada" project))))
-    (should (= (window-total-width (get-buffer-window (agent-workspace--room-buffer project))) 170))
-    (should (= (window-body-height (agent-workspace-test-room--compose-window project)) 1))
-    (with-current-buffer (agent-workspace--issues-buffer project)
-      (agent-workspace-view-stage))
-    (should (get-buffer-window (agent-workspace-agent-buffer (agent-workspace-agent "ada" project))))
-    ;; A narrower frame: at the bottom.
-    (agent-workspace-test-frame-size 160 40)
-    (agent-workspace-layout (agent-workspace--app project))
-    (should (equal (mapcar #'cdr (agent-workspace-test-room--room-windows)) '((110 14) (110 2))))
-    (should (= (window-body-height (agent-workspace-test-room--compose-window project)) 1))))
-
-(defun agent-workspace-test-room--pane-height (project name)
-  "The height of PROJECT's agent NAME's pane's window."
-  (window-total-height (get-buffer-window (agent-workspace-agent-buffer (agent-workspace-agent name project)))))
-
-(ert-deftest agent-workspace-room/closed-by-default ()
-  "As it ships (`agent-workspace-room-shown' nil), the room is closed under
-the stage, the open pane taking its 16 rows; R opens it there, R again
-closes it; 2 shows it alone all the same."
-  (should-not (eval (car (get 'agent-workspace-room-shown 'standard-value)) t))
-  (let ((agent-workspace-test-room--shown (eval (car (get 'agent-workspace-room-shown 'standard-value)) t)))
-    (agent-workspace-test-room "default"
-      (agent-workspace-create :role "builder" :name "ada")
-      (should-not (agent-workspace-test-room--room-windows))
-      (let ((tall (agent-workspace-test-room--pane-height project "ada")))
-        (with-current-buffer (agent-workspace--issues-buffer project)
-          (agent-workspace-room-toggle))
-        (should (equal (agent-workspace-test-room--room-windows)
-                       '(("*room · default*" 170 14) ("*compose · default*" 170 2))))
-        (should (= (agent-workspace-test-room--pane-height project "ada") (- tall 16)))
-        (with-current-buffer (agent-workspace--issues-buffer project)
-          (agent-workspace-room-toggle))
-        (should-not (agent-workspace-test-room--room-windows))
-        (should (= (agent-workspace-test-room--pane-height project "ada") tall)))
-      (with-current-buffer (agent-workspace--issues-buffer project)
-        (agent-workspace-view-room))
-      (should (equal (mapcar #'car (agent-workspace-test-room--room-windows))
-                     '("*room · default*" "*compose · default*"))))))
-
-(ert-deftest agent-workspace-room/closed-under-the-stage ()
-  "R closes the room under the stage, the open pane taking its 16 rows; 1
-keeps it closed; 2 shows it alone all the same; closed, it keeps what
-happens (room.jsonl, the feed); R again opens it as it was, its feed up
-to date; R in its feed closes it too."
-  (agent-workspace-test-room "closed"
-    (agent-workspace-create :role "builder" :name "ada")
-    (let ((tall (agent-workspace-test-room--pane-height project "ada")))
-      (with-current-buffer (agent-workspace--issues-buffer project)
-        (agent-workspace-room-toggle))
-      (should-not (agent-workspace-test-room--room-windows))
-      (should-not (get-buffer-window (agent-workspace--room-buffer project)))
-      (should (= (agent-workspace-test-room--pane-height project "ada") (+ tall 16)))
-      ;; Closed, kept all the same.
-      (agent-workspace-room-post project :kind 'note :text "said while closed")
-      (should (string-search "said while closed" (agent-workspace-test-room--feed project)))
-      (should (string-search "said while closed" (with-temp-buffer
-                                                   (insert-file-contents (agent-workspace--room-file project))
-                                                   (buffer-string))))
-      ;; 2: the room alone; 1: the stage, the room still closed.
-      (with-current-buffer (agent-workspace--issues-buffer project)
-        (agent-workspace-view-room))
-      (should (equal (mapcar #'car (agent-workspace-test-room--room-windows)) '("*room · closed*" "*compose · closed*")))
-      (should-not (get-buffer-window (agent-workspace-agent-buffer (agent-workspace-agent "ada" project))))
-      (with-current-buffer (agent-workspace--issues-buffer project)
-        (agent-workspace-view-stage))
-      (should-not (agent-workspace-test-room--room-windows))
-      (should (= (agent-workspace-test-room--pane-height project "ada") (+ tall 16)))
-      ;; R in the room alone: opened under the stage, for 1.
-      (with-current-buffer (agent-workspace--issues-buffer project)
-        (agent-workspace-view-room)
-        (agent-workspace-room-toggle))
-      (should (eq (agent-workspace--app-view (agent-workspace--app project)) 'room))
-      (with-current-buffer (agent-workspace--issues-buffer project)
-        (agent-workspace-view-stage))
-      (should (equal (agent-workspace-test-room--room-windows)
-                     '(("*room · closed*" 170 14) ("*compose · closed*" 170 2))))
-      (should (= (agent-workspace-test-room--pane-height project "ada") tall))
-      (should (string-search "said while closed" (agent-workspace-test-room--feed project)))
-      ;; R in its feed closes it too.
-      (with-selected-window (get-buffer-window (agent-workspace--room-buffer project))
-        (call-interactively (key-binding (kbd "R"))))
-      (should-not (agent-workspace-test-room--room-windows)))))
-
-(ert-deftest agent-workspace-room/closed-writing-there ()
-  "# with the room closed under the stage: the room alone, the cursor in
-its compose line, #ada in it; 1 the stage again, the room still closed."
-  (agent-workspace-test-room "closed-write"
-    (agent-workspace-create :role "builder" :name "ada")
-    (with-current-buffer (agent-workspace--issues-buffer project)
-      (agent-workspace-room-toggle)
-      (agent-workspace-talk))
-    (should (eq (agent-workspace--app-view (agent-workspace--app project)) 'room))
-    (should (eq (window-buffer (selected-window)) (agent-workspace--compose-buffer project)))
-    (with-current-buffer (agent-workspace--compose-buffer project)
-      (should (equal (buffer-string) "#ada ")))
-    (with-current-buffer (agent-workspace--issues-buffer project)
-      (agent-workspace-view-stage))
-    (should-not (agent-workspace-test-room--room-windows))))
-
-(ert-deftest agent-workspace-room/writing-in-a-low-frame ()
-  "# in a frame too low for the room under the stage (18 rows): the room
-alone, the cursor in its compose line, not an error."
-  (agent-workspace-test-room "low-write"
-    (agent-workspace-create :role "builder" :name "ada")
-    (agent-workspace-test-frame-size 160 18)
-    (agent-workspace-layout (agent-workspace--app project))
-    (should-not (agent-workspace-test-room--room-windows))
-    (with-current-buffer (agent-workspace--issues-buffer project)
-      (agent-workspace-room-compose))
-    (should (eq (agent-workspace--app-view (agent-workspace--app project)) 'room))
-    (should (eq (window-buffer (selected-window)) (agent-workspace--compose-buffer project)))))
-
-(ert-deftest agent-workspace-room/closed-kept-in-the-crew ()
-  "crew.json keeps the room closed under the stage (\"room\": \"closed\"),
-and a crew started again from it opens without it, whatever the option
-says; opened again, \"open\".  An older crew.json's \"bottom\" (every
-one said it): as the option says."
-  (agent-workspace-test-room "closed-kept"
-    (cl-flet* ((file () (with-temp-buffer
-                          (insert-file-contents (agent-workspace--crew-path project))
-                          (buffer-string)))
-               ;; Closed, then started again from crew.json (OLDER: its
-               ;; room said "bottom", as before), the option SHOWN.
-               (again (shown &optional older)
-                 (with-current-buffer (agent-workspace--issues-buffer project)
-                   (agent-workspace-quit))
-                 (when older
-                   (let ((text (file)))
-                     (with-temp-file (agent-workspace--crew-path project)
-                       (insert (replace-regexp-in-string "\"room\": \"[a-z]+\"" "\"room\": \"bottom\"" text t t)))))
-                 (clrhash agent-workspace--room-bottom)
-                 (let ((agent-workspace-room-shown shown))
-                   (agent-workspace-open t))
-                 (should (agent-workspace-agent "ada" project))))
-      (agent-workspace-create :role "builder" :name "ada")
-      (with-current-buffer (agent-workspace--issues-buffer project)
-        (agent-workspace-room-toggle))
-      (agent-workspace-crew-save project)
-      (should (string-search "\"room\": \"closed\"" (file)))
-      (again t)
-      (should-not (agent-workspace-test-room--room-windows))
-      (with-current-buffer (agent-workspace--issues-buffer project)
-        (agent-workspace-room-toggle))
-      (should (agent-workspace-test-room--room-windows))
-      (agent-workspace-crew-save project)
-      (should (string-search "\"room\": \"open\"" (file)))
-      (again nil)
-      (should (agent-workspace-test-room--room-windows))
-      ;; An older crew.json: "bottom", as the option says.
-      (again nil t)
-      (should-not (agent-workspace-test-room--room-windows))
-      (again t t)
-      (should (agent-workspace-test-room--room-windows)))))
-
 ;; ====== THE FEED ======
-
-(ert-deftest agent-workspace-room/alone-its-own-header ()
-  "The room alone (2), in the window the stage's open pane had: its own
-header line, ROOM and its filter, not the pane's (doom-pbk.86)."
-  (agent-workspace-test-room "alone-header"
-    (agent-workspace-create :role "builder" :name "ada")
-    (with-current-buffer (agent-workspace--issues-buffer project)
-      (agent-workspace-view-room))
-    (let ((window (get-buffer-window (agent-workspace--room-buffer project))))
-      (should-not (window-parameter window 'header-line-format))
-      (with-selected-window window
-        (should (equal header-line-format '(:eval (agent-workspace--room-header))))
-        (should (string-search "ROOM" (substring-no-properties (agent-workspace--room-header))))))))
 
 (ert-deftest agent-workspace-room/the-crew-s-changes ()
   "An agent joining (its worktree, its branch), its hand raised, stuck, gone
@@ -603,23 +415,113 @@ true (doom-pbk.172)."
       (should-not (plist-get entry :again))
       (should (eq (plist-get entry :seen) t)))))
 
+(defun agent-workspace-test-room--crew-said (project)
+  "PROJECT's room with a line of each group (ada and ken in its crew):
+ken joining (crew), ada's hand (hand), yours to ken and his answer
+(talk), ada claiming p-1 (issue), unstick sending ada a nudge (monitor),
+ci's event to ken (message)."
+  (let ((ada (agent-workspace-create :role "builder" :name "ada")))
+    (agent-workspace-create :role "builder" :name "ken")
+    (agent-workspace--raise-hand ada '(:kind question :title "restore or rebuild?"))
+    (agent-workspace-room-post project :kind 'you :to "ken" :text "look at the lexer")
+    (agent-workspace-room-post project :kind 'reply :agent "ken" :text "Fixed the lexer")
+    (agent-workspace-room-post project :kind 'issue :agent "ada" :text "claimed p-1" :issue-id "p-1")
+    (agent-workspace-room-post project :kind 'monitor :monitor "unstick" :to "ada" :text "sent ada: Say why.")
+    (agent-workspace-room-post project :kind 'event :agent "ci" :to "ken" :text "build 42 broke")))
+
+(ert-deftest agent-workspace-room/its-groups ()
+  "Each kind of line talk (yours, the answers) or the crew's activity, in
+its group, defined once (`agent-workspace-room-kinds'); an entry read
+back from room.jsonl (its kind a string) the same; a kind not listed a
+note."
+  (should (eq (agent-workspace-room-group '(:kind you)) 'talk))
+  (should (eq (agent-workspace-room-group '(:kind reply)) 'talk))
+  (should (eq (agent-workspace-room-group '(:kind "reply")) 'talk))
+  (should (eq (agent-workspace-room-group '(:kind hand)) 'hand))
+  (should (eq (agent-workspace-room-group '(:kind offer)) 'issue))
+  (should (eq (agent-workspace-room-group '(:kind event-done)) 'message))
+  (should (eq (agent-workspace-room-group '(:kind monitor)) 'monitor))
+  (should (eq (agent-workspace-room-group '(:kind "stuck")) 'crew))
+  (should (eq (agent-workspace-room-group '(:kind something-new)) 'note))
+  (should-not (agent-workspace-room-activity-p '(:kind you)))
+  (should (agent-workspace-room-activity-p '(:kind issue)))
+  (should (agent-workspace-room-activity-p '(:kind note))))
+
 (ert-deftest agent-workspace-room/filtered ()
-  "F: raised hands only, then the selected agent's only, then all."
+  "F: all; talk only, yours and the answers; activity only, the rest; the
+hands, issues, messages or monitors only; an agent's, its lines and
+those to it.  Picked from a list (now ...), its words on the panel's
+header line."
   (agent-workspace-test-room "filter"
-    (let ((ada (agent-workspace-create :role "builder" :name "ada")))
-      (agent-workspace-create :role "builder" :name "ken")
-      (agent-workspace--raise-hand ada '(:kind question :title "restore or rebuild?"))
-      (agent-workspace-select (agent-workspace-agent "ken" project))
+    (agent-workspace-test-room--crew-said project)
+    (agent-workspace-test-room--open project)
+    (let ((all '("joined" "restore or rebuild?" "look at the lexer" "Fixed the lexer" "claimed p-1" "Say why."
+                 "build 42 broke")))
       (with-current-buffer (agent-workspace--room-buffer project)
-        (agent-workspace-room-filter)
-        ;; Only the hand (and its buttons).
-        (should (string-search "asks: restore or rebuild?" (agent-workspace-test-room--feed project)))
-        (should-not (string-search "joined" (agent-workspace-test-room--feed project)))
-        (agent-workspace-room-filter)
-        (should (string-search "ken" (agent-workspace-test-room--feed project)))
-        (should-not (string-search "ada" (agent-workspace-test-room--feed project)))
-        (agent-workspace-room-filter)
-        (should (string-search "ada" (agent-workspace-test-room--feed project)))))))
+        (pcase-dolist (`(,filter . ,shown)
+                       '((talk "look at the lexer" "Fixed the lexer")
+                         (activity "joined" "restore or rebuild?" "claimed p-1" "Say why." "build 42 broke")
+                         (hand "restore or rebuild?")
+                         (issue "claimed p-1")
+                         (message "build 42 broke")
+                         (monitor "Say why.")
+                         ("ken" "ken joined" "look at the lexer" "Fixed the lexer" "build 42 broke")
+                         (nil "joined" "restore or rebuild?" "look at the lexer" "Fixed the lexer" "claimed p-1"
+                              "Say why." "build 42 broke")))
+          (agent-workspace-room-filter filter)
+          (let ((feed (agent-workspace-test-room--feed project)))
+            (dolist (text all)
+              (if (seq-some (lambda (one) (string-search text one)) shown)
+                  (should (string-search text feed))
+                (should-not (string-search text feed))))))
+        ;; Picked from its list, its words in the header line.
+        (let ((offered nil))
+          (cl-letf (((symbol-function 'completing-read)
+                     (lambda (prompt collection &rest _)
+                       (setq offered (list prompt collection))
+                       "talk: yours and the agents' answers")))
+            (call-interactively #'agent-workspace-room-filter))
+          (should (equal (car offered) "Show (now all): "))
+          (should (equal (cadr offered)
+                         '("all" "talk: yours and the agents' answers" "activity: what the crew does" "hands"
+                           "issues" "messages" "monitors" "ada's" "ken's")))
+          (should (eq agent-workspace--room-filter 'talk)))
+        (with-selected-window (get-buffer-window (current-buffer))
+          (should (equal header-line-format '(:eval (agent-workspace--room-header))))
+          (should (string-search "activity · talk" (substring-no-properties (agent-workspace--room-header)))))
+        (agent-workspace-room-filter "ken")
+        (with-selected-window (get-buffer-window (current-buffer))
+          (should (string-search "activity · ken's" (substring-no-properties (agent-workspace--room-header)))))))))
+
+(ert-deftest agent-workspace-room/ret-on-a-line ()
+  "RET on an issue's line reads the issue (its id kept with it, or one of
+the crew's issues its text names); on an answer, its agent's pane opens,
+the stage again if the panel was full size."
+  (agent-workspace-test-room "ret"
+    (agent-workspace-test-room--crew-said project)
+    (agent-workspace-room-post project :kind 'issue :agent "ken" :text "took p-7.2: Fix it")
+    (agent-workspace-test-room--open project)
+    (let ((read nil)
+          (app (agent-workspace--app project)))
+      (cl-letf (((symbol-function 'agent-workspace--reader-show)
+                 (lambda (_project id &rest _) (setq read id)))
+                ((symbol-function 'agent-workspace--issues-data)
+                 (lambda (_project) (list :issues (list (list :id "p-7") (list :id "p-7.2"))))))
+        (with-current-buffer (agent-workspace--room-buffer project)
+          (cl-flet ((ret (text)
+                      (goto-char (point-min))
+                      (search-forward text)
+                      (agent-workspace-room-open)))
+            (ret "claimed p-1")
+            (should (equal read "p-1"))
+            (ret "took p-7.2")
+            (should (equal read "p-7.2"))
+            ;; An answer: its agent's pane, the panel folded.
+            (setf (agent-workspace--app-view app) 'activity)
+            (ret "Fixed the lexer")
+            (should (eq (agent-workspace--app-view app) 'stage))
+            (should (eq (agent-workspace--app-open app) (agent-workspace-agent "ken" project)))
+            (should-not (agent-workspace--activity-pane-open-p app))))))))
 
 ;; ====== WHERE IT STAYS ======
 
@@ -660,6 +562,7 @@ or at TEXT itself (OFFSET `at')."
 the end; moved off it, it stays; back on the last line, it follows again."
   (agent-workspace-test-room "follow"
     (agent-workspace-create :role "builder" :name "ada")
+    (agent-workspace-test-room--open project)
     (agent-workspace-test-room--notes project 1 60)
     (let ((window (agent-workspace-test-room--window project)))
       (should (agent-workspace-test-room--at-end-p window))
@@ -687,6 +590,7 @@ shifted), its window selected or not; its start's entry dropped, the
 nearest one after it."
   (agent-workspace-test-room "stay"
     (agent-workspace-create :role "builder" :name "ada")
+    (agent-workspace-test-room--open project)
     (agent-workspace-test-room--notes project 1 60)
     (let* ((window (agent-workspace-test-room--window project))
            (buffer (window-buffer window))
@@ -726,6 +630,7 @@ nearest one after it."
   "Two windows on the feed: the one at the end follows, the other stays."
   (agent-workspace-test-room "windows"
     (agent-workspace-create :role "builder" :name "ada")
+    (agent-workspace-test-room--open project)
     (agent-workspace-test-room--notes project 1 60)
     (let* ((window (agent-workspace-test-room--window project))
            (other (split-window window nil 'below)))
@@ -751,6 +656,7 @@ answered, its buttons gone, the cursor on the hand's line, not at the top."
         (agent-workspace-test-room--notes project 1 20)
         (agent-workspace--raise-hand ada '(:kind question :title "restore or rebuild?"))
         (agent-workspace-test-room--notes project 21 60)
+        (agent-workspace-test-room--open project)
         (let ((window (agent-workspace-test-room--window project)))
           (agent-workspace-test-room--put window 'start "note 10")
           (agent-workspace-test-room--put window 'point "[No]" 'at)
@@ -770,6 +676,7 @@ answered, its buttons gone, the cursor on the hand's line, not at the top."
 start on a line folded away, on the nearest one after it."
   (agent-workspace-test-room "fold"
     (agent-workspace-create :role "builder" :name "ada")
+    (agent-workspace-test-room--open project)
     (agent-workspace-test-room--notes project 1 10)
     (dotimes (i 10)
       (agent-workspace-room-post project :kind 'note :thread "t1" :text (format "thread %02d" i)))
@@ -988,6 +895,7 @@ newlines), its rows the feed's; up to 5 lines; shrinking back as text goes,
 never under 1 (doom-pbk.114)."
   (agent-workspace-test-room "grows"
     (agent-workspace-create :role "builder" :name "ada")
+    (agent-workspace-test-room--open project)
     (let* ((window (agent-workspace-test-room--compose-window project))
            (feed (agent-workspace-test-room--window project))
            (room (+ (window-total-height feed) (window-total-height window)))
@@ -1029,6 +937,7 @@ to 5 (doom-pbk.114)."
   (should (= agent-workspace-compose-max-lines 5))
   (agent-workspace-test-room "one-to-five"
     (agent-workspace-create :role "builder" :name "ada")
+    (agent-workspace-test-room--open project)
     (let ((window (agent-workspace-test-room--compose-window project)))
       (pcase-dolist (`(,text . ,lines) '((0 . 1) (1 . 1) (3 . 3) (5 . 5) (8 . 5)))
         (cl-letf (((symbol-function 'agent-workspace--compose-text-lines) (lambda (_) text)))
@@ -1039,6 +948,7 @@ to 5 (doom-pbk.114)."
 back, the line sized to it."
   (agent-workspace-test-room "back-to-1"
     (agent-workspace-create :role "builder" :name "ada")
+    (agent-workspace-test-room--open project)
     (should (= (agent-workspace-test-room--typed project "#ada one\ntwo\nthree\nfour\nfive") 5))
     (with-selected-window (agent-workspace-test-room--compose-window project)
       (agent-workspace-compose-send)
@@ -1069,10 +979,11 @@ there (it said so: no syntax checker supports agent-workspace-compose-mode)."
   "The compose line growing is the app's own change, not a border dragged:
 not laid out again nor counted; a layout keeps its height; a feed following
 its end still shows its last line. Its width changed, fitted again (not
-while the app's to be laid out again). At the bottom, half the room at
+while the app's to be laid out again). In a low panel, half of it at
 most."
   (agent-workspace-test-room "own"
     (agent-workspace-create :role "builder" :name "ada")
+    (agent-workspace-test-room--open project)
     (agent-workspace-test-room--notes project 1 60)
     (let ((app (agent-workspace--app project))
           (feed (agent-workspace-test-room--window project)))
@@ -1103,11 +1014,11 @@ most."
       (setf (agent-workspace--app-sizes app) (agent-workspace--sizes-now (selected-frame)))
       (agent-workspace--compose-resized-h (selected-frame))
       (should (> (window-body-height (agent-workspace-test-room--compose-window project)) 2))
-      ;; At the bottom (16 rows): half of it at most.
-      (agent-workspace-test-frame-size 160 40)
+      ;; A low panel (10 rows, under ada's bar): half of it at most.
+      (agent-workspace-test-frame-size 160 12)
       (agent-workspace-layout app)
-      (should (= (agent-workspace-test-room--typed project (apply #'concat (make-list 12 "\nline"))) 5))
-      (should (equal (mapcar #'cdr (agent-workspace-test-room--room-windows)) '((110 10) (110 6)))))))
+      (should (= (agent-workspace-test-room--typed project (apply #'concat (make-list 12 "\nline"))) 4))
+      (should (equal (mapcar #'cdr (agent-workspace-test-room--room-windows)) '((110 5) (110 5)))))))
 
 ;; ====== KEPT ======
 
@@ -1159,14 +1070,14 @@ the app opens again, the file trimmed to the last ones kept."
 
 (defmacro agent-workspace-test-room--real (name &rest body)
   "BODY with `ada', a stand-in agent of a new project NAME (`project'), at
-the desk, its crew's app open (`app'), the room under its stage; closed
-after."
+the desk, its crew's app open (`app'), its Activity panel open on the
+stage; closed after."
   (declare (indent 1))
   `(agent-workspace-test-with-reset
      (let* ((project (agent-workspace-test-room--project ,name))
             (default-directory project)
-            (agent-workspace--room-bottom (make-hash-table :test #'equal))
-            (agent-workspace-room-shown agent-workspace-test-room--shown))
+            (agent-workspace--activity-pane-shown t)
+            (agent-workspace--activity-pane-opened (make-hash-table :test #'eq :weakness 'key)))
        (agent-workspace-test-frame-size 220 40)
        (cl-letf (((symbol-function 'agent-workspace--issues-refresh) #'ignore))
          (unwind-protect
@@ -1174,6 +1085,7 @@ after."
                (agent-workspace-test-room--until (lambda () (eq (agent-workspace-agent-state ada) 'desk)))
                (let ((app (agent-workspace-open t)))
                  (ignore app)
+                 (agent-workspace-test-room--open project)
                  ,@body))
            (when (agent-workspace--app project) (agent-workspace--close-app project))
            (agent-workspace-close-all))))))
@@ -1215,14 +1127,14 @@ again."
     (let ((feed (agent-workspace-test-room--feed project)))
       (should (string-match-p " you +→ ada typed here and a second line\n" feed))
       (should (< (string-search "→ ada typed here" feed) (string-search "↳ ok: typed here" feed))))
-    ;; RET on it: its pane, open.
-    (agent-workspace-toggle)
+    ;; RET on it: its pane open, the panel folded.
     (should-not (agent-workspace--app-open app))
     (select-window (get-buffer-window (agent-workspace--room-buffer project)))
     (goto-char (point-min))
     (search-forward "→ ada typed here")
     (agent-workspace-room-open)
     (should (eq (agent-workspace--app-open app) ada))
+    (should-not (agent-workspace--activity-pane-open-p app))
     (should (eq (window-buffer (selected-window)) (agent-workspace-agent-buffer ada)))
     ;; Its agent's filter shows it, another's doesn't.
     (with-current-buffer (agent-workspace--room-buffer project)

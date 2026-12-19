@@ -482,7 +482,7 @@ none, a line saying so."
        (list :type "text" :id "firings" :face "muted"
              :text (if (plist-get figures :log-reading)
                        "…"
-                     "None yet: each firing shows here, and in the room."))))))
+                     "None yet: each firing shows here, and in the Activity panel."))))))
 
 (defun agent-workspace--monitors-components (figures agents)
   "The monitors' pane from FIGURES, as Agent UI's components (plists).
@@ -652,8 +652,8 @@ anew: what changed while the app wasn't shown too."
 
 (defun agent-workspace--monitors-open (app &optional go)
   "APP's monitors' pane opened on its stage, every other pane folded.
-The stage shown if something was in its place (the room alone, the
-branches, an issue).  GO: the cursor in its pane."
+The stage shown if something was in its place (the Activity panel full
+size, the branches, an issue).  GO: the cursor in its pane."
   (let ((project (agent-workspace--app-project app)))
     (unless (bound-and-true-p agent-workspace-monitors-bar)
       (user-error "The monitors' bar is off: agent-workspace-monitors-bar"))
@@ -661,6 +661,7 @@ branches, an issue).  GO: the cursor in its pane."
       (user-error "No monitors in %s" agent-workspace--monitors-directory))
     (puthash app t agent-workspace--monitors-opened)
     (remhash app agent-workspace--pulse-opened)
+    (remhash app agent-workspace--activity-pane-opened)
     (setf (agent-workspace--app-open app) nil)
     (agent-workspace--run-hook agent-workspace--layout-handlers 'agent-workspace-layout-functions project)
     (with-selected-frame (if (agent-workspace--shown-p app) (agent-workspace--app-frame app) (selected-frame))
@@ -718,7 +719,7 @@ As its :when would: see `agent-workspace-monitor-fire'."
   (let* ((project (agent-workspace--monitors-project))
          (name (agent-workspace--monitors-pick "Fire the monitor now: " project))
          (times (agent-workspace-monitor-fire project name)))
-    (message "Monitor %s fired%s: its outcome in the room" name (if (> times 1) (format " %d times" times) ""))))
+    (message "Monitor %s fired%s: its outcome in the Activity panel" name (if (> times 1) (format " %d times" times) ""))))
 
 (defun agent-workspace-monitors-pause ()
   "The monitor paused, or resumed if it is: the one at point or picked (p).

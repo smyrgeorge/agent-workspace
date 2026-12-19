@@ -2,8 +2,8 @@
 
 A monitor is something you'd otherwise do by hand to the crew, again and again: nudge an agent that has stopped moving,
 remind yourself of a hand left raised, start a workflow every morning. You write it down once, in a file, and the crew
-does it by itself, on a schedule or when something happens in it. Each time, the room says what it did, and the crew's
-log keeps whether it helped.
+does it by itself, on a schedule or when something happens in it. Each time, the Activity panel says what it did, and
+the crew's log keeps whether it helped.
 
 ```elisp
 ;;; unstick.el --- Monitor: nudge a stalled agent -*- lexical-binding: t; -*-
@@ -63,7 +63,7 @@ passing again.
 
 | `:do` | It does |
 |---|---|
-| `(:send TEXT)` | Sends TEXT to the event's agent, as the room sends it: at once, or after its turn if it's busy |
+| `(:send TEXT)` | Sends TEXT to the event's agent, as the Activity panel sends it: at once, or after its turn if it's busy |
 | `(:send TEXT :to NAME)` | Sends it to the agent NAME, to a role's first free agent (`"#builder"`), or to every agent awake (`"#all"`). An agent other than the event's gets who and what it's about under TEXT ([A message to another agent](#a-message-to-another-agent)). A schedule has no agent of its own, so it needs `:to` |
 | `(:workflow NAME :issue ID)` | Starts a run of the agent workflow NAME on the issue, and doesn't wait for it. `:issue it` is the event's agent's issue. It needs [agent-workflow](https://github.com/smyrgeorge/agent-workflow) |
 | `(:workflow NAME :input (:KEY VALUE...))` | Starts a run of a workflow that takes no issue, given its inputs |
@@ -113,13 +113,13 @@ closes, or after `:timeout` seconds (60).
 
 #### What your function did
 
-Your function's firing is said in the room as `ran its function`. It can say more, or nothing, by returning a plist, as
-the other actions do:
+Your function's firing is said in the Activity panel as `ran its function`. It can say more, or nothing, by returning a
+plist, as the other actions do:
 
 | It returns | The firing |
 |---|---|
-| `(:did "deleted 3 branches")` | Its line in the room says that: `every 2h: deleted 3 branches`. So does the crew's log |
-| `(:quiet t)` | Says nothing in the room, nor its outcome. The crew's log and the monitor's status keep it, with its `:did` if it has one |
+| `(:did "deleted 3 branches")` | Its line in the Activity panel says that: `every 2h: deleted 3 branches`. So does the crew's log |
+| `(:quiet t)` | Says nothing in the Activity panel, nor its outcome. The crew's log and the monitor's status keep it, with its `:did` if it has one |
 | Anything else | `ran its function` |
 
 A function that runs a command with `agent-workspace-monitor-run` returns before the command ends, so before it knows
@@ -186,7 +186,7 @@ a chat, and otherwise in the echo area.
 
 ## What it did
 
-Each firing is said in the room, under the monitor's name, and written in the crew's log
+Each firing is said in the Activity panel, under the monitor's name, and written in the crew's log
 (`.agent-shell/agent-workspace/log.jsonl`) with its outcome. A function's firing that returned `(:quiet t)` is only
 written in the log ([What your function did](#what-your-function-did)):
 
@@ -203,11 +203,12 @@ written in the log ([What your function did](#what-your-function-did)):
 | `still` | The agent didn't move within the cooldown |
 | `gone` | The agent left the crew first |
 | `done` | It did what it says, and had no agent to watch: a schedule's workflow or function |
-| `failed` | It couldn't: the agent asleep, the workflow refused, its function's error. The room says why |
+| `failed` | It couldn't: the agent asleep, the workflow refused, its function's error. The Activity panel says why |
 | `told` | You were told, after its last try |
 | `unknown` | The crew closed before the outcome was known |
 
-The room filters a firing with its agent (`F`), and its line stands out when it failed or told you.
+The Activity panel's filters (`F`) show the monitors' firings alone, or each with its agent's lines, and a firing's line
+stands out when it failed or told you.
 
 ## Temporary monitors
 
@@ -223,7 +224,7 @@ agent-workspace monitor add --name wait-barbara --when "agent-rest barbara" \
 | It's | How |
 |---|---|
 | Where | `.agent-shell/agent-workspace/monitors/NAME.el` in the project: local, out of git, never committed. The project's own stay in `.agent-workspace/monitors/`. A temporary one named as one of those is left out |
-| How it ends | After it fires once (`--once`), after MINUTES (`--for`), at a time (`--until`), or whichever comes first with `--once`. Then its file is deleted, and the room says so. Emacs restarted meanwhile, it goes on until its end; one whose end passed meanwhile ends as it's read |
+| How it ends | After it fires once (`--once`), after MINUTES (`--for`), at a time (`--until`), or whichever comes first with `--once`. Then its file is deleted, and the Activity panel says so. Emacs restarted meanwhile, it goes on until its end; one whose end passed meanwhile ends as it's read |
 | What it does | Only sends: `--send TEXT` (to `--to NAME` or `--to '#ROLE'`; without `--to`, to the event's agent), or `--tell-user TEXT`. A file of one with anything else (a workflow, a function) is refused |
 | Who made it | The agent that ran the command, or the shell. An agent's message to another agent goes as that agent's own, the crew's talk switch applying: off, it isn't sent; ask, it waits for your OK. To itself, and `--tell-user`, it always goes |
 | Trust | Its file is let run as the command writes it: you aren't asked. One written there otherwise waits for your trust, as the project's own do |
@@ -234,7 +235,7 @@ agent-workspace monitor add --name wait-barbara --when "agent-rest barbara" \
 one), a date (`2026-12-20`: until that day ends), or both (`2026-12-20 18:30`).
 
 `agent-workspace monitor remove NAME` removes one before its end: its maker, a lead, or your shell. Each is said in the
-room, with who made it and what it waits for:
+Activity panel, with who made it and what it waits for:
 
 ```text
  17:02 ◎  wait-barbara  made by ada: when barbara at rest, send to ada: barbara is at rest: take her out of the crew. (once)
@@ -281,8 +282,8 @@ says how it ends, after the timer's glyph: `barbara at rest  ⏱ once, until 18:
 - A schedule's `:do` is done once, and its next firing stays when it was.
 - An agent's event's is done for each agent it's on now (each agent stalled 20 minutes, say), and none if no agent is.
   It doesn't count as one of its tries, and its own next try comes a cooldown later, not at once after yours.
-- The room says it as run by you (`every 1h, run by you: sent ada: ...`), and the crew's log keeps its outcome, marked
-  `"by-you": true`.
+- The Activity panel says it as run by you (`every 1h, run by you: sent ada: ...`), and the crew's log keeps its
+  outcome, marked `"by-you": true`.
 - A monitor paused, not trusted or refused doesn't fire: it says why.
 
 ## Trusting a monitor
@@ -297,7 +298,7 @@ shares their trust.
 | `M-x agent-ui-trust-project` | Trust the current project: all of its code runs without asking, its monitors too |
 | `M-x agent-ui-forget-project` | Stop trusting a project you trusted |
 
-- A monitor not trusted doesn't run. The room says so once, and its status says why.
+- A monitor not trusted doesn't run. The Activity panel says so once, and its status says why.
 - A `y` is remembered for the file's content (its sha256), in Agent UI's trust file. When the file changes, it isn't
   trusted any more until you say so again, unless its project is trusted.
 - The check refuses a file that's wrong, saying what's wrong and where, and one whose code calls what waits (Agent UI's
@@ -324,7 +325,7 @@ A paused monitor stays paused after Emacs restarts: the [saved crew](agents.md#t
 |---|---|
 | `(agent-workspace-monitors &optional PROJECT)` | Every monitor's status, a plist each: `:name`, `:file`, `:status` (`on`, `paused`, `untrusted`, `refused`), `:why`, `:trusted`, `:paused`, `:when`, `:do`, `:tries`, `:cooldown`, `:then`, `:when-text`, `:do-text`, `:last` (its last firing and its outcome, `:by-you` if you fired it), `:next` (when it next fires), `:warnings`; a temporary one's `:temporary`, `:once`, `:until` (a `float-time`), `:made-by` and `:ends-text` (`"once, until 18:30"`). With the crew not open, as their files are now |
 | `(agent-workspace-monitor-add PROJECT NAME &key when do once until made-by)` | Makes a [temporary monitor](#temporary-monitors): WHEN and DO as its file's `:when` and `:do`, ONCE non-nil, UNTIL a `float-time`, MADE-BY an agent's name. Its status; a user error, nothing made, if NAME is taken or it's wrong |
-| `(agent-workspace-monitor-remove PROJECT NAME &optional BY)` | Removes a temporary monitor before its end, said in the room as removed by BY |
+| `(agent-workspace-monitor-remove PROJECT NAME &optional BY)` | Removes a temporary monitor before its end, said in the Activity panel as removed by BY |
 | `(agent-workspace-monitor-fire PROJECT NAME)` | Fires the monitor NAME now ([Firing one by hand](#firing-one-by-hand)): how many times it fired |
 | `agent-workspace-monitor-functions` | Called with a project and a monitor's status each time it changes: read, read again, removed (`:status` `removed`; a temporary one's `:ended` says why: `"ended: it fired once"`, `"removed by ada"`), paused or resumed, trusted, fired, its outcome known, you told |
 | `agent-workspace-monitor-tell-functions` | Called with a project, a text and a monitor's status to tell you, until one returns non-nil. None does: the echo area |

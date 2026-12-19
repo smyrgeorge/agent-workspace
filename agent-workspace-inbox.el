@@ -71,6 +71,7 @@
 (declare-function agent-workspace--glyph-figure "agent-workspace-look")
 (declare-function agent-workspace--percent-escaped "agent-workspace-look")
 (declare-function agent-workspace--room-buffer "agent-workspace-room")
+(declare-function agent-workspace--activity-pane-bring "agent-workspace-activity-pane")
 (declare-function agent-workspace-mode-of "agent-workspace-session")
 (declare-function agent-workspace-roles "agent-workspace-roles")
 (declare-function agent-workspace-room-id-floor "agent-workspace-room")
@@ -886,25 +887,29 @@ wait)."
           (t (format "%dd" (/ seconds 86400))))))
 
 (defun agent-workspace-inbox-view ()
-  "The crew's queued events, in the room's place (q gives it back):
-RET sends one now, s steers it into its agent's turn, d drops it, M-up /
-M-down move it, o turns its source off for its agent (E)."
+  "The crew's queued events, in the Activity panel's feed's place (E).
+The panel opened if it isn't; q gives its feed back.  RET sends one
+now, s steers it into its agent's turn, d drops it, M-up / M-down move
+it, o turns its source off for its agent.  No agents yet (no panel), in
+a window of its own."
   (interactive)
   (agent-workspace--inbox-refuse)
   (let* ((app (agent-workspace--here-or-error))
          (project (agent-workspace--app-project app))
          (buffer (agent-workspace--inbox-view-buffer project))
-         (room (and (fboundp 'agent-workspace--room-buffer)
-                    (get-buffer-window (agent-workspace--room-buffer project)))))
+         (feed (and (fboundp 'agent-workspace--room-buffer) (agent-workspace--room-buffer project))))
     (agent-workspace--inbox-view-draw project)
-    (if (window-live-p room)
-        (progn (set-window-dedicated-p room nil)
-               (set-window-buffer room buffer)
-               (select-window room))
+    (when (and feed (not (get-buffer-window feed)) (agent-workspace-agents project)
+               (fboundp 'agent-workspace--activity-pane-bring))
+      (agent-workspace--activity-pane-bring app))
+    (if-let* ((window (and feed (get-buffer-window feed))))
+        (progn (set-window-dedicated-p window nil)
+               (set-window-buffer window buffer)
+               (select-window window))
       (pop-to-buffer buffer))))
 
 (defun agent-workspace-inbox-view-quit ()
-  "Back to the room."
+  "The Activity panel's feed again, in the events' place (q)."
   (interactive)
   (let ((project agent-workspace--inbox-view-project))
     (if-let* ((window (get-buffer-window (current-buffer)))

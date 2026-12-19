@@ -146,8 +146,8 @@ instructions ([The inbox](working-together.md#the-inbox)).
 {"ok": true, "events": [{"id": 12, "to": "ada", "state": "queued"}]}
 ```
 
-`--steer` (before TEXT) sends it into the turn its agent works on now, instead of after it: for an agent stuck in a
-turn that doesn't end, say ([Steered into a turn](working-together.md#steered-into-a-turn)). The room says it was
+`--steer` (before TEXT) sends it into the turn its agent works on now, instead of after it: for an agent stuck in a turn
+that doesn't end, say ([Steered into a turn](working-together.md#steered-into-a-turn)). The Activity panel says it was
 steered.
 
 An event's `state` is `queued`, `delivered` when its agent was free at once, or `steered` when `--steer` sent it into
@@ -155,7 +155,7 @@ its agent's turn. With `--steer`, an agent at rest gets it `delivered`, and one 
 permission's, a form's) gets it `queued`, as without. It's refused while events from outside
 are off (`agent-workspace-outside-events`), for a role nobody in the crew has, and past a source's or an agent's limit.
 A SOURCE is named with letters, digits, `.`, `_` and `-`. The copy for an agent you turned SOURCE off for is dropped,
-said in the room, and left out of `events`.
+said in the Activity panel, and left out of `events`.
 
 From an agent's session, `send` is that agent's message to another one
 ([Agents asking each other](working-together.md#agents-asking-each-other)). It takes no `--from` (refused, saying
@@ -201,7 +201,7 @@ The crew as it is. It works from any shell, an agent's too.
 | `asking` | Its raised hand, or null: `kind` (`permission`, `question`...), `title`, `words` |
 | `events` | How many events wait for it |
 | `conflicts` | The files changed on two branches or more, and by whom: the minimap's `⚠` |
-| `offers` | The room's offers still standing: an issue ready for a role, and its free agent |
+| `offers` | The Activity panel's offers still standing: an issue ready for a role, and its free agent |
 | `talk` | Whether agents may message each other now: `on`, `ask` or `off` |
 
 ## monitors
@@ -314,12 +314,12 @@ agent-workspace loop NAME on|off   # -> {"ok": true, "name": "linus", ..., "loop
 ```
 
 Turns the agent's loop on or off, as `L` does ([Loops](working-together.md#loops)). It's refused for a role with no
-labels, and in a project whose issues Beads doesn't track. The room says it only if it changed.
+labels, and in a project whose issues Beads doesn't track. The Activity panel says it only if it changed.
 
-## In the room
+## In the Activity panel
 
-`give`, `wake`, `sleep` and `loop` are said in the room, with who did them: the agent that ran them, or `shell` for
-yours and your scripts'. `shell gave demo-a1b to grace`, `max woke linus`, `max turned linus's loop on`.
+`give`, `wake`, `sleep` and `loop` are said in the Activity panel, with who did them: the agent that ran them, or
+`shell` for yours and your scripts'. `shell gave demo-a1b to grace`, `max woke linus`, `max turned linus's loop on`.
 
 ## From an agent's session
 

@@ -18,7 +18,8 @@
 ;; Scenes (MEDIA_SCENES picks some, space-separated; default all):
 ;;   app       the crew's app: its issues, the stage (a pane per agent),
 ;;             sam's raised hand: app.png
-;;   room      the room: what the crew did and said: room.png
+;;   room      the Activity panel full size: what the crew did and said:
+;;             room.png
 ;;   branches  the branches waiting to be merged (b): branches.png
 ;;
 ;; Its progress, lines starting with "media:", go to stderr.
@@ -51,7 +52,7 @@
 
 (defvar media-size '(1500 . 900)
   "The frame's text area in pixels: the app's issues and stage side by side,
-the room under the stage, narrow enough that GitHub shrinks the text little.")
+narrow enough that GitHub shrinks the text little.")
 
 
 ;; ====== TOOLS ======
@@ -113,9 +114,7 @@ the room under the stage, narrow enough that GitHub shrinks the text little.")
   (server-start)
   (agent-ui-mode 1)
   (agent-workspace-mode 1)
-  (setq agent-ui-focus-questions nil
-        ;; The app with every part, the room open under the stage.
-        agent-workspace-room-shown t))
+  (setq agent-ui-focus-questions nil))
 
 (defun media--place (frame &optional size)
   "FRAME at SIZE (default `media-size'), near its screen's top left, on top."
@@ -329,9 +328,9 @@ raised, ken done."
   #'media--ready)
 
 (defun media-scene-room ()
-  "The room: what the crew did and said."
+  "The Activity panel full size: what the crew did and said."
   (media--crew)
-  (agent-workspace-view-room)
+  (agent-workspace-activity-pane-full)
   #'media--ready)
 
 (defun media-scene-branches ()

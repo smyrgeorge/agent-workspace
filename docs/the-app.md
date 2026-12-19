@@ -1,7 +1,7 @@
 # The app
 
-A crew runs from one app: the project's issues on the left, with the minimap under them, the stage where the agents
-work beside them, and the room, under the stage once `R` opens it there.
+A crew runs from one app: the project's issues on the left, with the minimap under them, and the stage where the agents
+work beside them, the crew's chat and all it does in its [Activity panel](#the-activity-panel).
 
 ![The crew's app: the issues and the minimap on the left, the stage with an agent's pane open and two folded to bars, the room under them](images/app.png)
 
@@ -24,8 +24,8 @@ work beside them, and the room, under the stage once `R` opens it there.
 - A project that isn't a git repository, or has no commit yet, can't have a crew: every agent needs a worktree,
   branched from a commit. Opening it says why (`agent-workspace-no-crew-function` can offer what would fix it).
 - A project's crew runs in one Emacs at a time. Opening it in another Emacs is refused, saying which Emacs runs it.
-- In a small frame (a terminal's 80x24), the issue list narrows, and the room at the bottom shrinks, or goes (`2`
-  shows it). An agent's pane still opens.
+- In a small frame (a terminal's 80x24), the issue list narrows. An agent's pane still opens, and the Activity panel
+  opens full size where the stage has no room for it.
 - When you leave with `q`, the crew goes on. Its lanes show [under treemacs](#the-crew-under-treemacs) while treemacs
   shows the project, and the mode line shows what needs you. A click there brings you back.
 - `q` goes back to the workspace you came from, however you entered the crew's (Doom's workspace keys too). If that
@@ -61,10 +61,10 @@ is under them.
 - Each issue's type comes before its id: its icon in its colour (`agent-workspace-issue-types`). In a terminal, it's
   the type's first letter.
 - Ids are shown without the project's issue prefix, which every id of it starts with (bd's issue prefix and its `-`):
-  `pbk.196` for `doom-pbk.196`, in every section, an epic's heading and what blocks an issue. Hovering over one shows
-  it in full. An id that doesn't start with it is shown in full. What you do with an issue (`RET`, `t`, `c`) uses its
-  full id, as do the room, the status and what agents are told. `agent-workspace-issues-short-ids` nil shows every id
-  in full. The prefix is asked of bd when the app opens, and again on `gr`.
+  `pbk.196` for `doom-pbk.196`, in every section, an epic's heading and what blocks an issue. Hovering over one shows it
+  in full. An id that doesn't start with it is shown in full. What you do with an issue (`RET`, `t`, `c`) uses its full
+  id, as do the Activity panel, the status and what agents are told. `agent-workspace-issues-short-ids` nil shows every
+  id in full. The prefix is asked of bd when the app opens, and again on `gr`.
 - A long title wraps at its words onto the rows under it, 3 at most (`agent-workspace-issues-title-rows`), then is
   cut with `…`.
 - A title that starts with its epic's lead (the epic's title up to its first `: `, 30 characters at most) is shown
@@ -88,7 +88,7 @@ the left column (`agent-workspace-issue-view-share`), the list keeping 10 rows a
 closes it, the list getting its rows back and the cursor going back to where it was. Killing its buffer (`C-x k`,
 `kill-buffer`) closes it as `q` does, in either place.
 
-`o` moves it to the stage's place, as `b` shows the branches: the issue list, the minimap and the room stay where they
+`o` moves it to the stage's place, as `b` shows the branches: the issue list and the minimap stay where they
 were, and the agents go on working. `o` there moves it back below the list, and `q` gives the stage back. The issues
 you open after it are read where you moved it, while the app is open. `agent-workspace-issue-view-place` says where
 the first one is read: `below` the list (the default) or `stage`. A frame too low for it below the list reads it in
@@ -135,8 +135,9 @@ in Magit, `path:line` opens the file at that line, and a URL opens in the browse
 
 **From it.** `n` and `p` read the next and the previous issue in the list's order, the list's cursor moving with them.
 `c` comments on it (`bd comment`, as you). `t` gives it to an agent, as `t` in the list does. `#` asks the crew's lead
-about it: the room's compose line, `#LEAD ID:` written in it. `e` edits it with `agent-workspace-issue-edit-function`,
-a function you set (your tracker's view of it); without one, `e` says so. `gr` reads it again.
+about it: the Activity panel's compose line, `#LEAD ID:` written in it. `e` edits it with
+`agent-workspace-issue-edit-function`, a function you set (your tracker's view of it); without one, `e` says so. `gr`
+reads it again.
 
 It's read with `bd`, in the background, as it's shown (`bd show`, its history, the issues depending on it, its epic's
 count), each part drawn as it comes, and again whenever the list is read again. An issue read before shows at once,
@@ -144,7 +145,7 @@ then is read anew.
 
 ## The stage
 
-The stage is beside the issues, above the room. Every agent has a pane there: your [favourites](#favourites) first, then
+The stage is beside the issues. Every agent has a pane there: your [favourites](#favourites) first, then
 the others in role order. The selected agent's pane is open, and the others are folded to a bar. After them comes
 [the crew's pulse](#the-pulse), a bar of its own, then, while the project has any, [the monitors](#the-monitors).
 
@@ -332,16 +333,17 @@ any. It opens like the pulse's pane: what each monitor does, and what it did lat
 ```
 
 - Folded, it shows how many monitors are on and paused, and those not trusted (in the warning colour) or refused (in
-  the error colour) if any. Its icon is the room's for a monitor (`◎` in a terminal), where an agent's avatar is, so it
+  the error colour) if any. Its icon is the feed's for a monitor (`◎` in a terminal), where an agent's avatar is, so it
   isn't read as an agent: its name starts in the agents' names' column.
 - On its right: the last firing and its outcome (`linus moved`, `linus didn't move`, `told you`, `failed: ...`; one
   with no agent to watch, what it did), then the next firing: a schedule's, or an event's next try. Both if they fit,
   else the last firing alone.
-- It's always the last bar, and always in view, after the pulse: when the agents' bars are more than fit, the pulse and
-  the monitors keep the stage's last two rows. With no monitor in the project, there's no bar.
+- It's always in view, after the pulse, before the [Activity panel](#the-activity-panel): when the agents' bars are more
+  than fit, the pulse, the monitors and the Activity panel keep the stage's last rows. With no monitor in the project,
+  there's no bar.
 - `RET`, `TAB` or a click on its bar opens its pane in place, the bars above it, its line as the pane's header line.
   `TAB` in it folds it again; selecting an agent, opening the pulse or killing its pane's buffer folds it too.
-- `j` and `k` on the bars reach it: after the pulse, before the first agent. `M-]` and `M-[` skip it.
+- `j` and `k` on the bars reach it: after the pulse, before the Activity panel. `M-]` and `M-[` skip it.
 - It isn't an agent: on its bar or in its pane, the keys that act on one say so, and do nothing.
 
 Its pane, drawn with Agent UI's components as the pulse's is:
@@ -367,11 +369,93 @@ which.
   Its bar comes and goes as the first monitor's file is made and the last one's removed.
 - `agent-workspace-monitors-bar` nil: no bar.
 
+## The Activity panel
+
+The Activity panel is the crew's chat and all it does, in one place: its feed, every line of what you say and the
+agents answer, and of what the crew does, with a compose line under it that stays in view. It's a bar on the stage after
+every agent's, and it opens like an agent's pane.
+
+```text
+▸ ≡  activity · 1 hand raised                            12:04 ada ↳ Fixed the lexer, and its tests pass
+```
+
+- Folded, its bar shows the hands raised and the events waiting for their agents, if any, and on its right the feed's
+  latest line. Its icon (`≡` in a terminal) stands where an agent's avatar is, so it isn't read as an agent: its name
+  starts in the agents' names' column.
+- It's always the last bar, and always in view, after the pulse's and the monitors', while the crew has agents.
+- `RET`, `TAB` or a click on its bar opens it in place, the bars above it, its line as the feed's header line: the
+  feed's filter after its name, its keys on the right. `TAB` in the feed (not on a thread) folds it again; selecting an
+  agent, opening the pulse or the monitors, or killing the feed's buffer folds it too.
+- `V` in the feed or on its bar shows it full size, in the stage's whole place, the bars' too. `V` again, or `1`, gives
+  the stage back, the panel open there.
+- `#` anywhere in the app opens it, the cursor in its compose line (`#ada ` in it, on ada). Where the stage has no room
+  for it (a frame too low), it opens full size.
+- `j` and `k` on the bars reach it: after the monitors, before the first agent. `M-]` and `M-[` skip it.
+- It isn't an agent: on its bar, the keys that act on one say so, and do nothing.
+- The crew keeps it open, folded or full size ([The saved crew](agents.md#the-saved-crew)).
+
+![The feed: agents joining, an answer, a raised hand with its buttons, the offers to give an issue, the compose line](images/room.png)
+
+| Key | Action |
+|---|---|
+| `RET` | Send (in the compose line). On a line of the feed: an issue's, read the issue; another's, its agent's pane |
+| `TAB` | Complete a `#` name, role or `all` (in the compose line) |
+| `M-p` / `M-n` | Your previous / next message (in the compose line) |
+| `i`, `a` or `#` (in the feed) | Go to the compose line |
+| `F` (in the feed) | Filter it: all, talk, activity, hands, issues, messages, monitors, or an agent's |
+| `V` (in the feed, on its bar) | Full size, or the stage again |
+| `TAB` (in the feed) | On a [thread](working-together.md#agents-asking-each-other), fold or unfold it; elsewhere, fold the panel |
+| `x` (on a thread) | Stop it, or let it go again |
+| `E` (in the feed, anywhere in the app) | The [events waiting](working-together.md#the-inbox), in the feed's place; `q` gives the feed back |
+| `1`, `s`, `gr`, `q` / `Q`, `?` (in the feed) | As anywhere in the app |
+| `#` (in the issues, on a bar, in a session after its prefix) | Talk to the agent you're on |
+
+Each line of the feed is talk, yours and the agents' answers, or the crew's activity:
+
+- talk: your messages, from the compose line and those you type in an agent's session or answer on its canvas (`you →
+  ada`, before its answer; one queued while the agent works shows once it's sent), and the first lines of each agent's
+  answers;
+- hands: raised hands, with their buttons;
+- issues: the issues an agent files, claims, labels, hands on and closes, as the issues show them after its `bd`
+  commands and turns (your own changes, and what was there when the app opened, aren't shown), and the ready issues
+  offered to a free agent;
+- messages: the agents' messages to each other and the events from outside, while they wait (with their buttons: Send
+  now, Steer, Drop) and once delivered ([Working together](working-together.md));
+- monitors: each [monitor](monitors.md) firing, and whether it helped;
+- the crew's changes: an agent joining, going home, started again, renamed, leaving, stuck;
+- the rest: a merge, a loop paused, the events paused.
+
+`F` shows one of these alone: talk, activity (all but talk), hands, issues, messages or monitors; or an agent's lines,
+and those to it. With the cursor on its last line, the feed follows new lines. Anywhere else (scrolled up, a line
+clicked), it stays put, the cursor on the same line.
+
+In the compose line:
+
+- `#ada fix the test` goes to ada, `#builders ...` to the first free builder, and `#all ...` to everyone awake. A
+  message without `#` goes to the selected agent (`→ ada` before it).
+- An agent that's working gets your message after its turn, and the feed says so.
+- A `#` at the start of a message lists the agents (with their role and state), the roles and `all` as soon as it's
+  typed (with Corfu), narrowed as you type. `TAB` completes it. A `#` further on is just text.
+- Typing `#ada `, taking ada from the list, or sending her a message selects ada, the panel staying open.
+- The compose line shows one line of text. When what you write needs more (a long line wrapping, or new lines), it grows
+  into the feed, up to 5 lines or half the panel, and scrolls past that. It shrinks back as you delete, and is one line
+  again once the message is sent.
+- A feed following its last line keeps it in view, and resizing the frame or the app keeps the compose line's height.
+
+The feed is kept per project on this machine, in `.agent-shell/agent-workspace/room.jsonl`: its last 500 entries.
+Other packages can read its lines as they come, each with its group ([Lisp](lisp.md#the-activity-panel)).
+
+| Option | Default | What it does |
+|---|---|---|
+| `agent-workspace-compose-lines` | `1` | The lines of text the compose line shows, at least |
+| `agent-workspace-compose-max-lines` | `5` | The most lines it grows to (half the panel at most) |
+| `agent-workspace-room-kept` | `500` | How many of the feed's entries are kept, per project |
+
 ## Keys
 
 The app's keys are plain Emacs bindings in its buffers' maps (`agent-workspace-keymaps`). Every view has the app's
-keys, below, and its own on top: a view's own key wins where both have one. The room's feed, the inbox's view and an
-agent's canvas have keys of their own only.
+keys, below, and its own on top: a view's own key wins where both have one. The Activity panel's feed, the inbox's view
+and an agent's canvas have keys of their own only.
 
 | Key | Where | Action |
 |---|---|---|
@@ -386,10 +470,11 @@ agent's canvas have keys of their own only.
 | `TAB` | the issues | Fold the section, or open it (on its heading); on an issue, fold its section |
 | `t` | the issues | Give the issue to an agent, on a [branch of its own](agents.md#its-branches): now if it's free, after its turn if it's working |
 | `gr` | the issues | Read the issues again |
-| `j` / `k` | a bar | The next / previous agent, the cursor in its pane; after the last, [the pulse](#the-pulse), then [the monitors](#the-monitors) |
+| `j` / `k` | a bar | The next / previous agent, the cursor in its pane; after the last, [the pulse](#the-pulse), [the monitors](#the-monitors), then [the Activity panel](#the-activity-panel) |
 | `RET` / `TAB` | a bar | Its pane / open or fold it |
 | `TAB` / `gr` | the pulse | Fold it / read it again |
 | `TAB` / `gr` | the monitors | Fold them / read their files again |
+| `TAB` / `V` / `F` | the Activity panel | Fold it / full size, or the stage again / filter its feed |
 | `RET` / `x` / `p` | the monitors | On a monitor: its file / fire it now / pause or resume it |
 | `j` / `k` | the minimap | The next / previous lane |
 | `RET` / `o` / `d` | the minimap | Its agent's pane / the file it's in, or was last in / its branch's changes |
@@ -403,7 +488,7 @@ agent's canvas have keys of their own only.
 | `b` | anywhere | The [branches waiting to be merged](#the-branches-to-merge), in the stage's place (`q` back) |
 | `s` | anywhere | [The crew's pulse](#the-pulse): its pane open on the stage, the cursor in it |
 | `v` | anywhere | Its Agent UI, the cursor in its first view; there, the next view |
-| `V` | anywhere | Its Agent UI full size, the session keeping its last lines; again: back |
+| `V` | anywhere | Its Agent UI full size, the session keeping its last lines; again: back. On the Activity panel's bar, the panel full size |
 | `I` | anywhere | Its issue |
 | `L` | anywhere | Its [loop](working-together.md#loops) on or off: once free, it takes the next ready issue by itself |
 | `*` | anywhere | Mark it a [favourite](#favourites), first on the stage, or unmark it |
@@ -412,22 +497,23 @@ agent's canvas have keys of their own only.
 | `M-]` / `M-[` | everywhere | The next / previous agent on the stage, from the selected one, in its bars' order, the cursor in its session |
 | `` M-` `` | everywhere | The agent selected before this one; again: back |
 | `M-*` | everywhere | The next [favourite](#favourites), from the selected one, in the order marked, wrapping, the cursor in its session |
-| `#` | anywhere | Talk to it in the room |
-| `1` / `2` | anywhere | The stage / the room alone |
-| `R` | anywhere | Open or close the room under the stage ([The room](#the-room)) |
+| `#` | anywhere | Talk to it in the [Activity panel](#the-activity-panel), opened, the agent selected |
+| `1` | anywhere | The stage, in place of what's in its place (the Activity panel full size, the branches, an issue) |
 | `m` | anywhere | Show or hide the minimap |
 | `P` | anywhere | Pause the crew's events, or let them go again ([The inbox](working-together.md#the-inbox)) |
 | `T` | anywhere | May its agents message each other: off, ask me, on ([Agents asking each other](working-together.md#agents-asking-each-other)) |
-| `E` | anywhere | The events waiting, in the room's place: reorder, drop, send now, steer into a turn, turn a source off |
+| `E` | anywhere | The events waiting, in the Activity panel's feed's place: reorder, drop, send now, steer into a turn, turn a source off |
 | `gr` / `gR` | anywhere | Lay the app out again / read `crew.json` again |
 | `q` / `Q` | anywhere | Leave / close |
 | `?` | anywhere | [A menu of the keys of where you are](#the-keys-menu), a key in it running its command |
 
 "Anywhere" is the issues, the issue read, the bars, the pulse, the monitors, the minimap and the branches' view.
 The agent a key acts on is the one you're on: the issue's, the bar's, the lane's, the branch's, else the selected one.
-On the pulse and the monitors, a key that acts on an agent says it isn't one. The room's feed has `s` too.
+On the pulse, the monitors and the Activity panel's bar, a key that acts on an agent says it isn't one. The Activity
+panel's feed has `s` too.
 
-"Everywhere" is every window of the app, in its frame: anywhere's, the room and its compose line, the events, an
+"Everywhere" is every window of the app, in its frame: anywhere's, the Activity panel's feed and its compose line, the
+events, an
 agent's session (no prefix, in insert state too) and its canvas and panels. Elsewhere, a popup in the app's frame
 included, these keys are what they were (yours, Emacs's). They're in `agent-workspace-mode-map`. In a terminal, `M-]`
 and `M-[` are `ESC ]` and `ESC [`, which start the terminal's escape sequences (a mouse click, focus, a colour's
@@ -436,8 +522,8 @@ do the same.
 
 ### The keys' menu
 
-`?` opens a menu of the keys of where you are (the issues, the issue read, a bar, the pulse, the monitors, the
-minimap, the room, the branches, the events, an agent's session after your prefix), as magit's menus: across the
+`?` opens a menu of the keys of where you are (the issues, the issue read, a bar, the pulse, the monitors, the minimap,
+the Activity panel's feed, the branches, the events, an agent's session after your prefix), as magit's menus: across the
 bottom of the app's frame, its full width, in columns.
 
 | Column | Its keys |
@@ -478,7 +564,7 @@ The app's keys work in an agent's own session too, after a prefix you bind to `a
 | A click on an issue | Read it below the list, as `RET` (on a section's heading, fold or open it) |
 | A click on a link in an issue | Follow it, as `RET` |
 | `mouse-3` on a bar or a header line | Its actions |
-| A click on a raised hand's button (the room, a bar, a header line) | Answer it |
+| A click on a raised hand's button (the Activity panel's feed, a bar, a header line) | Answer it |
 | A click on the mode line's tally | Open its crew's app |
 | A click on an agent's name in the mode line of a file of its worktree | Select it |
 
@@ -605,74 +691,10 @@ and its state's glyph at the edge. Hover over a lane's cells or its glyph for wh
 | `agent-workspace-mode-line-tally` | `needs-you` | `all` counts the working agents too; nil shows nothing |
 | `agent-workspace-sidebar` | `t` | nil keeps the crew from treemacs |
 
-## The room
-
-The room is one chat for the whole crew: a feed of what matters, and below it a compose line that stays in view. `2`
-shows the room alone, in the stage's place, and `1` the stage again. Agents don't talk to each other there: only you to
-them, and them to you.
-
-Under the stage, the room is closed: the agents' panes take the whole height. `R` opens it there, at the bottom, 16
-lines high (less in a low frame, and none when not even 8 fit with an agent's pane above it), and `R` again closes it.
-Closed, it still keeps all that happens, its feed up to date when it opens, and `2` shows it alone all the same (`#`
-too, to write there). The crew keeps your choice, and `agent-workspace-room-shown` set to `t` opens it in new
-crews.
-
-![The room alone: agents joining, an answer, a raised hand with its buttons, the room's offers to give an issue, the compose line](images/room.png)
-
-| Key | Action |
-|---|---|
-| `RET` | Send (in the compose line); open the line's agent's pane (in the feed) |
-| `TAB` | Complete a `#` name, role or `all` (in the compose line) |
-| `M-p` / `M-n` | Your previous / next message (in the compose line) |
-| `i`, `a` or `#` (in the feed) | Go to the compose line |
-| `F` (in the feed) | Raised hands only, then the selected agent's only, then all |
-| `TAB` / `x` (on a [thread](working-together.md#agents-asking-each-other)) | Fold or unfold it / stop it, or let it go again |
-| `R` (in the feed, anywhere in the app) | Open or close the room under the stage |
-| `1` / `2`, `gr`, `q` / `Q`, `?` (in the feed) | As anywhere in the app |
-| `#` (in the issues, on a bar, in a session after its prefix) | Talk to the agent you're on |
-
-The feed shows:
-
-- each agent's turns: the first lines of its answers;
-- the issues an agent files, claims, labels, hands on and closes, as the issues show them after its `bd` commands and
-  turns. Your own changes, and what was there when the app opened, aren't shown;
-- the crew's changes: an agent joining, going home, started again, renamed, leaving, stuck;
-- raised hands, with their buttons;
-- your messages: those from the compose line, and those you type in an agent's session or answer on its canvas
-  (`you → ada`, before its answer). One queued while the agent works shows once it's sent;
-- the events from outside and the agents' messages, while they wait and once delivered
-  ([Working together](working-together.md)).
-
-With the cursor on its last line, the feed follows new lines. Anywhere else (scrolled up, a line clicked), it stays put,
-the cursor on the same line.
-
-In the compose line:
-
-- `#ada fix the test` goes to ada, `#builders ...` to the first free builder, and `#all ...` to everyone awake. A
-  message without `#` goes to the selected agent (`→ ada` before it).
-- An agent that's working gets your message after its turn, and the feed says so.
-- A `#` at the start of a message lists the agents (with their role and state), the roles and `all` as soon as it's
-  typed (with Corfu), narrowed as you type. `TAB` completes it. A `#` further on is just text.
-- Typing `#ada `, or taking ada from the list, selects ada.
-- The compose line shows one line of text. When what you write needs more (a long line wrapping, or new lines), it grows
-  into the feed, up to 5 lines or half the room, and scrolls past that. It shrinks back as you delete, and is one line
-  again once the message is sent.
-- A feed following its last line keeps it in view, and resizing the frame or the app keeps the compose line's height.
-
-The feed is kept per project on this machine, in `.agent-shell/agent-workspace/room.jsonl`: its last 500 entries.
-
-| Option | Default | What it does |
-|---|---|---|
-| `agent-workspace-room-shown` | `nil` | `t` opens the room under the stage in new crews |
-| `agent-workspace-room-height` | `16` | The room's height (less in a low frame) |
-| `agent-workspace-compose-lines` | `1` | The lines of text the compose line shows, at least |
-| `agent-workspace-compose-max-lines` | `5` | The most lines it grows to (half the room at most) |
-| `agent-workspace-room-kept` | `500` | How many of the room's entries are kept, per project |
-
 ## Raised hands
 
 When several agents wait for you, you can answer them from one place. A raised hand's options are buttons under it in
-the room, on its agent's bar and on its pane's header line.
+the Activity panel's feed, on its agent's bar and on its pane's header line.
 
 | Key | Action |
 |---|---|
@@ -693,15 +715,15 @@ the room, on its agent's bar and on its pane's header line.
 - From elsewhere (a chat on your phone, your own command), a hand's questions, one or several, each with its options,
   are read with `agent-workspace-hand-questions`, answered at once with `agent-workspace-hand-answer-questions`, or
   declined with `agent-workspace-hand-decline-questions` ([Lisp](lisp.md#raised-hands)).
-- When you answer from the room, it says what you picked: "→ Allow (you)".
-- A hand answered in its session leaves the room.
+- When you answer from the feed, it says what you picked: "→ Allow (you)".
+- A hand answered in its session leaves the feed.
 - While its question in its session waits, the agent's hand stays raised, even if you send it a prompt meanwhile (one
   steered into its turn included). It's working again once the question is answered.
 
 ## The branches to merge
 
-`b` in the app lists every branch waiting to be merged, in the stage's place. The issues, the minimap and the room
-stay. `q` gives the stage back, as killing its buffer does.
+`b` in the app lists every branch waiting to be merged, in the stage's place. The issues and the minimap stay. `q` gives
+the stage back, as killing its buffer does.
 
 ![The branches to merge, in the stage's place: each agent's branch, ahead and behind, whether it merges cleanly, its agent's state](images/branches.png)
 

@@ -54,6 +54,7 @@
 (require 'agent-workspace-minimap)
 (require 'agent-workspace-pulse)
 (require 'agent-workspace-monitors-pane)
+(require 'agent-workspace-activity-pane)
 (require 'agent-workspace-sidebar)
 
 (defconst agent-workspace-app-keys
@@ -67,8 +68,8 @@
     ("a" . agent-workspace-next-hand) ("A" . agent-workspace-answer) ("f" . agent-workspace-jump)
     ("gr" . agent-workspace-layout) ("gR" . agent-workspace-crew-reload) ("q" . agent-workspace-leave)
     ("Q" . agent-workspace-quit) ("?" . agent-workspace-help)
-    ("#" . agent-workspace-talk) ("1" . agent-workspace-view-stage) ("2" . agent-workspace-view-room)
-    ("m" . agent-workspace-minimap-toggle) ("R" . agent-workspace-room-toggle)
+    ("#" . agent-workspace-talk) ("1" . agent-workspace-view-stage)
+    ("m" . agent-workspace-minimap-toggle)
     ("P" . agent-workspace-inbox-pause)
     ("T" . agent-workspace-talk-cycle) ("E" . agent-workspace-inbox-view)
     ("b" . agent-workspace-branches) ("s" . agent-workspace-pulse-open))
@@ -163,15 +164,16 @@ an agent's session too (M-], M-[, M-\\=`, M-*)."
      ("d" . agent-workspace-branches-review) ("M" . agent-workspace-branches-merge)
      ("D" . agent-workspace-branches-delete) ("gr" . agent-workspace-branches-refresh)
      ("q" . agent-workspace-branches-quit))
-    ;; The room: its feed.
+    ;; The Activity panel: the room's feed.  TAB on a thread's line folds
+    ;; it, elsewhere the panel; V the panel full size, 1 the stage.
     (agent-workspace-room-mode-map
      nil ("RET" . agent-workspace-room-open) ("<return>" . agent-workspace-room-open)
      ("F" . agent-workspace-room-filter) ("i" . agent-workspace-room-compose)
      ("TAB" . agent-workspace-room-fold) ("<tab>" . agent-workspace-room-fold)
      ("x" . agent-workspace-room-stop)
      ("a" . agent-workspace-room-compose) ("#" . agent-workspace-room-compose)
-     ("1" . agent-workspace-view-stage) ("2" . agent-workspace-view-room)
-     ("R" . agent-workspace-room-toggle) ("s" . agent-workspace-pulse-open)
+     ("V" . agent-workspace-activity-pane-full) ("1" . agent-workspace-view-stage)
+     ("E" . agent-workspace-inbox-view) ("s" . agent-workspace-pulse-open)
      ("gr" . agent-workspace-layout) ("q" . agent-workspace-leave)
      ("Q" . agent-workspace-quit) ("?" . agent-workspace-help))
     ;; The crew under treemacs: RET on a lane, the app with its agent selected.

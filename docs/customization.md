@@ -5,7 +5,7 @@ The agent workspace's user options are in the `agent-workspace` customization gr
 
 ```elisp
 (setq agent-workspace-permission-mode "acceptEdits"
-      agent-workspace-room-height 12
+      agent-workspace-compose-max-lines 8
       agent-workspace-inbox-quiet-hours '("22:00" . "08:00"))
 ```
 
@@ -34,8 +34,8 @@ A few settings are plain variables rather than user options, marked *(variable)*
 | `agent-workspace-starter-crews-directory` *(variable)* | `starters/crews/` in the package's folder | The starter crews. |
 | `agent-workspace-command` *(constant)* | `bin/agent-workspace` in the package's folder | The command, its full path: what you run from a shell, and what an agent runs to see its crew and message another. |
 
-The room is kept in `.agent-shell/agent-workspace/room.jsonl`, the crew's log (its agents' hours, hands, usage and
-commands' times, for [the pulse](the-app.md#the-pulse)) in `.agent-shell/agent-workspace/log.jsonl`.
+The Activity panel's feed is kept in `.agent-shell/agent-workspace/room.jsonl`, the crew's log (its agents' hours,
+hands, usage and commands' times, for [the pulse](the-app.md#the-pulse)) in `.agent-shell/agent-workspace/log.jsonl`.
 
 ## Agents
 
@@ -64,7 +64,7 @@ commands' times, for [the pulse](the-app.md#the-pulse)) in `.agent-shell/agent-w
 |---|---|---|
 | `agent-workspace-agents-talk` *(always)* | `t` | The crew's agents talk to each other: their messages (as `T` says) and their issues handed on from role to role. nil: each works only with you; a message is refused, `T` is off, a role's `hands-to` is ignored, and messages left queued aren't delivered. |
 | `agent-workspace-outside-events` *(always)* | `t` | Events from outside (`bin/agent-workspace send` from a shell or a script) reach the crew, through its inbox. nil: refused, nothing but you prompts an agent, and events left queued aren't delivered. |
-| `agent-workspace-talk` | `on` | Whether a new crew's agents may message each other: `on` (each message sent at once), `ask` (each waits for your OK in the room) or `off`. `T` changes a crew's; `crew.json` keeps it. |
+| `agent-workspace-talk` | `on` | Whether a new crew's agents may message each other: `on` (each message sent at once), `ask` (each waits for your OK in the Activity panel) or `off`. `T` changes a crew's; `crew.json` keeps it. |
 | `agent-workspace-thread-pause` | `5` | A thread waits for your OK after this many messages without you. |
 | `agent-workspace-message-limit` | `10` | At most this many messages an hour from one agent. |
 
@@ -91,7 +91,7 @@ commands' times, for [the pulse](the-app.md#the-pulse)) in `.agent-shell/agent-w
 | Option | Default | What it does |
 |---|---|---|
 | `agent-workspace-close-on-merge` | `t` | Merging an issue's branch closes the issue. nil: it closes none. |
-| `agent-workspace-rest-follows-main` | `t` | An agent at rest follows your branch: as its session and each of its turns start, `agent/ada` is fast-forwarded to your branch's tip, unless it holds commits of its own or uncommitted changes (the room says so once). nil: it moves only when the agent's branch is merged ([Its branches](agents.md#its-branches)). |
+| `agent-workspace-rest-follows-main` | `t` | An agent at rest follows your branch: as its session and each of its turns start, `agent/ada` is fast-forwarded to your branch's tip, unless it holds commits of its own or uncommitted changes (the Activity panel says so once). nil: it moves only when the agent's branch is merged ([Its branches](agents.md#its-branches)). |
 
 ## The app
 
@@ -106,11 +106,9 @@ commands' times, for [the pulse](the-app.md#the-pulse)) in `.agent-shell/agent-w
 | `agent-workspace-issues-short-ids` | `t` | The issue list shows ids without the project's issue prefix (bd's, and its `-`): `pbk.196` for `doom-pbk.196`, the full id on hover. An id that doesn't start with it is shown in full. nil: every id in full. |
 | `agent-workspace-issues-folded` | `(done)` | The issue list's sections folded when the app opens, each to its heading and count: `doing` (IN PROGRESS), `ready`, `blocked`, `done` (DONE TODAY). `TAB` on a heading folds or opens it, kept while the app is open. nil: every section open. |
 | `agent-workspace-issue-types` | Beads' `bug`, `feature`, `task`, `epic`, `chore`, `decision` | How an issue's type is drawn: `(TYPE ICON FACE)`, TYPE Beads' (`bd`'s `issue_type`), ICON a nerd icon's name (a codicon, `nf-cod-bug`; its first letter in a terminal), FACE its colour. A type not there: a dim dot. |
-| `agent-workspace-room-shown` | `nil` | A crew's app shows its room at the bottom of the stage. nil: closed there until `R` opens it; `crew.json` keeps what you chose. Closed, it keeps all that happens, and `2` shows it alone. |
-| `agent-workspace-room-height` | `16` | The room's height, at the bottom of the stage once open there: less in a frame too low for it and an agent's pane above it; none if not even its least fits (`2` shows it alone). |
-| `agent-workspace-compose-lines` | `1` | The compose line's lines of text, at least: it grows as its text needs. |
-| `agent-workspace-compose-max-lines` | `5` | The most lines of text the compose line grows to (half the room at most): past them, it scrolls. |
-| `agent-workspace-room-kept` | `500` | How many of the room's entries are kept, per project. |
+| `agent-workspace-compose-lines` | `1` | The [Activity panel](the-app.md#the-activity-panel)'s compose line's lines of text, at least: it grows as its text needs. |
+| `agent-workspace-compose-max-lines` | `5` | The most lines of text the compose line grows to (half the panel at most): past them, it scrolls. |
+| `agent-workspace-room-kept` | `500` | How many of the Activity panel's feed's entries are kept, per project. |
 | `agent-workspace-minimap` | `t` | A crew's app shows its minimap, under the issue list, until `m` hides it; `crew.json` keeps what you chose. |
 | `agent-workspace-minimap-lines` | `10` | The most lanes the minimap, and the crew under treemacs, show at once: past them the lanes scroll. |
 | `agent-workspace-activity-minutes` | `15` | How many minutes a lane of the minimap shows, a cell each, beside its agent's words. A lane too narrow for the words shows more (see `agent-workspace-minimap-words-width`). |

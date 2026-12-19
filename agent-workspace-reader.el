@@ -28,8 +28,8 @@
 ;; it and the minimap, its share of the column
 ;; (`agent-workspace-issue-view-share'), the stage as it was; q closes it,
 ;; the list getting its rows back.  o moves it to the stage's place, as b
-;; shows the branches (the list, the minimap and the room staying, the agents
-;; going on working), and back: the issues opened after it are read where it
+;; shows the branches (the list and the minimap staying, the agents going on
+;; working), and back: the issues opened after it are read where it
 ;; was moved to.  `agent-workspace-issue-view-place' says where the first is
 ;; read.  In the stage's place, q gives the stage back.  Its buffer killed
 ;; (`kill-buffer') closes it as q does, in either place.
@@ -1147,7 +1147,7 @@ If it's AGENT's.  In `agent-workspace-change-functions'."
 
 (defun agent-workspace--reader-place (app area)
   "APP's issue reader in window AREA, the stage's place, drawn.
-The issue list, the minimap and the room stay."
+The issue list and the minimap stay."
   (let ((buffer (agent-workspace--reader-buffer (agent-workspace--app-project app))))
     (set-window-dedicated-p area nil)
     (set-window-buffer area buffer)
@@ -1218,9 +1218,10 @@ place."
 
 (defun agent-workspace--reader-view-back (came)
   "The app's view q gives back, from where the reader CAME from.
-\(VIEW . BUFFER), see `agent-workspace--reader-came-from': the room
-alone or the branches, if RET came from there; else the stage."
-  (if (memq (car came) '(room branches)) (car came) 'stage))
+\(VIEW . BUFFER), see `agent-workspace--reader-came-from': the Activity
+panel full size or the branches, if RET came from there; else the
+stage."
+  (if (memq (car came) '(activity branches)) (car came) 'stage))
 
 (defun agent-workspace--reader-wants-below (buffer)
   "Non-nil if BUFFER, an issue reader, reads its issues below the list.
@@ -1310,8 +1311,8 @@ If it's shown (mail-style); fetched once the cursor rests."
 (defun agent-workspace-reader-quit ()
   "The issue reader closed (q), the cursor where it was.
 Below the list: the list gets its rows back.  In the stage's place: the
-stage back, as it was (the room alone, or the branches, if RET came from
-there)."
+stage back, as it was (the Activity panel full size, or the branches, if
+RET came from there)."
   (interactive)
   (let ((app (or (agent-workspace--app agent-workspace--reader-project) (user-error "The crew's app is closed")))
         (came agent-workspace--reader-came-from))
@@ -1537,12 +1538,12 @@ Fetched again once it's in."
 
 (defun agent-workspace-reader-ask ()
   "Ask the crew's lead about the issue here (#).
-The room's compose line, #LEAD and its id in it."
+The Activity panel's compose line, #LEAD and its id in it."
   (interactive)
   (pcase-let* ((`(,project . ,id) (agent-workspace--reader-here))
                (lead (or (seq-find (lambda (agent) (plist-get (agent-workspace-role agent) :leads))
                                    (agent-workspace--ordered project))
-                         (user-error "No lead in the crew to ask about %s: # in the room writes to anyone" id))))
+                         (user-error "No lead in the crew to ask about %s: # in the Activity panel writes to anyone" id))))
     (agent-workspace-room-compose (agent-workspace-agent-name lead))
     (unless (save-excursion (goto-char (point-min)) (search-forward id nil t))
       (goto-char (point-max))

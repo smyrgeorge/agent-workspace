@@ -3,8 +3,8 @@
 Agent workspace has several coding agents work on one project at once, as a crew. Each has a name, a role, a colour and
 a state, and works in its own git worktree, on a branch of its own for each piece of work. Each is an
 [agent-shell](https://github.com/xenodium/agent-shell) session, and its role, a Markdown file, says what it does and
-may do. One app in Emacs shows the project's issues, a stage with a pane per agent, and a room where the crew talks to
-you.
+may do. One app in Emacs shows the project's issues, a stage with a pane per agent, and an Activity panel where the
+crew talks to you.
 
 ![The crew's app: the issues and the minimap on the left, the stage with an agent's pane open and two folded to bars, the room under them](images/app.png)
 
@@ -13,7 +13,7 @@ you.
 - [Getting started](getting-started.md): the model, installing it, turning it on, its keys, a first crew, from a
   shell, and what an agent is told.
 - [The app](the-app.md): opening, leaving and closing it, the issues, the stage, every key, in an agent's session, the
-  minimap, the crew under treemacs and in the mode line, the room, raised hands, and the branches to merge.
+  minimap, the crew under treemacs and in the mode line, the Activity panel, raised hands, and the branches to merge.
 - [Agents](agents.md): making one, its session, permission mode, worktree, colour and name, its states, its branches
   and merging them, what you do to one, its panels, its name on its worktree, the saved crew, and closing a crew.
 - [Roles and crews](roles.md): the starter roles, a role file and its keys, what it may name, where roles live, what

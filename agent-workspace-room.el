@@ -23,24 +23,25 @@
 
 ;;; Commentary:
 
-;; The room: one chat for the whole crew.
+;; The room: one chat for the whole crew, and all it does.  Shown in its
+;; Activity panel (activity-pane.el), on the stage, or full size there (V).
 ;;
-;; Two windows, at the bottom of the stage (`agent-workspace-room-height';
-;; less in a low frame, none if not even its least fits), or the whole
-;; stage (the room alone: 2; the stage again: 1).  Closed at the bottom
-;; until R opens it there, and R again closes it
-;; (`agent-workspace-room-shown'): closed, the room keeps all that happens,
-;; and 2 shows it all the same.  Its windows:
+;; Two windows:
 ;; - the feed: a line for each thing that matters, its time, its agent's
-;;   avatar and name: a turn's answer (its first lines; RET opens its pane),
-;;   an issue filed, claimed, handed on or closed by an agent (its issues
-;;   compared, fetched before and after: issues.el), an agent joining,
-;;   going home, started again, renamed, leaving, stuck, a hand raised, your
-;;   messages and where they went (from the compose line, or typed in an
-;;   agent's session: yours too).  Its cursor on its last line, it follows
-;;   new lines; elsewhere (scrolled up, a line clicked), it stays
-;;   where it is, its cursor on the same line.  F filters it: all, hands only,
-;;   the selected agent's.
+;;   avatar and name: a turn's answer (its first lines), an issue filed,
+;;   claimed, handed on or closed by an agent (its issues compared, fetched
+;;   before and after: issues.el), a ready issue offered, an agent joining,
+;;   going home, started again, renamed, leaving, stuck, a hand raised,
+;;   messages between agents and the events given them, a monitor firing,
+;;   a merge, your messages and where they went (from the compose line, or
+;;   typed in an agent's session: yours too).  Each kind of line is talk
+;;   (yours, the answers) or the crew's activity, in groups
+;;   (`agent-workspace-room-kinds'), for its filters and for other
+;;   packages.  Its cursor on its last line, it follows new lines;
+;;   elsewhere (scrolled up, a line clicked), it stays where it is, its
+;;   cursor on the same line.  F filters it: all, talk only, activity only,
+;;   hands, issues, messages, monitors, an agent's.  RET on an issue's line
+;;   reads the issue; on another, its agent's pane opens.
 ;; - the compose line below it, a window of its own (it never scrolls away):
 ;;   "#ada fix the test" to ada, "#builders ..." to the first free builder (else
 ;;   queued for the first), "#all ..." to everyone, no # to the selected agent
@@ -50,8 +51,9 @@
 ;;   text; M-p / M-n your messages; typing "#name " selects that agent.  A
 ;;   line of text, more as its text needs them (wrapped, its newlines), its
 ;;   rows the feed's: up to `agent-workspace-compose-max-lines' (5) or half
-;;   the room, scrolling past them; a line again once sent.  The app's own change, not a
-;;   border dragged: not laid out again for it, and a layout keeps it.
+;;   the panel, scrolling past them; a line again once sent.  The app's own
+;;   change, not a border dragged: not laid out again for it, and a layout
+;;   keeps it.
 ;;
 ;; Kept per project, per machine: .agent-shell/agent-workspace/room.jsonl, its
 ;; last `agent-workspace-room-kept' entries.
@@ -73,49 +75,16 @@
 ;; Defined in its other parts, loaded with it (agent-workspace-parts.el).
 (declare-function agent-workspace--not-sent-by-app "agent-workspace-session")
 (declare-function agent-workspace-send "agent-workspace-session")
+(declare-function agent-workspace--activity-pane-header "agent-workspace-activity-pane")
+(declare-function agent-workspace--activity-pane-killed "agent-workspace-activity-pane")
+(declare-function agent-workspace--activity-pane-bring "agent-workspace-activity-pane")
+(declare-function agent-workspace--activity-pane-redraw "agent-workspace-activity-pane")
+(declare-function agent-workspace--activity-pane-toggle "agent-workspace-activity-pane")
 
 (declare-function agent-shell-subscribe-to "agent-shell")
 (defvar flycheck-global-modes)
 
 ;; ====== VARIABLES ======
-
-(defcustom agent-workspace-room-shown nil
-  "Non-nil: a crew's app shows its room at the bottom of the stage (1).
-Nil: closed there until R opens it; crew.json keeps what you chose.
-Closed, it still keeps all that happens, and 2 shows it alone."
-  :type 'boolean
-  :group 'agent-workspace)
-
-(defvar agent-workspace--room-bottom (make-hash-table :test #'equal)
-  "A project's room at the bottom of its stage open (t) or closed (:closed);
-else as `agent-workspace-room-shown' says.")
-
-(defcustom agent-workspace-room-height 16
-  "The room's height, at the bottom:
-less in a frame too low for it and an agent's pane above it
-\(`agent-workspace--room-height-now'); none if not even its least fits (2
-shows it alone)."
-  :type 'natnum
-  :group 'agent-workspace)
-
-(defconst agent-workspace--room-least 8
-  "The room's least height at the bottom:
-its feed's 4 rows and its compose line.")
-
-(defconst agent-workspace--stage-least 12
-  "The rows the stage keeps for an agent's open pane.
-
-The rows the stage keeps for an agent's open pane, above the room at
-the bottom.")
-
-(defun agent-workspace--room-height-now (app area)
-  "The room's height at the bottom of window AREA (APP's stage):
-its own, less if the stage would keep fewer rows than its bars and an
-open pane need, nil if not even `agent-workspace--room-least' fits."
-  (let* ((bars (max 0 (1- (length (agent-workspace-agents (agent-workspace--app-project app))))))
-         (room (min agent-workspace-room-height
-                    (- (window-total-height area) bars agent-workspace--stage-least))))
-    (and (>= room agent-workspace--room-least) room)))
 
 (defcustom agent-workspace-compose-lines 1
   "The compose line's lines of text, at least: it grows as its text needs."
@@ -123,7 +92,7 @@ open pane need, nil if not even `agent-workspace--room-least' fits."
   :group 'agent-workspace)
 
 (defcustom agent-workspace-compose-max-lines 5
-  "The most lines of text the compose line grows to (half the room at most):
+  "The most lines of text the compose line grows to (half the panel at most):
 past them, it scrolls."
   :type 'natnum
   :group 'agent-workspace)
@@ -134,20 +103,25 @@ past them, it scrolls."
   :group 'agent-workspace)
 
 (defvar agent-workspace-room-mode-map (make-sparse-keymap)
-  "Keys in the room's feed (set in agent-workspace-keys.el).")
+  "Keys in the room's feed, its Activity panel (set in agent-workspace-keys.el).")
 
 (defvar agent-workspace-compose-mode-map (make-sparse-keymap)
   "Keys in the room's compose line (set in agent-workspace-keys.el).")
 
 (defvar-local agent-workspace--room-project nil "In the room's buffers: its project.")
 (defvar-local agent-workspace--room-entries nil "In the feed: its entries, the oldest first.")
-(defvar-local agent-workspace--room-filter nil "In the feed: nil (all), `hands', or an agent's name.")
+(defvar-local agent-workspace--room-filter nil
+  "In the feed: what it shows (`agent-workspace--room-shown-p').
+nil all, `talk', `activity', a group of `agent-workspace-room-kinds'
+\(`hand', `issue', `message', `monitor'...), or an agent's name.")
 (defvar-local agent-workspace--room-folded nil "In the feed: the threads folded (their ids).")
 (defvar-local agent-workspace--room-drawn nil "In the feed: its entries when it was last drawn.")
 (defvar-local agent-workspace--room-soon nil
   "In the feed:
 a timer drawing it all again in a moment (changes in a burst: once); its
 text until then as it was, a post appended to it.")
+(defvar-local agent-workspace--room-header-kept nil
+  "In the feed: its header line as made, (WIDTH . TEXT), until it changes.")
 (defvar-local agent-workspace--compose-history nil "In the compose line: what you sent, the latest first.")
 (defvar-local agent-workspace--compose-index -1 "In the compose line: where you are in its history.")
 (defvar-local agent-workspace--compose-prompt nil "In the compose line: its prompt, an overlay.")
@@ -158,15 +132,16 @@ text until then as it was, a post appended to it.")
 
 ;; ====== ITS BUFFERS ======
 
-(define-derived-mode agent-workspace-room-mode special-mode "Room"
-  "The room's feed: what the crew does and says."
+(define-derived-mode agent-workspace-room-mode special-mode "Activity"
+  "The room's feed, in its Activity panel: what the crew does and says."
   ;; Drawn again and again: no undo kept of it.
   (buffer-disable-undo)
   (setq-local mode-line-format nil
               tab-line-exclude t
               truncate-lines nil
               word-wrap t
-              header-line-format '(:eval (agent-workspace--room-header))))
+              header-line-format '(:eval (agent-workspace--room-header)))
+  (add-hook 'kill-buffer-hook #'agent-workspace--room-killed-h nil t))
 
 (define-derived-mode agent-workspace-compose-mode text-mode "Compose"
   "The room's compose line: RET sends, #name picks who to."
@@ -192,14 +167,22 @@ text until then as it was, a post appended to it.")
 
 PROJECT's room's feed (made the first time, its kept entries read), drawn
 as it is now (a redraw to come done)."
-  (let ((name (agent-workspace--room-name project "room")))
-    (or (when-let* ((buffer (seq-find (lambda (buffer) (and (equal (buffer-local-value 'agent-workspace--room-project buffer)
-                                                                   (agent-workspace--root project))
-                                                            (eq (buffer-local-value 'major-mode buffer) 'agent-workspace-room-mode)))
-                                      (agent-workspace--app-buffers project))))
-          (when (buffer-local-value 'agent-workspace--room-soon buffer)
-            (agent-workspace--room-redraw project))
-          buffer)
+  (let ((buffer (agent-workspace--room-feed project)))
+    (when (buffer-local-value 'agent-workspace--room-soon buffer)
+      (agent-workspace--room-redraw project))
+    buffer))
+
+(defun agent-workspace--room-feed (project)
+  "PROJECT's room's feed as it is, made the first time.
+Its entries up to date, its text perhaps not yet: a redraw to come
+waits (its Activity panel's bar, drawn as each post comes, reads it
+without drawing it again each time).  `agent-workspace--room-buffer'
+draws it first."
+  (let ((name (agent-workspace--room-name project "activity")))
+    (or (seq-find (lambda (buffer) (and (equal (buffer-local-value 'agent-workspace--room-project buffer)
+                                               (agent-workspace--root project))
+                                        (eq (buffer-local-value 'major-mode buffer) 'agent-workspace-room-mode)))
+                  (agent-workspace--app-buffers project))
         (with-current-buffer (generate-new-buffer name)
           (agent-workspace-room-mode)
           (setq agent-workspace--room-project (agent-workspace--root project)
@@ -208,6 +191,15 @@ as it is now (a redraw to come done)."
           (agent-workspace--app-buffer-add project (current-buffer))
           (agent-workspace--room-redraw project)
           (current-buffer)))))
+
+(defun agent-workspace--room-killed-h ()
+  "The feed killed (C-x k, any `kill-buffer'): its Activity panel folded.
+As TAB folds it (activity-pane.el), the stage again if it was full size.
+Nothing while its app closes.  In its `kill-buffer-hook'."
+  (when-let* (((not agent-workspace--closing))
+              (app (agent-workspace--app agent-workspace--room-project))
+              ((fboundp 'agent-workspace--activity-pane-killed)))
+    (agent-workspace--activity-pane-killed app)))
 
 (defun agent-workspace--compose-buffer (project)
   "PROJECT's room's compose line (made the first time)."
@@ -312,11 +304,13 @@ Called with a project and an entry just posted in its room: a plist, as
 
 (defun agent-workspace-room-post (project &rest entry)
   "Post ENTRY in PROJECT's room:
-a plist, :kind (you, reply, issue, joined, home, restarted, renamed,
-left, stuck, hand, note, event, event-done, monitor), :agent (its name,
+a plist, :kind (you, reply, issue, offer, joined, home, restarted,
+renamed, left, stuck, hand, note, event, event-done, monitor: each talk
+or the crew's activity, `agent-workspace-room-kinds'), :agent (its name,
 an event's source), :text, :to (who a message of yours, an event or a
 monitor's firing went to), :event (an event's id), :monitor (a monitor's
-name), :level (a monitor's: error, warning)."
+name), :level (a monitor's: error, warning), :issue-id (the issue an
+issue's entry is about), :issue (the issue a message's sender is on)."
   (let ((entry (append (list :time (format-time-string "%H:%M")) entry)))
     (agent-workspace--room-keep project entry)
     (when-let* ((app (agent-workspace--app project))
@@ -330,15 +324,18 @@ name), :level (a monitor's: error, warning)."
         ;; Its lines appended, nothing above them changed; else drawn again
         ;; in a moment.
         (unless (agent-workspace--room-append project buffer entry before dropped)
-          (agent-workspace--room-redraw-soon project))))
+          (agent-workspace--room-redraw-soon project))
+        ;; Its bar's latest line, its header's counts.
+        (when (fboundp 'agent-workspace--activity-pane-redraw)
+          (agent-workspace--activity-pane-redraw app))))
     (run-hook-with-args 'agent-workspace-room-post-functions project entry)
     entry))
 
 (defun agent-workspace--room-width (project windows)
   "The width PROJECT's feed is drawn to: the first of WINDOWS's (its own).
 None: the stage's in its app's frame (the selected one without), where
-the room goes, at its bottom: the frame's width, the issue list's off;
-130 in a frame 180 wide."
+its Activity panel goes: the frame's width, the issue list's off; 130 in
+a frame 180 wide."
   (if windows
       (window-body-width (car windows))
     (let ((frame (if-let* ((app (agent-workspace--app project))
@@ -391,11 +388,50 @@ ENTRY in a thread folded, a thread among DROPPED."
                 (recenter -1)))
             t))))))
 
+(defconst agent-workspace-room-kinds
+  '((you . talk) (reply . talk)
+    (hand . hand)
+    (issue . issue) (offer . issue)
+    (event . message) (event-done . message)
+    (monitor . monitor)
+    (joined . crew) (home . crew) (restarted . crew) (renamed . crew) (left . crew) (stuck . crew)
+    (note . note))
+  "Each kind of the room's entries, and its group: ((KIND . GROUP)...).
+The groups: `talk', yours (sent from the compose line, typed in an
+agent's session, answering an agent's message) and the agents' answers;
+the crew's activity, the rest: `hand', a hand raised; `issue', what an
+agent did to an issue, and a ready one offered; `message', a message
+between agents, an event given to one, and what became of either;
+`monitor', a monitor firing; `crew', an agent joining, going home,
+started again, renamed, leaving, stuck; `note', the rest (a merge, a
+loop paused, events paused).  A kind not here is a note.
+For the Activity panel's filters (F), and other packages reading the
+room (`agent-workspace-room-post-functions').")
+
+(defun agent-workspace-room-group (entry)
+  "ENTRY's group, a symbol of `agent-workspace-room-kinds'.
+Talk, hand, issue, message, monitor, crew or note.  ENTRY a room's entry
+as `agent-workspace-room-post' takes it, its :kind a symbol (read back
+from its file, a string too): (:kind reply ...) is talk, (:kind joined
+...) crew."
+  (let ((kind (plist-get entry :kind)))
+    (or (alist-get (if (stringp kind) (intern kind) kind) agent-workspace-room-kinds) 'note)))
+
+(defun agent-workspace-room-activity-p (entry)
+  "Non-nil if ENTRY, a room's entry, is the crew's activity, not talk.
+Not yours, nor an agent's answer: what it does (`agent-workspace-room-kinds').
+What the Activity panel shows filtered to activity (F)."
+  (not (eq (agent-workspace-room-group entry) 'talk)))
+
 (defun agent-workspace--room-shown-p (entry filter)
-  "Non-nil if ENTRY is shown with FILTER."
+  "Non-nil if ENTRY is shown with FILTER (`agent-workspace--room-filter').
+nil, all; `talk' or `activity' (`agent-workspace-room-activity-p'); a
+group's name (`hand', `issue'...: `agent-workspace-room-group'); an
+agent's name, its lines and those to it."
   (pcase filter
     ('nil t)
-    ('hands (eq (plist-get entry :kind) 'hand))
+    ('activity (agent-workspace-room-activity-p entry))
+    ((pred symbolp) (eq (agent-workspace-room-group entry) filter))
     (_ (or (equal (plist-get entry :agent) filter) (equal (plist-get entry :to) filter)))))
 
 (defun agent-workspace--room-entry-lines (project entry _width &optional more)
@@ -518,7 +554,11 @@ thread folded, a hand's buttons gone)."
               ;; Both put back, its start forced: redisplay has no reason to
               ;; move it (its cursor is on the screen).
               (set-window-point window (agent-workspace--room-find point drawn))
-              (set-window-start window (agent-workspace--room-find start drawn)))))))))
+              (set-window-start window (agent-workspace--room-find start drawn)))))))
+    ;; Its panel's bar and header: hands answered, events gone, a rename.
+    (when-let* ((app (agent-workspace--app project))
+                ((fboundp 'agent-workspace--activity-pane-redraw)))
+      (agent-workspace--activity-pane-redraw app))))
 
 (defun agent-workspace--room-redraw-soon (project)
   "PROJECT's feed drawn again in a moment.
@@ -567,16 +607,34 @@ end."
       (or (seq-some (lambda (other) (car (gethash other drawn))) later)
           (point-max)))))
 
+(defun agent-workspace--room-filter-text (filter)
+  "FILTER, as `agent-workspace--room-filter' has it, in words.
+\"all\", \"talk\", \"hands\", \"issues\", \"ada's\"."
+  (pcase filter
+    ('nil "all")
+    ((or 'talk 'activity) (symbol-name filter))
+    ((pred symbolp) (concat (symbol-name filter) "s"))
+    (name (concat name "'s"))))
+
 (defun agent-workspace--room-header ()
-  "The feed's header line: ROOM, its filter."
-  (agent-workspace--percent-escaped
-   (concat " " (propertize "ROOM" 'face 'bold) "  "
-           (propertize (pcase agent-workspace--room-filter
-                         ('nil "all")
-                         ('hands "raised hands only")
-                         (name (concat name "'s only")))
-                       'face 'shadow)
-           (propertize "   F: filter" 'face 'shadow))))
+  "The feed's header line: its Activity panel's line, in its window's width.
+Its filter in it (activity-pane.el's `agent-workspace--activity-pane-line').
+Made again once it changes (`agent-workspace--room-header-stale')."
+  (when-let* ((project agent-workspace--room-project)
+              ((fboundp 'agent-workspace--activity-pane-header)))
+    (let ((width (window-total-width)))
+      (if (eql (car agent-workspace--room-header-kept) width)
+          (cdr agent-workspace--room-header-kept)
+        (cdr (setq agent-workspace--room-header-kept
+                   (cons width (agent-workspace--activity-pane-header project width))))))))
+
+(defun agent-workspace--room-header-stale (project)
+  "PROJECT's feed's header line made again as it's next shown."
+  (when-let* ((buffer (seq-find (lambda (buffer) (eq (buffer-local-value 'major-mode buffer) 'agent-workspace-room-mode))
+                                (agent-workspace--app-buffers project))))
+    (with-current-buffer buffer
+      (setq agent-workspace--room-header-kept nil))
+    (force-mode-line-update t)))
 
 ;; ====== WHAT GOES IN IT ======
 
@@ -736,7 +794,8 @@ another role's added (handover.el's way).  That role, or nil."
 
 What PROJECT's crew did to its issues between two fetches, BEFORE and
 AFTER (issues.el's :issues): (NAME . TEXT) each, NAME an agent of the crew,
-TEXT what the room says, in AFTER's order.  ACTOR: the agent whose bd
+TEXT what the room says, in AFTER's order, its issue's id its
+`agent-workspace-issue-id' property.  ACTOR: the agent whose bd
 command led to AFTER, its name.  SINCE: when the first fetch was (an issue
 made before it, new to AFTER, was reopened: not filed).  What's no agent's
 \(you, another program) isn't said:
@@ -760,6 +819,7 @@ An issue assigned to someone outside the crew is theirs: not said."
          (said nil))
     (dolist (issue after)
       (let* ((id (plist-get issue :id))
+             (said-before said)
              (old (seq-find (lambda (old) (equal (plist-get old :id) id)) before))
              (status (plist-get issue :status)))
         (if (not old)
@@ -786,7 +846,10 @@ An issue assigned to someone outside the crew is theirs: not said."
               (push (cons actor (format "labelled %s %s" id (string-join added ", "))) said)))
             (when (and (eq status 'closed) (not (eq was 'closed)))
               (when-let* ((by (funcall whose (plist-get issue :assignee) (plist-get old :assignee))))
-                (push (cons by (format "closed %s" id)) said)))))))
+                (push (cons by (format "closed %s" id)) said)))))
+        ;; Each said of it carries its id: RET on its line reads it.
+        (cl-loop for each on said until (eq each said-before)
+                 do (put-text-property 0 (length (cdar each)) 'agent-workspace-issue-id id (cdar each)))))
     (nreverse said)))
 
 (defun agent-workspace--room-issues-h (project data)
@@ -801,7 +864,8 @@ the first fetch, the baseline, says nothing.  In
         (when before
           (pcase-dolist (`(,name . ,text) (agent-workspace--issues-said project (cdr before) (plist-get data :issues)
                                                                          (plist-get data :actor) (car before)))
-            (agent-workspace-room-post project :kind 'issue :agent name :text text)))))))
+            (agent-workspace-room-post project :kind 'issue :agent name :text (substring-no-properties text)
+                                       :issue-id (get-text-property 0 'agent-workspace-issue-id text))))))))
 
 
 ;; ====== THE COMPOSE LINE ======
@@ -841,7 +905,7 @@ the line sized to its text."
     (when (looking-at "#\\([a-z][a-z0-9-]*\\) ")
       (when-let* ((agent (agent-workspace-agent (match-string 1) agent-workspace--room-project)))
         (unless (eq agent (agent-workspace--compose-target agent-workspace--room-project))
-          (agent-workspace-select agent)
+          (agent-workspace--select-in-panel agent)
           (agent-workspace--compose-prompt-draw)))))
   (when-let* ((window (get-buffer-window (current-buffer))))
     (agent-workspace--compose-fit-own window)))
@@ -934,7 +998,7 @@ space: \"#ada \" selects ada."
                               (if failed (format "  (not sent: %s)" (mapconcat #'cdr failed "; ")) "")))))
             (push text agent-workspace--compose-history)
             (setq agent-workspace--compose-index -1)
-            (when (= (length agents) 1) (agent-workspace-select (car agents)))
+            (when (= (length agents) 1) (agent-workspace--select-in-panel (car agents)))
             (let ((inhibit-read-only t)) (erase-buffer))
             (agent-workspace--compose-prompt-draw))))))))
 
@@ -1032,146 +1096,157 @@ After `agent-workspace--resized-h' in `window-size-change-functions'."
 
 ;; ====== ITS COMMANDS ======
 
+(declare-function agent-workspace--reader-show "agent-workspace-reader")
+(declare-function agent-workspace--issues-data "agent-workspace-handover")
+
 (defun agent-workspace-room-compose (&optional to)
-  "The cursor in the room's compose line (TO: \"#NAME \" in it)."
+  "The cursor in the Activity panel's compose line (TO: \"#NAME \" in it).
+The panel opened on the stage if its compose line isn't shown; full
+size if the stage has no room for it (a frame too low)."
   (interactive)
-  (let* ((app (agent-workspace--here-or-error))
-         (project (agent-workspace--app-project app)))
-    ;; The stage and the room at its bottom; the room alone where it isn't
-    ;; there (closed, or a frame too low for it).
-    (dolist (view (if (agent-workspace--room-bottom-p project) '(stage room) '(room)))
-      (unless (get-buffer-window (agent-workspace--compose-buffer project))
-        (setf (agent-workspace--app-view app) view)
-        (agent-workspace-layout app)))
-    (select-window (get-buffer-window (agent-workspace--compose-buffer project)))
+  (let ((app (agent-workspace--here-or-error)))
+    (select-window (or (agent-workspace--activity-pane-bring app)
+                       (user-error "No room for the compose line in this frame")))
     (when (and to (= (point-min) (point-max)))
       (insert "#" to " "))
     (goto-char (point-max))
     (when (fboundp 'evil-insert-state) (evil-insert-state))))
 
 (defun agent-workspace-talk ()
-  "Talk to the agent here, in the room (#NAME in its compose line)."
+  "Talk to the agent here, in the Activity panel (#NAME in its compose line).
+It's selected, the panel staying open.  On the panel's bar, its compose
+line as it is."
   (interactive)
-  (let ((agent (agent-workspace--current)))
-    (agent-workspace-select agent)
-    (agent-workspace-room-compose (agent-workspace-agent-name agent))))
+  (if agent-workspace--activity-pane-of
+      (agent-workspace-room-compose)
+    (let ((agent (agent-workspace--current)))
+      (agent-workspace-room-compose (agent-workspace-agent-name agent))
+      (agent-workspace--select-in-panel agent))))
+
+(defun agent-workspace--room-issue-id (project entry)
+  "The issue ENTRY, a line of PROJECT's room, is about: its id, or nil.
+Its :issue-id (what an agent did to it, a ready one offered) or :issue
+\(a message's); else one of the crew's issues as last fetched its text
+names, the longest id first: \"claimed proj-7\", a loop's \"took
+proj-7.2: Fix it\" (proj-7.2, not proj-7)."
+  (or (plist-get entry :issue-id)
+      (plist-get entry :issue)
+      (when-let* ((text (plist-get entry :text))
+                  ((fboundp 'agent-workspace--issues-data))
+                  (data (agent-workspace--issues-data project))
+                  (ids (seq-filter #'stringp (mapcar (lambda (issue) (plist-get issue :id))
+                                                     (append (plist-get data :issues) (plist-get data :ready))))))
+        (seq-find (lambda (id)
+                    (string-match-p (concat "\\(?:\\`\\|[^[:alnum:]_.-]\\)" (regexp-quote id)
+                                            "\\(?:\\'\\|[^[:alnum:]_.-]\\|\\.\\(?:\\'\\|[^[:alnum:]]\\)\\)")
+                                    text))
+                  (seq-sort-by #'length #'> (delete-dups ids))))))
 
 (defun agent-workspace-room-open ()
-  "RET in the feed: the agent of the line at point, its pane open."
+  "RET on a line of the feed: its issue read, or its agent's pane open.
+An issue's line (what an agent did to it, a ready one offered,
+`agent-workspace-room-kinds'): the issue read, where RET in the issue
+list reads one.  Another's (an answer, a hand), its agent's pane open,
+the stage again if the panel was full size."
   (interactive)
-  (when-let* ((entry (get-text-property (point) 'agent-workspace-entry))
-              (agent (agent-workspace-agent (or (plist-get entry :agent) (plist-get entry :to))
-                                            agent-workspace--room-project)))
-    (agent-workspace-select agent t)))
+  (when-let* ((entry (get-text-property (point) 'agent-workspace-entry)))
+    (let ((project agent-workspace--room-project))
+      (if-let* (((eq (agent-workspace-room-group entry) 'issue))
+                (id (agent-workspace--room-issue-id project entry)))
+          (agent-workspace--reader-show project id t)
+        (when-let* ((agent (agent-workspace-agent (or (plist-get entry :agent) (plist-get entry :to)) project)))
+          (when-let* ((app (agent-workspace--app project))
+                      ((eq (agent-workspace--app-view app) 'activity)))
+            (setf (agent-workspace--app-view app) 'stage))
+          (agent-workspace-select agent t))))))
 
 (defun agent-workspace-room-fold ()
-  "The thread of the line here folded to its first line, or unfolded (TAB)."
+  "TAB: the thread of the line here folded to its first line, or unfolded.
+On a line that isn't a thread's, the Activity panel folded (its bar)."
   (interactive)
-  (let ((thread (plist-get (get-text-property (line-beginning-position) 'agent-workspace-entry) :thread)))
-    (unless thread (user-error "Not a thread between agents"))
-    (setq agent-workspace--room-folded
-          (if (member thread agent-workspace--room-folded)
-              (delete thread agent-workspace--room-folded)
-            (cons thread agent-workspace--room-folded)))
-    (agent-workspace--room-redraw agent-workspace--room-project)
-    (goto-char (point-min))
-    (when-let* ((match (text-property-search-forward
-                        'agent-workspace-entry thread
-                        (lambda (thread entry) (equal (plist-get entry :thread) thread)))))
-      (goto-char (prop-match-beginning match)))))
+  (if-let* ((thread (plist-get (get-text-property (line-beginning-position) 'agent-workspace-entry) :thread)))
+      (progn
+        (setq agent-workspace--room-folded
+              (if (member thread agent-workspace--room-folded)
+                  (delete thread agent-workspace--room-folded)
+                (cons thread agent-workspace--room-folded)))
+        (agent-workspace--room-redraw agent-workspace--room-project)
+        (goto-char (point-min))
+        (when-let* ((match (text-property-search-forward
+                            'agent-workspace-entry thread
+                            (lambda (thread entry) (equal (plist-get entry :thread) thread)))))
+          (goto-char (prop-match-beginning match))))
+    (agent-workspace--activity-pane-toggle (agent-workspace--here-or-error))))
 
-(defun agent-workspace-room-filter ()
-  "The feed filtered: all, raised hands only, the selected agent's only."
-  (interactive)
-  (let ((selected (agent-workspace--compose-target agent-workspace--room-project)))
-    (setq agent-workspace--room-filter
-          (pcase agent-workspace--room-filter
-            ('nil 'hands)
-            ('hands (and selected (agent-workspace-agent-name selected)))
-            (_ nil)))
-    (agent-workspace--room-redraw agent-workspace--room-project)
-    (force-mode-line-update)))
+(defun agent-workspace--room-filters (project)
+  "The feed's filters, as F offers them: ((WORDS . FILTER)...).
+All, talk, activity, the groups of the crew's activity, then each agent
+of PROJECT's crew: (\"ada's\" . \"ada\")."
+  (append '(("all" . nil)
+            ("talk: yours and the agents' answers" . talk)
+            ("activity: what the crew does" . activity)
+            ("hands" . hand) ("issues" . issue) ("messages" . message) ("monitors" . monitor))
+          (mapcar (lambda (agent)
+                    (let ((name (agent-workspace-agent-name agent)))
+                      (cons (concat name "'s") name)))
+                  (agent-workspace--ordered project))))
+
+(defun agent-workspace-room-filter (&optional filter)
+  "The feed filtered to FILTER (F: picked from its filters).
+All of it; talk only, yours and the agents' answers; activity only, what
+the crew does; hands, issues, messages or monitors only (their groups,
+`agent-workspace-room-kinds'); an agent's, its lines and those to it.
+FILTER as `agent-workspace--room-filter' has it: nil, `talk',
+`activity', `hand', `issue', `message', `monitor' or an agent's name."
+  (interactive (let* ((filters (agent-workspace--room-filters agent-workspace--room-project))
+                      (words (completing-read
+                              (format "Show (now %s): " (agent-workspace--room-filter-text agent-workspace--room-filter))
+                              (mapcar #'car filters) nil t)))
+                 (list (cdr (assoc words filters)))))
+  (setq agent-workspace--room-filter filter)
+  (agent-workspace--room-redraw agent-workspace--room-project)
+  (agent-workspace--room-header-stale agent-workspace--room-project))
 
 (defun agent-workspace-view-stage ()
-  "The stage, and the room at its bottom if R opened it there (1)."
+  "The stage in place of what's there (1).
+The Activity panel full size (open on the stage then), the branches, an
+issue read there."
   (interactive)
   (let ((app (agent-workspace--here-or-error)))
     (setf (agent-workspace--app-view app) 'stage)
     (agent-workspace-layout app)))
 
-(defun agent-workspace-room-toggle ()
-  "Open or close the room at the bottom of the stage (R).
+;; ====== ITS WINDOWS ======
 
-Open or close the room at the bottom of the stage (R): closed, the stage
-takes its rows.  The room alone (2) shows it either way, and it keeps all
-that happens while closed, its feed up to date when opened again."
-  (interactive)
-  (let* ((app (agent-workspace--here-or-error))
-         (project (agent-workspace--app-project app))
-         (shown (not (agent-workspace--room-bottom-p project))))
-    (agent-workspace--room-bottom-set project shown)
-    (agent-workspace--run-hook agent-workspace--layout-handlers 'agent-workspace-layout-functions project)
-    (agent-workspace-layout app)
-    (message (if shown
-                 "The room under the stage: R closes it"
-               "The room under the stage closed: R opens it, 2 shows it alone"))))
-
-(defun agent-workspace-view-room ()
-  "The room alone, the whole stage's room (2)."
-  (interactive)
-  (let ((app (agent-workspace--here-or-error)))
-    (setf (agent-workspace--app-view app) 'room)
-    (agent-workspace-layout app)))
-
-;; ====== ITS PLACE IN THE APP ======
-
-(defun agent-workspace--room-bottom-p (project)
-  "Non-nil if PROJECT's app has its room at the bottom of the stage:
-as `agent-workspace-room-shown' says, unless R opened or closed it."
-  (pcase (gethash (agent-workspace--root project) agent-workspace--room-bottom)
-    ('nil agent-workspace-room-shown)
-    (:closed nil)
-    (_ t)))
-
-(defun agent-workspace--room-bottom-set (project shown)
-  "PROJECT's room at the bottom of the stage open (SHOWN) or closed."
-  (puthash (agent-workspace--root project) (if shown t :closed) agent-workspace--room-bottom))
-
-(defun agent-workspace--room-place (app area)
-  "APP's room in window AREA (the stage's):
-at its bottom (if open there), or all of it (the room alone).
-The window left for the stage, or nil."
-  (let* ((project (agent-workspace--app-project app))
-         (alone (eq (agent-workspace--app-view app) 'room))
-         (room (cond
-                (alone area)
-                ((not (agent-workspace--room-bottom-p project)) nil)
-                ;; Too low for it: none (2 shows it alone).
-                ((when-let* ((height (agent-workspace--room-height-now app area)))
-                   (condition-case nil
-                       (split-window area (- height) 'below)
-                     (error nil)))))))
-    (when room
-      (let* ((window-min-height 2)
-             (compose (condition-case nil (split-window room -3 'below) (error nil))))
-        (set-window-buffer room (agent-workspace--room-buffer project))
-        (dolist (parameter '(mode-line-format tab-line-format))
-          (set-window-parameter room parameter 'none))
-        ;; Its own header line (ROOM, its filter), not what the window had
-        ;; (the room alone takes the stage's window: an open pane's).
-        (set-window-parameter room 'header-line-format nil)
-        (set-window-parameter room 'agent-workspace-room t)
-        (agent-workspace--compose-prompt-draw project)
-        (when compose
-          (set-window-buffer compose (agent-workspace--compose-buffer project))
-          (dolist (parameter '(mode-line-format tab-line-format))
-            (set-window-parameter compose parameter 'none))
-          (set-window-parameter compose 'header-line-format nil)
-          (set-window-parameter compose 'agent-workspace-room t)
-          ;; Its height, its text's (a line at least), from the feed.
-          (agent-workspace--compose-fit compose))
-        (agent-workspace--room-redraw project)))
-    (unless alone area)))
+(defun agent-workspace--room-show (window project)
+  "PROJECT's room in WINDOW: its feed, its compose line below it.
+The compose line in a window split off WINDOW, as high as its text
+\(`agent-workspace--compose-fit'): that window, or nil if WINDOW is too
+low for both.  Each its own header line (its Activity panel's line, the
+compose line's hints), no mode line; the feed drawn."
+  (let* ((window-min-height 2)
+         (compose (condition-case nil (split-window window -3 'below) (error nil))))
+    (dolist (each (delq nil (list window compose)))
+      (set-window-dedicated-p each nil)
+      (dolist (parameter '(mode-line-format tab-line-format))
+        (set-window-parameter each parameter 'none))
+      ;; Its buffer's own header line, not what the window had (an
+      ;; agent's open pane's, the stage's).
+      (dolist (parameter '(header-line-format agent-workspace-side agent-workspace-pane agent-workspace-bar))
+        (set-window-parameter each parameter nil))
+      (set-window-parameter each 'agent-workspace-room t)
+      (set-window-display-table each nil)
+      ;; The frame's fringes and margins, not a bar's none.
+      (set-window-fringes each nil nil)
+      (set-window-margins each nil nil))
+    (set-window-buffer window (agent-workspace--room-buffer project))
+    (agent-workspace--compose-prompt-draw project)
+    (when compose
+      (set-window-buffer compose (agent-workspace--compose-buffer project))
+      ;; Its height, its text's (a line at least), from the feed.
+      (agent-workspace--compose-fit compose))
+    (agent-workspace--room-redraw project)
+    compose))
 
 (provide 'agent-workspace-room)
 

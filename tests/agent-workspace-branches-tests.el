@@ -65,10 +65,8 @@ not run."
             (agent-workspace--crews (make-hash-table :test #'equal))
             (agent-workspace--apps (make-hash-table :test #'equal))
             (agent-workspace-test-branches--told nil)
-            ;; The minimap off (its own tests have it), the room open under
-            ;; the stage.
-            (agent-workspace-minimap nil)
-            (agent-workspace-room-shown t))
+            ;; The minimap off (its own tests have it).
+            (agent-workspace-minimap nil))
        (agent-workspace-test-frame-size 220 40)
        (cl-letf (((symbol-function 'agent-workspace--start)
                   (lambda (agent)
@@ -224,8 +222,7 @@ merge-tree --write-tree: nothing said in that column."
 ;; ====== THE VIEW ======
 
 (ert-deftest agent-workspace-branches/the-view ()
-  "b: the view in the stage's place (the issue list and the room stay), the
-cursor in it; its header (the project → main, how many); a row a branch, its
+  "b: the view in the stage's place (the issue list stays), the cursor in it; its header (the project → main, how many); a row a branch, its
 columns lined up, a long name cut with …; a forgotten agent's dimmed,
 forgotten; its agent's state as its bar says it (working, its issue alone),
 drawn again as it changes.
@@ -247,17 +244,13 @@ q: the stage back as it was."
                (window (get-buffer-window view)))
           (should (eq (selected-window) window))
           (should (eq (agent-workspace--app-view (agent-workspace--app project)) 'branches))
-          ;; In the stage's place: no pane or bar left; the issues, the room stay.
+          ;; In the stage's place: no pane or bar left; the issues stay.
           (should-not (get-buffer-window (agent-workspace-agent-buffer ken)))
           (should-not (get-buffer-window (agent-workspace--bar-buffer ken)))
           (should (get-buffer-window (agent-workspace--issues-buffer project)))
-          (should (get-buffer-window (agent-workspace--room-buffer project)))
-          ;; The stage's width, the room below it.
-          (let ((room (get-buffer-window (agent-workspace--room-buffer project))))
-            (should (= (window-total-width window)
-                       (- 220 (window-total-width (get-buffer-window (agent-workspace--issues-buffer project))))))
-            (should (= (window-total-width room) (window-total-width window)))
-            (should (> (window-top-line room) (window-top-line window))))
+          ;; The stage's width.
+          (should (= (window-total-width window)
+                     (- 220 (window-total-width (get-buffer-window (agent-workspace--issues-buffer project))))))
           (with-current-buffer view
             (with-selected-window window
               (let ((header (substring-no-properties (agent-workspace--branches-header))))
@@ -322,19 +315,23 @@ last column a $), however long its agent's state; the GUI's to the edge
           (dolist (line (split-string (buffer-substring-no-properties (point-min) (point-max)) "\n" t))
             (should (< (string-width line) (window-body-width window)))))))))
 
-(ert-deftest agent-workspace-branches/from-the-room-alone ()
-  "b from the room alone (2): the view with the room beside it; q, the room
-alone again."
-  (agent-workspace-test-branches "room"
+(ert-deftest agent-workspace-branches/from-the-activity-panel-full-size ()
+  "b from the Activity panel full size (V): the view in its place; q, the
+panel full size again."
+  (agent-workspace-test-branches "activity"
     (agent-workspace-test-branches--crew)
-    (agent-workspace-open t)
-    (agent-workspace-view-room)
-    (agent-workspace-branches)
-    (should (get-buffer-window (agent-workspace-test-branches--view project)))
-    (should (get-buffer-window (agent-workspace--room-buffer project)))
-    (with-current-buffer (agent-workspace-test-branches--view project) (agent-workspace-branches-quit))
-    (should (eq (agent-workspace--app-view (agent-workspace--app project)) 'room))
-    (should-not (get-buffer-window (agent-workspace-test-branches--view project)))))
+    (let ((agent-workspace--activity-pane-shown t)
+          (agent-workspace--activity-pane-opened (make-hash-table :test #'eq :weakness 'key)))
+      (agent-workspace-open t)
+      (with-current-buffer (agent-workspace--room-buffer project)
+        (agent-workspace-activity-pane-full))
+      (agent-workspace-branches)
+      (should (get-buffer-window (agent-workspace-test-branches--view project)))
+      (should-not (get-buffer-window (agent-workspace--room-buffer project)))
+      (with-current-buffer (agent-workspace-test-branches--view project) (agent-workspace-branches-quit))
+      (should (eq (agent-workspace--app-view (agent-workspace--app project)) 'activity))
+      (should (get-buffer-window (agent-workspace--room-buffer project)))
+      (should-not (get-buffer-window (agent-workspace-test-branches--view project))))))
 
 (ert-deftest agent-workspace-branches/killed-closes-as-q ()
   "The view killed (C-x k, any `kill-buffer'): closed as q closes it, the

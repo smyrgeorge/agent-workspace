@@ -194,8 +194,8 @@ making its agent-shell config, and what its adapter does (its ACP server's own w
 
 ### What holds, kind by kind
 
-Most of a crew is the same on every kind: the room, loops, issues handed on, branches and merges, raised hands for
-permissions, the activity, the issue list. These differ:
+Most of a crew is the same on every kind: the Activity panel, loops, issues handed on, branches and merges, raised hands
+for permissions, the activity, the issue list. These differ:
 
 | Kind | `deny` | Waiting on its commands | A turn it starts itself ends | Sub-agents told apart | Its questions |
 |---|---|---|---|---|---|
@@ -241,7 +241,7 @@ permissions, the activity, the issue list. These differ:
 - **Sub-agents** are told apart where its adapter says which tool calls are a sub-agent's (`:subagent-meta`: Claude
   Code's `parentToolUseId`, Qwen Code's `parentToolCallId`). Another's sub-agents' work, if it comes after its turn,
   is taken for a turn of its own.
-- **Questions** raise its hand, answered from the room and Telegram, when they come as agent-shell's form (an
+- **Questions** raise its hand, answered from the Activity panel and Telegram, when they come as agent-shell's form (an
   elicitation: Claude Code's AskUserQuestion), as Qwen Code's ask_user_question (a permission request whose answers
   the agent workspace sends: `:question-permission`), or as permission buttons (Cursor's). Codex's, OpenCode's,
   Copilot's and Goose's forms come only with agent-shell's forms on: always in its latest, behind
@@ -280,11 +280,11 @@ These ship with the package, in `starters/crews/`:
 - Each agent is made as `c` makes one with its name left empty: a name from `agent-workspace-names`, its role's
   colour, model and mode, [looping](working-together.md#loops) if its role has labels. Nothing is asked, not even with
   `C-u`. They're made in the file's order.
-- The room says who was made: `crew full: + builder ada, reviewer ken`.
+- The Activity panel says who was made: `crew full: + builder ada, reviewer ken`.
 - It only adds. The crew's agents stay as they are (their loops too), including one beyond the file's count or of a role
   it doesn't list.
-- An agent whose worktree can't be made isn't made, and the room says why. One whose session doesn't start is stuck,
-  saying why. The others are made.
+- An agent whose worktree can't be made isn't made, and the Activity panel says why. One whose session doesn't start is
+  stuck, saying why. The others are made.
 - A crew isn't saved as such: the [saved crew](agents.md#the-saved-crew) is still just its agents.
 
 ### A crew file

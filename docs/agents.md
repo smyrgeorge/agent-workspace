@@ -104,7 +104,7 @@ Each agent has its own session, permission mode, worktree, colour and name.
 |---|---|
 | waking up | its session is starting |
 | at the desk | it waits for you |
-| working | its turn runs, timed from its start; its bar shows its role's icon and its issue, `⚙ demo-a1b`; messages, errors and the room say "working on demo-a1b" |
+| working | its turn runs, timed from its start; its bar shows its role's icon and its issue, `⚙ demo-a1b`; messages, errors and the Activity panel say "working on demo-a1b" |
 | hand raised | it waits for a permission or an answer: "wants to run npm install" |
 | done, have a look | its turn ended; once you show its session, it's at the desk |
 | waiting | its turn ended, and work it left running in the background goes on: its bar says on what, `⧖ 2 commands` |
@@ -124,8 +124,8 @@ its glyph and words, never by colour alone.
   with no tool running: ACP itself gives an agent no way to say so.
 - A subagent's work doesn't wake it, where its adapter says which tool calls are a subagent's: Claude Code's does (a
   kind's `:subagent-meta`). Another agent's subagents can't be told apart from it.
-- That turn ends as one of yours does: its reply in the room, and a question it left on its canvas raising its hand. A
-  hand already raised for a question on its canvas stays raised through it.
+- That turn ends as one of yours does: its reply in the Activity panel, and a question it left on its canvas raising its
+  hand. A hand already raised for a question on its canvas stays raised through it.
 
 ### Waiting on its background work
 
@@ -168,18 +168,18 @@ branch it's on.
 `M-x agent-workspace-review` and `M-x agent-workspace-merge` are there once the agent workspace is loaded (the app
 opened once).
 
-- **An issue** given to it (`t`, the room's `[Give it to ken]`, its [loop](working-together.md#loops), `:issue` as
-  it's made) gets a branch named after its type, id and title: `fix/demo-a1b-minimap-dividers-line-up`. The prefix is
-  `fix/` for a bug, `feat/` for a feature, else the issue's type (`task/`, `chore/`). Then come the title's first 4
-  words, leaving out small ones like "a" or "the".
+- **An issue** given to it (`t`, the Activity panel's `[Give it to ken]`, its [loop](working-together.md#loops),
+  `:issue` as it's made) gets a branch named after its type, id and title: `fix/demo-a1b-minimap-dividers-line-up`. The
+  prefix is `fix/` for a bug, `feat/` for a feature, else the issue's type (`task/`, `chore/`). Then come the title's
+  first 4 words, leaving out small ones like "a" or "the".
   - The branch is made from your checkout's branch as it is then.
   - An issue given back to the agent finds its branch again, with its work, whatever its words. A branch another agent
     has is taken from it, if that agent is at rest.
   - Given while the agent works, the branch comes as the issue starts its next turn.
-- **A prompt of yours** while the agent rests (from the room, `#`, or typed in its session) gets a branch named from its
-  first words (lowercase, an `Area: ` before them dropped, at most 48 characters), such as `fix-the-parser`. It's made
-  where the agent is (your branch's tip, below), with no file changes. A `/` command doesn't get one, nor what the
-  agent is only told (a merge, an event).
+- **A prompt of yours** while the agent rests (from the Activity panel, `#`, or typed in its session) gets a branch
+  named from its first words (lowercase, an `Area: ` before them dropped, at most 48 characters), such as
+  `fix-the-parser`. It's made where the agent is (your branch's tip, below), with no file changes. A `/` command doesn't
+  get one, nor what the agent is only told (a merge, an event).
 - **Between pieces of work**, the agent rests on `agent/ada`, at your branch's tip. Nothing is merged from it. An agent
   with work there from before keeps it, and `M` merges it.
   - As each of its turns starts, before it gets the prompt, `agent/ada` is fast-forwarded to your branch's tip: it
@@ -187,9 +187,9 @@ opened once).
   - The same as its session starts: made, woken (`Z`), restarted (`r`), or made again on an `agent/ada` an agent of
     that name left. The session reads `CLAUDE.md`, the skills and its settings once, as it starts, and keeps them: they
     are your branch's, not those of when it went home.
-  - One with commits of its own on `agent/ada`, or uncommitted changes, stays where it is. The room says so once, as
-    its session starts or at a turn, not again until that changes:
-    `ada stays on agent/ada, behind main: it has changes not committed`.
+  - One with commits of its own on `agent/ada`, or uncommitted changes, stays where it is. The Activity panel says so
+    once, as its session starts or at a turn, not again until that changes: `ada stays on agent/ada, behind main: it has
+    changes not committed`.
   - Another branch (an issue's, a builder's a reviewer is on) is never moved, nor anything for a prompt steered into a
     turn running.
   - `agent-workspace-rest-follows-main` nil: `agent/ada` moves only when the agent's branch is merged.
@@ -216,7 +216,7 @@ a worktree of that repository too, as it has its own:
   repository's checkout is on (`main`), or found again with its work. It's locked, with the agent's name as the reason.
 - It comes with the issue's branch: at once, or as the issue starts its next turn. There's one per repository: the next
   issue naming it moves it to that issue's branch. The branch it leaves is deleted if it holds nothing `main` hasn't,
-  else kept, and the room says so.
+  else kept, and the Activity panel says so.
 - The issue's first prompt says where each one is:
 
   ```
@@ -235,8 +235,8 @@ a worktree of that repository too, as it has its own:
 - Once the issue is no longer its (closed, handed on, given back; as its turn ends, if it's in one), and when it's
   forgotten, each worktree holding nothing its repository's `main` hasn't and nothing uncommitted is removed, its branch
   deleted: `grace removed its worktree of agent-ui: feat/demo-a1b-… holds nothing main hasn't`. One holding work stays,
-  and the room says so once: `grace keeps its worktree of agent-ui, ~/…: feat/demo-a1b-… holds commits main hasn't`.
-  Merged later, it goes at the next change.
+  and the Activity panel says so once: `grace keeps its worktree of agent-ui, ~/…: feat/demo-a1b-… holds commits main
+  hasn't`. Merged later, it goes at the next change.
 - Renaming the agent or changing its role moves them with its worktree.
 
 Nothing is merged or pushed in those repositories: that's yours, or its role's.
@@ -249,9 +249,9 @@ Nothing is merged or pushed in those repositories: that's yours, or its role's.
   `Merge branch 'fix/demo-a1b-minimap-dividers-line-up'`.
 - While the agent works, or has uncommitted changes, the branch stays for now, and you're told: `M` again later.
 - A merge that conflicts stops in your checkout, for you to resolve.
-- Merging an issue's branch (`fix/demo-a1b-…`) closes the issue, its reason naming the branch, and the room says so:
-  `merged fix/demo-a1b-… into main: demo-a1b closed`. It doesn't close an issue closed already, a branch of no issue, or
-  a merge stopped on conflicts (close the issue once you've finished it).
+- Merging an issue's branch (`fix/demo-a1b-…`) closes the issue, its reason naming the branch, and the Activity panel
+  says so: `merged fix/demo-a1b-… into main: demo-a1b closed`. It doesn't close an issue closed already, a branch of no
+  issue, or a merge stopped on conflicts (close the issue once you've finished it).
 - A reviewer closes the issue of each branch it merges.
 
 | Option | Default | What it does |
@@ -315,9 +315,9 @@ and is its own: `tests · ada`. A file from elsewhere is no panel: Agent UI open
 
 ## The saved crew
 
-The crew is kept per project on this machine, in `.agent-shell/agent-workspace/crew.json`, beside the room and the
-inbox. It isn't committed. `M-x agent-workspace-open` in a project whose crew isn't running starts every agent in it
-again.
+The crew is kept per project on this machine, in `.agent-shell/agent-workspace/crew.json`, beside the Activity panel's
+feed and the inbox. It isn't committed. `M-x agent-workspace-open` in a project whose crew isn't running starts every
+agent in it again.
 
 | Key or command | Action |
 |---|---|
@@ -333,9 +333,10 @@ It keeps:
 - your [favourites](the-app.md#favourites), by name, in the order you marked them, once you've marked or unmarked one.
   Without them, an older file's too, the crew's lead is a favourite. An empty list means none, the lead included;
 - the [monitors](monitors.md#pausing) you paused, by name, while one is (`"monitors": {"paused": ["unstick"]}`);
-- which agent is selected, whether the minimap is shown, whether the room is open under the stage (`"open"`) or closed
-  there (`"closed"`; an older file's `"bottom"` goes by `agent-workspace-room-shown`), whether its agents may message
-  each other, and the event sources you turned off;
+- which agent is selected, whether the minimap is shown, whether the [Activity panel](the-app.md#the-activity-panel) is
+  open on the stage (`"open"`), full size (`"full"`) or folded (`"folded"`), whether its agents may message each other,
+  and the event sources you turned off. An older file's room under the stage (`"room"`) is read, and left out the next
+  time it's written;
 - other packages' settings for the crew, by package (`"settings": {"telegram": {"threads": "on-demand"}}`): set by
   hand or by the package ([Lisp](lisp.md#the-saved-crew)), read with the rest and written back as they are, never
   run.
@@ -368,7 +369,7 @@ It doesn't keep an agent's session, state, issue or branch. Started again, its w
   ],
   "layout": {
     "view": "stage",
-    "room": "closed",
+    "activity": "folded",
     "selected": "ada",
     "open": true,
     "minimap": true,
@@ -401,8 +402,8 @@ It doesn't keep an agent's session, state, issue or branch. Started again, its w
 - A file that isn't JSON, or isn't a crew, is reported, and nothing starts. It's kept as it is until you make an agent.
 - A project's crew runs in one Emacs at a time. Opening it in another Emacs (or making an agent there) is refused,
   saying which Emacs runs it.
-- After you edit the file, `gR` reads it again. Until then, the crew changing doesn't overwrite your edit, and the room
-  says so.
+- After you edit the file, `gR` reads it again. Until then, the crew changing doesn't overwrite your edit, and the
+  Activity panel says so.
 - `gR` asks before it starts an agent, forgets one or turns a loop on. It applies a colour, the panels or a loop turned
   off without asking, and packages' settings: each one changed is said to the package.
 - A package's setting set while the crew isn't running, or once it's closed, is written at once, the rest of the file as
