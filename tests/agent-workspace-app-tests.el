@@ -2725,6 +2725,71 @@ says why it doesn't move."
                                        (cadr (should-error (agent-workspace-reader-move) :type 'user-error)))))
             (should (eq (agent-workspace--app-view app) 'reader))))))))
 
+(ert-deftest agent-workspace-app/a-reader-with-no-place-follows-the-option ()
+  "A reader with no place recorded (`agent-workspace--reader-where' nil:
+not moved yet, or made before the package was loaded again): RET reads
+the issue where `agent-workspace-issue-view-place' says, below the list
+for `below', in the stage's place for `stage'.  o moves it all the same,
+and the issues opened after it are read where it moved it, whatever the
+option says."
+  (agent-workspace-test-with-stand-in-bd
+    (agent-workspace-test-app "noplace"
+      (pcase-let ((`(,ada) (agent-workspace-test-app--crew '("ada" "builder"))))
+        (agent-workspace-test-app--stand-in-issues agent-workspace-test-app--below)
+        (let* ((app (agent-workspace-open t))
+               (buffer (agent-workspace--reader-buffer project))
+               (open (lambda (id)
+                       (let ((list (agent-workspace-test-app--list project)))
+                         (select-window list)
+                         (with-current-buffer (window-buffer list)
+                           (agent-workspace--issues-goto-id id)
+                           (set-window-point list (point))
+                           (agent-workspace-issue-open)))))
+               (quit (lambda ()
+                       (with-current-buffer buffer
+                         (agent-workspace-reader-quit))))
+               (left (lambda () (mapcar #'car (agent-workspace-test-app--left))))
+               (stage (lambda () (get-buffer-window (agent-workspace-agent-buffer ada)))))
+          (should (eq agent-workspace-issue-view-place 'below))
+          (with-current-buffer "*issues · noplace*"
+            (setq agent-workspace--issues-data (agent-workspace-test-app--below-data project agent-workspace-test-app--below))
+            (agent-workspace--issues-redraw project))
+          (with-current-buffer buffer
+            (setq agent-workspace--reader-where nil))
+          ;; The option `below': below the list, the stage as it was.
+          (funcall open "b-1")
+          (should (eq (agent-workspace--app-view app) 'stage))
+          (should (equal (funcall left) '("*issues · noplace*" "*issue · noplace*")))
+          (should (funcall stage))
+          (funcall quit)
+          ;; The option `stage': in the stage's place.
+          (let ((agent-workspace-issue-view-place 'stage))
+            (funcall open "b-2")
+            (should (eq (agent-workspace--app-view app) 'reader))
+            (should (eq (window-buffer (selected-window)) buffer))
+            (should (equal (funcall left) '("*issues · noplace*")))
+            (should-not (funcall stage))
+            (funcall quit))
+          ;; o: in the stage's place, and the next read there, the option `below'.
+          (funcall open "b-1")
+          (with-current-buffer buffer
+            (agent-workspace-reader-move))
+          (should (eq (agent-workspace--app-view app) 'reader))
+          (funcall quit)
+          (funcall open "b-2")
+          (should (eq (agent-workspace--app-view app) 'reader))
+          (should (eq (window-buffer (selected-window)) buffer))
+          (should (equal (buffer-local-value 'agent-workspace--reader-id buffer) "b-2"))
+          ;; o again: below the list, and the next read there, the option `stage'.
+          (with-current-buffer buffer
+            (agent-workspace-reader-move))
+          (funcall quit)
+          (let ((agent-workspace-issue-view-place 'stage))
+            (funcall open "b-1"))
+          (should (eq (agent-workspace--app-view app) 'stage))
+          (should (equal (funcall left) '("*issues · noplace*" "*issue · noplace*")))
+          (should (funcall stage)))))))
+
 (ert-deftest agent-workspace-app/the-reader-killed-closes-as-q ()
   "The issue reader killed (C-x k, any `kill-buffer'): closed as q closes
 it, the cursor where RET was.  Below the list: the list its rows back, the

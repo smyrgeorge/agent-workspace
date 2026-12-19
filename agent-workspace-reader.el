@@ -175,9 +175,10 @@ What it draws at once for one shown again, before fetching it anew.")
   "In the reader: what q goes back to, (VIEW . BUFFER):
 the app's view RET came from, the buffer the cursor was in.")
 (defvar-local agent-workspace--reader-where nil
-  "In the reader: where it's read, `below' the list or `stage'.
-The issues opened after it read there too: o moves it.  Made from
-`agent-workspace-issue-view-place'.")
+  "In the reader: where o moved it, `below' the list or `stage'.
+The issues opened after it read there too.  nil until o moves it: where
+`agent-workspace-issue-view-place' says
+\(`agent-workspace--reader-wants-below').")
 (defvar-local agent-workspace--reader-below nil
   "In the reader: non-nil while it's open below the issue list.
 In the stage's place, its app's view says so (`reader').")
@@ -200,7 +201,6 @@ Kept across issues.")
               mode-line-format nil
               tab-line-exclude t
               cursor-in-non-selected-windows nil
-              agent-workspace--reader-where (if (eq agent-workspace-issue-view-place 'stage) 'stage 'below)
               agent-workspace--reader-folded (copy-sequence agent-workspace--reader-folded-first)
               agent-workspace--reader-cache (make-hash-table :test #'equal)
               header-line-format '(:eval (agent-workspace--reader-header)))
@@ -1223,15 +1223,23 @@ place."
 alone or the branches, if RET came from there; else the stage."
   (if (memq (car came) '(room branches)) (car came) 'stage))
 
+(defun agent-workspace--reader-wants-below (buffer)
+  "Non-nil if BUFFER, an issue reader, reads its issues below the list.
+Where o moved it; else where `agent-workspace-issue-view-place' says, a
+reader made before the package was loaded again too.  Only `stage' is
+the stage's place: anything else, below the list."
+  (not (eq (or (buffer-local-value 'agent-workspace--reader-where buffer) agent-workspace-issue-view-place)
+           'stage)))
+
 (defun agent-workspace--reader-open (app buffer from)
   "APP's issue reader, BUFFER, opened where it's read, APP laid out again.
 
 APP's issue reader, BUFFER, opened where it's read
-\(`agent-workspace--reader-where'): below the list, or in the stage's
-place, APP laid out again.  Where it came from noted for q: APP's view,
-FROM the buffer the cursor was in.  Below the list without room for it
-\(a frame too low): in the stage's place, saying so."
-  (let* ((wants-below (eq (buffer-local-value 'agent-workspace--reader-where buffer) 'below))
+\(`agent-workspace--reader-wants-below'): below the list, or in the
+stage's place, APP laid out again.  Where it came from noted for q:
+APP's view, FROM the buffer the cursor was in.  Below the list without
+room for it (a frame too low): in the stage's place, saying so."
+  (let* ((wants-below (agent-workspace--reader-wants-below buffer))
          (below (and wants-below (agent-workspace--reader-rows (agent-workspace--app-project app)))))
     (with-current-buffer buffer
       (setq agent-workspace--reader-came-from (cons (agent-workspace--app-view app) from)
