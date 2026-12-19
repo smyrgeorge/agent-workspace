@@ -41,6 +41,7 @@
 ;; Defined in its other parts, loaded with it (agent-workspace-parts.el).
 (declare-function agent-workspace--model-p "agent-workspace-roles")
 (declare-function agent-workspace-branch-quiet "agent-workspace-worktree")
+(declare-function agent-workspace--branch-quiet-p "agent-workspace-worktree")
 (declare-function agent-workspace-worktree-ensure "agent-workspace-worktree")
 (declare-function agent-workspace--rest-follow "agent-workspace-worktree")
 
@@ -48,6 +49,9 @@
 (declare-function agent-shell-subscribe-to "agent-shell")
 (declare-function agent-shell-interrupt "agent-shell")
 (declare-function agent-shell-insert "agent-shell")
+(declare-function agent-shell-status "agent-shell")
+(declare-function agent-shell-steering-supported-p "agent-shell")
+(declare-function agent-shell-prompt-steer "agent-shell-prompt-queue")
 (declare-function agent-shell--prompt-queue-enqueue "agent-shell-prompt-queue")
 (declare-function agent-shell--prompt-queue-confirm-kill-buffer "agent-shell-prompt-queue")
 (declare-function shell-maker-busy "shell-maker")
@@ -763,15 +767,45 @@ Those of a queue removed go (`agent-workspace--queue-removed-a'), and those
 of a prompt steered, never said submitted
 \(`agent-workspace--steer-request-a').")
 
-(cl-defun agent-workspace-send (agent text &key submit no-branch)
+(defvar agent-workspace--steering nil
+  "While `agent-shell' steers an app's prompt: (PROMPT SESSION DECLINED).
+
+While `agent-shell' steers an app's prompt: (PROMPT SESSION DECLINED),
+PROMPT the very string the app marked, DECLINED nil or a function called
+with no argument if the agent declines it.")
+
+(defun agent-workspace-steerable-p (agent)
+  "Non-nil if a prompt can be steered into AGENT's turn now.
+
+Non-nil if a prompt can be steered into AGENT's turn now: it works, in a
+turn its session runs (agent-shell's status busy), no permission's
+question and no form waiting in it, and its agent says it can steer.  A
+turn blocked on a question isn't: a prompt steered there would answer it,
+or cancel it with the turn."
+  (when-let* ((buffer (agent-workspace-agent-buffer agent))
+              ((buffer-live-p buffer))
+              ((eq (agent-workspace-agent-state agent) 'working))
+              ((fboundp 'agent-shell-prompt-steer))
+              ((fboundp 'agent-shell-steering-supported-p)))
+    (with-current-buffer buffer
+      ;; Busy, not blocked: a turn running, no question waiting in it.
+      (and (eq (agent-shell-status) 'busy)
+           (agent-shell-steering-supported-p)))))
+
+(cl-defun agent-workspace-send (agent text &key submit no-branch steer)
   "Put TEXT in AGENT's prompt; SUBMIT: send it.
 Working, it gets it after its turn (agent-shell's queue); still waking
-up, once it's ready.  NO-BRANCH: it's no work of its own (it's told
-something): the turn it starts makes no branch for it at rest
-\(worktree.el).  Sent, it's the app's
+up, once it's ready.  STEER, with SUBMIT: into the turn it works on
+instead (agent-shell's steering), if it can take it now
+\(`agent-workspace-steerable-p'); else as without STEER.  STEER a
+function: called with no argument if its agent declines the steer, once
+that turn is interrupted.  NO-BRANCH: it's no work of its
+own (it's told something): the turn it starts makes no branch for it at
+rest \(worktree.el).  Sent, it's the app's
 \(`agent-workspace--not-sent-by-app'), not yours.  Return `sent',
-`queued' or `inserted'."
+`queued', `steered' or `inserted'."
   (let ((buffer (agent-workspace--live-or-error agent))
+        (steering (and submit steer (agent-workspace-steerable-p agent)))
         (done nil))
     (when (and submit no-branch)
       (agent-workspace-branch-quiet agent text))
@@ -782,6 +816,17 @@ something): the turn it starts makes no branch for it at rest
     (unwind-protect
         (prog1
             (cond
+             (steering
+              ;; Its mark goes once its agent has answered, if nothing took
+              ;; it (`agent-workspace--steer-request-a'). Its status checked
+              ;; just now: agent-shell asks nothing before steering.
+              (with-current-buffer buffer
+                (let ((agent-workspace--steering
+                       (list text buffer (lambda ()
+                                           (when no-branch (agent-workspace--branch-quiet-p agent text))
+                                           (when (functionp steer) (funcall steer))))))
+                  (agent-shell-prompt-steer text)))
+              'steered)
              ((and submit (memq (agent-workspace-agent-state agent) '(working hand))
                    (with-current-buffer buffer (shell-maker-busy)))
               (with-current-buffer buffer
@@ -888,10 +933,10 @@ Around `agent-shell-prompt-queue-remove'."
 ;; of yours with the same text (not shown in the room): an app's prompt
 ;; steered so loses its mark once the agent has answered the steer (or the
 ;; request failed), if input-submitted didn't take it then.
-(defvar agent-workspace--steering nil
-  "While `agent-shell' steers its last queued prompt instead, an app's:
-\(PROMPT . SESSION), PROMPT the very string the app queued.")
-
+;;
+;; The app steers its own too (`agent-workspace-send' with :steer): its
+;; mark the same; declined, its sender told (an event goes back to its
+;; inbox: inbox.el).
 (defun agent-workspace--reroute-a (fn &rest args)
   "`agent-shell' steering its last queued prompt instead (FN with ARGS):
 an app's, noted for `agent-workspace--steer-request-a'.  Around
@@ -899,27 +944,36 @@ an app's, noted for `agent-workspace--steer-request-a'.  Around
   (let ((agent-workspace--steering
          (when-let* ((last (car (last (agent-workspace--queued))))
                      ((memq last agent-workspace--sent)))
-           (cons last (current-buffer)))))
+           (list last (current-buffer) nil))))
     (apply fn args)))
 
 (defun agent-workspace--steer-request-a (fn &rest args)
   "The steering request of an app's prompt (`agent-workspace--steering'):
 once the agent answers it (or it fails), after `agent-shell' has acted on
-the answer, the prompt's mark goes if nothing took it.  Around
-`agent-shell--send-request' (FN with ARGS)."
+the answer, the prompt's mark goes if nothing took it.  Not taken (never
+said submitted) and not started as a turn of its own: declined, its
+DECLINED called.  Around `agent-shell--send-request' (FN with ARGS)."
   (if-let* ((steering agent-workspace--steering)
             ((equal (map-elt (plist-get args :request) :method) "_session/steering")))
-      (let ((success (plist-get args :on-success))
-            (failure (plist-get args :on-failure))
-            (done (lambda () (agent-workspace--sent-drop (cdr steering) (car steering)))))
+      (pcase-let* ((`(,prompt ,session ,declined) steering)
+                   (success (plist-get args :on-success))
+                   (failure (plist-get args :on-failure))
+                   (done (lambda (response)
+                           (let ((landed (or (equal (map-elt response 'outcome) "startedNewTurn")
+                                             (and (buffer-live-p session)
+                                                  (not (memq prompt (buffer-local-value 'agent-workspace--sent
+                                                                                        session)))))))
+                             (agent-workspace--sent-drop session prompt)
+                             (when (and declined (not landed))
+                               (funcall declined))))))
         (setq agent-workspace--steering nil)
         ;; The first of a key wins: these over the ones in ARGS.
         (apply fn :on-success (lambda (response)
                                 (unwind-protect (when success (funcall success response))
-                                  (funcall done)))
+                                  (funcall done response)))
                :on-failure (lambda (error raw)
                              (unwind-protect (when failure (funcall failure error raw))
-                               (funcall done)))
+                               (funcall done nil)))
                args))
     (apply fn args)))
 

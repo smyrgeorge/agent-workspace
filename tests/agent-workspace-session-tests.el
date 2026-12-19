@@ -639,6 +639,112 @@ queue), then goes."
       (should (agent-workspace-test-session--wait (lambda () (null (buffer-local-value 'agent-workspace--sent
                                                                      (agent-workspace-agent-buffer agent)))))))))
 
+;; Steered into its turn (send's :steer): the stand-in steers, as agents
+;; saying they can do (its answer: tests/stand-in.el), once a test says so
+;; for it. agent-shell without steering (another build): skipped, said.
+(defun agent-workspace-test-session--steering ()
+  "Skip the test, saying why, unless agent-shell steers."
+  (unless (fboundp 'agent-shell-prompt-steer)
+    (ert-skip "agent-shell has no steering (agent-shell-prompt-steer): not the pinned one")))
+
+(defun agent-workspace-test-session--can-steer (agent &optional no)
+  "AGENT's agent saying it can steer (NO: it can't), as an agent says it
+as its session starts."
+  (with-current-buffer (agent-workspace-agent-buffer agent)
+    (map-put! agent-shell--state :supports-steering (not no))))
+
+(defun agent-workspace-test-session--steered (name)
+  "The prompts steered into the agent NAME's turns, in order."
+  (cl-loop for entry in (agent-workspace-test-session--log-entries)
+           when (and (equal (plist-get entry :agent) name)
+                     (equal (plist-get entry :method) "_session/steering"))
+           collect (mapconcat (lambda (block) (plist-get block :text))
+                              (plist-get (plist-get entry :params) :prompt) "")))
+
+(defun agent-workspace-test-session--marks (agent)
+  "The marks of what the app sent AGENT, not submitted yet."
+  (buffer-local-value 'agent-workspace--sent (agent-workspace-agent-buffer agent)))
+
+(ert-deftest agent-workspace-session/steered-into-its-turn ()
+  "Sent with :steer: at rest, sent as without it; while it works, into its
+turn now (`steered'), its agent getting it there, said submitted (its mark
+taken), the turn going on. Nothing asked."
+  (agent-workspace-test-session--steering)
+  (agent-workspace-test-session--with-crew "steer"
+    (agent-workspace-test-session--no-questions
+      (let ((agent (agent-workspace-test-session--create "ada")))
+        (agent-workspace-test-session--can-steer agent)
+        (should-not (agent-workspace-steerable-p agent))
+        (should (eq (agent-workspace-send agent "hold" :submit t :steer t) 'sent))
+        (should (agent-workspace-test-session--state agent 'working))
+        (should (agent-workspace-test-session--wait (lambda () (member "hold" (agent-workspace-test-session--prompts "ada")))))
+        (should (agent-workspace-steerable-p agent))
+        (should (eq (agent-workspace-send agent "look at the log" :submit t :steer t) 'steered))
+        (should (agent-workspace-test-session--wait (lambda () (equal (agent-workspace-test-session--steered "ada")
+                                                                     '("look at the log")))))
+        (should (agent-workspace-test-session--wait (lambda () (null (agent-workspace-test-session--marks agent)))))
+        (should (string-search "[steer] look at the log"
+                               (with-current-buffer (agent-workspace-agent-buffer agent) (buffer-string))))
+        (should (eq (agent-workspace-agent-state agent) 'working))
+        (should (equal (agent-workspace-test-session--prompts "ada") '("hold")))
+        (agent-workspace-interrupt agent)
+        (should (agent-workspace-test-session--state agent 'desk))))))
+
+(ert-deftest agent-workspace-session/steered-only-when-it-s-safe ()
+  "Sent with :steer while a permission's question waits in its turn: queued,
+as without it, never steered (the question not answered by it), even its
+state said working; sent after the turn. Its agent unable to steer: queued.
+Nothing asked."
+  (agent-workspace-test-session--steering)
+  (agent-workspace-test-session--with-crew "steer-safe"
+    (agent-workspace-test-session--no-questions
+      (let ((agent (agent-workspace-test-session--create "ada")))
+        (agent-workspace-test-session--can-steer agent)
+        (agent-workspace-send agent "permission please" :submit t)
+        (should (agent-workspace-test-session--state agent 'hand))
+        (should-not (agent-workspace-steerable-p agent))
+        ;; Its state working, the question still waiting in its session.
+        (setf (agent-workspace-agent-state agent) 'working)
+        (should-not (agent-workspace-steerable-p agent))
+        (should (eq (agent-workspace-send agent "after the question" :submit t :steer t) 'queued))
+        (setf (agent-workspace-agent-state agent) 'hand)
+        (agent-workspace-test-session--answer agent "allow")
+        (should (agent-workspace-test-session--wait (lambda () (member "after the question"
+                                                                      (agent-workspace-test-session--prompts "ada")))))
+        (should-not (agent-workspace-test-session--steered "ada"))
+        (should (agent-workspace-test-session--state agent 'done))
+        ;; Unable to steer: queued.
+        (agent-workspace-send agent "hold" :submit t)
+        (should (agent-workspace-test-session--state agent 'working))
+        (agent-workspace-test-session--can-steer agent t)
+        (should-not (agent-workspace-steerable-p agent))
+        (should (eq (agent-workspace-send agent "after the hold" :submit t :steer t) 'queued))
+        (should-not (agent-workspace-test-session--steered "ada"))))))
+
+(ert-deftest agent-workspace-session/a-steer-declined ()
+  "Steered with :steer a function, declined by its agent: agent-shell
+interrupts the turn, the function is called once, the prompt's marks gone
+(the app's, and its quiet one: NO-BRANCH)."
+  (agent-workspace-test-session--steering)
+  (agent-workspace-test-session--with-crew "steer-declined"
+    (agent-workspace-test-session--no-questions
+      (let ((agent (agent-workspace-test-session--create "ada"))
+            (declined 0))
+        (agent-workspace-test-session--can-steer agent)
+        (agent-workspace-send agent "hold" :submit t)
+        (should (agent-workspace-test-session--state agent 'working))
+        (should (eq (agent-workspace-send agent "decline this" :submit t :no-branch t
+                                          :steer (lambda () (cl-incf declined)))
+                    'steered))
+        (should (agent-workspace-test-session--wait (lambda () (= declined 1))))
+        (should (agent-workspace-test-session--state agent 'desk))
+        (should (string-search "Steered prompt declined"
+                               (with-current-buffer (agent-workspace-agent-buffer agent) (buffer-string))))
+        (should-not (agent-workspace-test-session--marks agent))
+        (should-not (gethash agent agent-workspace--branch-quiet))
+        (agent-workspace-test-sleep 0.3)
+        (should (= declined 1))))))
+
 ;; ====== ITS BRANCHES ======
 
 (ert-deftest agent-workspace-session/a-branch-for-each-piece-of-work ()
