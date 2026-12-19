@@ -64,7 +64,20 @@
 ;;        "paused", "when", "do", "then" (in words), "tries", "cooldown",
 ;;        "last" ({"time", "agent", "issue", "event", "try", "did",
 ;;        "outcome", "error"}: its last firing), "next" (when it next fires,
-;;        seconds since the epoch), "warnings"}...] (monitors.el)
+;;        seconds since the epoch), "warnings", "temporary", "ends" (in
+;;        words: "once, until 18:30"), "until" (seconds since the epoch),
+;;        "made_by"}...] (monitors.el)
+;;   monitor {"action": "add", "name": "wait-barbara", "when": "agent-rest
+;;        barbara", "send": "...", "to": "ada" | "#builder", "once": true,
+;;        "for": 30, "until": "18:30"} (or "tell_user": "..." for send; once,
+;;        for, until: at least one) -> {"ok": true, "monitor": {...}, as
+;;        monitors says it}: a temporary monitor, made as its maker's (the
+;;        agent's, or the shell's).  "when": every MINUTES, daily HH:MM,
+;;        stalled MINUTES, hand MINUTES, stuck, issue-closed ID, agent-rest
+;;        NAME, check MINUTES COMMAND; a check only from a lead or the shell;
+;;        "until": HH:MM, a date (its end), or a date and a time.
+;;        {"action": "remove", "name": "wait-barbara"} -> {"ok": true,
+;;        "name", "removed": true}: by its maker, a lead or the shell
 ;;   give {"issue": "proj-a1b", "to": "grace"} -> {"ok": true, "name", ...,
 ;;        "issue", "prompt": "sent" | "queued"}: as t does
 ;;        (`agent-workspace-give-issue')
@@ -123,6 +136,13 @@
 (declare-function agent-workspace-give-issue "agent-workspace-issues")
 (declare-function agent-workspace-loop-set "agent-workspace-loops")
 (declare-function agent-workspace-monitors "agent-workspace-monitors")
+(declare-function agent-workspace-monitor-add "agent-workspace-monitors")
+(declare-function agent-workspace-monitor-remove "agent-workspace-monitors")
+(declare-function agent-workspace--monitor-read "agent-workspace-monitors")
+(declare-function agent-workspace--monitor-time "agent-workspace-monitors")
+(declare-function agent-workspace--monitor-time-of-day "agent-workspace-monitors")
+(declare-function agent-workspace--monitor-next-time-of-day "agent-workspace-monitors")
+(defvar agent-workspace--monitors-local-directory)
 (declare-function agent-workspace-room-post "agent-workspace-room")
 (declare-function agent-workspace--room-redraw-soon "agent-workspace-room")
 (defvar agent-workspace--offered)
@@ -360,7 +380,11 @@ Its words as the room says them; its times in seconds since the epoch."
                                                     (t value))))
                   :null)
           :next (if next (round next) :null)
-          :warnings (vconcat (plist-get monitor :warnings)))))
+          :warnings (vconcat (plist-get monitor :warnings))
+          :temporary (if (plist-get monitor :temporary) t :false)
+          :ends (agent-workspace--request-or-null (plist-get monitor :ends-text))
+          :until (if (plist-get monitor :until) (round (plist-get monitor :until)) :null)
+          :made_by (agent-workspace--request-or-null (plist-get monitor :made-by)))))
 
 (defun agent-workspace--request-monitors (directory)
   "DIRECTORY's project's monitors as they are: the reply, a plist."
@@ -368,6 +392,128 @@ Its words as the room says them; its times in seconds since the epoch."
     (list :ok t
           :project (directory-file-name project)
           :monitors (vconcat (mapcar #'agent-workspace--request-monitor (agent-workspace-monitors project))))))
+
+;; ====== A TEMPORARY MONITOR ======
+
+(defun agent-workspace--request-maker (project payload)
+  "Who makes or removes a temporary monitor of PROJECT: an agent, or nil.
+The agent whose session sent the request, else the one PAYLOAD's :agent
+names (its shell's word); nil: your shell, a script.  A user error if it
+names no agent of the crew."
+  (let ((name (if agent-workspace--request-from
+                  (agent-workspace-agent-name agent-workspace--request-from)
+                (plist-get payload :agent))))
+    (when (and (stringp name) (not (string-empty-p name)))
+      (or (if agent-workspace--request-from
+              (and (equal (agent-workspace-agent-project agent-workspace--request-from)
+                          (agent-workspace--root project))
+                   agent-workspace--request-from)
+            (agent-workspace-agent name project))
+          (user-error "%s" (format "%s isn't in this crew" name))))))
+
+(defun agent-workspace--request-monitor-when (text)
+  "TEXT, monitor add's \"when\", as a monitor's :when.
+\"agent-rest barbara\": (:agent-rest \"barbara\"); \"check 5 make test\":
+\(:check \"make test\" :every 5).  A user error saying what it takes."
+  (let* ((text (string-trim (or text "")))
+         (words (split-string text "[ \t]+" t))
+         (arg (cadr words))
+         (minutes (and arg (string-match-p "\\`[0-9]+\\'" arg) (string-to-number arg)))
+         (one (= (length words) 2)))
+    (or (pcase (car words)
+          ("every" (and minutes one (list :every minutes)))
+          ("daily" (and one (list :daily arg)))
+          ("stalled" (and minutes one (list :stalled minutes)))
+          ("hand" (and minutes one (list :hand minutes)))
+          ("stuck" (and (= (length words) 1) (list :stuck)))
+          ("issue-closed" (and one (list :issue-closed arg)))
+          ("agent-rest" (and one (list :agent-rest arg)))
+          ("check" (and minutes
+                        (string-match "\\`check[ \t]+[0-9]+[ \t]+\\(\\(?:.\\|\n\\)+\\)\\'" text)
+                        (list :check (match-string 1 text) :every minutes))))
+        (user-error "%s" (format "monitor add --when: every MINUTES, daily HH:MM, stalled MINUTES, hand MINUTES, stuck, issue-closed ID, agent-rest NAME or check MINUTES COMMAND, not \"%s\"" text)))))
+
+(defun agent-workspace--request-monitor-until (text now)
+  "TEXT, monitor add's \"until\", as a `float-time' after NOW.
+\"18:30\": the next 18:30; \"2026-12-20\": that day's end; \"2026-12-20
+18:30\" (or a T between).  A user error if it's none of them."
+  (cond ((agent-workspace--monitor-time-of-day text)
+         (agent-workspace--monitor-next-time-of-day text now))
+        ((string-match "\\`\\([0-9]\\{4\\}\\)-\\([0-9][0-9]\\)-\\([0-9][0-9]\\)\\'" text)
+         (float-time (encode-time (list 0 0 0 (1+ (string-to-number (match-string 3 text)))
+                                        (string-to-number (match-string 2 text))
+                                        (string-to-number (match-string 1 text)) nil -1 nil))))
+        ((when-let* (((string-match "\\`\\([0-9]\\{4\\}-[0-9][0-9]-[0-9][0-9]\\)[ T]\\([0-9]?[0-9]:[0-5][0-9]\\)\\'"
+                                    text))
+                     (day (match-string 1 text))
+                     ;; Its own match: the day taken first.
+                     (time (agent-workspace--monitor-time-of-day (match-string 2 text))))
+           (agent-workspace--monitor-time (format "%sT%02d:%02d:00" day (car time) (cdr time)))))
+        (t (user-error "%s" (format "monitor add --until: HH:MM, a date (2026-12-20) or both (2026-12-20 18:30), not \"%s\"" text)))))
+
+(defun agent-workspace--request-monitor-add (directory payload)
+  "A temporary monitor made in DIRECTORY's project, as PAYLOAD says.
+Its maker the agent that asked (`agent-workspace--request-maker'), else
+the shell: a check only from a lead or the shell; an agent's message to
+an agent or a role, never #all.  The reply, a plist."
+  (let* ((project (agent-workspace--request-project directory))
+         (maker (agent-workspace--request-maker project payload))
+         (now (float-time))
+         (when (agent-workspace--request-monitor-when (plist-get payload :when)))
+         (send (plist-get payload :send))
+         (tell (plist-get payload :tell_user))
+         (to (and (stringp (plist-get payload :to)) (not (string-empty-p (plist-get payload :to)))
+                  (plist-get payload :to)))
+         (minutes (plist-get payload :for))
+         (until (plist-get payload :until)))
+    (unless (and (stringp (plist-get payload :name)) (not (string-empty-p (plist-get payload :name))))
+      (user-error "%s" "monitor add: its name? --name NAME"))
+    (when (and maker (eq (car when) :check) (not (plist-get (agent-workspace-role maker) :leads)))
+      (user-error "%s" (format "only a lead or your shell makes a monitor with a check: %s's role, %s, doesn't lead"
+                               (agent-workspace-agent-name maker) (agent-workspace-agent-role maker))))
+    (when (and send tell) (user-error "%s" "monitor add: --send or --tell-user, not both"))
+    (unless (or send tell)
+      (user-error "%s" "monitor add: what does it do? --send TEXT [--to NAME|#ROLE], or --tell-user TEXT"))
+    (when (and tell to) (user-error "%s" "monitor add: --to goes with --send"))
+    (when (and maker (equal to "#all"))
+      (user-error "%s" "monitor add: an agent's monitor sends to an agent or a role, not #all"))
+    (when (and minutes until) (user-error "%s" "monitor add: --for or --until, not both"))
+    (when (and minutes (not (and (natnump minutes) (> minutes 0))))
+      (user-error "%s" "monitor add --for: minutes above 0"))
+    (unless (or (eq (plist-get payload :once) t) minutes until)
+      (user-error "%s" "monitor add: how does it end? --once, --for MINUTES or --until WHEN"))
+    (let ((status (agent-workspace-monitor-add
+                   project (plist-get payload :name)
+                   :when when
+                   :do (cond (tell (list :tell-user tell))
+                             (to (list :send send :to to))
+                             (t (list :send send)))
+                   :once (eq (plist-get payload :once) t)
+                   :until (cond (minutes (+ now (* 60 minutes)))
+                                ((stringp until) (agent-workspace--request-monitor-until until now)))
+                   :made-by (and maker (agent-workspace-agent-name maker)))))
+      (list :ok t :monitor (agent-workspace--request-monitor status)))))
+
+(defun agent-workspace--request-monitor-remove (directory payload)
+  "DIRECTORY's project's temporary monitor PAYLOAD names removed.
+By its maker, a lead or the shell (`agent-workspace--request-maker').  The
+reply, a plist."
+  (let* ((project (agent-workspace--request-project directory))
+         (maker (agent-workspace--request-maker project payload))
+         (name (plist-get payload :name))
+         (file (and (stringp name)
+                    (expand-file-name (concat name ".el")
+                                      (expand-file-name agent-workspace--monitors-local-directory project)))))
+    (unless (and (stringp name) (not (string-empty-p name)))
+      (user-error "%s" "monitor remove: which one? agent-workspace monitor remove NAME"))
+    (when-let* ((maker)
+                ((not (plist-get (agent-workspace-role maker) :leads)))
+                ((file-exists-p file))
+                (made-by (plist-get (agent-workspace--monitor-read file) :made-by))
+                ((not (equal made-by (agent-workspace-agent-name maker)))))
+      (user-error "%s" (format "only its maker (%s), a lead or your shell removes monitor %s" made-by name)))
+    (agent-workspace-monitor-remove project name (and maker (agent-workspace-agent-name maker)))
+    (list :ok t :name name :removed t)))
 
 ;; ====== THE CREW RUN ======
 
@@ -548,13 +694,17 @@ its reply written to DIR/reply.  Return t."
                               ("send" (agent-workspace--request-send directory payload))
                               ("status" (agent-workspace--request-status directory))
                               ("monitors" (agent-workspace--request-monitors directory))
+                              ("monitor" (pcase (plist-get payload :action)
+                                           ("add" (agent-workspace--request-monitor-add directory payload))
+                                           ("remove" (agent-workspace--request-monitor-remove directory payload))
+                                           (_ (user-error "%s" "monitor: add or remove"))))
                               ("give" (agent-workspace--request-give directory payload))
                               ("wake" (agent-workspace--request-wake directory payload))
                               ("sleep" (agent-workspace--request-sleep directory payload))
                               ("loop" (agent-workspace--request-loop directory payload))
                               (_ (list :ok :false
                                        :error (format "unknown operation %S; operations: %s" op
-                                                      "new, crew, send, status, monitors, give, wake, sleep, loop"))))))
+                                                      "new, crew, send, status, monitors, monitor, give, wake, sleep, loop"))))))
                 ;; Named: the reply says the project it used (status's and
                 ;; monitors' say it already).
                 (if (and project (eq (plist-get reply :ok) t) (not (plist-member reply :project)))

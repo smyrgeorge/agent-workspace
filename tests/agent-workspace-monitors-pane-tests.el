@@ -526,6 +526,15 @@ own, with why.  Each row naming a monitor its monitor's, for its keys."
           (goto-char (point-min))
           (should-not (agent-workspace--monitors-at)))))))
 
+(ert-deftest agent-workspace-monitors-pane/a-temporary-one-s-end ()
+  "A temporary monitor's When in its pane: its event, then the timer's
+glyph and how it ends, dimmed.  The project's own: its event alone."
+  (let ((cell (agent-workspace--monitors-when (list :when-text "barbara at rest" :temporary t
+                                                    :ends-text "once, until 18:30"))))
+    (should (equal (substring-no-properties cell) "barbara at rest  ⏱ once, until 18:30"))
+    (should (eq (get-text-property (string-search "once" cell) 'face cell) 'shadow)))
+  (should (equal (agent-workspace--monitors-when (list :when-text "stalled 20m")) "stalled 20m")))
+
 (ert-deftest agent-workspace-monitors-pane/each-line-of-a-wrapped-row-its-monitor-s ()
   "A row wrapped onto several lines (a long Why) is its monitor's on each
 of them, for its keys; the table's other lines nobody's."

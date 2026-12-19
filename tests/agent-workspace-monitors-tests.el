@@ -788,6 +788,255 @@ crew not open: a user error saying so."
                               (cadr (should-error (agent-workspace-monitor-fire project "queue") :type 'user-error))))
       (ignore ada))))
 
+;; ====== TEMPORARY ONES ======
+
+(defun agent-workspace-test-monitors--local (project name text)
+  "PROJECT's temporary monitor NAME's file, TEXT its content, written by
+hand (not by `agent-workspace-monitor-add'): its path."
+  (let ((file (expand-file-name (concat ".agent-shell/agent-workspace/monitors/" name ".el") project)))
+    (make-directory (file-name-directory file) t)
+    (with-temp-file file (insert text))
+    file))
+
+(ert-deftest agent-workspace-monitors/temporary-made-fires-and-ends ()
+  "A temporary monitor made (`agent-workspace-monitor-add'): its file in the
+project's local folder, let run as it's made, said in the room.  It fires
+on its event (an agent at rest), sends its text, its outcome logged at
+once (no agent followed), and, made to fire once, ends: its file deleted,
+said in the room and to the hook as removed.  It fires no more."
+  (agent-workspace-test-monitors "temporary"
+    (let ((ada (agent-workspace-test-monitors--agent project "ada" 'desk nil "lead"))
+          (barbara (agent-workspace-test-monitors--agent project "barbara" 'working "p-2"))
+          (file (expand-file-name ".agent-shell/agent-workspace/monitors/wait-barbara.el" project)))
+      (agent-workspace-test-monitors--start project)
+      (let ((status (agent-workspace-monitor-add project "wait-barbara" :when '(:agent-rest "barbara")
+                                                 :do '(:send "barbara is at rest: take her out." :to "ada")
+                                                 :once t)))
+        (agent-workspace-test-monitors--quiet project)
+        (should (eq (plist-get status :status) 'on))
+        (should (plist-get status :temporary))
+        (should (equal (plist-get status :ends-text) "once"))
+        (should (equal (plist-get status :when-text) "barbara at rest"))
+        (should (file-exists-p file)))
+      (should (equal (agent-workspace-test-monitors--texts said)
+                     '("made by the shell: when barbara at rest, send to ada: barbara is at rest: take her out. (once)")))
+      ;; At work: nothing.
+      (agent-workspace-test-monitors--run project (+ t0 60))
+      (should-not sent)
+      ;; At rest: sent, what it's about under it; then it ends.
+      (setf (agent-workspace-agent-state barbara) 'done)
+      (agent-workspace-test-monitors--run project (+ t0 120))
+      (should (equal sent (list (cons "ada" (concat "barbara is at rest: take her out.\n\n"
+                                                    "Monitor wait-barbara, about barbara (builder):\n"
+                                                    "- Its issue: p-2 (Issue p-2)\n- At rest: done\n- Try 1 of 1")))))
+      (should (equal (cdr (agent-workspace-test-monitors--texts said))
+                     '("barbara at rest (done): sent ada: barbara is at rest: take her out."
+                       "ended: it fired once")))
+      (should-not (file-exists-p file))
+      (should-not (agent-workspace--monitor-get project "wait-barbara"))
+      (should-not (agent-workspace-monitors project))
+      (should (eq (plist-get (car changes) :status) 'removed))
+      (should (equal (plist-get (car changes) :ended) "ended: it fired once"))
+      (should (equal (agent-workspace-test-monitors--logged project) '(("wait-barbara" "barbara" 1 done))))
+      ;; Ended: barbara at rest again, nothing.
+      (setq sent nil)
+      (setf (agent-workspace-agent-state barbara) 'working)
+      (agent-workspace-test-monitors--run project (+ t0 180))
+      (setf (agent-workspace-agent-state barbara) 'nap)
+      (agent-workspace-test-monitors--run project (+ t0 240))
+      (should-not sent)
+      (ignore ada))))
+
+(ert-deftest agent-workspace-monitors/temporary-until ()
+  "A temporary monitor ending at a time fires each time its event comes
+until then, then ends, said; one whose time passed while its crew wasn't
+open ends as it's read, not fired."
+  (agent-workspace-test-monitors "until"
+    (let ((barbara (agent-workspace-test-monitors--agent project "barbara" 'desk))
+          (late (agent-workspace-test-monitors--local
+                 project "late" "(agent-workspace-monitor :when (:agent-rest \"barbara\") :do (:tell-user \"late\")
+ :until \"2020-01-01T00:00:00+0000\")")))
+      (agent-workspace-test-monitors--start project)
+      (agent-workspace-monitor-add project "rest" :when '(:agent-rest "barbara") :do '(:tell-user "barbara rests")
+                                   :until (+ t0 600))
+      (agent-workspace-test-monitors--quiet project)
+      (should (equal (plist-get (agent-workspace-test-monitors--status project "rest") :ends-text)
+                     (concat "until " (agent-workspace--monitor-clock (+ t0 600)))))
+      (agent-workspace-test-monitors--run project (+ t0 60))
+      (should (equal told '("Monitor rest: barbara rests")))
+      (should-not (file-exists-p late))
+      (should (member "ended: its time is up (2020-01-01 02:00)"
+                      (mapcar (lambda (text) (replace-regexp-in-string "([0-9-]+ [0-9:]+)" "(2020-01-01 02:00)" text))
+                              (agent-workspace-test-monitors--texts said))))
+      ;; Not once: at rest again later, told again.
+      (setf (agent-workspace-agent-state barbara) 'working)
+      (agent-workspace-test-monitors--run project (+ t0 120))
+      (setf (agent-workspace-agent-state barbara) 'nap)
+      (agent-workspace-test-monitors--run project (+ t0 180))
+      (should (equal told '("Monitor rest: barbara rests" "Monitor rest: barbara rests")))
+      ;; Its next look at its end; then it ends, firing nothing.
+      ;; Its file says it to the second.
+      (should (= (agent-workspace--monitor-next project (agent-workspace--monitor-get project "rest") (+ t0 180))
+                 (float (floor (+ t0 600)))))
+      (setf (agent-workspace-agent-state barbara) 'working)
+      (agent-workspace-test-monitors--run project (+ t0 300))
+      (setf (agent-workspace-agent-state barbara) 'desk)
+      (agent-workspace-test-monitors--run project (+ t0 600))
+      (should (= (length told) 2))
+      (should (equal (car (last (agent-workspace-test-monitors--texts said)))
+                     (format "ended: its time is up (%s)" (agent-workspace--monitor-clock (+ t0 600) (+ t0 600)))))
+      (should-not (agent-workspace-monitors project)))))
+
+(ert-deftest agent-workspace-monitors/temporary-refused ()
+  "A temporary monitor only sends, and ends: else refused, saying why; its
+keys a temporary one's only.  Made with a function, or a name taken:
+nothing made."
+  (agent-workspace-test-monitors "temporary-refused"
+    (dolist (case '(("(agent-workspace-monitor :when (:stuck) :do (:tell-user))"
+                     "a temporary monitor ends: :once t, :until \"2026-12-19T18:30:00+0200\", or both")
+                    ("(agent-workspace-monitor :when (:stuck) :do (lambda (_m _e) t) :once t)"
+                     "a temporary monitor only sends: its :do is (:send TEXT :to NAME) or (:tell-user TEXT), not a function")
+                    ("(agent-workspace-monitor :when (:stuck) :do (:workflow \"review\" :issue it) :once t)"
+                     "a temporary monitor only sends: its :do is (:send TEXT :to NAME) or (:tell-user TEXT), not (:workflow \"review\" :issue it)")
+                    ("(agent-workspace-monitor :when (:stuck) :do (:tell-user) :until \"tomorrow\")"
+                     "its :until is a time, \"2026-12-19T18:30:00+0200\", not \"tomorrow\"")
+                    ("(agent-workspace-monitor :when (:stuck) :do (:tell-user) :once t :made-by \"Ada!\")"
+                     "its :made-by is an agent's name, not \"Ada!\"")))
+      (should (equal (plist-get (agent-workspace--monitor-read (agent-workspace-test-monitors--local project "t" (car case)))
+                                :problem)
+                     (cadr case))))
+    (should (equal (plist-get (agent-workspace--monitor-read
+                               (agent-workspace-test-monitors--write
+                                project "own" "(agent-workspace-monitor :when (:stuck) :do (:tell-user) :once t)"))
+                              :problem)
+                   ":once is a temporary monitor's, in .agent-shell/agent-workspace/monitors/"))
+    (should (string-match-p "only sends"
+                            (cadr (should-error (agent-workspace-monitor-add project "f" :when '(:stuck)
+                                                                             :do '(lambda (_m _e) t) :once t)
+                                                :type 'user-error))))
+    (should-not (file-exists-p (expand-file-name ".agent-shell/agent-workspace/monitors/f.el" project)))
+    (should (equal (cadr (should-error (agent-workspace-monitor-add project "own" :when '(:stuck) :do '(:tell-user)
+                                                                    :once t)
+                                       :type 'user-error))
+                   "There's a monitor own already"))
+    (should-error (agent-workspace-monitor-add project "Bad Name" :when '(:stuck) :do '(:tell-user) :once t)
+                  :type 'user-error)))
+
+(ert-deftest agent-workspace-monitors/temporary-by-hand-waits-for-trust ()
+  "A temporary monitor's file written by hand, not by the command, isn't
+trusted: it waits for yours, as the project's own do.  One named as one
+of the project's own is left out."
+  (agent-workspace-test-monitors "by-hand"
+    (agent-workspace-test-monitors--local
+     project "hand" "(agent-workspace-monitor :when (:stuck) :do (:tell-user) :once t :made-by \"ada\")")
+    (agent-workspace-test-monitors--write project "same" "(agent-workspace-monitor :when (:stuck) :do (:tell-user))")
+    (agent-workspace-test-monitors--local project "same" "(agent-workspace-monitor :when (:stuck) :do (:tell-user) :once t)")
+    (agent-workspace-test-monitors--start project)
+    (should (equal (mapcar (lambda (monitor) (list (plist-get monitor :name) (plist-get monitor :temporary)
+                                                   (plist-get monitor :status)))
+                           (agent-workspace-monitors project))
+                   '(("same" nil untrusted) ("hand" t untrusted))))))
+
+(ert-deftest agent-workspace-monitors/temporary-sends-as-its-maker ()
+  "A temporary monitor an agent made sends to another agent as that agent's
+message (the crew's talk switch applying: waiting for your OK, said so),
+and to the agent itself as the room does."
+  (agent-workspace-test-monitors "maker"
+    (let ((ada (agent-workspace-test-monitors--agent project "ada" 'working))
+          (ken (agent-workspace-test-monitors--agent project "ken" 'working))
+          (messages nil))
+      (agent-workspace-test-monitors--start project)
+      (cl-letf (((symbol-function 'agent-workspace-message-send)
+                 (lambda (sender to text &rest _)
+                   (push (list (agent-workspace-agent-name sender) to text) messages)
+                   (list :state "waiting"))))
+        (agent-workspace-monitor-add project "to-ken" :when '(:agent-rest "ada") :do '(:send "Your turn." :to "ken")
+                                     :once t :made-by "ada")
+        (agent-workspace-monitor-add project "to-me" :when '(:agent-rest "ken") :do '(:send "ken rests." :to "ada")
+                                     :once t :made-by "ada")
+        (agent-workspace-test-monitors--quiet project)
+        (setf (agent-workspace-agent-state ada) 'desk)
+        (setf (agent-workspace-agent-state ken) 'desk)
+        (agent-workspace-test-monitors--run project (+ t0 60))
+        (should (equal messages
+                       (list (list "ada" "ken" (concat "Your turn.\n\nMonitor to-ken, about ada (builder):\n"
+                                                       "- It holds no issue\n- At rest: at the desk\n- Try 1 of 1")))))
+        (should (equal sent (list (cons "ada" (concat "ken rests.\n\nMonitor to-me, about ken (builder):\n"
+                                                      "- It holds no issue\n- At rest: at the desk\n- Try 1 of 1")))))
+        (should (member "ada at rest (at the desk): ada's message to ken waits for your OK: Your turn."
+                        (agent-workspace-test-monitors--texts said)))
+        (should (member "ken at rest (at the desk): sent ada: ken rests."
+                        (agent-workspace-test-monitors--texts said)))))))
+
+(ert-deftest agent-workspace-monitors/issue-closed-and-a-check ()
+  "(:issue-closed ID): bd show ID --json run in the project's root, not
+waited for, each minute; fired once it says the issue is closed.
+\(:check COMMAND :every MINUTES): COMMAND run each MINUTES, fired once it
+exits 0.  Neither is an agent's event: :send needs :to."
+  (agent-workspace-test-monitors "checks"
+    (let ((ada (agent-workspace-test-monitors--agent project "ada" 'working))
+          (runs nil))
+      (cl-letf (((symbol-function 'agent-workspace--monitor-process)
+                 (lambda (root name command _timeout done)
+                   (push (list root name command done) runs)
+                   nil)))
+        (agent-workspace-test-monitors--start project)
+        (should (string-match-p "an issue closed is no agent's event"
+                                (cadr (should-error (agent-workspace-monitor-add
+                                                     project "x" :when '(:issue-closed "p-9")
+                                                     :do '(:send "Closed.") :once t)
+                                                    :type 'user-error))))
+        (agent-workspace-monitor-add project "closed" :when '(:issue-closed "p-9")
+                                     :do '(:send "p-9 is closed." :to "ada") :once t)
+        (agent-workspace-monitor-add project "built" :when '(:check "test -f built" :every 2)
+                                     :do '(:send "It's built." :to "ada") :once t)
+        (agent-workspace-test-monitors--quiet project)
+        (should (equal (plist-get (agent-workspace-test-monitors--status project "built") :when-text)
+                       "check every 2m: test -f built"))
+        (agent-workspace-test-monitors--run project (+ t0 1))
+        (should (equal (mapcar (lambda (run) (list (nth 0 run) (nth 1 run) (nth 2 run))) (reverse runs))
+                       (list (list project "built" "test -f built")
+                             (list project "closed" '("bd" "show" "p-9" "--json")))))
+        ;; Open, and failing: nothing fired, nothing run again before its time.
+        (funcall (nth 3 (car runs)) 0 "[{\"id\": \"p-9\", \"status\": \"open\"}]" "")
+        (funcall (nth 3 (cadr runs)) 1 "" "")
+        (agent-workspace-test-monitors--quiet project)
+        (agent-workspace-test-monitors--run project (+ t0 2))
+        (should-not sent)
+        (should (= (length runs) 2))
+        ;; Closed, and passing, on their next runs: fired, each once.
+        (setq runs nil)
+        (agent-workspace-test-monitors--run project (+ t0 (* 3 60)))
+        (should (= (length runs) 2))
+        (dolist (run runs)
+          (funcall (nth 3 run) 0 (if (equal (nth 1 run) "closed") "[{\"id\": \"p-9\", \"status\": \"closed\"}]" "") ""))
+        (agent-workspace-test-monitors--quiet project)
+        (agent-workspace-test-monitors--run project (+ t0 (* 3 60) 1))
+        (should (equal (sort (mapcar #'cdr sent) #'string<) '("It's built." "p-9 is closed.")))
+        (should (member "p-9 closed: sent ada: p-9 is closed." (agent-workspace-test-monitors--texts said)))
+        (should (member "its check passed: test -f built: sent ada: It's built."
+                        (agent-workspace-test-monitors--texts said)))
+        (should-not (agent-workspace-monitors project))
+        (ignore ada)))))
+
+(ert-deftest agent-workspace-monitors/temporary-removed ()
+  "A temporary monitor removed before it ends: its file deleted, said with
+who removed it.  The project's own aren't removed so; none, said."
+  (agent-workspace-test-monitors "removed"
+    (agent-workspace-test-monitors--start project)
+    (agent-workspace-monitor-add project "wait" :when '(:stuck) :do '(:tell-user) :once t :made-by "ada")
+    (agent-workspace-test-monitors--quiet project)
+    (agent-workspace-monitor-remove project "wait" "max")
+    (should-not (file-exists-p (expand-file-name ".agent-shell/agent-workspace/monitors/wait.el" project)))
+    (should-not (agent-workspace-monitors project))
+    (should (equal (car (last (agent-workspace-test-monitors--texts said))) "removed by max"))
+    (agent-workspace-test-monitors--write project "own" "(agent-workspace-monitor :when (:stuck) :do (:tell-user))")
+    (should (string-match-p "is the project's"
+                            (cadr (should-error (agent-workspace-monitor-remove project "own") :type 'user-error))))
+    (should (file-exists-p (expand-file-name ".agent-workspace/monitors/own.el" project)))
+    (should (equal (cadr (should-error (agent-workspace-monitor-remove project "none") :type 'user-error))
+                   "No temporary monitor none"))))
+
 ;; ====== ITS STATUS ======
 
 (ert-deftest agent-workspace-monitors/statuses-and-the-hook ()

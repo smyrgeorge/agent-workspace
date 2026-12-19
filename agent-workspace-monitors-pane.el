@@ -196,10 +196,13 @@ nil, its agent's name the one watched."
 status says, and asking costs); :do-text, its message's text whole, not
 cut (\"send to ada: Monitor unstick: an agent has stalled (below)...\" to
 its end); :pending, its firings waiting for their outcome
-\(`agent-workspace--monitors-pending')."
+\(`agent-workspace--monitors-pending'); :temporary and :ends-text, how a
+temporary one ends (\"once, until 18:30\")."
   (list :name (plist-get monitor :name)
         :status (plist-get monitor :status)
         :why (plist-get monitor :why)
+        :temporary (plist-get monitor :temporary)
+        :ends-text (agent-workspace--monitor-ends-text monitor)
         :when-text (agent-workspace--monitor-when-text (plist-get monitor :when))
         :do-text (agent-workspace--monitor-do-text (plist-get monitor :do) t)
         :last (plist-get monitor :last)
@@ -375,6 +378,16 @@ Made again once their figures change (`agent-workspace--monitors-redraw')."
   "NAME, a monitor's, in its pane: bold, its row's monitor for its keys."
   (propertize name 'face 'bold 'agent-workspace-monitor name))
 
+(defun agent-workspace--monitors-when (monitor)
+  "When MONITOR (a row) fires, in its pane: a temporary one's end after.
+\"barbara at rest  ⏱ once, until 18:30\", the timer's glyph and its end
+dimmed."
+  (concat (plist-get monitor :when-text)
+          (if-let* ((ends (plist-get monitor :ends-text)))
+              ;; A glyph is two columns: its blank after it.
+              (concat "  " (agent-workspace-glyph 'timer 'shadow) (propertize ends 'face 'shadow))
+            "")))
+
 (defun agent-workspace--monitors-cells (name cells)
   "CELLS, a table's row of the monitor NAME, each cell its monitor's.
 Its `agent-workspace-monitor' NAME, as its name's: a row wrapped onto
@@ -394,9 +407,10 @@ several lines (its Do, its Did, its Why) has it on each, for its keys
 (defun agent-workspace--monitors-table-box (figures)
   "The monitors, from FIGURES: a box, its table.
 A monitor a row: its name, its status (a paused one marked so), when it
-fires, what it does (its message whole, wrapped onto as many lines as
-it needs, the row as tall), when it last fired and its outcome (one
-waiting for it, watching its agent), when it fires next."
+fires (a temporary one's end after it), what it does (its message whole,
+wrapped onto as many lines as it needs, the row as tall), when it last
+fired and its outcome (one waiting for it, watching its agent), when it
+fires next."
   (let* ((monitors (plist-get figures :monitors))
          (now (plist-get figures :now))
          (dash (propertize "–" 'face 'shadow)))
@@ -411,7 +425,7 @@ waiting for it, watching its agent), when it fires next."
                               (plist-get monitor :name)
                               (list (agent-workspace--monitors-name (plist-get monitor :name))
                                     (agent-workspace--monitors-status monitor)
-                                    (plist-get monitor :when-text)
+                                    (agent-workspace--monitors-when monitor)
                                     (plist-get monitor :do-text)
                                     (if last (agent-workspace--monitors-ago (plist-get last :time) now) dash)
                                     (if last (agent-workspace--monitors-outcome last) dash)

@@ -54,6 +54,8 @@ ready issues by themselves, hand work on to each other through the issues, and w
 - **Monitors**: what you'd do by hand to the crew, written once in a file of the project's, done by the crew on a
   schedule or when something happens (an agent stalled, a hand left raised, an agent stuck): a message sent, a
   workflow started, your function called, you told after its last try; each said in the room with whether it helped.
+  Temporary ones too, made from the shell by an agent or a script waiting for something (an agent at rest, an issue
+  closed, CI done): its message sent once it happens, then gone.
 - **Saved crews**, per project, started again as the app opens.
 - **Driven from the shell** with one command, `bin/agent-workspace` (JSON replies): for you, your scripts, and the
   agents.

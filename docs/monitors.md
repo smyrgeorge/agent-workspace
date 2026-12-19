@@ -18,6 +18,10 @@ log keeps whether it helped.
 This one sends a message to any agent that has shown no progress for 20 minutes. If the agent still hasn't moved 15
 minutes later, it sends it again, up to 3 times, and then tells you.
 
+A monitor can be [temporary](#temporary-monitors) too: made by a command, for a while, by an agent or a script waiting
+for something (an agent at rest, an issue closed, CI done) without a loop of its own. It sends its message when that
+happens, and ends.
+
 ## Its file
 
 Each monitor is a file, `.agent-workspace/monitors/NAME.el` in the project, committed with it. It holds one
@@ -45,9 +49,15 @@ The file is read as data, never run as it is: only a function in its `:do` is co
 | `(:stalled MINUTES)` | For each agent stalled for MINUTES, as the [pulse](the-app.md) says it: holding an issue, working or waiting on its background work, with no tool call, no change of state and no commit for that long (a command running for much longer than it usually takes, too) |
 | `(:hand MINUTES)` | For each agent whose hand has been raised for MINUTES |
 | `(:stuck)` | For each agent that's stuck |
+| `(:agent-rest NAME)` | When the agent NAME is at rest: at the desk, done or napping |
+| `(:issue-closed ID)` | When the issue ID is closed. `bd show ID` runs each minute, without waiting |
+| `(:check COMMAND :every MINUTES)` | When COMMAND exits 0. It runs each MINUTES (default 5) in the project's root, without waiting: a string for the shell, or a list (a program and its arguments). `gh run view 123 --exit-status`, `test -f build/done` |
 
-The first two are schedules: a schedule fires each time it comes, and `:tries` and `:then` don't apply to it. The others
-are an agent's events: each agent it happens to is tried on its own.
+The first two are schedules: a schedule fires each time it comes, and `:tries` and `:then` don't apply to it. The
+stalled, hand, stuck and at-rest events are an agent's: each agent it happens to is tried on its own. An issue closed
+and a check are no agent's: like a schedule, their `:send` needs `:to`. Like an agent's, each is tried up to `:tries`
+times while it lasts (once by default), and anew when it begins again: the agent comes to rest again, the check starts
+passing again.
 
 ### What it does
 
@@ -65,12 +75,13 @@ event, a plist:
 
 | Key | What |
 |---|---|
-| `:kind` | `stalled`, `hand`, `stuck`, `every` or `daily` |
+| `:kind` | `stalled`, `hand`, `stuck`, `rest`, `issue-closed`, `check`, `every` or `daily` |
 | `:agent` | The agent it happened to (an `agent-workspace-agent`), or nil for a schedule |
-| `:issue` | The agent's issue |
+| `:issue` | The agent's issue, or the issue closed |
+| `:state` | An agent at rest's state: `desk`, `done` or `nap` |
 | `:seconds` | How long it has been stalled, or its hand raised |
 | `:on` | What a stalled agent is on: its command, its last tool call |
-| `:command` | Non-nil when the agent is stalled on a command that has run much longer than it usually takes: `:on` is that command |
+| `:command` | Non-nil when the agent is stalled on a command that has run much longer than it usually takes: `:on` is that command. A check's: its command |
 | `:usual` | How long that command usually takes, in seconds, or nil if it isn't known yet |
 | `:error` | Why a stuck agent is stuck |
 | `:try` | Which try this is |
@@ -154,6 +165,7 @@ Monitor report, about linus (builder):
 | Stalled on a command | ``Stalled: its command `make test` has run 22m; it usually takes 4m``, or `its usual time isn't known yet` |
 | A hand raised | `Its hand raised 30m` |
 | Stuck | `Stuck: ` and why |
+| At rest | `At rest: at the desk`, `done` or `napping` |
 
 An agent holding no issue says `It holds no issue`. A monitor you fire by hand says `Fired by the user, by hand`
 instead of its try. A `:send` to the event's own agent (no `:to`, or `:to` naming it) gets TEXT alone, as does every
@@ -197,11 +209,69 @@ written in the log ([What your function did](#what-your-function-did)):
 
 The room filters a firing with its agent (`F`), and its line stands out when it failed or told you.
 
+## Temporary monitors
+
+A temporary monitor is made for a while, by a command, when an agent or a script needs to wait for something: Emacs
+watches for it while they work on, sends the message, and the monitor ends. The lead waiting for barbara to finish her
+issue, to take her out of the crew, no longer keeps a loop running in its own session:
+
+```sh
+agent-workspace monitor add --name wait-barbara --when "agent-rest barbara" \
+  --send "barbara is at rest: take her out of the crew." --to ada --once
+```
+
+| It's | How |
+|---|---|
+| Where | `.agent-shell/agent-workspace/monitors/NAME.el` in the project: local, out of git, never committed. The project's own stay in `.agent-workspace/monitors/`. A temporary one named as one of those is left out |
+| How it ends | After it fires once (`--once`), after MINUTES (`--for`), at a time (`--until`), or whichever comes first with `--once`. Then its file is deleted, and the room says so. Emacs restarted meanwhile, it goes on until its end; one whose end passed meanwhile ends as it's read |
+| What it does | Only sends: `--send TEXT` (to `--to NAME` or `--to '#ROLE'`; without `--to`, to the event's agent), or `--tell-user TEXT`. A file of one with anything else (a workflow, a function) is refused |
+| Who made it | The agent that ran the command, or the shell. An agent's message to another agent goes as that agent's own, the crew's talk switch applying: off, it isn't sent; ask, it waits for your OK. To itself, and `--tell-user`, it always goes |
+| Trust | Its file is let run as the command writes it: you aren't asked. One written there otherwise waits for your trust, as the project's own do |
+| A check | Only a lead or your shell makes a monitor with `--when "check ..."`: its command runs in Emacs, outside the agent's own rules |
+
+`--when` takes an event in words: `"agent-rest NAME"`, `"issue-closed ID"`, `"check MINUTES COMMAND"`,
+`"every MINUTES"`, `"daily HH:MM"`, `"stalled MINUTES"`, `"hand MINUTES"`, `"stuck"`. `--until` takes `HH:MM` (the next
+one), a date (`2026-12-20`: until that day ends), or both (`2026-12-20 18:30`).
+
+`agent-workspace monitor remove NAME` removes one before its end: its maker, a lead, or your shell. Each is said in the
+room, with who made it and what it waits for:
+
+```text
+ 17:02 ◎  wait-barbara  made by ada: when barbara at rest, send to ada: barbara is at rest: take her out of the crew. (once)
+ 17:41 ◎  wait-barbara  barbara at rest (done): sent ada: barbara is at rest: take her out of the crew.
+ 17:41 ◎  wait-barbara  ended: it fired once
+```
+
+Its file holds what the command made, read as the others are, with how it ends and who made it:
+
+```elisp
+;;; wait-barbara.el --- Temporary monitor, made by ada -*- lexical-binding: t; -*-
+(agent-workspace-monitor
+ :version 1
+ :when (:agent-rest "barbara")
+ :do (:send "barbara is at rest: take her out of the crew." :to "ada")
+ :once t
+ :until "2026-12-19T19:00:00+0200"
+ :made-by "ada"
+ :made "2026-12-19T17:02:00+0200")
+```
+
+| Key | What it is |
+|---|---|
+| `:once` | `t`: it ends after it fires once |
+| `:until` | When it ends, an ISO 8601 time |
+| `:made-by` | The agent that made it; none, the shell |
+| `:made` | When it was made |
+
+These keys are a temporary monitor's only: in the project's own, they're refused. A temporary monitor's message isn't
+followed: its outcome is `done` (or `failed`) at once.
+
 ## In the app
 
 The crew's app has a bar for its monitors on the stage, after the pulse's: how many are on and paused, the last firing
 and its outcome, and what fires next. It opens into a pane with each monitor's status and its last firing, and the
-recent firings, where `RET` opens a monitor's file, `x` fires it, `p` pauses or resumes it. See
+recent firings, where `RET` opens a monitor's file, `x` fires it, `p` pauses or resumes it. A temporary one's When
+says how it ends, after the timer's glyph: `barbara at rest  ⏱ once, until 18:30`. See
 [The monitors](the-app.md#the-monitors).
 
 ## Firing one by hand
@@ -252,7 +322,9 @@ A paused monitor stays paused after Emacs restarts: the [saved crew](agents.md#t
 
 | Function or hook | What it is |
 |---|---|
-| `(agent-workspace-monitors &optional PROJECT)` | Every monitor's status, a plist each: `:name`, `:file`, `:status` (`on`, `paused`, `untrusted`, `refused`), `:why`, `:trusted`, `:paused`, `:when`, `:do`, `:tries`, `:cooldown`, `:then`, `:when-text`, `:do-text`, `:last` (its last firing and its outcome, `:by-you` if you fired it), `:next` (when it next fires), `:warnings`. With the crew not open, as their files are now |
+| `(agent-workspace-monitors &optional PROJECT)` | Every monitor's status, a plist each: `:name`, `:file`, `:status` (`on`, `paused`, `untrusted`, `refused`), `:why`, `:trusted`, `:paused`, `:when`, `:do`, `:tries`, `:cooldown`, `:then`, `:when-text`, `:do-text`, `:last` (its last firing and its outcome, `:by-you` if you fired it), `:next` (when it next fires), `:warnings`; a temporary one's `:temporary`, `:once`, `:until` (a `float-time`), `:made-by` and `:ends-text` (`"once, until 18:30"`). With the crew not open, as their files are now |
+| `(agent-workspace-monitor-add PROJECT NAME &key when do once until made-by)` | Makes a [temporary monitor](#temporary-monitors): WHEN and DO as its file's `:when` and `:do`, ONCE non-nil, UNTIL a `float-time`, MADE-BY an agent's name. Its status; a user error, nothing made, if NAME is taken or it's wrong |
+| `(agent-workspace-monitor-remove PROJECT NAME &optional BY)` | Removes a temporary monitor before its end, said in the room as removed by BY |
 | `(agent-workspace-monitor-fire PROJECT NAME)` | Fires the monitor NAME now ([Firing one by hand](#firing-one-by-hand)): how many times it fired |
-| `agent-workspace-monitor-functions` | Called with a project and a monitor's status each time it changes: read, read again, removed (`:status` `removed`), paused or resumed, trusted, fired, its outcome known, you told |
+| `agent-workspace-monitor-functions` | Called with a project and a monitor's status each time it changes: read, read again, removed (`:status` `removed`; a temporary one's `:ended` says why: `"ended: it fired once"`, `"removed by ada"`), paused or resumed, trusted, fired, its outcome known, you told |
 | `agent-workspace-monitor-tell-functions` | Called with a project, a text and a monitor's status to tell you, until one returns non-nil. None does: the echo area |

@@ -43,7 +43,31 @@
 #                                "when", "do", "then", "tries", "cooldown",
 #                                "last" ({"time", "agent", "issue",
 #                                "event", "try", "did", "outcome",
-#                                "error"}), "next", "warnings"}...]
+#                                "error"}), "next", "warnings",
+#                                "temporary", "ends", "until",
+#                                "made_by"}...]
+#   agent-workspace monitor add --name NAME --when EVENT
+#           (--send TEXT [--to NAME|#ROLE] | --tell-user TEXT)
+#           (--once [--for MINUTES | --until WHEN] | --for MINUTES
+#            | --until WHEN)
+#                                a temporary monitor: Emacs waits for EVENT
+#                                while you work on, then sends TEXT (to the
+#                                event's agent without --to) or tells the
+#                                user, and it ends: after it fires once
+#                                (--once), after MINUTES, or at WHEN (HH:MM,
+#                                a date, or both: 2026-12-20 18:30). EVENT:
+#                                "issue-closed ID", "agent-rest NAME" (at
+#                                the desk, done or napping), "check MINUTES
+#                                COMMAND" (COMMAND run each MINUTES, fires
+#                                once it exits 0; from a lead or your shell
+#                                only), "every MINUTES", "daily HH:MM",
+#                                "stalled MINUTES", "hand MINUTES", "stuck".
+#                                An agent's TEXT to another agent is its
+#                                message -> {"ok": true, "monitor": {...}}
+#   agent-workspace monitor remove NAME
+#                                a temporary monitor removed before it ends
+#                                (by its maker, a lead or your shell)
+#                                -> {"ok": true, "name", "removed": true}
 #   agent-workspace give ISSUE --to NAME
 #                                ISSUE given to the agent NAME, as t does:
 #                                claimed as it, its branch opened, "Work on
@@ -65,7 +89,9 @@
 #
 # give, wake, sleep and loop are said in the room, with who did them (the
 # agent, or shell). From an agent's session they're refused unless its role
-# leads (leads: true), new and crew too; status and monitors work from any. Emacs tells
+# leads (leads: true), new and crew too; status, monitors and monitor work
+# from any (monitor add's check, and removing another's monitor, from a
+# lead's). Emacs tells
 # an agent's session by this script's process (one of its descendants),
 # whatever AGENT_WORKSPACE_AGENT says; elsewhere (yours, a script's) that
 # variable's word is taken.
@@ -82,6 +108,10 @@
 set -u
 
 usage() { sed -n '2,/^$/{s/^# \{0,1\}//;p;}' "$0"; }
+
+json_or_null() {  # json_or_null SET TEXT: TEXT as a JSON string if SET, else null
+  if [ -n "$1" ]; then json_string "$2"; else printf 'null'; fi
+}
 
 json_string() {  # json_string TEXT: TEXT as a JSON string
   local s=$1 i c u
@@ -197,6 +227,60 @@ case "$op" in
   monitors)
     [ $# -gt 0 ] && fail 2 "monitors: unknown argument \"$1\"; agent-workspace monitors"
     payload='{}' ;;
+  monitor)
+    add_usage='agent-workspace monitor add --name NAME --when EVENT (--send TEXT [--to NAME|#ROLE] | --tell-user TEXT) (--once | --for MINUTES | --until WHEN)'
+    case "${1:-}" in
+      add)
+        shift
+        name="" when="" send="" to="" tell="" for="" until="" once=false
+        has_send="" has_tell="" has_to="" has_for="" has_until=""
+        while [ $# -gt 0 ]; do
+          case "$1" in
+            --once) once=true; shift ;;
+            --name|--when|--send|--to|--tell-user|--for|--until|--project)
+              [ $# -lt 2 ] && fail 2 "$1: give it a value"
+              case "$1" in
+                --name) name=$2 ;; --when) when=$2 ;; --send) send=$2; has_send=1 ;;
+                --to) to=$2; has_to=1 ;; --tell-user) tell=$2; has_tell=1 ;;
+                --for) for=$2; has_for=1 ;; --until) until=$2; has_until=1 ;; --project) project_is "$2" ;;
+              esac
+              shift 2 ;;
+            --name=*) name=${1#--name=}; shift ;;
+            --when=*) when=${1#--when=}; shift ;;
+            --send=*) send=${1#--send=}; has_send=1; shift ;;
+            --to=*) to=${1#--to=}; has_to=1; shift ;;
+            --tell-user=*) tell=${1#--tell-user=}; has_tell=1; shift ;;
+            --for=*) for=${1#--for=}; has_for=1; shift ;;
+            --until=*) until=${1#--until=}; has_until=1; shift ;;
+            --project=*) project_is "${1#--project=}"; shift ;;
+            *) fail 2 "monitor add: unknown argument \"$1\"; $add_usage" ;;
+          esac
+        done
+        [ -z "$name" ] && fail 2 "monitor add: its name? $add_usage"
+        [ -z "$when" ] && fail 2 "monitor add: when does it fire? --when EVENT; $add_usage"
+        [ -z "$has_send$has_tell" ] && fail 2 "monitor add: what does it do? --send TEXT [--to NAME|#ROLE], or --tell-user TEXT"
+        [ "$once" = false ] && [ -z "$has_for$has_until" ] && fail 2 "monitor add: how does it end? --once, --for MINUTES or --until WHEN"
+        if [ -n "$has_for" ]; then
+          case "$for" in ''|*[!0-9]*) fail 2 "--for: whole minutes, not \"$for\"" ;; esac
+          for_json=$((10#$for))
+        else
+          for_json=null
+        fi
+        payload=$(printf '{"action":"add","name":%s,"when":%s,"send":%s,"to":%s,"tell_user":%s,"once":%s,"for":%s,"until":%s,"agent":%s}' \
+                         "$(json_string "$name")" "$(json_string "$when")" "$(json_or_null "$has_send" "$send")" \
+                         "$(json_or_null "$has_to" "$to")" "$(json_or_null "$has_tell" "$tell")" "$once" "$for_json" \
+                         "$(json_or_null "$has_until" "$until")" "$(json_string "${AGENT_WORKSPACE_AGENT:-}")") ;;
+      remove)
+        shift
+        take_project "$@"
+        set -- ${rest[@]+"${rest[@]}"}
+        [ $# -eq 0 ] && fail 2 "monitor remove: which one? agent-workspace monitor remove NAME"
+        case "$1" in -*) fail 2 "monitor remove: unknown argument \"$1\"; agent-workspace monitor remove NAME" ;; esac
+        [ $# -gt 1 ] && fail 2 "monitor remove: unknown argument \"$2\"; agent-workspace monitor remove NAME"
+        payload=$(printf '{"action":"remove","name":%s,"agent":%s}' \
+                         "$(json_string "$1")" "$(json_string "${AGENT_WORKSPACE_AGENT:-}")") ;;
+      *) fail 2 "monitor: add or remove; $add_usage, or agent-workspace monitor remove NAME" ;;
+    esac ;;
   give)
     issue="" to=""
     while [ $# -gt 0 ]; do
@@ -235,7 +319,7 @@ case "$op" in
     payload=$(printf '{"name":%s,"on":%s,"agent":%s}' \
                      "$(json_string "$1")" "$on" "$(json_string "${AGENT_WORKSPACE_AGENT:-}")") ;;
   *)
-    fail 2 "unknown operation \"$op\"; operations: new, crew, send, status, monitors, give, wake, sleep, loop" ;;
+    fail 2 "unknown operation \"$op\"; operations: new, crew, send, status, monitors, monitor, give, wake, sleep, loop" ;;
 esac
 # --project's folder as is: Emacs reads it from this folder, ~ too.
 if [ -n "$project" ]; then

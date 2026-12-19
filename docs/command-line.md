@@ -32,6 +32,8 @@ agent-workspace send --to linus --steer "Your command hangs: stop it"  # into th
 agent-workspace send --project ~/src/demo --to ada --from cron "Nightly run failed"   # from any folder
 agent-workspace status                              # the crew as it is
 agent-workspace monitors                            # the crew's monitors, their statuses
+agent-workspace monitor add --name wait-ken --when "agent-rest ken" --send "ken is free" --to ada --once
+agent-workspace monitor remove wait-ken             # a temporary monitor removed before its end
 agent-workspace give demo-a1b --to grace            # as t: claimed as grace, sent now or after her turn
 agent-workspace sleep linus                         # as Z on an awake agent
 agent-workspace wake linus                          # as Z on an agent asleep or gone home
@@ -45,6 +47,8 @@ agent-workspace loop linus on                       # as L; off turns it off
 | `send` | `--to NAME\|#ROLE\|#all [--from SOURCE] [--steer] TEXT\|-` | An event for an agent, a role's first free agent or every agent; from an agent's session, its message; `--steer`: into the turn it works on |
 | `status` | | The crew as it is |
 | `monitors` | | The crew's [monitors](monitors.md), their statuses |
+| `monitor add` | `--name NAME --when EVENT (--send TEXT [--to NAME\|#ROLE] \| --tell-user TEXT) (--once \| --for MINUTES \| --until WHEN)` | Makes a [temporary monitor](monitors.md#temporary-monitors): Emacs waits for EVENT, sends TEXT or tells the user, and it ends |
+| `monitor remove` | `NAME` | Removes a temporary monitor before its end |
 | `give` | `ISSUE --to NAME` | Gives the issue to the agent, as `t` does |
 | `wake` | `NAME` | Wakes the agent (asleep or gone home): a fresh session |
 | `sleep` | `NAME` | Puts the agent to sleep, as `Z` does |
@@ -231,6 +235,47 @@ fires. It works from any shell, an agent's too, and while the crew isn't open (a
 | `last` | Its last firing, or null: when (seconds since the epoch), its agent, its issue, its event, which try, what it did, its `outcome` (`moved`, `still`, `gone`, `done`, `failed`, `told`, `unknown`) and its error |
 | `next` | When it next fires, seconds since the epoch: a schedule's next time, or an event's next try; null when not known |
 | `warnings` | What's odd in its file, though it runs |
+| `temporary` | `true` for a [temporary monitor](monitors.md#temporary-monitors) |
+| `ends`, `until` | How a temporary one ends, in words (`"once, until 18:30"`), and when (seconds since the epoch); null for the project's own |
+| `made_by` | The agent that made a temporary one; null for the shell's, and the project's own |
+
+## monitor
+
+```sh
+agent-workspace monitor add --name wait-barbara --when "agent-rest barbara" \
+  --send "barbara is at rest: take her out of the crew." --to ada --once
+agent-workspace monitor add --name ci --when "check 5 gh run view 123 --exit-status" \
+  --send "CI run 123 passed." --to '#builder' --for 120
+agent-workspace monitor add --name closed --when "issue-closed demo-a1b" --tell-user "demo-a1b is closed" --until 18:00
+agent-workspace monitor remove ci
+```
+
+`monitor add` makes a [temporary monitor](monitors.md#temporary-monitors): Emacs waits for its event while you, or the
+agent that ran it, work on; then it sends its text, or tells the user, and ends. Its file is local, out of git, and
+deleted at its end.
+
+| Argument | What |
+|---|---|
+| `--name NAME` | Its name: lowercase letters, digits and `-`, none of the project's monitors' |
+| `--when EVENT` | `"agent-rest NAME"` (at the desk, done or napping), `"issue-closed ID"`, `"check MINUTES COMMAND"` (COMMAND run each MINUTES, firing once it exits 0), `"every MINUTES"`, `"daily HH:MM"`, `"stalled MINUTES"`, `"hand MINUTES"`, `"stuck"` |
+| `--send TEXT [--to NAME\|#ROLE]` | What it sends: to `--to`, else the event's agent (an issue closed, a check and a schedule have none: `--to` then) |
+| `--tell-user TEXT` | Tells the user instead |
+| `--once` | It ends after it fires once |
+| `--for MINUTES`, `--until WHEN` | It ends after MINUTES, or at WHEN: `HH:MM` (the next one), a date (`2026-12-20`, until that day ends), or both (`2026-12-20 18:30`). With `--once`, whichever comes first |
+
+```json
+{"ok": true, "monitor": {"name": "wait-barbara", "file": "/home/you/src/demo/.agent-shell/agent-workspace/monitors/wait-barbara.el",
+                         "status": "on", "when": "barbara at rest", "do": "send to ada: barbara is at rest: take her out...",
+                         ..., "temporary": true, "ends": "once", "until": null, "made_by": "ada"}}
+```
+
+From an agent's session it's that agent's monitor: its message to another agent goes as its own (the crew's talk switch
+applying), never to `#all`. A `check` only from a lead's session or your shell: its command runs in Emacs, outside the
+agent's own rules.
+
+`monitor remove NAME` removes a temporary monitor before its end: `{"ok": true, "name": "ci", "removed": true}`. From an
+agent's session, only its own, unless its role leads. The project's own monitors aren't removed so: their files are
+committed.
 
 ## give
 
@@ -282,7 +327,8 @@ Emacs knows a request from an agent's session by its processes: the agent whose 
 command's, whatever its shell's `AGENT_WORKSPACE_AGENT` says. Elsewhere (your shell, a script, your terminal in an
 agent's worktree), that variable's word is taken. Such an agent:
 
-- may run `status` and `monitors`, and `send` (its own message);
+- may run `status` and `monitors`, `send` (its own message), and `monitor add` and `monitor remove` (its own temporary
+  monitors; one with a check, or another's, only if its role leads);
 - is refused `give`, `wake`, `sleep`, `loop`, `new` and `crew` unless its role leads (`leads: true`): `only a lead runs
   the crew: ada's role, builder, doesn't lead` ([The lead](working-together.md#the-lead)).
 

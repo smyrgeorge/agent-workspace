@@ -286,11 +286,12 @@ none, an empty list.  Its crew not open: as their files are."
                                  :tries 3 :cooldown 15
                                  :last (list :time 1797600000 :agent "linus" :issue "p-1" :event "stalled" :try 1
                                              :did "sent linus: Say why." :outcome "still" :error :null)
-                                 :next :null :warnings nil)
+                                 :next :null :warnings nil :temporary :false :ends :null :until :null :made_by :null)
                            (list :name "wrong" :file (expand-file-name "wrong.el" folder) :status "refused"
-                                 :why "its :when is (:every MINUTES), (:daily \"HH:MM\"), (:stalled MINUTES), (:hand MINUTES) or (:stuck), not (:soon)"
+                                 :why "its :when is (:every MINUTES), (:daily \"HH:MM\"), (:stalled MINUTES), (:hand MINUTES), (:stuck), (:issue-closed ID), (:agent-rest NAME) or (:check COMMAND :every MINUTES), not (:soon)"
                                  :trusted :false :paused :false :when "" :do "" :then :null :tries 1 :cooldown 15
-                                 :last :null :next :null :warnings nil)))))))
+                                 :last :null :next :null :warnings nil :temporary :false :ends :null :until :null
+                                 :made_by :null)))))))
 
 (ert-deftest agent-workspace-request/status-of-an-empty-crew ()
   "status where a crew could be, but none's running: no agents, nothing
@@ -369,6 +370,74 @@ saying so, nothing sent."
     (should (= (seq-count (lambda (prompt) (string-prefix-p "Message from ada" prompt))
                           (agent-workspace-test-request--prompts "max"))
                1))))
+
+;; ====== A TEMPORARY MONITOR ======
+
+(ert-deftest agent-workspace-request/monitor-add-and-remove ()
+  "monitor add: a temporary monitor made as its maker's (the agent the
+payload names, else the shell), the reply saying it as monitors does; a
+check only from a lead or the shell, an agent's never to #all; wrong,
+refused saying why.  monitor remove: by its maker, a lead or the shell."
+  (agent-workspace-test-request "monitor" nil (("max" "lead") ("ada" "builder") ("ken" "builder"))
+    (let ((folder (expand-file-name ".agent-shell/agent-workspace/monitors/" project)))
+      (should (equal (agent-workspace-test-request--error
+                      "monitor" (json-serialize '(:action "add" :name "ci" :when "check 5 gh run view 1 --exit-status"
+                                                  :send "CI passed." :to "ada" :once t :agent "ada")))
+                     "only a lead or your shell makes a monitor with a check: ada's role, builder, doesn't lead"))
+      (should (equal (agent-workspace-test-request--error
+                      "monitor" (json-serialize '(:action "add" :name "all" :when "agent-rest ken" :send "Hi."
+                                                  :to "#all" :once t :agent "ada")))
+                     "monitor add: an agent's monitor sends to an agent or a role, not #all"))
+      (let* ((reply (agent-workspace-test-request--request
+                     "monitor" (json-serialize '(:action "add" :name "wait-ken" :when "agent-rest ken"
+                                                 :send "ken is at rest." :to "ada" :for 30 :agent "ada"))))
+             (monitor (plist-get reply :monitor)))
+        (should (eq (plist-get reply :ok) t))
+        (should (equal (list (plist-get monitor :name) (plist-get monitor :status) (plist-get monitor :temporary)
+                             (plist-get monitor :made_by) (plist-get monitor :when) (plist-get monitor :do))
+                       '("wait-ken" "on" t "ada" "ken at rest" "send to ada: ken is at rest.")))
+        (should (string-prefix-p "until " (plist-get monitor :ends)))
+        (should (< (abs (- (plist-get monitor :until) (+ (float-time) 1800))) 10)))
+      (should (file-exists-p (expand-file-name "wait-ken.el" folder)))
+      ;; ken may not remove ada's; max, a lead, may.
+      (should (equal (agent-workspace-test-request--error
+                      "monitor" (json-serialize '(:action "remove" :name "wait-ken" :agent "ken")))
+                     "only its maker (ada), a lead or your shell removes monitor wait-ken"))
+      (should (equal (agent-workspace-test-request--request
+                      "monitor" (json-serialize '(:action "remove" :name "wait-ken" :agent "max")))
+                     '(:ok t :name "wait-ken" :removed t)))
+      (should-not (file-exists-p (expand-file-name "wait-ken.el" folder)))
+      ;; A lead's check, and the shell's monitor: made.
+      (should (eq (plist-get (agent-workspace-test-request--request
+                              "monitor" (json-serialize '(:action "add" :name "ci" :when "check 5 test -f done"
+                                                          :send "Done." :to "max" :once t :agent "max")))
+                             :ok)
+                  t))
+      (should (eq (plist-get (agent-workspace-test-request--request
+                              "monitor" (json-serialize '(:action "add" :name "noon" :when "issue-closed demo-1"
+                                                          :tell_user "demo-1 is closed." :until "2099-01-01")))
+                             :ok)
+                  t))
+      (dolist (case '(((:action "add" :name "x" :when "soon" :tell_user "Hi." :once t)
+                       "monitor add --when: every MINUTES, daily HH:MM, stalled MINUTES, hand MINUTES, stuck, issue-closed ID, agent-rest NAME or check MINUTES COMMAND, not \"soon\"")
+                      ((:action "add" :name "x" :when "stuck" :tell_user "Hi.")
+                       "monitor add: how does it end? --once, --for MINUTES or --until WHEN")
+                      ((:action "add" :name "x" :when "stuck" :tell_user "Hi." :until "noon")
+                       "monitor add --until: HH:MM, a date (2026-12-20) or both (2026-12-20 18:30), not \"noon\"")
+                      ((:action "add" :name "x" :when "stuck" :tell_user "Hi." :until "2020-01-01 10:00")
+                       "Its end, 2020-01-01 10:00, has passed")
+                      ((:action "add" :name "ci" :when "stuck" :tell_user "Hi." :once t)
+                       "There's a monitor ci already")
+                      ((:action "add" :name "x" :when "stuck" :send "Hi." :tell_user "Hi." :once t)
+                       "monitor add: --send or --tell-user, not both")
+                      ((:action "add" :name "x" :when "stuck" :tell_user "Hi." :once t :agent "ghost")
+                       "ghost isn't in this crew")
+                      ((:action "remove" :name "ghost") "No temporary monitor ghost")
+                      ((:action "fly" :name "x") "monitor: add or remove")))
+        (should (equal (agent-workspace-test-request--error "monitor" (json-serialize (car case))) (cadr case))))
+      (should (equal (mapcar (lambda (monitor) (list (plist-get monitor :name) (plist-get monitor :made_by)))
+                             (plist-get (agent-workspace-test-request--request "monitors") :monitors))
+                     '(("ci" "max") ("noon" :null)))))))
 
 ;; ====== GIVE ======
 
@@ -636,6 +705,30 @@ sleep."
                      '(("shell" "note" "ada" "put ada to sleep")
                        ("shell" "note" "ada" "woke ada")))))))
 
+(ert-deftest agent-workspace-request/the-script-makes-a-monitor ()
+  "bin/agent-workspace monitor add through Emacs's server: a temporary
+monitor made; it fires on its event (ken at rest), its text sent to ada,
+and ends, its file deleted.  monitor remove: one removed before its end."
+  (agent-workspace-test-request "script-monitor" nil (("ada" "builder") ("ken" "builder"))
+    (agent-workspace-test-request--with-server
+      (let ((run (agent-workspace-test-request--run "monitor" "add" "--name" "wait-ken" "--when" "agent-rest ken"
+                                                    "--send" "ken is at rest: review his branch." "--to" "ada"
+                                                    "--once")))
+        (should (= (car run) 0))
+        (should (string-search "\"made_by\":null" (cdr run))))
+      (agent-workspace--monitors-run project)
+      (should (agent-workspace-test-wait-for
+               (lambda () (seq-find (lambda (prompt) (string-prefix-p "ken is at rest: review his branch." prompt))
+                                    (agent-workspace-test-request--prompts "ada")))
+               20))
+      (should-not (file-exists-p (expand-file-name ".agent-shell/agent-workspace/monitors/wait-ken.el" project)))
+      (should (= (car (agent-workspace-test-request--run "monitor" "add" "--name" "later" "--when" "stuck"
+                                                         "--tell-user" "Stuck." "--for" "60"))
+                 0))
+      (let ((run (agent-workspace-test-request--run "monitor" "remove" "later")))
+        (should (= (car run) 0))
+        (should (equal (cdr run) "{\"ok\":true,\"name\":\"later\",\"removed\":true}"))))))
+
 (ert-deftest agent-workspace-request/the-script-steers ()
   "bin/agent-workspace send --steer to ada while she works: her event
 steered into her turn, the reply and the room saying so; without --steer,
@@ -768,7 +861,17 @@ without its folder too: 2, saying what's wrong, no Emacs asked."
                     (("send" "--project=" "--to" "ada" "hi") "--project: give it a value")
                     (("new" "--role" "builder" "--project") "--project: give it a value")
                     (("wake" "--project" "/x" "ada" "ken") "wake: unknown argument \\\"ken\\\"")
-                    (("fly") "operations: new, crew, send, status, monitors, give, wake, sleep, loop")))
+                    (("monitor") "monitor: add or remove")
+                    (("monitor" "add" "--name" "x") "monitor add: when does it fire? --when EVENT")
+                    (("monitor" "add" "--name" "x" "--when" "stuck") "monitor add: what does it do?")
+                    (("monitor" "add" "--name" "x" "--when" "stuck" "--tell-user" "Hi.")
+                     "monitor add: how does it end? --once, --for MINUTES or --until WHEN")
+                    (("monitor" "add" "--name" "x" "--when" "stuck" "--tell-user" "Hi." "--for" "soon")
+                     "--for: whole minutes, not \\\"soon\\\"")
+                    (("monitor" "add" "--when" "stuck" "--soon") "monitor add: unknown argument \\\"--soon\\\"")
+                    (("monitor" "remove") "monitor remove: which one? agent-workspace monitor remove NAME")
+                    (("monitor" "remove" "a" "b") "monitor remove: unknown argument \\\"b\\\"")
+                    (("fly") "operations: new, crew, send, status, monitors, monitor, give, wake, sleep, loop")))
       (let ((run (apply #'agent-workspace-test-request--run (car case))))
         (should (= (car run) 2))
         (should (string-search (cadr case) (cdr run)))))
