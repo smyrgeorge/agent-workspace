@@ -132,7 +132,7 @@ raised), `done`, `waiting` (on its background work), `nap` (napping), `stuck`, `
 | `(agent-workspace-agent-repositories AGENT)` | Its worktrees of other repositories, there now: a plist each, `:name` (its repository's folder's), `:repository`, `:worktree`, `:branch`. |
 | `(agent-workspace-repository-worktree AGENT NAME)` | Its worktree of its role's repository NAME, where it is or will be; nil if its role lists none so named. |
 | `(agent-workspace-repositories-directory PROJECT NAME ROLE)` | Where the agent NAME of ROLE has its worktrees of other repositories: `.agent-shell/repositories/ROLE-NAME`. |
-| `(agent-workspace-no-crew-reason &optional DIRECTORY)` | Why DIRECTORY's project can have no crew (not a git repository, no commit yet), or nil if it can. |
+| `(agent-workspace-no-crew-reason &optional DIRECTORY)` | Why DIRECTORY's project can have no crew (no such folder, not a git repository, no commit yet), or nil if it can. |
 | `(agent-workspace-conflicts &optional PROJECT)` | The files of PROJECT's crew changed on two branches or more: `((FILE AGENT...)...)`, the minimap's `⚠`. |
 
 ## The app

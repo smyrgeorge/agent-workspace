@@ -747,9 +747,12 @@ renamed, its reason too."
 
 (ert-deftest agent-workspace-worktree/no-crew-without-a-commit ()
   "A folder outside git, or a repository with no commit: no crew, saying
-why; nothing made."
+why; nothing made.  A folder that isn't there: no such folder, not one
+outside git."
   (should (string-prefix-p "not a git repository"
                            (agent-workspace-no-crew-reason (agent-workspace-test-worktree--dir "outside-git"))))
+  (should (equal (agent-workspace-no-crew-reason (expand-file-name "not-there/" (agent-workspace-test-worktree--dir "gone")))
+                 "no such folder"))
   (let ((empty (agent-workspace-test-worktree--dir "no-commit")))
     (let ((default-directory empty)) (agent-workspace-test-worktree--git "init" "-q" "-b" "main"))
     (should (string-prefix-p "no commit yet" (agent-workspace-no-crew-reason empty)))

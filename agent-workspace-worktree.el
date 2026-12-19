@@ -169,7 +169,9 @@ the project nor an agent's branch gets a changed .gitignore."
 can have no crew, or nil if it can: every agent needs a worktree,
 branched from a commit."
   (let ((default-directory (file-name-as-directory (expand-file-name (or directory default-directory)))))
-    (cond ((not (agent-workspace-project))
+    (cond ((not (file-directory-p default-directory))
+           "no such folder")
+          ((not (agent-workspace-project))
            "not a git repository: every agent works in a git worktree of its own")
           ((not (eql 0 (process-file "git" nil nil nil "rev-parse" "--verify" "--quiet" "HEAD")))
            "no commit yet: an agent's worktree branches from one"))))
