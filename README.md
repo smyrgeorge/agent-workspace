@@ -177,7 +177,7 @@ first time: `c` makes an agent, or a whole crew. [Getting started](docs/getting-
 ## Try it from a shell
 
 The command is `bin/agent-workspace` in the package's folder (its full path is in `agent-workspace-command`). Any shell
-in a project can use it while Emacs runs its server:
+in a project can use it while Emacs runs its server, and any other naming the project (`--project DIR`):
 
 ```sh
 alias agent-workspace="$(emacsclient --eval 'agent-workspace-command' | tr -d '"')"

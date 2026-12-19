@@ -15,7 +15,8 @@ alias agent-workspace="$(emacsclient --eval 'agent-workspace-command' | tr -d '"
 An agent's roles may name it `{command}`: its full path, filled in as the agent's session starts
 ([What it may name](roles.md#what-it-may-name)).
 
-The project is the git repository of the folder it's run in: its main checkout, from one of its worktrees too. The
+The project is the git repository of the folder it's run in: its main checkout, from one of its worktrees too.
+`--project DIR` names another folder's, for a script run elsewhere ([From another folder](#from-another-folder)). The
 crew needn't be open in the app: an agent made from the shell then goes in the [saved crew](agents.md#the-saved-crew),
 and starts with the others when the app opens.
 
@@ -28,6 +29,7 @@ agent-workspace crew full                           # the agents of the crew fil
 agent-workspace send --to ada --from ci "The build broke on main"
 agent-workspace send --to '#builder' --from cron - < triage.txt   # a role's first free agent; - reads stdin
 agent-workspace send --to linus --steer "Your command hangs: stop it"  # into the turn linus works on now
+agent-workspace send --project ~/src/demo --to ada --from cron "Nightly run failed"   # from any folder
 agent-workspace status                              # the crew as it is
 agent-workspace monitors                            # the crew's monitors, their statuses
 agent-workspace give demo-a1b --to grace            # as t: claimed as grace, sent now or after her turn
@@ -49,8 +51,8 @@ agent-workspace loop linus on                       # as L; off turns it off
 | `loop` | `NAME on\|off` | Turns its loop on or off, as `L` does |
 
 A TEXT of `-` is read from stdin; after `--`, the rest is the text. `--to #builder` needs quoting in a shell, where `#`
-starts a comment: `--to '#builder'`. Options also take `--option=VALUE`. `agent-workspace --help` prints the command's
-own summary.
+starts a comment: `--to '#builder'`. Options also take `--option=VALUE`. Every operation takes `--project DIR` too.
+`agent-workspace --help` prints the command's own summary.
 
 ## Replies and exit statuses
 
@@ -70,6 +72,24 @@ The reply is JSON on stdout, errors included:
 
 In a folder whose project can have no crew, every operation is refused, saying why: `No crew here: not a git
 repository: every agent works in a git worktree of its own`.
+
+## From another folder
+
+Every operation takes `--project DIR`: the crew of DIR's project, not of the folder it's run in. For a script, a cron
+job or a CI relay that doesn't run in the project:
+
+```sh
+agent-workspace send --project ~/src/demo --to ada --from ci "The build broke on main"
+agent-workspace status --project ~/src/demo/.agent-shell/worktrees/builder-ada   # demo's crew
+```
+
+- DIR is any folder of the project, an agent's worktree too. A relative one is from the folder it's run in.
+- In `send`, it comes before TEXT: after it, `--project` is part of the text.
+- The reply says the project it used, after `ok`: `{"ok": true, "project": "/home/you/src/demo", "events": [...]}`.
+- A folder whose project can have no crew is refused, naming it: `No crew here (/home/you/notes): not a git repository:
+  every agent works in a git worktree of its own`, or `no such folder`.
+- From an agent's session, `send` names only its own crew's project: its message goes to its own crew, so another
+  project's is refused.
 
 ## new
 

@@ -57,6 +57,12 @@
 #                                its loop turned on or off, as L does
 #                                -> {"ok": true, "name", ..., "loop"}
 #
+# Each takes --project DIR too (send before its TEXT): the crew of DIR's
+# project (DIR any folder in it, an agent's worktree too; relative, from
+# this folder) instead of this folder's, for a script, a cron job or a CI
+# relay run elsewhere. Its reply then says the project it used: {"ok":
+# true, "project", ...}.
+#
 # give, wake, sleep and loop are said in the room, with who did them (the
 # agent, or shell). From an agent's session they're refused unless its role
 # leads (leads: true), new and crew too; status and monitors work from any. Emacs tells
@@ -101,24 +107,53 @@ fail() {  # fail STATUS MESSAGE: the reply for an error, and exit
   exit "$1"
 }
 
+project_is() {  # project_is DIR: --project's folder
+  [ -z "$1" ] && fail 2 "--project: give it a value"
+  project=$1
+}
+
+# --project DIR taken out of an operation's arguments wherever it is, the
+# rest left in $rest: for those with no free text, whose own arguments
+# can't be --project's.
+take_project() {
+  rest=()
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --project)
+        [ $# -lt 2 ] && fail 2 "$1: give it a value"
+        project_is "$2"; shift 2 ;;
+      --project=*) project_is "${1#--project=}"; shift ;;
+      *) rest+=("$1"); shift ;;
+    esac
+  done
+}
+
 [ $# -eq 0 ] && { usage >&2; exit 2; }
 case "$1" in -h|--help|help) usage; exit 0 ;; esac
 
 op=$1; shift
+project=""
+case "$op" in
+  crew|status|monitors|give|wake|sleep|loop)
+    take_project "$@"
+    # bash 3.2 has an empty array unbound, under set -u.
+    set -- ${rest[@]+"${rest[@]}"} ;;
+esac
 case "$op" in
   new)
     role="" name="" prompt=""
     while [ $# -gt 0 ]; do
       case "$1" in
-        --role|--name|--prompt)
+        --role|--name|--prompt|--project)
           [ $# -lt 2 ] && fail 2 "$1: give it a value"
           case "$1" in
-            --role) role=$2 ;; --name) name=$2 ;; --prompt) prompt=$2 ;;
+            --role) role=$2 ;; --name) name=$2 ;; --prompt) prompt=$2 ;; --project) project_is "$2" ;;
           esac
           shift 2 ;;
         --role=*) role=${1#--role=}; shift ;;
         --name=*) name=${1#--name=}; shift ;;
         --prompt=*) prompt=${1#--prompt=}; shift ;;
+        --project=*) project_is "${1#--project=}"; shift ;;
         *) fail 2 "new: unknown argument \"$1\"; agent-workspace new --role ROLE [--name NAME] [--prompt TEXT]" ;;
       esac
     done
@@ -136,12 +171,13 @@ case "$op" in
     while [ $# -gt 0 ]; do
       case "$1" in
         --steer) steer=true; shift ;;
-        --to|--from)
+        --to|--from|--project)
           [ $# -lt 2 ] && fail 2 "$1: give it a value"
-          case "$1" in --to) to=$2 ;; --from) from=$2 ;; esac
+          case "$1" in --to) to=$2 ;; --from) from=$2 ;; --project) project_is "$2" ;; esac
           shift 2 ;;
         --to=*) to=${1#--to=}; shift ;;
         --from=*) from=${1#--from=}; shift ;;
+        --project=*) project_is "${1#--project=}"; shift ;;
         -) text=$(cat); have_text=1; shift ;;
         --) shift; text="$*"; have_text=1; break ;;
         -*) fail 2 "send: unknown argument \"$1\"; agent-workspace send --to NAME|#ROLE|#all [--from SOURCE] [--steer] TEXT|-" ;;
@@ -201,6 +237,12 @@ case "$op" in
   *)
     fail 2 "unknown operation \"$op\"; operations: new, crew, send, status, monitors, give, wake, sleep, loop" ;;
 esac
+# --project's folder as is: Emacs reads it from this folder, ~ too.
+if [ -n "$project" ]; then
+  fields=${payload#?}
+  [ "$fields" = "}" ] || fields=",$fields"
+  payload="{\"project\":$(json_string "$project")$fields"
+fi
 
 dir=$(mktemp -d "${TMPDIR:-/tmp}/agent-workspace.XXXXXXXXXX") || fail 3 "no temp folder"
 trap 'rm -rf "$dir"' EXIT

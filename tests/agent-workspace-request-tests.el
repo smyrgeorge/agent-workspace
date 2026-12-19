@@ -306,6 +306,70 @@ conflicting or offered."
                      (list :ok t :project (directory-file-name project) :agents nil :conflicts nil
                            :offers nil :talk "ask"))))))
 
+;; ====== ANOTHER FOLDER'S PROJECT ======
+
+(ert-deftest agent-workspace-request/another-folder-s-project ()
+  "--project DIR (the payload's \"project\"), from a folder outside the
+project: its crew's status, sleep, wake and send, each reply
+saying the project used after ok (status's once).  DIR an agent's
+worktree, or relative to the shell's folder: the same project.  A folder
+whose project can have no crew, or no folder there: refused, naming it."
+  (agent-workspace-test-request "named" nil (("ada" "builder"))
+    (let ((default-directory (file-name-as-directory (make-temp-file (agent-workspace-test-tmp-file "awq-elsewhere-") t)))
+          (root (directory-file-name project)))
+      ;; Without it: this folder's, as before.
+      (should (string-prefix-p "No crew here: not a git repository"
+                               (agent-workspace-test-request--error "send" "{\"to\":\"ada\",\"from\":\"ci\",\"text\":\"hi\"}")))
+      (let ((reply (agent-workspace-test-request--request "status" (json-serialize (list :project (agent-workspace-agent-worktree ada))))))
+        (should (equal (seq-take reply 4) (list :ok t :project root)))
+        (should (= (cl-count :project reply) 1))
+        (should (equal (mapcar (lambda (agent) (plist-get agent :name)) (plist-get reply :agents)) '("ada"))))
+      (let ((default-directory (file-name-directory (directory-file-name project))))
+        (should (equal (plist-get (agent-workspace-test-request--request "status" "{\"project\":\"named\"}") :project)
+                       root)))
+      (let ((reply (agent-workspace-test-request--request "sleep" (json-serialize (list :project project :name "ada")))))
+        (should (equal (seq-take reply 4) (list :ok t :project root)))
+        (should (equal (plist-get reply :state) "asleep")))
+      (should (equal (seq-take (agent-workspace-test-request--request "wake" (json-serialize (list :project project :name "ada"))) 4)
+                     (list :ok t :project root)))
+      (should (agent-workspace-test-wait-for (lambda () (eq (agent-workspace-agent-state ada) 'desk)) 20))
+      (let ((reply (agent-workspace-test-request--request
+                    "send" (json-serialize (list :project project :to "ada" :from "ci" :text "the build broke")))))
+        (should (equal (seq-take reply 4) (list :ok t :project root)))
+        (should (equal (plist-get (car (plist-get reply :events)) :to) "ada")))
+      (should (agent-workspace-test-wait-for
+               (lambda () (seq-find (lambda (prompt) (string-search "the build broke" prompt))
+                                    (agent-workspace-test-request--prompts "ada")))
+               20))
+      ;; Refused, naming the folder.
+      (should (equal (agent-workspace-test-request--error "status" (json-serialize (list :project default-directory)))
+                     (format "No crew here (%s): not a git repository: every agent works in a git worktree of its own"
+                             (directory-file-name default-directory))))
+      (should (equal (agent-workspace-test-request--error "send" "{\"project\":\"no-such\",\"to\":\"ada\",\"text\":\"hi\"}")
+                     (format "No crew here (%s): no such folder" (expand-file-name "no-such")))))))
+
+(ert-deftest agent-workspace-request/an-agent-s-send-names-its-own-project ()
+  "From ada's session, send --project names her own crew's project only:
+her message, the reply saying its project; another project's refused,
+saying so, nothing sent."
+  (agent-workspace-test-request "own" nil (("max" "lead") ("ada" "builder"))
+    (let ((other (agent-workspace-test-request--project "own-other")))
+      (cl-letf (((symbol-function 'agent-workspace--request-caller) (lambda (_pid) ada)))
+        (should (equal (agent-workspace-test-request--error "send" (json-serialize (list :project other :to "max" :text "hi")))
+                       (format "send: from ada's session, a send is its message to its own crew; --project names another project, %s"
+                               (directory-file-name other))))
+        (should (equal (seq-take (agent-workspace-test-request--request
+                                  "send" (json-serialize (list :project (agent-workspace-agent-worktree ada) :to "max"
+                                                               :text "who are you?")))
+                                 4)
+                       (list :ok t :project (directory-file-name project))))))
+    (should (agent-workspace-test-wait-for (lambda () (seq-find (lambda (prompt) (string-prefix-p "Message from ada (builder)" prompt))
+                                                 (agent-workspace-test-request--prompts "max")))
+                            20))
+    (should (= (seq-count (lambda (prompt) (string-prefix-p "Message from ada" prompt))
+                          (agent-workspace-test-request--prompts "max"))
+               1))))
+
 ;; ====== GIVE ======
 
 (ert-deftest agent-workspace-request/give ()
@@ -568,6 +632,36 @@ queued as before."
         (should (= (car run) 0))
         (should (string-search "\"state\":\"queued\"" (cdr run)))))))
 
+(ert-deftest agent-workspace-request/the-script-from-another-folder ()
+  "bin/agent-workspace send --project DIR --to ada --from ci TEXT, run from
+a folder outside the project: the event queued in DIR's crew, the reply
+saying its project; status --project=DIR, DIR her worktree, too.  A
+folder with no crew: refused (1), naming it with --project, as before
+without."
+  (agent-workspace-test-request "script-named" nil (("ada" "builder"))
+    (agent-workspace-test-request--with-server
+      (let ((default-directory (file-name-as-directory (make-temp-file (agent-workspace-test-tmp-file "awq-elsewhere-") t)))
+            (root (directory-file-name project)))
+        (let ((run (agent-workspace-test-request--run "send" "--project" project "--to" "ada" "--from" "ci" "the build broke")))
+          (should (= (car run) 0))
+          (should (string-prefix-p (format "{\"ok\":true,\"project\":%s,\"events\":[{\"id\":1,\"to\":\"ada\","
+                                           (json-serialize root))
+                                   (cdr run))))
+        (should (agent-workspace-test-wait-for
+                 (lambda () (seq-find (lambda (prompt) (string-search "the build broke" prompt))
+                                      (agent-workspace-test-request--prompts "ada")))
+                 20))
+        (let ((run (agent-workspace-test-request--run "status" (concat "--project=" (agent-workspace-agent-worktree ada)))))
+          (should (= (car run) 0))
+          (should (equal (plist-get (json-parse-string (cdr run) :object-type 'plist) :project) root)))
+        (let ((run (agent-workspace-test-request--run "status")))
+          (should (= (car run) 1))
+          (should (string-search "\"No crew here: not a git repository" (cdr run))))
+        (let ((run (agent-workspace-test-request--run "wake" "--project" default-directory "ada")))
+          (should (= (car run) 1))
+          (should (string-search (format "\"No crew here (%s): not a git repository" (directory-file-name default-directory))
+                                 (cdr run))))))))
+
 (defun agent-workspace-test-request--run-from (pid-var &rest args)
   "Run bin/agent-workspace with ARGS as a command an agent's session runs:
 its child, the session's process a sh whose id PID-VAR (a symbol) is set
@@ -628,8 +722,8 @@ too (your terminal there isn't her session) (doom-pbk.148)."
           (should (eq (agent-workspace-agent-state ken) 'asleep)))))))
 
 (ert-deftest agent-workspace-request/the-script-s-wrong-uses ()
-  "status, monitors, give, wake, sleep and loop used wrong: 2, saying
-what's wrong, no Emacs asked."
+  "status, monitors, give, wake, sleep and loop used wrong, --project
+without its folder too: 2, saying what's wrong, no Emacs asked."
   (let ((process-environment (cons "EMACS_SOCKET_NAME=/tmp/no-such-agent-workspace-server"
                                    process-environment)))
     (dolist (case '((("status" "x") "status: unknown argument \\\"x\\\"; agent-workspace status")
@@ -646,6 +740,10 @@ what's wrong, no Emacs asked."
                     (("loop" "ada") "loop: on or off? agent-workspace loop ada on|off")
                     (("loop" "ada" "yes") "loop: \\\"yes\\\" isn't on or off; agent-workspace loop ada on|off")
                     (("loop" "ada" "on" "now") "loop: unknown argument \\\"now\\\"")
+                    (("status" "--project") "--project: give it a value")
+                    (("send" "--project=" "--to" "ada" "hi") "--project: give it a value")
+                    (("new" "--role" "builder" "--project") "--project: give it a value")
+                    (("wake" "--project" "/x" "ada" "ken") "wake: unknown argument \\\"ken\\\"")
                     (("fly") "operations: new, crew, send, status, monitors, give, wake, sleep, loop")))
       (let ((run (apply #'agent-workspace-test-request--run (car case))))
         (should (= (car run) 2))

@@ -73,6 +73,12 @@
 ;;   loop {"name": "linus", "on": true} -> {"ok": true, "name", ..., "loop"}:
 ;;        as L does (`agent-workspace-loop-set')
 ;;
+;; Each may name its project: "project": "~/src/demo" in its payload
+;; (--project DIR), a folder in it (an agent's worktree too), relative to
+;; the shell's folder, instead of the shell's folder.  Its reply then says
+;; the project it used, "project", after "ok".  A folder whose project can
+;; have no crew: "No crew here (/home/you/notes): not a git repository...".
+;;
 ;; give, wake, sleep and loop come with "agent" too: from an agent's shell
 ;; (AGENT_WORKSPACE_AGENT), its name, and they're refused unless its role
 ;; leads (leads: true, roles.el); from yours or a script's, none, and they
@@ -216,6 +222,14 @@ the reply, a plist."
     (when (and agent-workspace--request-from (stringp from) (not (string-empty-p from)))
       (user-error "%s" (format "send: --from is for scripts outside the agents' sessions; from %s's, a send is its message"
                                (agent-workspace-agent-name agent-workspace--request-from))))
+    ;; Its message goes to its own crew: the reply would name a project it
+    ;; never reached.
+    (when (and agent-workspace--request-from (agent-workspace--request-named payload)
+               (not (equal (agent-workspace-agent-project agent-workspace--request-from)
+                           (agent-workspace--root project))))
+      (user-error "%s" (format "send: from %s's session, a send is its message to its own crew; --project names another project, %s"
+                               (agent-workspace-agent-name agent-workspace--request-from)
+                               (directory-file-name project))))
     (list :ok t
           :events (vconcat
                    (mapcar (lambda (event)
@@ -233,11 +247,22 @@ the reply, a plist."
 
 ;; ====== THE CREW SEEN ======
 
-(defun agent-workspace--request-project (directory)
-  "DIRECTORY's project, its crew's: a user error if it has none."
+(defun agent-workspace--request-project (directory &optional named)
+  "DIRECTORY's project, its crew's: a user error if it has none.
+NAMED: DIRECTORY was named with --project, and the error names it:
+\"No crew here (/home/you/notes): not a git repository: ...\"."
   (let ((default-directory (file-name-as-directory directory)))
     (or (agent-workspace-project)
-        (user-error "No crew here: %s" (agent-workspace-no-crew-reason)))))
+        (user-error "No crew here%s: %s"
+                    (if named (format " (%s)" (directory-file-name directory)) "")
+                    (agent-workspace-no-crew-reason)))))
+
+(defun agent-workspace--request-named (payload)
+  "The folder PAYLOAD's \"project\" names (--project DIR), or nil."
+  (when-let* ((named (plist-get payload :project))
+              ((stringp named))
+              ((not (string-empty-p named))))
+    named))
 
 (defun agent-workspace--request-or-null (value)
   "VALUE as JSON has it: nil, null."
@@ -506,25 +531,35 @@ its reply written to DIR/reply.  Return t."
          (payload-file (expand-file-name "payload" dir))
          (reply
           (condition-case err
-              (let ((payload (when (file-exists-p payload-file)
-                               (with-temp-buffer
-                                 (let ((coding-system-for-read 'utf-8))
-                                   (insert-file-contents payload-file))
-                                 (json-parse-buffer :object-type 'plist :null-object nil
-                                                    :false-object nil)))))
-                (pcase op
-                  ("new" (agent-workspace--request-new directory payload))
-                  ("crew" (agent-workspace--request-crew directory payload))
-                  ("send" (agent-workspace--request-send directory payload))
-                  ("status" (agent-workspace--request-status directory))
-                  ("monitors" (agent-workspace--request-monitors directory))
-                  ("give" (agent-workspace--request-give directory payload))
-                  ("wake" (agent-workspace--request-wake directory payload))
-                  ("sleep" (agent-workspace--request-sleep directory payload))
-                  ("loop" (agent-workspace--request-loop directory payload))
-                  (_ (list :ok :false
-                           :error (format "unknown operation %S; operations: %s" op
-                                          "new, crew, send, status, monitors, give, wake, sleep, loop")))))
+              (let* ((payload (when (file-exists-p payload-file)
+                                (with-temp-buffer
+                                  (let ((coding-system-for-read 'utf-8))
+                                    (insert-file-contents payload-file))
+                                  (json-parse-buffer :object-type 'plist :null-object nil
+                                                     :false-object nil))))
+                     ;; --project DIR: that folder's project's crew, DIR
+                     ;; relative to the shell's folder.
+                     (project (when-let* ((named (agent-workspace--request-named payload)))
+                                (agent-workspace--request-project (expand-file-name named directory) t)))
+                     (directory (or project directory))
+                     (reply (pcase op
+                              ("new" (agent-workspace--request-new directory payload))
+                              ("crew" (agent-workspace--request-crew directory payload))
+                              ("send" (agent-workspace--request-send directory payload))
+                              ("status" (agent-workspace--request-status directory))
+                              ("monitors" (agent-workspace--request-monitors directory))
+                              ("give" (agent-workspace--request-give directory payload))
+                              ("wake" (agent-workspace--request-wake directory payload))
+                              ("sleep" (agent-workspace--request-sleep directory payload))
+                              ("loop" (agent-workspace--request-loop directory payload))
+                              (_ (list :ok :false
+                                       :error (format "unknown operation %S; operations: %s" op
+                                                      "new, crew, send, status, monitors, give, wake, sleep, loop"))))))
+                ;; Named: the reply says the project it used (status's and
+                ;; monitors' say it already).
+                (if (and project (eq (plist-get reply :ok) t) (not (plist-member reply :project)))
+                    (append (list :ok t :project (directory-file-name project)) (cddr reply))
+                  reply))
             (json-parse-error (list :ok :false :error (format "not JSON: %s" (error-message-string err))))
             (error (list :ok :false :error (error-message-string err))))))
     (let ((coding-system-for-write 'utf-8-unix))

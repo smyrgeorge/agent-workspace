@@ -191,8 +191,8 @@ Its role has `leads: true`: from an agent's session, `bin/agent-workspace give`,
 
 ## The inbox
 
-Scripts, CI or a timer can send the crew an event. An event waits until its agent is free, then it's delivered as data
-from its source.
+Scripts, CI or a timer can send the crew an event, from the project's folder or naming it from another
+(`--project DIR`). An event waits until its agent is free, then it's delivered as data from its source.
 
 | Key or command | Action |
 |---|---|
