@@ -579,6 +579,16 @@ this Emacs, its server, answers it meanwhile."
                  (with-current-buffer output (string-trim (buffer-string))))
       (kill-buffer output))))
 
+(ert-deftest agent-workspace-request/a-test-s-server-leaves-nothing-for-exit ()
+  "A test's server stopped, nothing is left to stop as this Emacs exits:
+`server-force-stop' run then would stop the server the global
+`server-name' names in the global `server-socket-dir', deleting its
+socket when it doesn't answer at once."
+  (agent-workspace-test-request--with-server
+    (should server-process))
+  (should-not server-process)
+  (should-not (memq #'server-force-stop kill-emacs-hook)))
+
 (ert-deftest agent-workspace-request/the-script ()
   "bin/agent-workspace status, sleep, wake and loop through Emacs's server,
 the reply JSON, exit status 0; refused: 1. From an agent's shell
