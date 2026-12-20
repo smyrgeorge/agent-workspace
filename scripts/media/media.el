@@ -169,14 +169,21 @@ narrow enough that GitHub shrinks the text little.")
 
 (defun media--place (frame &optional size)
   "FRAME at SIZE (default `media-size'), near its screen's top left, on top.
-Narrower than its screen; as tall as macOS lets it be, its bottom at the
-screen's: a tall pane (the pulse) shows as much as the screen holds."
+Narrower than its screen; no taller than its bottom: a tall pane (the
+pulse) shows as much as the screen holds."
   (let ((size (or size media-size)))
-    (pcase-let ((`(,x ,y ,width ,_) (frame-monitor-workarea frame)))
+    (pcase-let ((`(,x ,y ,width ,height) (frame-monitor-workarea frame)))
       (set-frame-parameter frame 'fullscreen nil)
       (set-frame-parameter frame 'z-group 'above)
       (set-frame-size frame (min (car size) (- width 80)) (cdr size) t)
       (set-frame-position frame (+ x 40) (+ y 40))
+      (media--sleep 0.3)
+      ;; macOS cuts a frame much taller than the screen to fit, not one a
+      ;; little taller: what's past the screen's bottom isn't drawn, and is
+      ;; captured black.
+      (let ((over (- (nth 3 (frame-edges frame 'outer-edges)) (+ y height))))
+        (when (> over 0)
+          (set-frame-size frame (frame-text-width frame) (- (frame-text-height frame) over) t)))
       (select-frame-set-input-focus frame)
       (media--sleep 0.5))))
 
