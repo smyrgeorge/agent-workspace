@@ -6,7 +6,7 @@ a state, and works in its own git worktree, on a branch of its own for each piec
 may do. One app in Emacs shows the project's issues, a stage with a pane per agent, and an Activity panel where the
 crew talks to you.
 
-![The crew's app: the issues and the minimap on the left, the stage with an agent's pane open and two folded to bars, the room under them](images/app.png)
+![The crew's app: the issues and the minimap on the left; the stage beside them, ada's pane open, the other agents folded to bars, then the pulse's, the monitors' and the Activity panel's bars](images/app.png)
 
 ## Contents
 

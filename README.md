@@ -9,7 +9,7 @@ session. Its role, a Markdown file, says what it does and may do. One app shows 
 left, a stage with a pane per agent beside them, and an Activity panel where the crew talks to you. Agents take
 ready issues by themselves, hand work on to each other through the issues, and wait for you to merge what they built.
 
-![The crew's app: the issues and the minimap on the left, the stage with an agent's pane open and two folded to bars, the room under them](docs/images/app.png)
+![The crew's app: the issues and the minimap on the left; the stage beside them, ada's pane open, the other agents folded to bars, then the pulse's, the monitors' and the Activity panel's bars](docs/images/app.png)
 
 > [!NOTE]
 > Agent workspace is young and under active development. Its issues are [Beads](https://github.com/gastownhall/beads)'
@@ -18,48 +18,75 @@ ready issues by themselves, hand work on to each other through the issues, and w
 
 ## Features
 
+### The crew
+
 - **A crew on one project**, each agent with a name, a role, a colour and a state, in one app: the issues, a stage
   with a pane per agent (your favourites first, `M-*` going through them), and an Activity panel.
-- **A worktree per agent, a branch per piece of work**, named after its issue (`fix/demo-a1b-lexer-escapes`). Your
-  checkout stays yours: you review and merge each branch, or the crew's reviewer does. A role's other repositories
-  too: an issue labelled for one gets its agent a worktree of it, on the issue's branch.
+- **A worktree per agent, a branch per piece of work**, named after its issue (`fix/demo-a1b-lexer-escapes`). A role's
+  other repositories too: an issue labelled for one gets its agent a worktree of it, on the issue's branch.
 - **Roles as Markdown files**: what an agent may do without asking, what it may never do, its model, permission mode,
   the issues it takes, where its finished work goes, and its instructions. Twelve ship with the package.
 - **Crews as Markdown files**: the agents a crew should have, made at once. Three ship with the package.
 - **Any agent agent-shell runs**: Claude Code by default; Codex, Gemini CLI, OpenCode, Qwen Code, Copilot, Goose and
   Cursor too.
-- **The project's issues beside the agents**: in progress, ready by role and epic, blocked, done today. `t` gives one
-  to an agent; `RET` reads one below the list, or in the stage's place (`o`): who holds it, the roles it went through,
-  its story, its branch and links.
 - **Loops**: an agent takes the next ready issue of its role by itself, claimed so two never get the same one, and naps
   when nothing is left.
 - **Work handed on through issues**: builder, tester, documenter, reviewer, which merges what it approves; changes go
   back to the builder who made them.
+- **A lead**: a role that answers your questions about the crew, and runs it on your word.
+- **Saved crews**, per project, started again as the app opens.
+- **Driven from the shell** with one command, `bin/agent-workspace` (JSON replies): for you, your scripts, and the
+  agents.
+
+![The stage: ada's session at work on her issue, her plan on her canvas below it, ken's bar, sam's bar with its hand raised and its buttons, then the pulse's, the monitors' and the Activity panel's bars](docs/images/stage.png)
+
+### The issues
+
+- **The project's issues beside the agents**: in progress, ready by role and epic, blocked, done today. `t` gives one
+  to an agent; `RET` reads one below the list, or in the stage's place (`o`): who holds it, the roles it went through,
+  its story, its branch and links.
+
+![The issues: in progress with their agents, ready by role and epic, blocked, done today, each section with its count; below the list, an issue read: who holds it, the roles it went through, its acceptance criteria and its story](docs/images/issues.png)
+
+### Talking with the crew
+
 - **The Activity panel**: one chat for the crew, and all it does, on the stage. Their answers, their issues, raised
   hands, messages between agents, monitors firing, and your messages (`#ada fix the test`), filtered as you like.
 - **Raised hands answered from one place**: a permission or a question, as buttons, across the crew.
+- **Agents asking each other**, through an inbox, as data: on, ask you first, or off.
+- **An inbox for events from outside**: a script, CI or a timer sends one, delivered when its agent is free.
+
+![The Activity panel full size: your messages and the agents' answers, messages between agents, issues claimed and closed, a monitor firing, a raised hand with its buttons, an issue offered to a free agent, and the compose line](docs/images/activity.png)
+
+### Watching the crew
+
 - **A minimap**: what each agent did, minute by minute, and the files two agents change (a merge conflict later).
 - **The crew's pulse**: a bar after the agents' with the issues closed, how long they take, what they cost today, the
   agent whose work has stalled and the worst bottleneck; its pane the agents stalled, the flow by role (when each
   role's issues clear, and with one more agent), each agent (its state, for how long, what it closed and cost today),
   the hands waiting on you, who did what hour by hour, closed a day, the tokens and cost by role, issue and day, and the
   work sent back.
-- **Monitors**: what you'd do to the crew by hand, again and again, written once in a file: nudge a stalled agent, start
-  a workflow every morning. Each firing in the Activity panel with whether it helped; a bar after the pulse's with the
-  last firing and the next, its pane each monitor and its recent firings.
+
+![The pulse's pane on the stage: the issues closed today, how long they take, the hands waiting on you and today's cost as tiles, then the agent stalled, the flow by role, each agent and the hands waiting](docs/images/pulse.png)
+
+### Monitors
+
+- **Monitors**: what you'd do to the crew by hand, again and again, written once in a file of the project's: nudge a
+  stalled agent, remind you of a hand left raised, start a workflow every morning. The crew does it on a schedule or
+  when something happens (an agent stalled, a hand left raised, an agent stuck): a message sent, a workflow started,
+  an agent started again, your function called, you told after its last try. Each firing in the Activity panel with
+  whether it helped; a bar after the pulse's with the last firing and the next, its pane each monitor and its recent
+  firings. Temporary ones too, made from the shell by an agent or a script waiting for something (an agent at rest, an
+  issue closed, CI done): its message sent once it happens, then gone.
+
+![The monitors' pane on the stage: each monitor, its status, when it fires, what it does (a long message wrapped whole), its last firing and its next; then the recent firings, each with its agent and its outcome](docs/images/monitors.png)
+
+### Merging
+
+- **Your checkout stays yours**: you review and merge each agent's branch, or the crew's reviewer does.
 - **Branches to merge**: each with its commits ahead and behind, and whether it merges cleanly, merged with one key.
-- **Agents asking each other**, through an inbox, as data: on, ask you first, or off.
-- **An inbox for events from outside**: a script, CI or a timer sends one, delivered when its agent is free.
-- **A lead**: a role that answers your questions about the crew, and runs it on your word.
-- **Monitors**: what you'd do by hand to the crew, written once in a file of the project's, done by the crew on a
-  schedule or when something happens (an agent stalled, a hand left raised, an agent stuck): a message sent, a
-  workflow started, your function called, you told after its last try; each said in the Activity panel with whether it
-  helped.
-  Temporary ones too, made from the shell by an agent or a script waiting for something (an agent at rest, an issue
-  closed, CI done): its message sent once it happens, then gone.
-- **Saved crews**, per project, started again as the app opens.
-- **Driven from the shell** with one command, `bin/agent-workspace` (JSON replies): for you, your scripts, and the
-  agents.
+
+![The branches to merge, in the stage's place: each agent's branch, ahead and behind, whether it merges cleanly, its agent's state](docs/images/branches.png)
 
 ## A role
 
@@ -84,16 +111,6 @@ Its front matter says what its agents may do, which issues they take (`labels`),
 The text after it is their instructions. The package ships starters: the roles `scribe`, `investigator`, `builder`,
 `reviewer`, `tester`, `documenter`, `triager`, `planner`, `designer`, `security`, `profiler` and `lead`, and the crews
 `small`, `full` and `extended`. Every key: [Roles and crews](docs/roles.md).
-
-## Screenshots
-
-The app: the issues and the minimap, the stage, the Activity panel's bar last on it:
-
-![The crew's app: the issues and the minimap on the left, the stage with an agent's pane open and two folded to bars, the room under them](docs/images/app.png)
-
-| The Activity panel full size (`V`) | The branches to merge (`b`) |
-|---|---|
-| ![The room alone: agents joining, an answer, a raised hand with its buttons, the room's offers to give an issue, the compose line](docs/images/room.png) | ![The branches to merge, in the stage's place: each agent's branch, ahead and behind, whether it merges cleanly, its agent's state](docs/images/branches.png) |
 
 ## Requirements
 
@@ -230,12 +247,13 @@ make melpazoid   # the checks MELPA's reviewers run (scripts/melpazoid.sh: Docke
 scripts/release.sh   # a release: agent-workspace.el's version tagged (vX.Y.Z) and pushed, checked first
 ```
 
-The screenshots in this README are made by a script, `scripts/media.sh` (macOS: it uses `screencapture`):
+The screenshots in this README and in the docs are made by a script, `scripts/media.sh` (macOS: it uses
+`screencapture`), from the scenes in `scripts/media/media.el`:
 
 ```sh
 make media-deps   # the dependencies, and doom-themes for the look
 make media        # every screenshot, into docs/images/
-scripts/media.sh room branches   # only those
+scripts/media.sh pulse branches   # only those
 ```
 
 ## License

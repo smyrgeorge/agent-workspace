@@ -5,7 +5,7 @@ Agent workspace has several coding agents work on one project at once, as a **cr
 colour and a state. One app in Emacs shows the project's issues, a stage with a pane per agent, and an Activity panel
 where the crew talks to you. From a shell, one command does the same: `bin/agent-workspace`.
 
-![The crew's app: the issues and the minimap on the left, the stage with an agent's pane open and two folded to bars, the room under them](images/app.png)
+![The crew's app: the issues and the minimap on the left; the stage beside them, ada's pane open, the other agents folded to bars, then the pulse's, the monitors' and the Activity panel's bars](images/app.png)
 
 ## The model
 
@@ -170,6 +170,8 @@ In a git repository with a commit, whose issues Beads tracks (`bd init`):
 6. Done, the builder hands the issue to the reviewers. The reviewer reviews its branch, tries the merge with the whole
    suite in a worktree of its own, then merges it into the main branch and closes the issue. Changes asked go back to
    the builder.
+
+![The crew's app: the issues and the minimap on the left; the stage beside them, ada's pane open, the other agents folded to bars, then the pulse's, the monitors' and the Activity panel's bars](images/app.png)
 
 With the crew `small` there's no reviewer: the builder tells you its work is ready. `d` shows its branch's changes, and
 `M` merges it into your checkout, closing its issue.

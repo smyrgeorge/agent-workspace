@@ -305,6 +305,8 @@ recent firings (a message one sent whole, every line), where `RET` opens a monit
 resumes it. A temporary one's When says how it ends, after the timer's glyph: `barbara at rest  ⏱ once, until 18:30`.
 See [The monitors](the-app.md#the-monitors).
 
+![The monitors' pane on the stage: each monitor, its status, when it fires, what it does (a long message wrapped whole), its last firing and its next; then the recent firings, each with its agent and its outcome](images/monitors.png)
+
 ## Firing one by hand
 
 `x` on a monitor in the app's monitors pane, or `M-x agent-workspace-monitor-fire`, fires it now, as its `:when` would:

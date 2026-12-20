@@ -165,6 +165,8 @@ branch it's on.
 | `M`, or `M-x agent-workspace-merge` | Merge a branch into your checkout. It closes the issue the branch is for, tells the agent and deletes the branch. The agent rests on `agent/ada`, at the result |
 | `b` | Every branch waiting to be merged, in the stage's place ([The branches to merge](the-app.md#the-branches-to-merge)) |
 
+![The branches to merge, in the stage's place: each agent's branch, ahead and behind, whether it merges cleanly, its agent's state](images/branches.png)
+
 `M-x agent-workspace-review` and `M-x agent-workspace-merge` are there once the agent workspace is loaded (the app
 opened once).
 

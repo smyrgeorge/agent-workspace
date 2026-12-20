@@ -3,7 +3,7 @@
 A crew runs from one app: the project's issues on the left, with the minimap under them, and the stage where the agents
 work beside them, the crew's chat and all it does in its [Activity panel](#the-activity-panel).
 
-![The crew's app: the issues and the minimap on the left, the stage with an agent's pane open and two folded to bars, the room under them](images/app.png)
+![The crew's app: the issues and the minimap on the left; the stage beside them, ada's pane open, the other agents folded to bars, then the pulse's, the monitors' and the Activity panel's bars](images/app.png)
 
 ## Opening it
 
@@ -45,6 +45,8 @@ work beside them, the crew's chat and all it does in its [Activity panel](#the-a
 The issues are on the left, grouped by where they stand. Moving onto an issue in progress selects its agent. `RET`
 on an issue [reads it below the list](#an-issue-below-the-list-or-in-the-stages-place). The [minimap](#the-minimap)
 is under them.
+
+![The issues: in progress with their agents, ready by role and epic, blocked, done today, each section with its count; below the list, an issue read: who holds it, the roles it went through, its acceptance criteria and its story](images/issues.png)
 
 - **In progress:** each with the agent on it.
 - **Ready:** grouped by the role they're for (a role whose labels they have), then by epic. A role nobody in the crew
@@ -149,6 +151,8 @@ The stage is beside the issues. Every agent has a pane there: your [favourites](
 the others in role order. The selected agent's pane is open, and the others are folded to a bar. After them comes
 [the crew's pulse](#the-pulse), a bar of its own, then, while the project has any, [the monitors](#the-monitors).
 
+![The stage: ada's session at work on her issue, her plan on her canvas below it, ken's bar, sam's bar with its hand raised and its buttons, then the pulse's, the monitors' and the Activity panel's bars](images/stage.png)
+
 - An open pane shows the agent's session. Below it is its
   [Agent UI](https://github.com/smyrgeorge/agent-ui/blob/main/docs/canvas.md#in-the-sessions-pane), as in any
   session's pane: its canvas, its other canvases (`ask`, where it asks you things) and its
@@ -230,6 +234,8 @@ where its work waits. It's a bar on the stage after every agent's, and it opens 
 Its pane, drawn with Agent UI's components as agent-workflow's run pane is: its figures as tiles on top, then each
 part in a box titled with what it is and how many (`Flow by role · 3 roles`). An agent shows as its avatar and its name
 in its colour, a role as its icon and name in its colour, what's secondary muted. Each table is as wide as its box.
+
+![The pulse's pane on the stage: the issues closed today, how long they take, the hands waiting on you and today's cost as tiles, then the agent stalled, the flow by role, each agent and the hands waiting](images/pulse.png)
 
 | Part | What it shows |
 |---|---|
@@ -327,6 +333,8 @@ machine:
 The project's [monitors](monitors.md) have a bar of their own on the stage, after the pulse's, while the project has
 any. It opens like the pulse's pane: what each monitor does, and what it did lately.
 
+![The monitors' pane on the stage: each monitor, its status, when it fires, what it does (a long message wrapped whole), its last firing and its next; then the recent firings, each with its agent and its outcome](images/monitors.png)
+
 ```text
 ▸ ▌∿ pulse · ✓32 today · ⏱15m · ▶14 ☾6 !3
 ▸ ◎  monitors · 3 on · 1 paused                  unstick fired 10m ago: linus moved · next: standup 09:00
@@ -394,7 +402,7 @@ every agent's, and it opens like an agent's pane.
 - It isn't an agent: on its bar, the keys that act on one say so, and do nothing.
 - The crew keeps it open, folded or full size ([The saved crew](agents.md#the-saved-crew)).
 
-![The feed: agents joining, an answer, a raised hand with its buttons, the offers to give an issue, the compose line](images/room.png)
+![The Activity panel full size: your messages and the agents' answers, messages between agents, issues claimed and closed, a monitor firing, a raised hand with its buttons, an issue offered to a free agent, and the compose line](images/activity.png)
 
 | Key | Action |
 |---|---|

@@ -336,7 +336,8 @@ The user's documentation is in [docs/](docs/) and the [README](README.md). Keep 
 - The command line: the usage at the top of `bin/agent-workspace` and [docs/command-line.md](docs/command-line.md).
 - Options: [docs/customization.md](docs/customization.md). Public functions and hooks: [docs/lisp.md](docs/lisp.md).
 
-The README's screenshots are made by `make media` (macOS; see `scripts/media.sh`). Don't edit them by hand.
+The README's and the docs' screenshots are made by `make media` (macOS; see `scripts/media.sh`), from the scenes in
+`scripts/media/media.el`. Don't edit them by hand.
 
 ## Adding a starter role or crew
 
