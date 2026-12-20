@@ -100,6 +100,19 @@ ready issues by themselves, hand work on to each other through the issues, and w
   <img src="docs/images/branches.png" width="640" alt="The branches to merge, in the stage's place: each agent's branch, ahead and behind, whether it merges cleanly, its agent's state">
 </p>
 
+## Extensions
+
+An extension is a package of its own, built on Agent workspace's public functions and hooks alone
+([the Emacs Lisp interface](docs/lisp.md)). Install and turn on the ones you want: Agent workspace works the same
+without them.
+
+- **[Agent workspace Telegram](https://github.com/smyrgeorge/agent-workspace-telegram)**: the crew in a Telegram group,
+  through a bot of yours that Emacs runs. Talk to its agents and answer their raised hands, a topic per agent, and
+  follow its agents, issues, monitors, activity and pulse from your phone. Installed as Agent workspace is
+  (`(package-vc-install "https://github.com/smyrgeorge/agent-workspace-telegram")`, or
+  [another way](https://github.com/smyrgeorge/agent-workspace-telegram#install)), then turned on with
+  `(agent-workspace-telegram-mode 1)`.
+
 ## A role
 
 A Markdown file in the project's `.agent-workspace/roles/`:

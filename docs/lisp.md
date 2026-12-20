@@ -4,6 +4,11 @@ The app and `bin/agent-workspace` are built on functions your own code can call 
 script run by `emacsclient`. An agent is an `agent-workspace-agent` structure, kept in its project's crew while Emacs
 runs. A project is its git repository's main checkout, a folder.
 
+The functions and hooks here are Agent workspace's public interface: their names and arguments are kept. An
+[extension](README.md#extensions), a package of its own such as
+[Agent workspace Telegram](https://github.com/smyrgeorge/agent-workspace-telegram), builds on them alone, never on an
+internal `agent-workspace--` function, which changes without notice.
+
 ## Loading
 
 Only `agent-workspace.el` is loaded with Emacs. These are autoloaded from it, so calling one loads the rest: the

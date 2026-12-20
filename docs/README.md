@@ -27,3 +27,11 @@ crew talks to you.
 - [Customization](customization.md): every user option, grouped, with its default.
 - [Emacs Lisp interface](lisp.md): crews and agents, making and running them, the app, roles, the inbox, what agents
   are told, and hooks.
+
+## Extensions
+
+Packages of their own, built on the [Emacs Lisp interface](lisp.md) alone, each installed and turned on if you want it:
+
+- [Agent workspace Telegram](https://github.com/smyrgeorge/agent-workspace-telegram): the crew in a Telegram group,
+  through a bot of yours that Emacs runs. A topic per agent, where you talk to it and answer its raised hands, and
+  topics for the crew's agents, issues, monitors, activity and pulse.
