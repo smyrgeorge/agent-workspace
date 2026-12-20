@@ -65,6 +65,7 @@
 
 (declare-function agent-shell-subscribe-to "agent-shell")
 (declare-function agent-workspace--pulse-changed "agent-workspace-pulse")
+(declare-function agent-workspace--monitors-log-read "agent-workspace-monitors")
 (defvar agent-shell--state)
 
 ;; ====== VARIABLES ======
@@ -241,7 +242,10 @@ again."
           (agent-workspace--log-set root :entries (append (plist-get log :fresh) entries)
                                     :fresh nil :reading nil :figures nil)
           (when (fboundp 'agent-workspace--pulse-changed)
-            (agent-workspace--pulse-changed root)))))))
+            (agent-workspace--pulse-changed root))
+          ;; Its monitors were read before it was: their last firings are here.
+          (when (fboundp 'agent-workspace--monitors-log-read)
+            (agent-workspace--monitors-log-read root)))))))
 
 (defun agent-workspace--log-write (project entry)
   "ENTRY (a plist: :kind, then its keys) written in PROJECT's log.

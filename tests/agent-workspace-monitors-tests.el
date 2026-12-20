@@ -1344,6 +1344,44 @@ called as one is read, changes, fires, its outcome known, removed."
         (should (equal (mapcar (lambda (m) (list (plist-get m :name) (plist-get m :status))) changes)
                        '(("unstick" removed))))))))
 
+(ert-deftest agent-workspace-monitors/last-firing-once-the-log-is-read ()
+  "Its crew opening again, its log longer than a slice: its monitors read
+while the log is read only in part, their last firings none or older.
+Once it's read, each one's newest firing there, said to
+`agent-workspace-monitor-functions'."
+  (agent-workspace-test-monitors "log-read"
+    (let ((agent-workspace--log-slice 2)
+          (firing (lambda (name ago outcome)
+                    (list :time (round (- t0 ago)) :kind 'monitor :monitor name :fired (round (- t0 ago 60))
+                          :agent "linus" :event 'stalled :try 1 :did "sent linus: You've shown no progress."
+                          :outcome outcome)))
+          (last (lambda (name)
+                  (let ((last (plist-get (agent-workspace-test-monitors--status project name) :last)))
+                    (list (plist-get last :time) (plist-get last :outcome))))))
+      (dolist (name '("unstick" "nudge"))
+        (agent-ui-dashboard-trust
+         (agent-workspace-test-monitors--write project name agent-workspace-test-monitors--unstick)))
+      (let ((file (agent-workspace--log-file project)))
+        (make-directory (file-name-directory file) t)
+        (with-temp-file file
+          (dolist (entry (list (list :time (round (- t0 7200)) :kind 'open)
+                               (funcall firing "unstick" 7000 'still)
+                               (list :time (round (- t0 6000)) :kind 'close)
+                               (list :time (round (- t0 3600)) :kind 'open)
+                               (funcall firing "unstick" 3000 'moved)
+                               (funcall firing "nudge" 2000 'moved)))
+            (insert (agent-workspace--log-line entry) "\n"))))
+      (agent-workspace-test-monitors--start project)
+      (should (agent-workspace--log-reading-p project))
+      (should (equal (funcall last "unstick") (list (round (- t0 7060)) 'still)))
+      (should (equal (funcall last "nudge") '(nil nil)))
+      (setq changes nil)
+      (should (agent-workspace-test-wait-for (lambda () (not (agent-workspace--log-reading-p project)))))
+      (should (equal (funcall last "unstick") (list (round (- t0 3060)) 'moved)))
+      (should (equal (funcall last "nudge") (list (round (- t0 2060)) 'moved)))
+      (should (equal (sort (mapcar (lambda (monitor) (plist-get monitor :name)) changes) #'string<)
+                     '("nudge" "unstick"))))))
+
 (ert-deftest agent-workspace-monitors/stopped-with-its-crew ()
   "The crew closing: its monitors stopped, an outcome not known yet written
 as unknown."

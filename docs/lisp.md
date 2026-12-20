@@ -363,7 +363,7 @@ These hooks are yours: the agent workspace's own handlers aren't on them, and ru
 | `agent-workspace-room-event-line-functions` | With a project and a room entry of kind `event`, until one returns its buttons' line. |
 | `agent-workspace-room-post-functions` | With a project and an entry just posted in its room (as `agent-workspace-room-post` takes it, with its `:time`). |
 | `agent-workspace-offer-skip-functions` | With an agent, until one returns non-nil: it's never offered an issue in the Activity panel. |
-| `agent-workspace-monitor-functions` | With a project and a [monitor](monitors.md)'s status, each time it changes: read, removed (its `:status` `removed`), paused, trusted, fired, its outcome known, you told. |
+| `agent-workspace-monitor-functions` | With a project and a [monitor](monitors.md)'s status, each time it changes: read, its last firing found in the crew's log (read after it), removed (its `:status` `removed`), paused, trusted, fired, its outcome known, you told. |
 | `agent-workspace-monitor-tell-functions` | With a project, a text and a monitor's status, to tell you (a monitor's `(:tell-user)`, its `:then` after its last try), until one returns non-nil. None does: the echo area. |
 
 For example, a message when an agent raises its hand or gets stuck (swap in your notification tool of choice), the

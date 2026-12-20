@@ -182,8 +182,9 @@ Unless its :cooldown says.")
 
 Called with a project (its root) and a monitor's status (a plist, as
 `agent-workspace-monitors' gives it) each time it changes: read, read
-again, removed (its :status `removed'), on, paused, not trusted,
-refused, fired, its firing's outcome known, you told.")
+again, its last firing found in the crew's log (read after it), removed
+\(its :status `removed'), on, paused, not trusted, refused, fired, its
+firing's outcome known, you told.")
 
 (defvar agent-workspace-monitor-tell-functions nil
   "Called with a project, a text and a monitor's status, to tell you.
@@ -1507,6 +1508,22 @@ outcome symbols, as read back from the log's file too."
                                                     (equal (plist-get entry :monitor) name)))
                                (agent-workspace-log-entries project))))
     (agent-workspace--monitor-entry-firing entry)))
+
+(defun agent-workspace--monitors-log-read (project)
+  "PROJECT's crew's log read whole: each monitor's last firing its newest there.
+Its monitors are read as its crew opens, the log read then only in part
+\(a slice at a time, `agent-workspace--log-read'): their last firings
+none, or older ones.  Each whose newest firing in the log is newer gets
+it, said to `agent-workspace-monitor-functions'.  One that fired since
+keeps its own: its firing is in the log too, no newer."
+  (when-let* ((state (agent-workspace--monitors-state project)))
+    (let ((root (agent-workspace--root project)))
+      (dolist (monitor (plist-get state :monitors))
+        (when-let* ((logged (agent-workspace--monitor-logged root (plist-get monitor :name)))
+                    ((> (or (plist-get logged :time) 0)
+                        (or (plist-get (plist-get monitor :last) :time) 0))))
+          (plist-put monitor :last logged)
+          (agent-workspace--monitor-changed root monitor))))))
 
 (defun agent-workspace--monitors-changed (project)
   "PROJECT's monitors' folder changed: read again in a moment (a burst: once)."
