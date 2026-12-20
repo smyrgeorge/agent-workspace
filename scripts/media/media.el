@@ -168,12 +168,14 @@ narrow enough that GitHub shrinks the text little.")
   (setq agent-ui-focus-questions nil))
 
 (defun media--place (frame &optional size)
-  "FRAME at SIZE (default `media-size'), near its screen's top left, on top."
+  "FRAME at SIZE (default `media-size'), near its screen's top left, on top.
+Narrower than its screen; as tall as macOS lets it be, its bottom at the
+screen's: a tall pane (the pulse) shows as much as the screen holds."
   (let ((size (or size media-size)))
-    (pcase-let ((`(,x ,y ,width ,height) (frame-monitor-workarea frame)))
+    (pcase-let ((`(,x ,y ,width ,_) (frame-monitor-workarea frame)))
       (set-frame-parameter frame 'fullscreen nil)
       (set-frame-parameter frame 'z-group 'above)
-      (set-frame-size frame (min (car size) (- width 80)) (min (cdr size) (- height 120)) t)
+      (set-frame-size frame (min (car size) (- width 80)) (cdr size) t)
       (set-frame-position frame (+ x 40) (+ y 40))
       (select-frame-set-input-focus frame)
       (media--sleep 0.5))))
