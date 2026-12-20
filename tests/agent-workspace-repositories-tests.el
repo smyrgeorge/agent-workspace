@@ -289,6 +289,132 @@ there already."
       (should-not (file-exists-p (agent-workspace-test-repositories--dir rex flow)))
       (should-not (member branch (agent-workspace-test-repositories--branches flow))))))
 
+;; ====== A LABEL ADDED ======
+
+(defun agent-workspace-test-repositories--add-label (project issue label)
+  "LABEL added to PROJECT's ISSUE (the stand-in bd's)."
+  (let ((default-directory project))
+    (should (eql 0 (call-process "bd" nil nil nil "update" issue "--add-label" label)))))
+
+(defun agent-workspace-test-repositories--fetched (project &optional started)
+  "PROJECT's issues fetched, by a fetch started at STARTED (default: now):
+given to the repositories' handler as the issue list gives them."
+  (agent-workspace--repositories-fetched-h
+   project
+   (list :issues (let ((default-directory project))
+                   (mapcar #'agent-workspace--issue
+                           (json-parse-string (with-temp-buffer
+                                                (call-process "bd" nil t nil "list" "--json" "--limit" "0")
+                                                (buffer-string))
+                                              :object-type 'alist :array-type 'list)))
+         :started (or started (float-time)))))
+
+(defmacro agent-workspace-test-repositories--telling (&rest body)
+  "BODY with each agent's session running, what it's told in `told' (newest
+first): (NAME TEXT) each."
+  (declare (indent 0))
+  `(let ((told nil))
+     (cl-letf (((symbol-function 'agent-workspace-live-p) (lambda (_agent) t))
+               ((symbol-function 'agent-workspace-send)
+                (lambda (agent text &rest keys)
+                  (should (plist-get keys :submit))
+                  (should (plist-get keys :no-branch))
+                  (push (list (agent-workspace-agent-name agent) text) told)
+                  'queued)))
+       ,@body)))
+
+(ert-deftest agent-workspace-repositories/a-label-added ()
+  "A label added to the issue it holds, naming another of its role's
+repositories: as the issues are next fetched, its worktree of it made on
+the issue's branch from that repository's main, locked, said; it told
+where, once.  Not by a fetch started before it got the issue, nor while
+the issue's branch waits for its next turn.  A label naming none: nothing
+said.  The fetched-issues handler runs after the one that forgets an issue
+no longer its."
+  (should (memq 'agent-workspace--repositories-fetched-h
+                (memq 'agent-workspace--issues-mine-h agent-workspace--issues-fetched-handlers)))
+  (agent-workspace-test-repositories--with "added" (agent-workspace-test-repositories--lib ui flow)
+    (agent-workspace-test-repositories--telling
+      (let* ((grace (agent-workspace-test-repositories--agent project "grace"))
+             (one (agent-workspace-test-repositories--issue project "Lexer" "ui"))
+             (uis (agent-workspace-test-repositories--dir grace ui))
+             (flows (agent-workspace-test-repositories--dir grace flow))
+             (name (file-name-nondirectory (directory-file-name flow)))
+             (branch (format "task/%s-lexer" one))
+             (before (float-time)))
+        (agent-workspace-give grace one "Lexer" "task")
+        (agent-workspace-test-repositories--add-label project one "flow")
+        ;; A fetch started before it got the issue: nothing.
+        (agent-workspace-test-repositories--fetched project before)
+        (should-not (file-exists-p flows))
+        ;; Its issue's branch waiting for its next turn: nothing yet.
+        (puthash grace (list one "task" "Lexer") agent-workspace--branch-next)
+        (agent-workspace-test-repositories--fetched project)
+        (should-not (file-exists-p flows))
+        (remhash grace agent-workspace--branch-next)
+        ;; Fetched: made, on the issue's branch from flow's main, locked.
+        (agent-workspace-test-repositories--commit flow "yours" "mine\n")
+        (agent-workspace-test-repositories--fetched project)
+        (should (equal (agent-workspace-test-repositories--head flows) branch))
+        (should (equal (agent-workspace-test-repositories--rev flow branch)
+                       (agent-workspace-test-repositories--rev flow "main")))
+        (should (string-prefix-p "agent grace (maintainer), crew of added"
+                                 (agent-workspace-test-repositories--locked flow flows)))
+        (should (equal (agent-workspace-test-repositories--head flow) "main"))
+        ;; Its worktree of ui as it was.
+        (should (equal (agent-workspace-test-repositories--head uis) branch))
+        (should (member (format "grace has its worktree of %s now: %s got the label flow" name one) said))
+        (should (equal told
+                       (list (list "grace"
+                                   (format "Your issue %s got the label flow. Its changes to other repositories go in \
+your worktrees of them, each on its branch: %s's at %s."
+                                           one (abbreviate-file-name (directory-file-name flow))
+                                           (abbreviate-file-name (directory-file-name flows)))))))
+        ;; Once.
+        (agent-workspace-test-repositories--fetched project)
+        (should (= (length told) 1))
+        ;; A label naming none of its repositories: nothing.
+        (agent-workspace-test-repositories--add-label project one "docs")
+        (agent-workspace-test-repositories--fetched project)
+        (should (= (length told) 1))
+        (should (equal (cdr (gethash grace agent-workspace--repositories-labels)) '("ui" "flow" "docs")))))))
+
+(ert-deftest agent-workspace-repositories/a-label-added-refused ()
+  "A label added whose worktree can't be had (its worktree of flow with
+changes not committed, on another issue's branch): nothing changed, it
+told why once; made at a fetch once that's fixed, it told where."
+  (agent-workspace-test-repositories--with "added-no" (agent-workspace-test-repositories--lib ui flow)
+    (agent-workspace-test-repositories--telling
+      (let* ((grace (agent-workspace-test-repositories--agent project "grace"))
+             (zero (agent-workspace-test-repositories--issue project "Printer" "flow"))
+             (one (agent-workspace-test-repositories--issue project "Lexer" "ui"))
+             (flows (agent-workspace-test-repositories--dir grace flow))
+             (name (file-name-nondirectory (directory-file-name flow)))
+             (why (format "grace's worktree of %s has changes not committed, on task/%s-printer" name zero)))
+        (agent-workspace-give grace zero "Printer" "task")
+        (write-region "half\n" nil (expand-file-name "wip" flows))
+        (agent-workspace-give grace one "Lexer" "task")
+        (agent-workspace-test-repositories--add-label project one "flow")
+        (agent-workspace-test-repositories--fetched project)
+        ;; Nothing changed: flow's worktree where it was, its work there.
+        (should (equal (agent-workspace-test-repositories--head flows) (format "task/%s-printer" zero)))
+        (should (file-exists-p (expand-file-name "wip" flows)))
+        (should (equal (cdr (gethash grace agent-workspace--repositories-labels)) '("ui")))
+        (should (member (format "grace gets no worktree of %s yet, for %s's label flow: %s" name one why) said))
+        (should (equal told
+                       (list (list "grace"
+                                   (format "Your issue %s got the label flow, but you get no worktree of %s yet: %s. \
+You get it once that changes, and you're told." one name why)))))
+        ;; Told once.
+        (agent-workspace-test-repositories--fetched project)
+        (should (= (length told) 1))
+        ;; Fixed: made at the next fetch, it told where.
+        (delete-file (expand-file-name "wip" flows))
+        (agent-workspace-test-repositories--fetched project)
+        (should (equal (agent-workspace-test-repositories--head flows) (format "task/%s-lexer" one)))
+        (should (= (length told) 2))
+        (should (string-prefix-p (format "Your issue %s got the label flow. Its changes" one) (cadr (car told))))))))
+
 ;; ====== NO LONGER NEEDED ======
 
 (ert-deftest agent-workspace-repositories/tidied-once-no-longer-its ()

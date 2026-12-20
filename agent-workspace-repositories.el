@@ -49,6 +49,10 @@
 ;; not there, changes not committed, its branch held): the issue isn't
 ;; given, nothing changed.
 ;;
+;; A label added to its issue since, naming another of them: its worktree
+;; of it made as the crew's issues are next fetched, it told where; one
+;; that can't be had, it told why, tried again at the next fetch.
+;;
 ;; The issue's prompt says where they are (`agent-workspace--issue-prompt-to',
 ;; core.el); status lists them (`agent-workspace-agent-repositories'); a
 ;; role's tools, deny and instructions name one as {worktree:NAME}
@@ -69,6 +73,8 @@
 (require 'agent-workspace-core)
 (require 'agent-workspace-worktree)
 
+(declare-function agent-workspace-send "agent-workspace-session")
+
 ;; ====== VARIABLES ======
 
 (defconst agent-workspace--repositories-directory ".agent-shell/repositories"
@@ -86,6 +92,10 @@ Not said again until it changes.")
 
 (defvar agent-workspace--repositories-later (make-hash-table :test #'eq :weakness 'key)
   "Agents whose worktrees of other repositories are tidied as their turn ends.")
+
+(defvar agent-workspace--repositories-refused (make-hash-table :test #'eq :weakness 'key)
+  "Why each agent's worktrees for labels added to its issue weren't made.
+\(ISSUE . WHY), said once; tried again as its issues are next fetched.")
 
 ;; ====== A ROLE'S REPOSITORIES ======
 
@@ -179,7 +189,8 @@ A user error if bd can't say."
 (defun agent-workspace--repositories-given (agent issue)
   "AGENT given ISSUE: its labels noted, if its role has other repositories.
 They say which it gets a worktree of: bd asked now, a user error if it
-can't say."
+can't say.  A refusal for labels added before (A LABEL ADDED) forgotten."
+  (remhash agent agent-workspace--repositories-refused)
   (if (plist-get (agent-workspace-role agent) :repositories)
       (puthash agent (cons issue (agent-workspace--issue-labels (agent-workspace-agent-project agent) issue))
                agent-workspace--repositories-labels)
@@ -189,18 +200,19 @@ can't say."
   "Non-nil if BRANCH is ISSUE's: TYPE/ISSUE or TYPE/ISSUE-WORDS."
   (string-match-p (concat "\\`[^/]+/" (regexp-quote issue) "\\(?:-\\|\\'\\)") branch))
 
-(defun agent-workspace--repositories-plan (agent issue &optional type title)
+(defun agent-workspace--repositories-plan (agent issue &optional type title labels)
   "The worktrees of other repositories AGENT gets for ISSUE.
 One of each repository of its role that ISSUE's labels, noted when it was
-given it (`agent-workspace--repositories-given'), name: its plist
-\(`agent-workspace--repositories-of') with :dir, its worktree's folder,
-and :branch, the issue's there (one there already, whatever its words;
-else as it'd be named, of TYPE, titled TITLE:
+given it (`agent-workspace--repositories-given'), or LABELS, name: its
+plist (`agent-workspace--repositories-of') with :dir, its worktree's
+folder, and :branch, the issue's there (one there already, whatever its
+words; else as it'd be named, of TYPE, titled TITLE:
 `agent-workspace-issue-branch').  An agent that can't edit: only where
 the issue's branch is there already."
-  (when-let* ((noted (gethash agent agent-workspace--repositories-labels))
-              ((equal (car noted) issue))
-              (labels (cdr noted)))
+  (when-let* ((labels (or labels
+                          (when-let* ((noted (gethash agent agent-workspace--repositories-labels))
+                                      ((equal (car noted) issue)))
+                            (cdr noted)))))
     (let ((edits (agent-workspace-edits-p agent))
           (dir (agent-workspace--repositories-dir agent))
           seen plan)
@@ -221,15 +233,22 @@ the issue's branch is there already."
                       plan))))))
       (nreverse plan))))
 
+(defun agent-workspace--repositories-where (plan)
+  "Where PLAN's worktrees are, as an agent is told: their repository's, at.
+PLAN: `agent-workspace--repositories-plan''s.  \"~/dev/agent-ui's at
+~/p/.agent-shell/repositories/maintainer-grace/agent-ui\", joined by
+\"; \"."
+  (mapconcat (lambda (item)
+               (format "%s's at %s"
+                       (abbreviate-file-name (directory-file-name (plist-get item :path)))
+                       (abbreviate-file-name (directory-file-name (plist-get item :dir)))))
+             plan "; "))
+
 (defun agent-workspace--repositories-prompt (agent issue)
   "What ISSUE's prompt to AGENT adds: where its other worktrees are, or \"\"."
   (if-let* ((plan (agent-workspace--repositories-plan agent issue)))
       (format "\n\nIts changes to other repositories go in your worktrees of them, each on its branch: %s."
-              (mapconcat (lambda (item)
-                           (format "%s's at %s"
-                                   (abbreviate-file-name (directory-file-name (plist-get item :path)))
-                                   (abbreviate-file-name (directory-file-name (plist-get item :dir)))))
-                         plan "; "))
+              (agent-workspace--repositories-where plan))
     ""))
 
 ;; ====== MADE, MOVED TO AN ISSUE'S BRANCH ======
@@ -379,6 +398,94 @@ nothing changed, if one can't be had."
     (when-let* ((why (agent-workspace--repositories-blocker agent plan)))
       (user-error "%s" why))
     (lambda () (agent-workspace--repositories-open agent plan))))
+
+;; ====== A LABEL ADDED ======
+;; A label added to the issue an agent holds, naming one of its role's
+;; repositories none of its labels did: its worktree of it made as its
+;; crew's issues are next fetched (an agent's bd command, .beads changing),
+;; while it works too (its own worktree isn't touched), and it's told where
+;; (after its turn, if it's in one).  One that can't be had: nothing made,
+;; it's told why once, and it's tried again at each fetch while the issue
+;; is its.  A label removed changes nothing.
+
+(defun agent-workspace--repositories-make (agent plan)
+  "AGENT's worktrees of PLAN made now: nil, else why not.
+PLAN: `agent-workspace--repositories-plan''s.  Checked first
+\(`agent-workspace--repositories-blocker'): one that can't be had, none
+made.  git failing midway: its error's message."
+  (or (agent-workspace--repositories-blocker agent plan)
+      (condition-case err
+          (progn (agent-workspace--repositories-open agent plan) nil)
+        (error (error-message-string err)))))
+
+(defun agent-workspace--repositories-tell (agent text)
+  "AGENT told TEXT if its session runs, after its turn if it's in one.
+No work of its own: the turn it starts makes no branch.  Not sent: said."
+  (when (agent-workspace-live-p agent)
+    (condition-case err
+        (agent-workspace-send agent text :submit t :no-branch t)
+      (error (agent-workspace--branch-say
+              agent (format "wasn't told of its worktrees: %s" (error-message-string err)))))))
+
+(defun agent-workspace--repositories-added (agent issue added)
+  "AGENT's worktrees for ADDED, labels its ISSUE got since it was given it.
+ISSUE: a plist, as fetched (`agent-workspace--issue').  Its worktrees of
+the repositories of its role ADDED name and its labels didn't: made on
+the issue's branch, the labels noted, AGENT told where (\"Your issue
+demo-a1b got the label ui. Its changes to other repositories go in your
+worktrees of them...\").  One that can't be had
+\(`agent-workspace--repositories-make'): nothing made or noted, AGENT
+told why once, tried again at the next fetch.  None named: noted."
+  (let* ((id (plist-get issue :id))
+         (had (cdr (gethash agent agent-workspace--repositories-labels)))
+         (old (seq-keep (lambda (repository)
+                          (and (member (plist-get repository :label) had) (plist-get repository :path)))
+                        (agent-workspace--repositories-of agent)))
+         (plan (seq-remove (lambda (item) (member (plist-get item :path) old))
+                           (agent-workspace--repositories-plan agent id (plist-get issue :type)
+                                                               (plist-get issue :title) (append had added))))
+         (labels (seq-uniq (mapcar (lambda (item) (plist-get item :label)) plan)))
+         (label (format "%s %s" (if (cdr labels) "labels" "label") (string-join labels ", ")))
+         (names (mapconcat (lambda (item) (plist-get item :name)) plan ", "))
+         (why (and plan (agent-workspace--repositories-make agent plan))))
+    (cond
+     (why
+      (unless (equal (gethash agent agent-workspace--repositories-refused) (cons id why))
+        (puthash agent (cons id why) agent-workspace--repositories-refused)
+        (agent-workspace--branch-say agent (format "gets no worktree of %s yet, for %s's %s: %s" names id label why))
+        (agent-workspace--repositories-tell
+         agent (format "Your issue %s got the %s, but you get no worktree of %s yet: %s. \
+You get it once that changes, and you're told." id label names why))))
+     (t
+      (puthash agent (cons id (append had added)) agent-workspace--repositories-labels)
+      (remhash agent agent-workspace--repositories-refused)
+      (when plan
+        (agent-workspace--branch-say agent (format "has its worktree of %s now: %s got the %s" names id label))
+        (agent-workspace--repositories-tell
+         agent (format "Your issue %s got the %s. Its changes to other repositories go in your worktrees of them, \
+each on its branch: %s." id label (agent-workspace--repositories-where plan))))))))
+
+(defun agent-workspace--repositories-fetched-h (project data)
+  "PROJECT's issues just fetched (DATA): labels added to agents' issues.
+Each agent whose issue, given it (its labels noted then:
+`agent-workspace--repositories-given'), has labels since: its worktrees
+of the repositories they name (`agent-workspace--repositories-added').
+Not by a fetch started before it got the issue, nor while the issue's
+branch waits for its next turn (`agent-workspace--branch-next'): a fetch
+after it.  In `agent-workspace-issues-fetched-functions', after
+`agent-workspace--issues-mine-h'."
+  (when-let* ((started (plist-get data :started))
+              ((not (plist-get data :error))))
+    (dolist (agent (agent-workspace-agents project))
+      (when-let* ((id (agent-workspace-agent-issue agent))
+                  (noted (gethash agent agent-workspace--repositories-labels))
+                  ((equal (car noted) id))
+                  ((> started (gethash agent agent-workspace--issue-noted 0)))
+                  ((not (gethash agent agent-workspace--branch-next)))
+                  (issue (seq-find (lambda (issue) (equal (plist-get issue :id) id)) (plist-get data :issues)))
+                  ((not (eq (plist-get issue :status) 'closed)))
+                  (added (seq-difference (plist-get issue :labels) (cdr noted))))
+        (agent-workspace--repositories-added agent issue added)))))
 
 ;; ====== NO LONGER NEEDED ======
 

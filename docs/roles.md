@@ -121,7 +121,8 @@ Change the libraries in your worktrees of them.
   one from the project's main checkout. Inline too: `repositories: agent-ui: ~/dev/agent-ui, agent-workflow:
   ~/dev/agent-workflow`.
 - An agent of the role given an issue with that label gets its own worktree of that repository, on the issue's branch
-  ([Its worktrees of other repositories](agents.md#its-worktrees-of-other-repositories)). Several labels may name one
+  ([Its worktrees of other repositories](agents.md#its-worktrees-of-other-repositories)), and so does one whose issue
+  gets the label later. Several labels may name one
   repository, and one label several. A label needn't be one of the role's `labels`: an issue you give it (`t`) brings
   its repositories too.
 - `{worktree:NAME}` in `tools`, `deny` and the instructions is the agent's worktree of the repository whose folder is

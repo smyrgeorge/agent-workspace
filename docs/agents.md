@@ -232,6 +232,17 @@ a worktree of that repository too, as it has its own:
   crew has is taken from it if that agent is at rest with nothing uncommitted there: its worktree of the repository is
   removed, and the branch kept.
 - An agent that can't edit gets one only where the issue's branch is there already.
+- A label added later to the issue it holds, naming another of its role's repositories, brings that worktree too, when
+  the app's issue list next fetches the issues (after an agent's `bd` command, or `.beads` changing), while the agent
+  works too. The Activity panel says so, and the agent is told where (after its turn, if it's in one):
+
+  ```
+  Your issue demo-a1b got the label agent-workflow. Its changes to other repositories go in your worktrees of them,
+  each on its branch: ~/dev/agent-workflow's at ~/src/demo/.agent-shell/repositories/maintainer-grace/agent-workflow.
+  ```
+
+  One that can't be had, for the reasons above, changes nothing: the agent is told why, once, and gets it at a fetch
+  after that's fixed. A label removed changes nothing.
 - Once the issue is no longer its (closed, handed on, given back; as its turn ends, if it's in one), and when it's
   forgotten, each worktree holding nothing its repository's `main` hasn't and nothing uncommitted is removed, its branch
   deleted: `grace removed its worktree of agent-ui: feat/demo-a1b-… holds nothing main hasn't`. One holding work stays,
