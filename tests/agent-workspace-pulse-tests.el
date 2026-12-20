@@ -1221,8 +1221,11 @@ called."
                                       :created_at (funcall at 1) :updated_at (funcall at 1)))))
          nil ".beads/stand-in.json" nil 'silent)
         (cl-letf (((symbol-function 'agent-workspace--issues-refresh) agent-workspace-test-pulse--refresh))
-          (agent-workspace-open t)
-          (agent-workspace-leave t)
+          ;; Opened and left without a fetch: one done while its app is
+          ;; shown has the pulse read the ready issue's history itself.
+          (cl-letf (((symbol-function 'agent-workspace--issues-refresh) #'ignore))
+            (agent-workspace-open t)
+            (agent-workspace-leave t))
           (should-not (agent-workspace--shown-p (agent-workspace--app project)))
           (let ((agent-workspace-pulse nil))
             (should (equal (agent-workspace-no-pulse-reason project)
@@ -1239,6 +1242,7 @@ called."
             ;; Its app not shown: the pulse reads none itself.
             (should-not (agent-workspace--pulse-reading-p pane))
             (should-not (gethash "demo-1" (buffer-local-value 'agent-workspace--pulse-history pane)))
+            (should-not (gethash "demo-2" (buffer-local-value 'agent-workspace--pulse-history pane)))
             (should (agent-workspace-pulse-read project (lambda (n) (setq read n))))
             (should (plist-get (agent-workspace-pulse-figures project) :reading))
             (should (agent-workspace-test-wait-for (lambda () read)))
