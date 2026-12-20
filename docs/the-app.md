@@ -46,7 +46,9 @@ The issues are on the left, grouped by where they stand. Moving onto an issue in
 on an issue [reads it below the list](#an-issue-below-the-list-or-in-the-stages-place). The [minimap](#the-minimap)
 is under them.
 
-<img src="images/issues.png" width="300" alt="The issues: in progress with their agents, ready by role and epic, blocked, done today, each section with its count; below the list, an issue read: who holds it, the roles it went through, its acceptance criteria and its story">
+<p align="center">
+  <img src="images/issues.png" width="300" alt="The issues: in progress with their agents, ready by role and epic, blocked, done today, each section with its count; below the list, an issue read: who holds it, the roles it went through, its acceptance criteria and its story">
+</p>
 
 - **In progress:** each with the agent on it.
 - **Ready:** grouped by the role they're for (a role whose labels they have), then by epic. A role nobody in the crew
@@ -151,7 +153,9 @@ The stage is beside the issues. Every agent has a pane there: your [favourites](
 the others in role order. The selected agent's pane is open, and the others are folded to a bar. After them comes
 [the crew's pulse](#the-pulse), a bar of its own, then, while the project has any, [the monitors](#the-monitors).
 
-<img src="images/stage.png" width="480" alt="The stage: ada's session at work on her issue, her plan on her canvas below it, ken's bar, sam's bar with its hand raised and its buttons, then the pulse's, the monitors' and the Activity panel's bars">
+<p align="center">
+  <img src="images/stage.png" width="480" alt="The stage: ada's session at work on her issue, her plan on her canvas below it, ken's bar, sam's bar with its hand raised and its buttons, then the pulse's, the monitors' and the Activity panel's bars">
+</p>
 
 - An open pane shows the agent's session. Below it is its
   [Agent UI](https://github.com/smyrgeorge/agent-ui/blob/main/docs/canvas.md#in-the-sessions-pane), as in any
@@ -235,7 +239,9 @@ Its pane, drawn with Agent UI's components as agent-workflow's run pane is: its 
 part in a box titled with what it is and how many (`Flow by role · 3 roles`). An agent shows as its avatar and its name
 in its colour, a role as its icon and name in its colour, what's secondary muted. Each table is as wide as its box.
 
-<img src="images/pulse.png" width="480" alt="The pulse's pane on the stage: the issues closed today, how long they take, the hands waiting on you and today's cost as tiles, then the agent stalled, the flow by role, each agent and the hands waiting">
+<p align="center">
+  <img src="images/pulse.png" width="480" alt="The pulse's pane on the stage: the issues closed today, how long they take, the hands waiting on you and today's cost as tiles, then the agent stalled, the flow by role, each agent and the hands waiting">
+</p>
 
 | Part | What it shows |
 |---|---|
@@ -333,7 +339,9 @@ machine:
 The project's [monitors](monitors.md) have a bar of their own on the stage, after the pulse's, while the project has
 any. It opens like the pulse's pane: what each monitor does, and what it did lately.
 
-<img src="images/monitors.png" width="480" alt="The monitors' pane on the stage: each monitor, its status, when it fires, what it does (a long message wrapped whole), its last firing and its next; then the recent firings, each with its agent and its outcome">
+<p align="center">
+  <img src="images/monitors.png" width="480" alt="The monitors' pane on the stage: each monitor, its status, when it fires, what it does (a long message wrapped whole), its last firing and its next; then the recent firings, each with its agent and its outcome">
+</p>
 
 ```text
 ▸ ▌∿ pulse · ✓32 today · ⏱15m · ▶14 ☾6 !3
@@ -402,7 +410,9 @@ every agent's, and it opens like an agent's pane.
 - It isn't an agent: on its bar, the keys that act on one say so, and do nothing.
 - The crew keeps it open, folded or full size ([The saved crew](agents.md#the-saved-crew)).
 
-<img src="images/activity.png" width="480" alt="The Activity panel full size: your messages and the agents' answers, messages between agents, issues claimed and closed, a monitor firing, a raised hand with its buttons, an issue offered to a free agent, and the compose line">
+<p align="center">
+  <img src="images/activity.png" width="480" alt="The Activity panel full size: your messages and the agents' answers, messages between agents, issues claimed and closed, a monitor firing, a raised hand with its buttons, an issue offered to a free agent, and the compose line">
+</p>
 
 | Key | Action |
 |---|---|
@@ -735,7 +745,9 @@ the Activity panel's feed, on its agent's bar and on its pane's header line.
 `b` in the app lists every branch waiting to be merged, in the stage's place. The issues and the minimap stay. `q` gives
 the stage back, as killing its buffer does.
 
-<img src="images/branches.png" width="640" alt="The branches to merge, in the stage's place: each agent's branch, ahead and behind, whether it merges cleanly, its agent's state">
+<p align="center">
+  <img src="images/branches.png" width="640" alt="The branches to merge, in the stage's place: each agent's branch, ahead and behind, whether it merges cleanly, its agent's state">
+</p>
 
 ```text
  BRANCHES TO MERGE   demo → main                                        4

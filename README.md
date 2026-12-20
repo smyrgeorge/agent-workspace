@@ -38,7 +38,9 @@ ready issues by themselves, hand work on to each other through the issues, and w
 - **Driven from the shell** with one command, `bin/agent-workspace` (JSON replies): for you, your scripts, and the
   agents.
 
-<img src="docs/images/stage.png" width="480" alt="The stage: ada's session at work on her issue, her plan on her canvas below it, ken's bar, sam's bar with its hand raised and its buttons, then the pulse's, the monitors' and the Activity panel's bars">
+<p align="center">
+  <img src="docs/images/stage.png" width="480" alt="The stage: ada's session at work on her issue, her plan on her canvas below it, ken's bar, sam's bar with its hand raised and its buttons, then the pulse's, the monitors' and the Activity panel's bars">
+</p>
 
 ### The issues
 
@@ -46,7 +48,9 @@ ready issues by themselves, hand work on to each other through the issues, and w
   to an agent; `RET` reads one below the list, or in the stage's place (`o`): who holds it, the roles it went through,
   its story, its branch and links.
 
-<img src="docs/images/issues.png" width="300" alt="The issues: in progress with their agents, ready by role and epic, blocked, done today, each section with its count; below the list, an issue read: who holds it, the roles it went through, its acceptance criteria and its story">
+<p align="center">
+  <img src="docs/images/issues.png" width="300" alt="The issues: in progress with their agents, ready by role and epic, blocked, done today, each section with its count; below the list, an issue read: who holds it, the roles it went through, its acceptance criteria and its story">
+</p>
 
 ### Talking with the crew
 
@@ -56,7 +60,9 @@ ready issues by themselves, hand work on to each other through the issues, and w
 - **Agents asking each other**, through an inbox, as data: on, ask you first, or off.
 - **An inbox for events from outside**: a script, CI or a timer sends one, delivered when its agent is free.
 
-<img src="docs/images/activity.png" width="480" alt="The Activity panel full size: your messages and the agents' answers, messages between agents, issues claimed and closed, a monitor firing, a raised hand with its buttons, an issue offered to a free agent, and the compose line">
+<p align="center">
+  <img src="docs/images/activity.png" width="480" alt="The Activity panel full size: your messages and the agents' answers, messages between agents, issues claimed and closed, a monitor firing, a raised hand with its buttons, an issue offered to a free agent, and the compose line">
+</p>
 
 ### Watching the crew
 
@@ -67,7 +73,9 @@ ready issues by themselves, hand work on to each other through the issues, and w
   the hands waiting on you, who did what hour by hour, closed a day, the tokens and cost by role, issue and day, and the
   work sent back.
 
-<img src="docs/images/pulse.png" width="480" alt="The pulse's pane on the stage: the issues closed today, how long they take, the hands waiting on you and today's cost as tiles, then the agent stalled, the flow by role, each agent and the hands waiting">
+<p align="center">
+  <img src="docs/images/pulse.png" width="480" alt="The pulse's pane on the stage: the issues closed today, how long they take, the hands waiting on you and today's cost as tiles, then the agent stalled, the flow by role, each agent and the hands waiting">
+</p>
 
 ### Monitors
 
@@ -79,14 +87,18 @@ ready issues by themselves, hand work on to each other through the issues, and w
   firings. Temporary ones too, made from the shell by an agent or a script waiting for something (an agent at rest, an
   issue closed, CI done): its message sent once it happens, then gone.
 
-<img src="docs/images/monitors.png" width="480" alt="The monitors' pane on the stage: each monitor, its status, when it fires, what it does (a long message wrapped whole), its last firing and its next; then the recent firings, each with its agent and its outcome">
+<p align="center">
+  <img src="docs/images/monitors.png" width="480" alt="The monitors' pane on the stage: each monitor, its status, when it fires, what it does (a long message wrapped whole), its last firing and its next; then the recent firings, each with its agent and its outcome">
+</p>
 
 ### Merging
 
 - **Your checkout stays yours**: you review and merge each agent's branch, or the crew's reviewer does.
 - **Branches to merge**: each with its commits ahead and behind, and whether it merges cleanly, merged with one key.
 
-<img src="docs/images/branches.png" width="640" alt="The branches to merge, in the stage's place: each agent's branch, ahead and behind, whether it merges cleanly, its agent's state">
+<p align="center">
+  <img src="docs/images/branches.png" width="640" alt="The branches to merge, in the stage's place: each agent's branch, ahead and behind, whether it merges cleanly, its agent's state">
+</p>
 
 ## A role
 

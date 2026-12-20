@@ -147,7 +147,9 @@ How a message goes:
 - With `agent-workspace-agents-talk` set to nil, a message is refused whatever `T` says (`crew.json` keeps it), and
   `T` says so. Agents aren't told about messages, and those queued before wait, not delivered.
 
-<img src="images/activity.png" width="480" alt="The Activity panel full size: your messages and the agents' answers, messages between agents, issues claimed and closed, a monitor firing, a raised hand with its buttons, an issue offered to a free agent, and the compose line">
+<p align="center">
+  <img src="images/activity.png" width="480" alt="The Activity panel full size: your messages and the agents' answers, messages between agents, issues claimed and closed, a monitor firing, a raised hand with its buttons, an issue offered to a free agent, and the compose line">
+</p>
 
 | Option | Default | What it does |
 |---|---|---|
