@@ -70,6 +70,10 @@
 ;; too).  Their hours, hands, usage and times in their states from the
 ;; crew's log (log.el), what bd doesn't know.  `agent-workspace-pulse'
 ;; nil: no pulse.
+;;
+;; Shown elsewhere (a package's, its app not shown): its figures as its
+;; pane has them, `agent-workspace-pulse-figures'; the histories its pane
+;; reads, read for it, `agent-workspace-pulse-read'.
 
 ;;; Code:
 
@@ -172,6 +176,13 @@ an issue's id to a plist: :updated, when it last changed as bd writes it
   "In the pulse's pane: its bd history commands running.")
 (defvar-local agent-workspace--pulse-total 0
   "In the pulse's pane: the histories this reading has to read, all told.")
+(defvar-local agent-workspace--pulse-all nil
+  "In the pulse's pane: non-nil while `agent-workspace-pulse-read' reads.
+Every history it lacks read, its app shown or not, its pane folded or not.")
+(defvar-local agent-workspace--pulse-waiters nil
+  "In the pulse's pane: what to call once its histories are in.
+\((FUNCTION . N)...), N how many came in since it was asked for, the
+newest first (`agent-workspace-pulse-read').")
 (defvar-local agent-workspace--pulse-kept nil
   "In the pulse's pane: its figures as last worked out, its bar's too.
 See the function `agent-workspace--pulse-figures'.")
@@ -493,13 +504,15 @@ its pane folded, the ready issues' alone (see
 `agent-workspace--pulse-at-once' at once, while its app is shown; each
 drawn as it comes (in a moment: once for a few).  Its pane folded, the
 ready issues' alone, for its bar's bottleneck: the others dropped from
-its queue, read once it's opened."
+its queue, read once it's opened.  While `agent-workspace-pulse-read'
+reads, all of them, its app shown or not; none left, what it was given
+called (`agent-workspace--pulse-read-done')."
   (with-current-buffer buffer
     (setq agent-workspace--pulse-reading (seq-filter #'process-live-p agent-workspace--pulse-reading))
     (when-let* ((project agent-workspace--pulse-of)
                 (app (agent-workspace--app project))
-                ((agent-workspace--shown-p app)))
-      (unless (agent-workspace--pulse-shown project)
+                ((or agent-workspace--pulse-all (agent-workspace--shown-p app))))
+      (unless (or agent-workspace--pulse-all (agent-workspace--pulse-shown project))
         (let ((ready (agent-workspace--pulse-waiting
                       (buffer-local-value 'agent-workspace--issues-data (agent-workspace--issues-buffer project)))))
           (setq agent-workspace--pulse-queue
@@ -518,11 +531,27 @@ its queue, read once it's opened."
                                (puthash id (list :updated updated
                                                  :returns (agent-workspace--pulse-returns project json)
                                                  :ready (agent-workspace--pulse-readiness json))
-                                        agent-workspace--pulse-history))
+                                        agent-workspace--pulse-history)
+                               (dolist (waiter agent-workspace--pulse-waiters)
+                                 (cl-incf (cdr waiter))))
                              (agent-workspace--pulse-read-next buffer)
                              (agent-workspace--pulse-draw-soon buffer)))))))
           (process-put process 'agent-workspace-pulse-issue id)
-          (push process agent-workspace--pulse-reading))))))
+          (push process agent-workspace--pulse-reading)))
+      (unless (or agent-workspace--pulse-queue agent-workspace--pulse-reading)
+        (agent-workspace--pulse-read-done buffer)))))
+
+(defun agent-workspace--pulse-read-done (buffer)
+  "BUFFER's histories (its pulse's pane's) all in: what was waiting called.
+Each function `agent-workspace-pulse-read' was given, the oldest first,
+with how many came in since; one failing said, the others called."
+  (with-current-buffer buffer
+    (let ((waiters (reverse agent-workspace--pulse-waiters)))
+      (setq agent-workspace--pulse-all nil
+            agent-workspace--pulse-waiters nil)
+      (dolist (waiter waiters)
+        (with-demoted-errors "The pulse's histories read, but what was waiting for them failed: %S"
+          (funcall (car waiter) (cdr waiter)))))))
 
 (defun agent-workspace--pulse-reading-p (buffer)
   "Non-nil while BUFFER's pulse (its pane's) reads histories.
@@ -531,6 +560,35 @@ its queue, read once it's opened."
     (let ((left (+ (length agent-workspace--pulse-queue)
                    (length (seq-filter #'process-live-p agent-workspace--pulse-reading)))))
       (and (> left 0) (cons (max 0 (- agent-workspace--pulse-total left)) agent-workspace--pulse-total)))))
+
+(defun agent-workspace-pulse-read (project &optional callback)
+  "The bd histories PROJECT's pulse lacks read now, in the background.
+
+The bd histories PROJECT's pulse lacks read now, in the background, as
+its pane reads them while it's shown, but its app shown or not: those
+of its ready issues of a role (when each became ready), and of those
+closed or changed over its week with a role's label (the work sent
+back), each not read since it last changed.  Its figures
+\(`agent-workspace-pulse-figures') have them as they come in, their
+:reading saying how many are in.  For a package showing the pulse
+elsewhere, its app not shown.
+
+CALLBACK, a function, called once they're all in, with how many came
+in: 0 if bd failed for each (each read again the next time).  Its app
+closed meanwhile, never called.
+
+Non-nil if a reading runs; nil, CALLBACK not called, if none is needed,
+or PROJECT has no pulse (`agent-workspace-no-pulse-reason')."
+  (unless (agent-workspace-no-pulse-reason project)
+    (let ((pane (agent-workspace--pulse-buffer project)))
+      (with-current-buffer pane
+        (setq agent-workspace--pulse-all t)
+        (agent-workspace--pulse-read pane)
+        (if (not (agent-workspace--pulse-reading-p pane))
+            (setq agent-workspace--pulse-all nil)
+          (when callback
+            (push (cons callback 0) agent-workspace--pulse-waiters))
+          t)))))
 
 ;; ====== ITS FIGURES ======
 
@@ -859,6 +917,56 @@ them taken as raised now."
     (or (and (not again) agent-workspace--pulse-kept)
         (setq agent-workspace--pulse-kept
               (agent-workspace--pulse-figures project (agent-workspace--pulse-inputs project))))))
+
+(defun agent-workspace-no-pulse-reason (project)
+  "Why PROJECT has no pulse now, in words, or nil if it has one.
+\"its crew isn't open in Emacs\", \"its app isn't open in Emacs\", \"the
+pulse is off in Emacs (agent-workspace-pulse)\" or \"its crew has no
+agents\"."
+  (cond ((not (member (agent-workspace--root project) (agent-workspace-crews))) "its crew isn't open in Emacs")
+        ((not (agent-workspace--app project)) "its app isn't open in Emacs")
+        ((not agent-workspace-pulse) "the pulse is off in Emacs (agent-workspace-pulse)")
+        ((not (agent-workspace-agents project)) "its crew has no agents")))
+
+(defun agent-workspace-pulse-figures (project)
+  "PROJECT's pulse's figures now: what its bar and its pane show.
+
+PROJECT's pulse's figures now, worked out afresh: what its bar and its
+pane show, its pane shown or not (its log's figures: the hours and the
+cost).  The histories it reads as they are: read the rest with
+`agent-workspace-pulse-read'.  nil if it has no pulse
+\(`agent-workspace-no-pulse-reason').
+
+A plist: :today and :week, the issues closed today and over the week;
+:busiest, its busiest day (LABEL . COUNT); :claimed and :filed, claimed
+→ closed and filed → closed over the week, (MEDIAN . P90) in seconds;
+:days, ((LABEL . COUNT)...) over its days, oldest first; :known, non-nil
+once its closed issues are fetched; :working, :nap, :hand, how many
+agents are so (working: waiting on its background work too); :roles,
+the flow by role, a plist each, in its roles' order (:role, :spec,
+:members, :agents, :busy, :ready, :working, :done, :median, :oldest,
+:waiting, :clears, :clears-with); :bottleneck, the worst of them
+waiting, or nil; :stalls, the agents stalled, the longest first (:agent,
+:issue, :on, :seconds, :command, :usual); :you, (:hands N :longest
+SECONDS); :raised, the hands raised now, ((AGENT . SECONDS)...), the
+longest waiting first; :agents, the crew; :crew, its rows of the agents
+table, those that need you first (:agent, :issues, :closed, :seconds,
+:tokens, :cost); :specs, PROJECT's roles, ((NAME . SPEC)...); :returns,
+the work sent back over the week, ((TIME ID TITLE FROM TO)...), newest
+first; :reading, (DONE . ALL) while it reads bd's histories; :log, its
+log's figures (:hours, :hands, :usage, :agents); :spent, today's usage,
+\(TOKENS COST CURRENCY); :log-reading, non-nil while its log is read;
+:cost-days, ((LABEL . COST)...) over its days; :costs, the 10 issues
+that cost the most over the week, ((ID TITLE TOKENS COST NAMES)...), ID
+nil for the turns on none, NAMES the agents whose turns they were.  A
+day's LABEL: \"Tue 15\"."
+  (unless (agent-workspace-no-pulse-reason project)
+    (let ((inputs (agent-workspace--pulse-inputs project)))
+      (unless (plist-get inputs :log)
+        (setq inputs (plist-put inputs :log (agent-workspace--log-figures-of
+                                             project (plist-get inputs :now)
+                                             (mapcar #'agent-workspace-agent-name (plist-get inputs :agents))))))
+      (agent-workspace--pulse-figures project inputs))))
 
 ;; ====== ITS LINE ======
 

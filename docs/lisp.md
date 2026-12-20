@@ -286,6 +286,29 @@ hand, they're read again with `gR`; each change, yours or by hand, is said to `a
 | `(agent-workspace-monitors-reload &optional PROJECT)` | Reads its monitors' files again. |
 | `(agent-workspace-monitor-run MONITOR COMMAND CALLBACK &key TIMEOUT)` | From a monitor's function: runs COMMAND without waiting, CALLBACK given its output. |
 
+## The pulse
+
+The [pulse](the-app.md#the-pulse)'s figures, for a package showing them elsewhere (a chat, a dashboard), its app
+shown or not:
+
+| Function | What it does |
+|---|---|
+| `(agent-workspace-pulse-figures PROJECT)` | Its figures now, what its bar and its pane show, its pane shown or not: a plist, `:today`, `:week`, `:claimed`, `:filed`, `:roles` (the flow by role), `:bottleneck`, `:stalls`, `:raised`, `:returns` (the work sent back), `:costs`... (its docstring says each). nil without a pulse. |
+| `(agent-workspace-pulse-read PROJECT &optional CALLBACK)` | Reads the bd histories its pane reads while it's shown, its app shown or not: when its ready issues became ready, the work sent back over the week. In the background; CALLBACK, once they're in, with how many came in. Non-nil if a reading runs; nil (CALLBACK not called) if none is needed or there's no pulse. |
+| `(agent-workspace-no-pulse-reason PROJECT)` | Why it has no pulse now, in words (`"its app isn't open in Emacs"`), or nil if it has one. |
+
+```elisp
+;; The role whose ready issues wait longest: now, then once the histories it lacks are read.
+(let* ((project (agent-workspace-project))
+       (say (lambda (&rest _)
+              (let ((row (plist-get (agent-workspace-pulse-figures project) :bottleneck)))
+                (message "Bottleneck: %s" (if row (plist-get row :role) "none"))))))
+  (if-let* ((why (agent-workspace-no-pulse-reason project)))
+      (message "No pulse: %s" why)
+    (funcall say)
+    (agent-workspace-pulse-read project say)))
+```
+
 ## What agents are told
 
 With `agent-workspace-system-prompt` set to nil, a crew's agent is told nothing of its crew. This gives the text to

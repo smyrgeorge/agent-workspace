@@ -1188,6 +1188,73 @@ agent an hour ago, a note on it since, has waited an hour."
                                  (plist-get (agent-workspace--pulse-figures-of project t) :roles))))
               (should (< (abs (- (plist-get row :oldest) 3600)) 60)))))))))
 
+(ert-deftest agent-workspace-pulse/for-a-package-its-app-not-shown ()
+  "For a package showing the pulse elsewhere, its app not shown: why
+there's none (`agent-workspace-no-pulse-reason') until its app is open
+and the pulse on; every history its pane reads read for it
+\(`agent-workspace-pulse-read'), not the ready issues' alone, its
+callback told how many came in; its figures
+\(`agent-workspace-pulse-figures') with the work sent back and its log's,
+its pane never shown.  Nothing left to read: nil, its callback not
+called."
+  (agent-workspace-test-with-stand-in-bd
+    (agent-workspace-test-pulse "for-a-package"
+      (should (equal (agent-workspace-no-pulse-reason project) "its crew isn't open in Emacs"))
+      (agent-workspace-test-pulse--crew '("ada" "builder") '("rex" "reviewer"))
+      (should (equal (agent-workspace-no-pulse-reason project) "its app isn't open in Emacs"))
+      (should-not (agent-workspace-pulse-figures project))
+      (should-not (agent-workspace-pulse-read project #'ignore))
+      (let* ((now (float-time))
+             (at (lambda (hours) (format-time-string "%Y-%m-%dT%H:%M:%SZ" (- now (* hours 3600)) t)))
+             (event (lambda (hours label) (list :event_type "label_added" :comment (concat "Added label: " label)
+                                                :created_at (funcall at hours)))))
+        (agent-workspace-test-stand-in-bd-init)
+        (write-region
+         (json-serialize
+          (list :next 100
+                :issues (vector (list :id "demo-1" :title "Lex it" :status "closed" :issue_type "task" :labels ["build"]
+                                      :created_at (funcall at 3) :started_at (funcall at 2) :closed_at (funcall at 1.5)
+                                      :updated_at (funcall at 1.5)
+                                      :events (vector (funcall event 3 "build") (funcall event 2.5 "review")
+                                                      (funcall event 2 "build")))
+                                (list :id "demo-2" :title "Parse it" :status "open" :issue_type "task" :labels ["review"]
+                                      :created_at (funcall at 1) :updated_at (funcall at 1)))))
+         nil ".beads/stand-in.json" nil 'silent)
+        (cl-letf (((symbol-function 'agent-workspace--issues-refresh) agent-workspace-test-pulse--refresh))
+          (agent-workspace-open t)
+          (agent-workspace-leave t)
+          (should-not (agent-workspace--shown-p (agent-workspace--app project)))
+          (let ((agent-workspace-pulse nil))
+            (should (equal (agent-workspace-no-pulse-reason project)
+                           "the pulse is off in Emacs (agent-workspace-pulse)"))
+            (should-not (agent-workspace-pulse-figures project)))
+          (should-not (agent-workspace-no-pulse-reason project))
+          (agent-workspace--issues-refresh project)
+          (let ((pane (agent-workspace--pulse-buffer project))
+                (read nil)
+                (called nil))
+            (should (agent-workspace-test-wait-for
+                     (lambda () (and (agent-workspace-issues-data project)
+                                     (buffer-local-value 'agent-workspace--pulse-closed-day pane)))))
+            ;; Its app not shown: the pulse reads none itself.
+            (should-not (agent-workspace--pulse-reading-p pane))
+            (should-not (gethash "demo-1" (buffer-local-value 'agent-workspace--pulse-history pane)))
+            (should (agent-workspace-pulse-read project (lambda (n) (setq read n))))
+            (should (plist-get (agent-workspace-pulse-figures project) :reading))
+            (should (agent-workspace-test-wait-for (lambda () read)))
+            ;; demo-1's (closed this week, sent back) and demo-2's (ready).
+            (should (= read 2))
+            (should-not (agent-workspace--pulse-reading-p pane))
+            (should-not (buffer-local-value 'agent-workspace--pulse-all pane))
+            (let ((figures (agent-workspace-pulse-figures project)))
+              (should (equal (mapcar #'cdr (plist-get figures :returns))
+                             '(("demo-1" "Lex it" "reviewer" "builder"))))
+              (should (plist-get figures :log))
+              (should-not (plist-get figures :reading)))
+            (should-not (agent-workspace--pulse-shown project))
+            (should-not (agent-workspace-pulse-read project (lambda (_n) (setq called t))))
+            (should-not called)))))))
+
 (provide 'agent-workspace-pulse-tests)
 
 ;;; agent-workspace-pulse-tests.el ends here
