@@ -111,6 +111,25 @@ test files running beside it, a collection that falls in it)."
 
 ;; ====== THE LAYOUT ======
 
+(ert-deftest agent-workspace-app/the-crew-by-role ()
+  "The crew by role (`agent-workspace-agents-by-role'): its agents in its
+roles' order, those of a role as they were made, the current project's
+by default; the same as they work.  No crew: none."
+  (agent-workspace-test-app "by-role"
+    (pcase-let* ((`(,rex ,ada ,sam ,ken) (agent-workspace-test-app--crew '("rex" "reviewer") '("ada" "builder")
+                                                                         '("sam" "investigator") '("ken" "builder")))
+                 (roles (mapcar #'car (agent-workspace-roles project)))
+                 (by-role (agent-workspace-agents-by-role project)))
+      (should (equal by-role (seq-sort-by (lambda (agent) (cl-position (agent-workspace-agent-role agent) roles
+                                                                       :test #'equal))
+                                          #'< (list rex ada sam ken))))
+      (should (< (cl-position ada by-role) (cl-position ken by-role)))
+      (should (equal (agent-workspace-agents-by-role) by-role))
+      (setf (agent-workspace-agent-state ken) 'working
+            (agent-workspace-agent-state ada) 'hand)
+      (should (equal (agent-workspace-agents-by-role project) by-role))
+      (should-not (agent-workspace-agents-by-role (agent-workspace-test-app--project "by-role-none"))))))
+
 (ert-deftest agent-workspace-app/sizes ()
   "A stack's rows: every pane folded to a row but the open one, which takes
 the rest; not enough rows to open it: all folded."

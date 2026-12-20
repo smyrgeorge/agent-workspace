@@ -286,6 +286,15 @@ first (`agent-workspace--stage-ordered')."
                                      (length roles)))
                  #'< (agent-workspace-agents project))))
 
+(defun agent-workspace-agents-by-role (&optional project)
+  "PROJECT's crew (default: the current project's) by role.
+Its agents in its roles' order (`agent-workspace-roles'), those of a role
+as they were made: an order that doesn't change as they work.  A builder
+ada, a reviewer rex, then a builder ken, made in that order: ada, ken,
+rex."
+  (when-let* ((project (or project (agent-workspace-project))))
+    (agent-workspace--ordered project)))
+
 (defun agent-workspace--here ()
   "The app the current buffer or workspace is of, or nil."
   (or (when-let* ((agent (or (agent-workspace-buffer-agent)

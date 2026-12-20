@@ -34,6 +34,7 @@ workspace to Emacs, agent-shell and Agent UI once its parts are loaded, however 
 | `(agent-workspace-project &optional DIRECTORY)` | The project of DIRECTORY (default: `default-directory`): its git repository's main checkout, from one of its worktrees too, or nil. In an agent's buffer, its crew's project. |
 | `(agent-workspace-crews)` | The projects with a crew in this Emacs. |
 | `(agent-workspace-agents &optional PROJECT)` | PROJECT's crew (default: the current project's): its agents, in the order they were made. |
+| `(agent-workspace-agents-by-role &optional PROJECT)` | PROJECT's crew by role: its agents in its roles' order, those of a role as they were made. An order that doesn't change as they work. |
 | `(agent-workspace-agent NAME &optional PROJECT)` | The agent named NAME in PROJECT's crew, or nil. |
 | `(agent-workspace-buffer-agent &optional BUFFER)` | The agent of BUFFER (default: the current one): its session, or an app buffer drawing it. nil for any other. |
 | `(agent-workspace-file-agent &optional FILE)` | The agent whose worktree FILE (default: the buffer's file) is in, or nil. |
