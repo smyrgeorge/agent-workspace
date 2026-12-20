@@ -704,6 +704,31 @@ characters."
                                 :do-text)
                      (concat "send to ada: " short))))))
 
+(ert-deftest agent-workspace-monitors-pane/its-firings-waiting ()
+  "A monitor's firings waiting for their outcome, the oldest first, as its
+crew's log will have them (`agent-workspace-monitor-pending'): its
+agent's name, what it did, no outcome yet.  None for a monitor not
+fired, nor one it hasn't, nor with its crew closed."
+  (agent-workspace-test-monitors-pane "pending"
+    (agent-workspace-test-monitors-pane--write project "nudge" agent-workspace-test-monitors-pane--nudge)
+    (agent-workspace-test-monitors-pane--crew '("ada" "builder"))
+    (agent-workspace-open t)
+    (should-not (agent-workspace-monitor-pending project "nudge"))
+    (agent-workspace-monitor-fire project "nudge")
+    (agent-workspace-monitor-fire project "nudge")
+    (let ((pending (agent-workspace-monitor-pending project "nudge")))
+      (should (= (length pending) 2))
+      (should (<= (plist-get (car pending) :time) (plist-get (cadr pending) :time)))
+      (should (equal (plist-get (car pending) :agent) "ada"))
+      (should (string-prefix-p "sent ada: Monitor nudge" (plist-get (car pending) :did)))
+      (should (plist-member (car pending) :outcome))
+      (should-not (plist-get (car pending) :outcome)))
+    (should-not (agent-workspace-monitor-pending project "nobody"))
+    (agent-workspace--close-app project)
+    (agent-workspace-close project)
+    (agent-workspace--monitors-stop project)
+    (should-not (agent-workspace-monitor-pending project "nudge"))))
+
 (provide 'agent-workspace-monitors-pane-tests)
 
 ;;; agent-workspace-monitors-pane-tests.el ends here

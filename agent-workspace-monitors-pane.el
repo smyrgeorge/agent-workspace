@@ -190,6 +190,15 @@ nil, its agent's name the one watched."
                     :outcome nil :error nil :by-you (plist-get event :by-you))))
           (plist-get monitor :pending)))
 
+(defun agent-workspace-monitor-pending (project name)
+  "PROJECT's monitor NAME's firings waiting for their outcome, oldest first.
+Plists, as a status's :last (`agent-workspace-monitors'), as its crew's
+log will have them once their outcome is known: :time, :agent (the one
+watched), :issue, :event, :try, :did, :did-whole, :by-you, and :outcome
+and :error nil.  nil if it has none, or its crew isn't open."
+  (when-let* ((monitor (agent-workspace--monitor-get project name)))
+    (agent-workspace--monitors-pending monitor)))
+
 (defun agent-workspace--monitors-row (monitor)
   "MONITOR (its crew's, as it keeps it) as its pane shows it, a plist.
 :name, :status and :why, :when-text, :last and :next as
