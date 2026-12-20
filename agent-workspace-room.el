@@ -1007,8 +1007,9 @@ Who TEXT goes to in PROJECT's crew, as the Activity panel's compose line
 sends it, and the message left: (AGENTS . MESSAGE), or (nil . WHY).
 TEXT starting #NAME, the agent NAME; #ROLEs, the first free agent of
 ROLE (\"#builders\"), else its first awake, else its first; #all, every
-agent awake; no #, the agent selected in its app.  \"#ken fix it\": ((ken) . \"fix
-it\"); \"#nobody hi\": (nil . \"No agent or role named nobody\")."
+agent awake; no #, the agent selected in its app.
+\"#ken fix it\": ((ken) . \"fix it\");
+\"#nobody hi\": (nil . \"No agent or role named nobody\")."
   (agent-workspace--recipients project text))
 
 (defun agent-workspace-compose-send ()
