@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # The README's and the docs' screenshots, made again: each scene played in a
-# GUI Emacs of its own (emacs -Q, its own temp folders: your Emacs and its
-# settings aren't touched), captured with macOS's screencapture into
-# docs/images/. See scripts/media/media.el for the scenes.
+# GUI Emacs of its own (emacs -Q, its own temp folders and HOME: your Emacs,
+# your settings and your home folder aren't read or touched), captured with
+# macOS's screencapture into docs/images/. See scripts/media/media.el for the
+# scenes.
 #
 #   scripts/media.sh                    every scene
 #   scripts/media.sh app branches       those named (app, issues, stage, pulse,
@@ -42,11 +43,21 @@ for dep in "$DEPS"/*/; do load_path+=(-L "${dep%/}"); done
 tmp=$(mktemp -d /tmp/agent-workspace-media.XXXXXXXXXX)
 trap 'rm -rf "$tmp"' EXIT
 mkdir -p "$OUT" "$tmp/tmp"
-unset EMACS_SOCKET_NAME   # emacsclient in its agents' shells: its server, not yours
+
+# Its Emacs, and all it runs (git, bd, the stand-in agents), with none of
+# your environment but PATH and the locale: no BEADS_DIR, no EMACS_SOCKET_NAME
+# or XDG_RUNTIME_DIR (its server, not yours), nothing of an agent's session
+# when an agent runs it. HOME a temp folder: Dolt's identity (bd's database
+# records it), bd's and git's settings, agent-shell's cache, nothing of
+# yours read or written. bd's usage metrics off there: nothing sent.
+home="$tmp/home"
+mkdir -p "$home/.config/bd"
+printf 'metrics:\n    disabled: true\n    notice_shown: true\n' >"$home/.config/bd/config.yaml"
 
 status=0
-MEDIA_SCENES="$*" MEDIA_OUT="$OUT/" MEDIA_TMP="$tmp" TMPDIR="$tmp/tmp" \
-  "$EMACS_GUI" -Q --init-directory="$tmp/home" "${load_path[@]}" \
+env -i PATH="$PATH" LANG="${LANG:-en_US.UTF-8}" HOME="$home" USER=alex LOGNAME=alex \
+  MEDIA_SCENES="$*" MEDIA_OUT="$OUT/" MEDIA_TMP="$tmp" TMPDIR="$tmp/tmp" \
+  "$EMACS_GUI" -Q --init-directory="$home/.emacs.d" "${load_path[@]}" \
   -l "$ROOT/scripts/media/media.el" -f media-run >"$tmp/log" 2>&1 || status=$?
 grep '^media: ' "$tmp/log" | sed 's/^media: /  /' || true
 if [ "$status" -ne 0 ]; then

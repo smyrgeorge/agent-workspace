@@ -21,6 +21,9 @@
 ;; feed (talk, messages between agents, issues, monitors), the project's
 ;; monitors (trusted).  Every name, path and identity in them is made up:
 ;; git and bd run as "Alex Example", the frame's title names no host.
+;; scripts/media.sh runs it with none of your environment, its HOME a temp
+;; folder: nothing of yours is read (your settings, git's, bd's and Dolt's,
+;; your Beads database), and bd on the scenes' database alone (BEADS_DIR).
 ;; Needs bd and git.
 ;;
 ;; Scenes (MEDIA_SCENES picks some, space-separated; default all):
@@ -76,7 +79,7 @@
   "Where the screenshots go.")
 
 (defvar media-tmp (file-name-as-directory (or (getenv "MEDIA_TMP") (make-temp-file "agent-workspace-media-" t)))
-  "This run's temp folder: the user's Emacs directory, the scenes' projects.")
+  "This run's temp folder: its HOME and Emacs directory, the scenes' project.")
 
 (defvar media-size '(1500 . 900)
   "The frame's text area in pixels: the app's issues and stage side by side,
@@ -652,6 +655,8 @@ issues in Beads, a comment and a hand-back among them; its log and feed."
     (let ((file (make-temp-file (expand-file-name "issues-" media-tmp) nil ".jsonl"
                                 (mapconcat #'media--issue-json issues "\n"))))
       (media--run "bd" "init" "--quiet" "--skip-agents" "--prefix" "demo")
+      ;; Every bd the scenes run on this database, wherever it runs from.
+      (setenv "BEADS_DIR" (expand-file-name ".beads" dir))
       (media--run "bd" "import" file "--quiet"))
     (media--as "ken" "bd" "comment" "demo-1" "Number tokens are in (demo-6): next-token returns them. Strings come next in the token table.")
     ;; demo-2 for the builders, handed to the reviewers, then sent back: the
