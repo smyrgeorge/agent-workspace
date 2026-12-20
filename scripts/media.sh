@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
-# The README's screenshots, made again: each scene played in a GUI Emacs of
-# its own (emacs -Q, its own temp folders: your Emacs and its settings aren't
-# touched), captured with macOS's screencapture into docs/images/. See
-# scripts/media/media.el for the scenes.
+# The README's and the docs' screenshots, made again: each scene played in a
+# GUI Emacs of its own (emacs -Q, its own temp folders: your Emacs and its
+# settings aren't touched), captured with macOS's screencapture into
+# docs/images/. See scripts/media/media.el for the scenes.
 #
 #   scripts/media.sh                    every scene
-#   scripts/media.sh app branches       those named (app, room, branches)
+#   scripts/media.sh app branches       those named (app, issues, stage, pulse,
+#                                       monitors, activity, branches)
 #
 # Needs macOS (screencapture), git, bd, and the dependencies in .deps/ (make
 # deps; make media-deps adds doom-themes, the screenshots' theme). The
@@ -35,12 +36,16 @@ esac
 load_path=(-L "$ROOT")
 for dep in "$DEPS"/*/; do load_path+=(-L "${dep%/}"); done
 
-tmp=$(mktemp -d "${TMPDIR:-/tmp}/agent-workspace-media.XXXXXXXXXX")
+# In /tmp, not $TMPDIR: the scenes' folders show in their screenshots, and
+# macOS's $TMPDIR is a folder of your own (/var/folders/...). Its Emacs's
+# TMPDIR there too: its server's socket its own, not your Emacs's.
+tmp=$(mktemp -d /tmp/agent-workspace-media.XXXXXXXXXX)
 trap 'rm -rf "$tmp"' EXIT
-mkdir -p "$OUT"
+mkdir -p "$OUT" "$tmp/tmp"
+unset EMACS_SOCKET_NAME   # emacsclient in its agents' shells: its server, not yours
 
 status=0
-MEDIA_SCENES="$*" MEDIA_OUT="$OUT/" MEDIA_TMP="$tmp" \
+MEDIA_SCENES="$*" MEDIA_OUT="$OUT/" MEDIA_TMP="$tmp" TMPDIR="$tmp/tmp" \
   "$EMACS_GUI" -Q --init-directory="$tmp/home" "${load_path[@]}" \
   -l "$ROOT/scripts/media/media.el" -f media-run >"$tmp/log" 2>&1 || status=$?
 grep '^media: ' "$tmp/log" | sed 's/^media: /  /' || true

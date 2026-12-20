@@ -202,12 +202,14 @@ batch (the stand-in would exit)."
      ((string-match-p "\\`Work on [^ :]+: fail" text)
       (mock-acp--send `(:jsonrpc "2.0" :id ,id :error (:code -32603 :message "mock failure"))))
      ((string-match-p "\\`Work on" text)
-      ;; In the example's project: reads the lexer, starts editing it.
+      ;; In the example's project: reads the lexer, starts editing it.  Its
+      ;; titles name the file as the project has it: the screenshots show
+      ;; them, and its folder is a temp one.
       (when (file-exists-p "src/lexer.el")
         (let ((file (expand-file-name "src/lexer.el")))
-          (mock-acp--update session `(:sessionUpdate "tool_call" :toolCallId "w1" :title ,(concat "Read " file)
+          (mock-acp--update session `(:sessionUpdate "tool_call" :toolCallId "w1" :title "Read src/lexer.el"
                                       :kind "read" :status "completed" :locations [(:path ,file :line 1)]))
-          (mock-acp--update session `(:sessionUpdate "tool_call" :toolCallId "w2" :title ,(concat "Edit " file)
+          (mock-acp--update session `(:sessionUpdate "tool_call" :toolCallId "w2" :title "Edit src/lexer.el"
                                       :kind "edit" :status "in_progress" :locations [(:path ,file :line 12)]))))
       (mock-acp--say session "On it: reading the code first, then the tests.")
       (setq mock-acp--holding id))
