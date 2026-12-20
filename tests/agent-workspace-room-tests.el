@@ -787,20 +787,21 @@ start on a line folded away, on the nearest one after it."
 
 (ert-deftest agent-workspace-room/who-a-message-goes-to ()
   "#name to it, #roles to the first free one (else the first live one), #all
-to every live agent, no # to the selected one; an unknown name said."
+to every live agent, no # to the selected one; an unknown name said
+\(`agent-workspace-recipients', a package's way to send as the room does)."
   (agent-workspace-test-room "recipients"
     (let ((ada (agent-workspace-create :role "builder" :name "ada"))
           (ken (agent-workspace-create :role "builder" :name "ken"))
           (sam (agent-workspace-create :role "investigator" :name "sam")))
-      (should (equal (agent-workspace--recipients project "#ken fix it") (cons (list ken) "fix it")))
+      (should (equal (agent-workspace-recipients project "#ken fix it") (cons (list ken) "fix it")))
       (setf (agent-workspace-agent-state ada) 'working)
-      (should (equal (agent-workspace--recipients project "#builders go") (cons (list ken) "go")))
+      (should (equal (agent-workspace-recipients project "#builders go") (cons (list ken) "go")))
       (setf (agent-workspace-agent-state ken) 'working)
-      (should (equal (agent-workspace--recipients project "#builders go") (cons (list ada) "go")))
-      (should (equal (car (agent-workspace--recipients project "#all hi")) (list ada ken sam)))
+      (should (equal (agent-workspace-recipients project "#builders go") (cons (list ada) "go")))
+      (should (equal (car (agent-workspace-recipients project "#all hi")) (list ada ken sam)))
       (agent-workspace-select sam)
-      (should (equal (agent-workspace--recipients project "look at it") (cons (list sam) "look at it")))
-      (should (equal (agent-workspace--recipients project "#nobody hi") (cons nil "No agent or role named nobody"))))))
+      (should (equal (agent-workspace-recipients project "look at it") (cons (list sam) "look at it")))
+      (should (equal (agent-workspace-recipients project "#nobody hi") (cons nil "No agent or role named nobody"))))))
 
 (ert-deftest agent-workspace-room/sending ()
   "RET sends: to the agent named, said in the feed (queued when it's busy),

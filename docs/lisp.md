@@ -239,6 +239,7 @@ activity elsewhere (a chat, a notification) reads the same entries as they're po
 | `(agent-workspace-inbox PROJECT)` | Its queued events, the oldest first. |
 | `(agent-workspace-inbox-count AGENT)` | How many events wait for AGENT. |
 | `(agent-workspace-inbox-paused-p PROJECT)` | Non-nil if its events are paused (`P`). |
+| `(agent-workspace-recipients PROJECT TEXT)` | Who TEXT goes to in its crew, as the Activity panel's compose line sends it, and the message left: `(AGENTS . MESSAGE)`, or `(nil . WHY)`. `#NAME` an agent, `#ROLEs` its first free one, `#all` every agent awake, no `#` the one selected in its app: `"#ken fix it"` is `((ken) . "fix it")`. |
 | `(agent-workspace-message-send SENDER TO TEXT &optional STEER)` | A message from the agent SENDER to TO (an agent's name, `"#ROLE"`), as `T` says: refused, waiting for your OK, or queued. STEER: steered into its agent's turn if it works, once you let it if it waits for your OK. |
 | `(agent-workspace-talk-mode PROJECT)` | Whether its agents may message each other now: `off`, `ask` or `on`. |
 

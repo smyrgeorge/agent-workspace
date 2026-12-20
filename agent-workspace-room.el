@@ -1000,6 +1000,17 @@ space: \"#ada \" selects ada."
           (cons (list target) (string-trim text))
         (cons nil "No agent yet: c makes one")))))
 
+(defun agent-workspace-recipients (project text)
+  "Who TEXT goes to in PROJECT's crew, as the compose line sends it.
+
+Who TEXT goes to in PROJECT's crew, as the Activity panel's compose line
+sends it, and the message left: (AGENTS . MESSAGE), or (nil . WHY).
+TEXT starting #NAME, the agent NAME; #ROLEs, the first free agent of
+ROLE (\"#builders\"), else its first awake, else its first; #all, every
+agent awake; no #, the agent selected in its app.  \"#ken fix it\": ((ken) . \"fix
+it\"); \"#nobody hi\": (nil . \"No agent or role named nobody\")."
+  (agent-workspace--recipients project text))
+
 (defun agent-workspace-compose-send ()
   "Send what's in the compose line (see the top of this file)."
   (interactive)
