@@ -1864,11 +1864,16 @@ long title on a second row; epics left out.  Every section open (DONE
 TODAY folded as the app opens: the-issues-sections-fold)."
   (agent-workspace-test-app "issues"
     (pcase-let ((`(,ada) (agent-workspace-test-app--crew '("ada" "builder"))))
+      ;; No app: no issues, and nothing fetched for them.
+      (should-not (agent-workspace-issues-data project))
       (let ((agent-workspace-issues-folded nil))
         (agent-workspace-open t))
       (with-current-buffer "*issues · issues*"
         (should (eq (agent-workspace-issues-ready project) 'none))
+        (should-not (agent-workspace-issues-data project))
         (setq agent-workspace--issues-data (agent-workspace--issues-parse project agent-workspace-test-app--bd))
+        ;; As fetched, for a package: the list's own.
+        (should (eq (agent-workspace-issues-data project) agent-workspace--issues-data))
         (agent-workspace--issues-redraw project)
         ;; The ready ones as fetched, each its role's: the role picker counts
         ;; them (new.el).

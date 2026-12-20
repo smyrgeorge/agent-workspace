@@ -83,7 +83,8 @@ Called with a project and its issues as just fetched (a plist: :doing
 has it, the open ones and those done today; :updated, when each open one
 last changed, ((ID . TIME)...), TIME as bd writes it; :actor, the agent
 whose bd command led to the fetch, its name; :started, when the fetch
-began, a `float-time'; :error).")
+began, a `float-time'; :error; :prefix, the project's issue prefix and
+its \"-\").")
 
 (defvar-local agent-workspace--issues-project nil "In the issue list: its project.")
 (defvar-local agent-workspace--issues-data nil
@@ -1190,14 +1191,25 @@ or nil."
                                  (plist-get data :blocked) (plist-get data :done)))
                :type)))
 
+(defun agent-workspace-issues-data (project)
+  "PROJECT's issues, as its app's issue list last fetched them.
+
+PROJECT's issues, as its app's issue list last fetched them: a plist, as
+`agent-workspace-issues-fetched-functions' is given it (:doing, :ready,
+:blocked, :done, :issues, :updated, :actor, :started, :error), and
+:prefix, the project's issue prefix and its \"-\" (\"demo-\").  Its
+:error set if bd failed; nil if its app isn't open, or fetched none
+yet.  Nothing run for it."
+  (and (agent-workspace--app project)
+       (buffer-local-value 'agent-workspace--issues-data (agent-workspace--issues-buffer project))))
+
 (defun agent-workspace-issues-ready (project)
   "PROJECT's ready issues, as its app's issue list last fetched them.
 
 PROJECT's ready issues, as its app's issue list last fetched them (each
 with its :role), or `none' if it fetched none (no app, not yet, bd
 failing): nothing run for it."
-  (let ((data (and (agent-workspace--app project)
-                   (buffer-local-value 'agent-workspace--issues-data (agent-workspace--issues-buffer project)))))
+  (let ((data (agent-workspace-issues-data project)))
     (if (or (not data) (plist-get data :error)) 'none (plist-get data :ready))))
 
 (defun agent-workspace-issues-refresh ()

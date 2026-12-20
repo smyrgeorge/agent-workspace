@@ -164,6 +164,7 @@ raised), `done`, `waiting` (on its background work), `nap` (napping), `stuck`, `
 | `(agent-workspace-quit)` | Closes the app and its crew at once. A command. |
 | `(agent-workspace-frame-p &optional FRAME)` | Non-nil if FRAME (default: the selected one) shows a crew's app. Code that lays out windows (a tiling window manager) can leave such a frame alone. |
 | `(agent-workspace-workspace-name PROJECT)` | The name of its crew's workspace: `"crew · demo"`. |
+| `(agent-workspace-issues-data PROJECT)` | Its issues, as its app's issue list last fetched them: a plist, as `agent-workspace-issues-fetched-functions` is given it ([Hooks](#hooks)), `:prefix` the project's issue prefix (`"demo-"`). nil if its app isn't open or fetched none yet; nothing run for it. |
 | `(agent-workspace-issues-ready PROJECT)` | Its ready issues, as its app's issue list last fetched them (each with its `:role`), or `none`. |
 | `(agent-workspace-mode-line)` | In a buffer of an agent's worktree, the agent for its mode line: `"▌A ada · builder"`; else nil. The mode adds it to `mode-line-misc-info`. |
 | `(agent-workspace-tab-prefix BUFFER)` | BUFFER's tab's start, if it visits a file of an agent's worktree: its avatar and a space; else nil. For a tab bar of yours. |
@@ -329,7 +330,7 @@ These hooks are yours: the agent workspace's own handlers aren't on them, and ru
 | `agent-workspace-open-functions` | With a project as its app opens anew, until one returns non-nil. |
 | `agent-workspace-layout-functions` | With a project when its app's layout changes: an agent selected, a pane opened or folded. |
 | `agent-workspace-crew-setting-functions` | With a project, a package and a key (symbols) each time a package's [setting for the crew](#the-saved-crew) changes: set, removed, or changed by hand in `crew.json` and read again (`gR`, the crew opened). |
-| `agent-workspace-issues-fetched-functions` | With a project and its issues as just fetched: a plist, `:doing`, `:ready`, `:blocked`, `:done` (issue plists, for the list), `:issues` (every one as `bd` has it), `:updated` (when each open one last changed, `((ID . TIME)...)`), `:actor` (the agent whose `bd` command led to the fetch), `:started`, `:error`. |
+| `agent-workspace-issues-fetched-functions` | With a project and its issues as just fetched: a plist, `:doing`, `:ready`, `:blocked`, `:done` (issue plists, for the list), `:issues` (every one as `bd` has it), `:updated` (when each open one last changed, `((ID . TIME)...)`), `:actor` (the agent whose `bd` command led to the fetch), `:started`, `:error`, `:prefix` (the project's issue prefix). |
 | `agent-workspace-event-given-functions` | With an agent and the event being given to it, just before its prompt is sent (or queued after its turn). |
 | `agent-workspace-context-functions` | With the agent whose session starts: a paragraph more it's told, or nil. |
 | `agent-workspace-event-text-functions` | With an event, until one returns its text as its agent is told it. |
