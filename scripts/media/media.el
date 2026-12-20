@@ -172,18 +172,19 @@ narrow enough that GitHub shrinks the text little.")
 Narrower than its screen; no taller than its bottom: a tall pane (the
 pulse) shows as much as the screen holds."
   (let ((size (or size media-size)))
-    (pcase-let ((`(,x ,y ,width ,height) (frame-monitor-workarea frame)))
+    (pcase-let ((`(,x ,y ,width ,height) (frame-monitor-workarea frame))
+                (`(,_ ,outer-top ,_ ,outer-bottom) (frame-edges frame 'outer-edges)))
       (set-frame-parameter frame 'fullscreen nil)
       (set-frame-parameter frame 'z-group 'above)
-      (set-frame-size frame (min (car size) (- width 80)) (cdr size) t)
+      ;; Sized once, its room worked out first: macOS cuts a frame much
+      ;; taller than the screen to fit, not one a little taller, whose part
+      ;; past the screen's bottom isn't drawn (captured black); and a second
+      ;; resize can leave its size in its title ("(179 × 53)").
+      (set-frame-size frame (min (car size) (- width 80))
+                      (min (cdr size)
+                           (- height 40 (- outer-bottom outer-top (frame-text-height frame)) 4))
+                      t)
       (set-frame-position frame (+ x 40) (+ y 40))
-      (media--sleep 0.3)
-      ;; macOS cuts a frame much taller than the screen to fit, not one a
-      ;; little taller: what's past the screen's bottom isn't drawn, and is
-      ;; captured black.
-      (let ((over (- (nth 3 (frame-edges frame 'outer-edges)) (+ y height))))
-        (when (> over 0)
-          (set-frame-size frame (frame-text-width frame) (- (frame-text-height frame) over) t)))
       (select-frame-set-input-focus frame)
       (media--sleep 0.5))))
 
