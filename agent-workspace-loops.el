@@ -49,6 +49,15 @@
 ;; no turn yet), then it's given the issue as t gives one: "Work on ID:
 ;; TITLE".
 ;;
+;; An issue you give (t, an offer's button, bin/agent-workspace give:
+;; issues.el), looping or not, gets a fresh session the same way: its
+;; session started again if it had a turn, none on that issue (one given
+;; back to the session that worked on it keeps it), the room saying so
+;; ("started again, fresh: given ID").  Not while it works, waits on its
+;; background work, or has a prompt queued or text typed: once it rests,
+;; its loop taking nothing meanwhile.  Text typed at its prompt as you
+;; give it: refused, nothing given.
+;;
 ;; None left: it naps, "napping: nothing to do" (☾), said once in the room
 ;; and to `agent-workspace-nap-functions' (a notification), not again until it
 ;; took an issue.  It wakes when one comes: its project's .beads changing
@@ -135,7 +144,19 @@ labels: said), :waiting (the agent at work on the branch of the issue it
 claimed: it looks again once that agent's turn ends).")
 
 (defvar agent-workspace--loop-turned (make-hash-table :test #'eq :weakness 'key)
-  "An agent to its session that had a turn: its next issue needs a fresh one.")
+  "An agent to its session that had a turn, and the issues it had one on.
+\(BUFFER ID...): its next issue needs a fresh session, unless it's one of
+those (given back to the session that worked on it).")
+
+(defvar agent-workspace--loop-given (make-hash-table :test #'eq :weakness 'key)
+  "An agent given an issue by you while it wasn't at rest, its session used.
+\(ID TITLE TIMER): its session starts again, fresh, and gets the issue
+once it rests (TIMER: its next look, while what it would lose holds it).")
+
+(defconst agent-workspace--loop-given-every 3
+  "Seconds between two looks at an agent given an issue, at rest but held.
+Held by what a fresh session would lose: text typed at its prompt, a
+prompt queued.")
 
 (defvar agent-workspace--loop-watches (make-hash-table :test #'equal)
   "A project to its watch, while its app is open or an agent of it loops:
@@ -206,16 +227,40 @@ elsewhere `agent-shell--input' looks for a shell, and offers to make one
 at the desk, done or napping, nothing queued, nothing typed at its
 prompt (you're writing to it: its loop waits), nothing of it in the
 background (waiting on it, or looking for it as its turn ended:
-background.el)."
+background.el), no issue you gave it waiting for its session to start
+again (`agent-workspace--loop-give')."
   (and (memq (agent-workspace-agent-state agent) '(desk done nap))
-       (not (agent-workspace--background-p agent))
-       (not (agent-workspace--loop-queued-p agent))
-       (not (agent-workspace--loop-typed-p agent))))
+       (not (gethash agent agent-workspace--loop-given))
+       (agent-workspace--loop-idle-p agent)))
+
+(defun agent-workspace--loop-idle-p (agent)
+  "Non-nil if AGENT's session would lose nothing, started again now.
+Nothing of it in the background, nothing queued, nothing typed at its
+prompt.  Its state asked apart."
+  (not (or (agent-workspace--background-p agent)
+           (agent-workspace--loop-queued-p agent)
+           (agent-workspace--loop-typed-p agent))))
 
 (defun agent-workspace--loop-used-p (agent)
   "Non-nil if AGENT's session had a turn: its next issue needs a fresh one."
   (let ((buffer (agent-workspace-agent-buffer agent)))
-    (and buffer (eq (gethash agent agent-workspace--loop-turned) buffer))))
+    (and buffer (eq (car (gethash agent agent-workspace--loop-turned)) buffer))))
+
+(defun agent-workspace--loop-fresh-p (agent id)
+  "Non-nil if issue ID, given AGENT, needs a fresh session.
+Its session had a turn, none on ID: ID coming back to the session that
+worked on it keeps that session, its work there."
+  (and (agent-workspace--loop-used-p agent)
+       (not (member id (cdr (gethash agent agent-workspace--loop-turned))))))
+
+(defun agent-workspace--loop-turn (agent)
+  "AGENT's turn starts: its session noted as used, on its issue if it has one."
+  (let* ((buffer (agent-workspace-agent-buffer agent))
+         (turned (gethash agent agent-workspace--loop-turned))
+         (issues (and (eq (car turned) buffer) (cdr turned)))
+         (issue (agent-workspace-agent-issue agent)))
+    (puthash agent (cons buffer (if (and issue (not (member issue issues))) (cons issue issues) issues))
+             agent-workspace--loop-turned)))
 
 (defun agent-workspace--loop-labels (agent)
   "AGENT's role's labels: the issues it's for."
@@ -479,6 +524,80 @@ Not sent, a failure."
     (agent-workspace--loop-say agent 'note (concat "☾ " (agent-workspace-state-text agent)))
     (run-hook-with-args 'agent-workspace-nap-functions agent)))
 
+;; ====== AN ISSUE YOU GIVE ======
+
+(defun agent-workspace--loop-given-id (agent)
+  "The issue given AGENT that waits for its session to start again, or nil."
+  (car (gethash agent agent-workspace--loop-given)))
+
+(defun agent-workspace--loop-rested (agent)
+  "AGENT at rest, its turn's end's look at its background work finding none.
+Its loop looks for its next issue; an issue you gave it meanwhile gets
+its fresh session.  Both waited for that look (background.el)."
+  (when (agent-workspace-agent-loop agent)
+    (agent-workspace--loop-soon agent))
+  (when (gethash agent agent-workspace--loop-given)
+    (run-at-time 0 nil #'agent-workspace--loop-give-due agent)))
+
+(defun agent-workspace--loop-give-ready-p (agent)
+  "Non-nil if AGENT's session can start again now, losing nothing.
+At the desk, done, napping or stuck, and idle
+\(`agent-workspace--loop-idle-p')."
+  (and (memq (agent-workspace-agent-state agent) '(desk done nap stuck))
+       (agent-workspace--loop-idle-p agent)))
+
+(defun agent-workspace--loop-give (agent id title)
+  "AGENT, given issue ID (its TITLE) by you, needs a fresh session for it.
+Started again, then sent \"Work on ID: TITLE\", as its loop takes one:
+now if it rests (`sent'), else once it does (`queued'): its turn over,
+nothing of it left in the background, queued or typed at its prompt.
+A user error, ID given back, if its session didn't start now."
+  (if (agent-workspace--loop-give-ready-p agent)
+      (progn (agent-workspace--loop-give-start agent id title t)
+             'sent)
+    (puthash agent (list id title nil) agent-workspace--loop-given)
+    'queued))
+
+(defun agent-workspace--loop-give-start (agent id title &optional now)
+  "AGENT's session started again, fresh, for issue ID; then sent it.
+TITLE, its title.  The room says it: \"started again, fresh: given ID\".
+Its session not started (AGENT stuck, saying why): ID given back, a user
+error if NOW (given now), else said in the room."
+  (if (agent-workspace-restart agent (concat "given " id))
+      (condition-case err
+          (agent-workspace-send agent (agent-workspace--issue-prompt-to agent id title) :submit t)
+        (error (if now
+                   (signal (car err) (cdr err))
+                 (agent-workspace--loop-say agent 'note (format "didn't get %s: %s" id (error-message-string err))))))
+    (agent-workspace--give-back agent)
+    (if now
+        (user-error "%s not given to %s: its session didn't start" id (agent-workspace-agent-name agent))
+      (agent-workspace--loop-say agent 'note (format "gave %s back: its session didn't start" id)))))
+
+(defun agent-workspace--loop-give-due (agent)
+  "AGENT, given an issue while it wasn't at rest: started again for it if it is.
+Out of its crew, asleep, gone home, or the issue no longer its (given
+back, closed): no more.  Working, its hand raised, waiting on its
+background work: its next state looks again.  At rest, but text typed at
+its prompt or a prompt queued: looked at again in a few seconds."
+  (pcase-let ((`(,id ,title ,timer) (gethash agent agent-workspace--loop-given)))
+    (when timer
+      (cancel-timer timer))
+    (cond
+     ((not id))
+     ((not (and (memq agent (agent-workspace-agents (agent-workspace-agent-project agent)))
+                (agent-workspace-live-p agent)
+                (equal id (agent-workspace-agent-issue agent))))
+      (remhash agent agent-workspace--loop-given))
+     ((agent-workspace--loop-give-ready-p agent)
+      (remhash agent agent-workspace--loop-given)
+      (agent-workspace--loop-give-start agent id title))
+     ((memq (agent-workspace-agent-state agent) '(desk done nap stuck))
+      (puthash agent (list id title (run-at-time agent-workspace--loop-given-every nil
+                                                 #'agent-workspace--loop-give-due agent))
+               agent-workspace--loop-given))
+     (t (puthash agent (list id title nil) agent-workspace--loop-given)))))
+
 ;; ====== FAILURES ======
 
 (defun agent-workspace--loop-failed (agent why)
@@ -633,7 +752,11 @@ its turn's end, a look (and one for the looping agents waiting for it:
         (agent-workspace--loop-put other :waiting nil)
         (agent-workspace--loop-soon other))))
   (when (eq new 'working)
-    (puthash agent (agent-workspace-agent-buffer agent) agent-workspace--loop-turned))
+    (agent-workspace--loop-turn agent))
+  ;; After `agent-shell' is done with its turn, as its loop's look: a
+  ;; message queued for it goes first.
+  (when (gethash agent agent-workspace--loop-given)
+    (run-at-time 0 nil #'agent-workspace--loop-give-due agent))
   (when (agent-workspace-agent-loop agent)
     (when (memq new '(working hand asleep home))
       (agent-workspace--loop-cancel agent))

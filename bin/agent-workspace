@@ -71,7 +71,8 @@
 #   agent-workspace give ISSUE --to NAME
 #                                ISSUE given to the agent NAME, as t does:
 #                                claimed as it, its branch opened, "Work on
-#                                ISSUE: TITLE" sent now, or after its turn
+#                                ISSUE: TITLE" sent now, or after its turn;
+#                                in a fresh session if its own had a turn
 #                                -> {"ok": true, "name", ..., "issue",
 #                                "prompt": "sent"|"queued"}
 #   agent-workspace wake NAME    the agent NAME woken (asleep or gone home)

@@ -64,6 +64,10 @@
 (declare-function agent-workspace-send "agent-workspace-session")
 (declare-function agent-workspace--reader-show "agent-workspace-reader")
 (declare-function agent-workspace--reader-follow-list "agent-workspace-reader")
+(declare-function agent-workspace--loop-fresh-p "agent-workspace-loops")
+(declare-function agent-workspace--loop-give "agent-workspace-loops")
+(declare-function agent-workspace--loop-given-id "agent-workspace-loops")
+(declare-function agent-workspace--loop-typed-p "agent-workspace-loops")
 (defvar agent-workspace-issues-width)
 (defvar agent-workspace--roles-checked)
 
@@ -1121,19 +1125,32 @@ said in its room (and as a message)."
 given to AGENT by you (t, an offer's button): claimed in bd as AGENT at
 once, so no looping agent takes it meanwhile; its branch for it
 \(`agent-workspace-give'); then sent \"Work on ID: TITLE\", now if AGENT
-is free, after its turn if it's working (`queued' then). A user error,
-nothing given: AGENT asleep or gone, the claim refused (another agent
-has it), its branch not opened (changes not committed: the claim given
-back)."
+is free, after its turn if it's working (`queued' then).  Its session
+had a turn, none on ID: it starts again first, fresh, as its loop's
+does for each issue (loops.el); ID given back to the session that
+worked on it keeps it.  A user error, nothing given: AGENT asleep or
+gone, the claim refused (another agent has it), its branch not opened
+\(changes not committed: the claim given back); its session to start
+again, but text typed at its prompt, not sent, that it would lose, or
+another issue given it waiting for its turn's end."
   (agent-workspace--live-or-error agent)
-  (when-let* ((why (agent-workspace--bd-claim agent id)))
-    (user-error "%s not given to %s: %s" id (agent-workspace-agent-name agent) why))
-  (condition-case err
-      (agent-workspace-give agent id title type)
-    (error
-     (agent-workspace--bd-give-back agent id)
-     (signal (car err) (cdr err))))
-  (agent-workspace-send agent (agent-workspace--issue-prompt-to agent id title) :submit t))
+  (let ((name (agent-workspace-agent-name agent))
+        (fresh (agent-workspace--loop-fresh-p agent id)))
+    (when-let* ((waiting (agent-workspace--loop-given-id agent)))
+      (user-error "%s not given to %s: it gets %s once its turn ends, given it already" id name waiting))
+    (when (and fresh (agent-workspace--loop-typed-p agent))
+      (user-error "%s not given to %s: its prompt has text typed, not sent, that its fresh session would lose: \
+send it or clear it first" id name))
+    (when-let* ((why (agent-workspace--bd-claim agent id)))
+      (user-error "%s not given to %s: %s" id name why))
+    (condition-case err
+        (agent-workspace-give agent id title type)
+      (error
+       (agent-workspace--bd-give-back agent id)
+       (signal (car err) (cdr err))))
+    (if fresh
+        (agent-workspace--loop-give agent id title)
+      (agent-workspace-send agent (agent-workspace--issue-prompt-to agent id title) :submit t))))
 
 (declare-function agent-workspace--ready-given "agent-workspace-handover")
 

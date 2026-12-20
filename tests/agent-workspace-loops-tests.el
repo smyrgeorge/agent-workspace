@@ -778,6 +778,105 @@ issue noted (doom-pbk.55)."
       (should-not (agent-workspace-test-loops--prompts "ada"))
       (should (equal (agent-workspace-agent-issue ken) given)))))
 
+(defun agent-workspace-test-loops--stop-turn (agent)
+  "AGENT's turn on the issue it holds (the stand-in's) interrupted:
+wait for it at rest, its loop with nothing running."
+  (should (agent-workspace-test-loops--wait (lambda () (eq (agent-workspace-agent-state agent) 'working))))
+  (agent-workspace-interrupt agent)
+  (should (agent-workspace-test-loops--wait (lambda () (memq (agent-workspace-agent-state agent) '(desk done)))))
+  (agent-workspace-test-loops--quiet agent))
+
+(ert-deftest agent-workspace-loops/an-issue-you-give-gets-a-fresh-session ()
+  "An issue you give an agent whose session had a turn: its session starts
+again first, fresh, as its loop's does, the room saying so; a session that
+had none is kept. The same issue given back to the session that worked on
+it keeps that session, its work there; another issue then, fresh again."
+  (agent-workspace-test-loops--with-crew "give-fresh"
+    (let* ((one (agent-workspace-test-loops--issue project "the lexer" "build" 1))
+           (two (agent-workspace-test-loops--issue project "the parser" "build" 1))
+           (three (agent-workspace-test-loops--issue project "the docs" "build" 1))
+           (ada (agent-workspace-test-loops--create "ada"))
+           (lexer (format "Work on %s: the lexer" one))
+           (parser (format "Work on %s: the parser" two)))
+      ;; No turn yet: its session kept.
+      (should (eq (agent-workspace-give-issue ada one "the lexer" "task") 'sent))
+      (agent-workspace-test-loops--stop-turn ada)
+      (should (equal (agent-workspace-test-loops--sessions "ada") (list (list lexer))))
+      ;; Its session had a turn: a fresh one.
+      (should (eq (agent-workspace-give-issue ada two "the parser" "task") 'sent))
+      (agent-workspace-test-loops--stop-turn ada)
+      (should (equal (agent-workspace-test-loops--sessions "ada") (list (list lexer) (list parser))))
+      (should (member (cons "restarted" (concat "started again, fresh: given " two))
+                      (agent-workspace-test-loops--room project "ada")))
+      ;; Handed back, then given back to her: the session that worked on it.
+      (let ((default-directory project))
+        (agent-workspace-test-loops--run "bd" "update" two "--status=open" "--assignee="))
+      (should (eq (agent-workspace-give-issue ada two "the parser" "task") 'sent))
+      (agent-workspace-test-loops--stop-turn ada)
+      (should (equal (agent-workspace-test-loops--sessions "ada") (list (list lexer) (list parser parser))))
+      ;; Another issue: fresh again.
+      (should (eq (agent-workspace-give-issue ada three "the docs" "task") 'sent))
+      (should (agent-workspace-test-loops--wait
+               (lambda () (equal (agent-workspace-test-loops--sessions "ada")
+                                 (list (list lexer) (list parser parser)
+                                       (list (format "Work on %s: the docs" three))))))))))
+
+(ert-deftest agent-workspace-loops/an-issue-given-while-it-works-waits-for-its-turn ()
+  "An issue you give an agent at work, its session to start again: `queued',
+its turn not cut; once that turn ends, its session starts again and gets
+the issue. Another issue given meanwhile: refused, saying which waits. Its
+loop takes no issue meanwhile."
+  (agent-workspace-test-loops--with-crew "give-working"
+    (let* ((one (agent-workspace-test-loops--issue project "the lexer" "build" 1))
+           (two (agent-workspace-test-loops--issue project "close: the parser" "build" 2))
+           (ada (agent-workspace-test-loops--create "ada"))
+           (moves nil)
+           (agent-workspace-state-change-functions
+            (cons (lambda (agent old new) (when (eq agent ada) (push (cons old new) moves)))
+                  agent-workspace-state-change-functions)))
+      (agent-workspace-send ada "slow" :submit t)
+      (should (agent-workspace-test-loops--wait (lambda () (eq (agent-workspace-agent-state ada) 'working))))
+      (agent-workspace-loop-set ada t)
+      (should (eq (agent-workspace-give-issue ada one "the lexer" "task") 'queued))
+      (should (eq (agent-workspace-agent-state ada) 'working))
+      (should (= (length (agent-workspace-test-loops--sessions "ada")) 1))
+      (should (equal (cadr (should-error (agent-workspace-give-issue ada two "close: the parser" "task") :type 'user-error))
+                     (format "%s not given to ada: it gets %s once its turn ends, given it already" two one)))
+      (should (agent-workspace-test-loops--wait
+               (lambda () (equal (agent-workspace-test-loops--sessions "ada")
+                                 (list (list "slow") (list (format "Work on %s: the lexer" one)))))))
+      ;; Its turn ended by itself before its session started again.
+      (let ((moves (reverse moves)))
+        (should-not (member '(working . waking) moves))
+        (should (< (cl-position-if (lambda (move) (eq (car move) 'working)) moves)
+                   (cl-position-if (lambda (move) (eq (cdr move) 'waking)) moves))))
+      (should-not (agent-workspace--loop-given-id ada))
+      (agent-workspace-test-loops--quiet ada)
+      (should (equal (agent-workspace-test-loops--status project two) "open")))))
+
+(ert-deftest agent-workspace-loops/an-issue-given-keeps-what-s-typed ()
+  "An issue you give an agent whose session would start again, with text
+typed at its prompt, not sent: refused, saying why, nothing claimed, its
+session and the text kept."
+  (agent-workspace-test-loops--with-crew "give-typed"
+    (let* ((one (agent-workspace-test-loops--issue project "the lexer" "build" 1))
+           (ada (agent-workspace-test-loops--create "ada"))
+           (buffer (agent-workspace-agent-buffer ada)))
+      (agent-workspace-send ada "hello" :submit t)
+      (should (agent-workspace-test-loops--wait (lambda () (member "hello" (agent-workspace-test-loops--prompts "ada")))))
+      (should (agent-workspace-test-loops--wait (lambda () (memq (agent-workspace-agent-state ada) '(desk done)))))
+      (with-current-buffer buffer
+        (goto-char (point-max))
+        (insert "half a thought"))
+      (should (equal (cadr (should-error (agent-workspace-give-issue ada one "the lexer" "task") :type 'user-error))
+                     (format "%s not given to ada: its prompt has text typed, not sent, that its fresh session \
+would lose: send it or clear it first" one)))
+      (should (equal (agent-workspace-test-loops--status project one) "open"))
+      (should-not (agent-workspace-agent-issue ada))
+      (should (eq (agent-workspace-agent-buffer ada) buffer))
+      (should (string-suffix-p "half a thought" (with-current-buffer buffer (buffer-string))))
+      (should (equal (agent-workspace-test-loops--sessions "ada") (list (list "hello")))))))
+
 ;; Its runs counted; how it fails by $MODE.
 (defconst agent-workspace-test-loops--moody-bd
   "#!/bin/sh

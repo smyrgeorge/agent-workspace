@@ -488,7 +488,7 @@ and an agent's canvas have keys of their own only.
 | `d` / `gr` | the issue | Its branch's changes / read it again |
 | `o` / `q` | the issue | Move it to the stage's place, or back below the list / close it (in the stage's place, the stage again) |
 | `TAB` | the issues | Fold the section, or open it (on its heading); on an issue, fold its section |
-| `t` | the issues | Give the issue to an agent, on a [branch of its own](agents.md#its-branches): now if it's free, after its turn if it's working |
+| `t` | the issues | Give the issue to an agent, on a [branch of its own](agents.md#its-branches), in a [fresh session](working-together.md#work-handed-on-through-issues) if its own had a turn: now if it's free, after its turn if it's working |
 | `gr` | the issues | Read the issues again |
 | `j` / `k` | a bar | The next / previous agent, the cursor in its pane; after the last, [the pulse](#the-pulse), [the monitors](#the-monitors), then [the Activity panel](#the-activity-panel) |
 | `RET` / `TAB` | a bar | Its pane / open or fold it |

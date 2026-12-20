@@ -97,6 +97,13 @@ How an issue is handed on:
 - Two agents claiming one issue at once never both get it: bd's claim is atomic.
 - An issue you give (`t`, `[Give it to ken]`) is claimed for its agent at once, so no loop takes it while that agent
   finishes its turn. An issue another agent already has isn't given.
+- The agent gets it in a fresh session, as a looping agent gets each issue it takes: its session starts again first if
+  it had a turn, and the Activity panel says so (`started again, fresh: given demo-3`). An issue given back to the
+  session that worked on it keeps that session, with its work.
+  - Given while the agent works, waits on its background work or has a prompt queued, the fresh start waits for it to
+    rest: nothing it's doing is cut. Its loop takes nothing meanwhile, and another issue given to it then is refused.
+  - Given while you have text typed at its prompt, not sent, it's refused, saying so: send the text or clear it, then
+    give the issue again.
 - An issue handed back to an agent (a reviewer's changes) is offered to that agent once it's free:
   `demo-3 is back for ken, free now`.
 

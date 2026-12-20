@@ -284,16 +284,20 @@ agent-workspace give ISSUE --to NAME
 ```
 
 Gives ISSUE to the agent NAME, as `t` does: claimed in `bd` as the agent, its branch opened in its worktree, and
-`Work on ISSUE: TITLE` sent now, or after its turn if it's working.
+`Work on ISSUE: TITLE` sent now, or after its turn if it's working. If the agent's session had a turn, it starts again
+first, fresh, as a looping agent's does for each issue; an issue given back to the session that worked on it keeps that
+session.
 
 ```json
 {"ok": true, "name": "grace", "role": "builder", "worktree": "...", "branch": "feat/demo-a1b-lexer-string-escapes",
  "state": "working", "issue": "demo-a1b", "prompt": "sent"}
 ```
 
-`prompt` is `sent`, or `queued` after its turn. It's refused, giving nothing, for an issue `bd` doesn't know, a closed
-issue or an epic, another agent's issue, an agent asleep or gone home, an agent whose worktree has uncommitted changes,
-and in a project whose issues Beads doesn't track.
+`prompt` is `sent`, or `queued` after its turn (its fresh start too, once it rests). It's refused, giving nothing, for an
+issue `bd` doesn't know, a closed issue or an epic, another agent's issue, an agent asleep or gone home, an agent whose
+worktree has uncommitted changes, and in a project whose issues Beads doesn't track. An agent to start again fresh is
+refused too while text is typed at its prompt and not sent, which a fresh session would lose, and while another issue
+given to it waits for its turn's end.
 
 ## wake, sleep
 
