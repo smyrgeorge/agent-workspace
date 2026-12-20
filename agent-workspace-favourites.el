@@ -36,10 +36,11 @@
 ;; wrapping.
 ;;
 ;; Kept per project in crew.json (saved.el), as "favourites", their names in
-;; the order marked, only once you've marked or unmarked one.  Until then (a
-;; new crew, an older crew.json) the crew's lead is a favourite: the agents
-;; whose role leads.  Unmarked, it stays so: an empty list is a list.  An
-;; agent forgotten drops out; one renamed stays a favourite.
+;; the order marked, only once you've marked or unmarked one.  Until then the
+;; project crew file's favourites (.agent-workspace/crew.json, committed),
+;; else (a new crew, an older crew.json) the crew's lead: the agents whose
+;; role leads.  Unmarked, it stays so: an empty list is a list.  An agent
+;; forgotten drops out; one renamed stays a favourite.
 
 ;;; Code:
 
@@ -59,13 +60,29 @@
 (defvar agent-workspace--favourites (make-hash-table :test #'equal)
   "The favourites marked, per project: its root to their names.
 In the order marked.  A project not in it has none marked or unmarked yet:
-its lead is a favourite (`agent-workspace--favourite-names').")
+its project crew file's are its favourites, else its lead
+\(`agent-workspace--favourite-names').")
+
+(defvar agent-workspace--favourites-project (make-hash-table :test #'equal)
+  "The favourites of a project's project crew file: its root to their names.
+Its crew's while none is marked or unmarked here; a project not in it,
+its file says none.")
+
+(defun agent-workspace--favourite-list (project)
+  "PROJECT's favourites as a list of names, or :lead.
+Those marked here (* on a bar, crew.json's \"favourites\"), else its
+project crew file's (.agent-workspace/crew.json's), else :lead: none
+said, its lead is a favourite."
+  (let ((root (agent-workspace--root project)))
+    (gethash root agent-workspace--favourites
+             (gethash root agent-workspace--favourites-project :lead))))
 
 (defun agent-workspace--favourite-names (project)
   "The names of PROJECT's favourite agents, in the order marked.
-Those marked (* on a bar, crew.json's \"favourites\"), else, none marked
-or unmarked yet, its leads': (\"ada\") for a crew whose lead is ada."
-  (let ((marked (gethash (agent-workspace--root project) agent-workspace--favourites :lead)))
+Those marked (* on a bar, crew.json's \"favourites\"), else its project
+crew file's, else, none said, its leads': (\"ada\") for a crew whose lead
+is ada."
+  (let ((marked (agent-workspace--favourite-list project)))
     (if (listp marked)
         marked
       (mapcar #'agent-workspace-agent-name
@@ -100,14 +117,17 @@ their names in the order marked, or :lead, none marked or unmarked yet
 
 (defun agent-workspace--favourites-load (project crew)
   "PROJECT's favourites as CREW (its crew.json, as read) has them.
-Its :favourites, else (none there, or no CREW) its lead.  Non-nil if
-they changed."
+Its :favourites, else its :project-favourites (its project crew file's),
+else (none there, or no CREW) its lead.  Non-nil if they changed."
   (let* ((key (agent-workspace--root project))
-         (was (gethash key agent-workspace--favourites :lead)))
+         (was (agent-workspace--favourite-list key)))
     (if (plist-member crew :favourites)
         (puthash key (plist-get crew :favourites) agent-workspace--favourites)
       (remhash key agent-workspace--favourites))
-    (not (equal was (gethash key agent-workspace--favourites :lead)))))
+    (if (plist-member crew :project-favourites)
+        (puthash key (plist-get crew :project-favourites) agent-workspace--favourites-project)
+      (remhash key agent-workspace--favourites-project))
+    (not (equal was (agent-workspace--favourite-list key)))))
 
 (defun agent-workspace--favourites-redraw (project)
   "PROJECT's favourites changed, not by a key: its app drawn again.
@@ -160,9 +180,10 @@ In `agent-workspace-change-functions'."
 
 (defun agent-workspace--favourites-renamed-h (agent was)
   "AGENT renamed from WAS: still a favourite if it was, in its place.
-In `agent-workspace-renamed-functions'."
+One of the project crew file's: those marked here from then on.  In
+`agent-workspace-renamed-functions'."
   (let* ((key (agent-workspace--root (agent-workspace-agent-project agent)))
-         (marked (gethash key agent-workspace--favourites :lead)))
+         (marked (agent-workspace--favourite-list key)))
     (when (and (listp marked) (member was marked))
       (puthash key (mapcar (lambda (name) (if (equal name was) (agent-workspace-agent-name agent) name)) marked)
                agent-workspace--favourites))))

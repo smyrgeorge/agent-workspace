@@ -38,6 +38,11 @@
 ;;        crew file full made (crews.el), none if it lacks nothing; those not
 ;;        made (their worktree), "failed": [{"role", "error"}...] too.  An
 ;;        unknown crew: {"ok": false, "error"} naming the crews there are
+;;   crew-save {} -> {"ok": true, "file", "agents": ["ada"...], "keys":
+;;        ["agents", "favourites", "layout", "settings"], "changed"}: the
+;;        crew as it is saved as the project's, in .agent-workspace/crew.json
+;;        (saved.el), for you to commit; "changed" false if it held it
+;;        already.  Refused while no crew runs
 ;;   send {"to": "ada" | "#builder" | "#all", "from": "ci", "text": "...",
 ;;        "steer": true} (from: optional, "shell"; steer: optional, into the
 ;;        turn its agent works on) -> {"ok": true, "events": [{"id", "to",
@@ -96,7 +101,7 @@
 ;; (AGENT_WORKSPACE_AGENT), its name, and they're refused unless its role
 ;; leads (leads: true, roles.el); from yours or a script's, none, and they
 ;; all work.  Each said in the room, by who did it: "linus woke ken", "shell
-;; gave proj-a1b to grace".  new and crew alike.
+;; gave proj-a1b to grace".  new, crew and crew-save alike.
 ;;
 ;; WHO ASKS
 ;; Not what its shell says (AGENT_WORKSPACE_AGENT can be unset or changed)
@@ -116,6 +121,7 @@
 
 ;; Defined in its other parts, loaded with it (agent-workspace-parts.el).
 (declare-function agent-workspace-crew-make "agent-workspace-crews")
+(declare-function agent-workspace-crew-save-project "agent-workspace-saved")
 (declare-function agent-workspace-no-crew-reason "agent-workspace-worktree")
 (declare-function agent-workspace-agent-repositories "agent-workspace-repositories")
 (declare-function agent-workspace-pool-name "agent-workspace-new")
@@ -224,6 +230,19 @@ names: the reply, a plist."
               (and failed
                    (list :failed (vconcat (mapcar (lambda (failure) (list :role (car failure) :error (cdr failure)))
                                                   failed))))))))
+
+(defun agent-workspace--request-crew-save (directory payload)
+  "Save DIRECTORY's project's crew as the project's, as PAYLOAD (a plist) asks.
+In its project crew file (`agent-workspace-crew-save-project'): the
+reply, a plist."
+  (let ((project (agent-workspace--request-project directory)))
+    (agent-workspace--request-actor project payload)
+    (let ((saved (agent-workspace-crew-save-project project)))
+      (list :ok t
+            :file (plist-get saved :file)
+            :agents (vconcat (plist-get saved :agents))
+            :keys (vconcat (plist-get saved :keys))
+            :changed (if (plist-get saved :changed) t :false)))))
 
 (defun agent-workspace--request-send (directory payload)
   "Queue an event in DIRECTORY's project, as PAYLOAD (a plist) says:
@@ -691,6 +710,7 @@ its reply written to DIR/reply.  Return t."
                      (reply (pcase op
                               ("new" (agent-workspace--request-new directory payload))
                               ("crew" (agent-workspace--request-crew directory payload))
+                              ("crew-save" (agent-workspace--request-crew-save directory payload))
                               ("send" (agent-workspace--request-send directory payload))
                               ("status" (agent-workspace--request-status directory))
                               ("monitors" (agent-workspace--request-monitors directory))
@@ -704,7 +724,7 @@ its reply written to DIR/reply.  Return t."
                               ("loop" (agent-workspace--request-loop directory payload))
                               (_ (list :ok :false
                                        :error (format "unknown operation %S; operations: %s" op
-                                                      "new, crew, send, status, monitors, monitor, give, wake, sleep, loop"))))))
+                                                      "new, crew, crew-save, send, status, monitors, monitor, give, wake, sleep, loop"))))))
                 ;; Named: the reply says the project it used (status's and
                 ;; monitors' say it already).
                 (if (and project (eq (plist-get reply :ok) t) (not (plist-member reply :project)))

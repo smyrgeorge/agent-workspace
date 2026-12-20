@@ -26,6 +26,7 @@ and starts with the others when the app opens.
 agent-workspace new --role builder                  # a new agent, a name made for it
 agent-workspace new --role investigator --name sam --prompt "Look into demo-a1b"
 agent-workspace crew full                           # the agents of the crew file full the crew lacks
+agent-workspace crew-save                           # the crew as it is, saved as the project's, to commit
 agent-workspace send --to ada --from ci "The build broke on main"
 agent-workspace send --to '#builder' --from cron - < triage.txt   # a role's first free agent; - reads stdin
 agent-workspace send --to linus --steer "Your command hangs: stop it"  # into the turn linus works on now
@@ -44,6 +45,7 @@ agent-workspace loop linus on                       # as L; off turns it off
 |---|---|---|
 | `new` | `--role ROLE [--name NAME] [--prompt TEXT]` | Makes an agent: its worktree, its session; NAME left out, one is made for it; TEXT its first message |
 | `crew` | `NAME` | Makes the agents the crew file NAME has that the crew lacks |
+| `crew-save` | | Saves the crew as it is in `.agent-workspace/crew.json`, the project's crew, for you to commit |
 | `send` | `--to NAME\|#ROLE\|#all [--from SOURCE] [--steer] TEXT\|-` | An event for an agent, a role's first free agent or every agent; from an agent's session, its message; `--steer`: into the turn it works on |
 | `status` | | The crew as it is |
 | `monitors` | | The crew's [monitors](monitors.md), their statuses |
@@ -131,6 +133,28 @@ Makes the agents the crew file NAME has that the crew lacks, as picking it in `c
 
 `failed` is there only when an agent couldn't be made (its worktree). An unknown crew is refused, naming the crews
 there are: `No crew fast: small, full, extended`. A crew file left out for a mistake is refused, saying which.
+
+## crew-save
+
+```sh
+agent-workspace crew-save
+```
+
+Saves the crew as it is in `.agent-workspace/crew.json`, [the project's crew](agents.md#the-projects-crew), as Save as
+the project's crew in `c`'s menu does: the project's keys only, never an agent's `asleep` or `panels`, the monitors
+paused, or the layout's `selected` and `open`. You commit it. Its name can't be a crew file's: `crew NAME` takes those.
+
+```json
+{"ok": true,
+ "file": "/home/you/src/demo/.agent-workspace/crew.json",
+ "agents": ["ada", "ken", "lea"],
+ "keys": ["agents", "favourites", "layout", "settings"],
+ "changed": true}
+```
+
+`keys` are those it wrote: `favourites` once there are some, `settings` once there are some. `changed` is false when the
+file held the crew as it is already. With no crew running, it's refused: `No crew runs in ~/src/demo to save: open its
+app (or make an agent), then save it`.
 
 ## send
 
@@ -333,8 +357,8 @@ agent's worktree), that variable's word is taken. Such an agent:
 
 - may run `status` and `monitors`, `send` (its own message), and `monitor add` and `monitor remove` (its own temporary
   monitors; one with a check, or another's, only if its role leads);
-- is refused `give`, `wake`, `sleep`, `loop`, `new` and `crew` unless its role leads (`leads: true`): `only a lead runs
-  the crew: ada's role, builder, doesn't lead` ([The lead](working-together.md#the-lead)).
+- is refused `give`, `wake`, `sleep`, `loop`, `new`, `crew` and `crew-save` unless its role leads (`leads: true`):
+  `only a lead runs the crew: ada's role, builder, doesn't lead` ([The lead](working-together.md#the-lead)).
 
 ## Environment
 

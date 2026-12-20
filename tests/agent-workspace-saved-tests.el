@@ -14,6 +14,10 @@
 ;; marked or unmarked, even none, kept across a restart, read again by hand.
 ;; Other packages' settings, by package: kept as they are across its
 ;; writes, closing and opening, set through their API, read again by hand.
+;; The project crew file (.agent-workspace/crew.json, committed) under it:
+;; a fresh clone's crew, merged agent by agent, key by key, its agents
+;; forgotten here in crew.json's removed, saved by its command only, the
+;; project's keys alone.
 ;; In throwaway git repositories;
 ;; sessions are plain buffers (no agent runs).
 ;; run.sh: slow (~45 s: stand-in sessions).
@@ -56,7 +60,10 @@ tests were written; test-agent-workspace-loops.el tests the default."
             (agent-workspace--crew-closed (make-hash-table :test #'equal))
             (agent-workspace--crew-kept (make-hash-table :test #'equal))
             (agent-workspace--favourites (make-hash-table :test #'equal))
+            (agent-workspace--favourites-project (make-hash-table :test #'equal))
             (agent-workspace--crew-settings (make-hash-table :test #'equal))
+            (agent-workspace--crew-project-settings (make-hash-table :test #'equal))
+            (agent-workspace--crew-removed (make-hash-table :test #'equal))
             (started nil))
        (ignore started)
        (agent-workspace-test-frame-size 160 40)
@@ -1713,6 +1720,340 @@ out; the rest read."
     (should (equal (agent-workspace-crew-read project)
                    '((:agents nil :layout nil :settings (:mine (:on t)))
                      "crew.json: its settings' \"telegram\" \"on-demand\" isn't an object: ignored")))))
+
+;; ====== THE PROJECT'S CREW ======
+
+(defun agent-workspace-test-saved--project-path (project)
+  "PROJECT's project crew file: .agent-workspace/crew.json."
+  (expand-file-name ".agent-workspace/crew.json" project))
+
+(defun agent-workspace-test-saved--write-project (project text)
+  "PROJECT's .agent-workspace/crew.json now TEXT."
+  (let ((file (agent-workspace-test-saved--project-path project)))
+    (make-directory (file-name-directory file) t)
+    (with-temp-file file (insert text))))
+
+(defun agent-workspace-test-saved--project-text (project)
+  "PROJECT's .agent-workspace/crew.json's text."
+  (with-temp-buffer
+    (insert-file-contents (agent-workspace-test-saved--project-path project))
+    (buffer-string)))
+
+(defun agent-workspace-test-saved--again (project)
+  "PROJECT's app quit, then opened again: its agents' names, sorted.
+This Emacs's favourites forgotten, crew.json's and the project file's read."
+  (with-current-buffer (agent-workspace--issues-buffer project)
+    (agent-workspace-quit))
+  (should-not (agent-workspace-agents project))
+  (clrhash agent-workspace--favourites)
+  (clrhash agent-workspace--favourites-project)
+  (cl-letf (((symbol-function 'agent-workspace--loop-soon) #'ignore)
+            ((symbol-function 'agent-workspace--loop-watch-update) #'ignore))
+    (agent-workspace-open t))
+  (sort (mapcar #'agent-workspace-agent-name (agent-workspace-agents project)) #'string<))
+
+(ert-deftest agent-workspace-saved/the-project-s-crew-alone ()
+  "A project crew file (.agent-workspace/crew.json, committed) and no
+crew.json, as in a fresh clone: its crew, its agents' names, roles,
+colours, models, modes and loops, its favourites, its layout's view,
+activity, minimap, talk and sources_off, its settings; what's a
+machine's (an agent's asleep and panels, the monitors, removed, the
+layout's selected and open) ignored, unsaid.  The app opened: its agents
+start, each in a worktree made for it, their loops kept; its favourites
+and layout applied.  crew.json written as the crew changes, the project
+file left as it was."
+  (agent-workspace-test-saved "project-alone"
+    (agent-workspace-test-saved--write-project project "{\"version\": 2,
+ \"agents\": [
+  {\"name\": \"lea\", \"role\": \"lead\", \"colour\": \"yellow\"},
+  {\"name\": \"ada\", \"role\": \"builder\", \"colour\": \"cyan\", \"loop\": true, \"asleep\": true, \"panels\": [\"logs\"]},
+  {\"name\": \"sam\", \"role\": \"investigator\", \"colour\": \"green\", \"model\": \"opus\", \"mode\": \"plan\"}
+ ],
+ \"favourites\": [\"sam\", \"ada\"],
+ \"monitors\": {\"paused\": [\"unstick\"]},
+ \"removed\": [\"sam\"],
+ \"layout\": {\"view\": \"stage\", \"activity\": \"folded\", \"selected\": \"sam\", \"open\": true, \"minimap\": false, \"talk\": \"ask\", \"sources_off\": [[\"ci\", \"#reviewer\"]]},
+ \"settings\": {\"telegram\": {\"threads\": \"on-demand\"}}}
+")
+    (let ((text (agent-workspace-test-saved--project-text project)))
+      (should (equal (agent-workspace-crew-read project)
+                     '((:agents ((:name "lea" :role "lead" :colour "yellow")
+                                 (:name "ada" :role "builder" :colour "cyan" :loop t)
+                                 (:name "sam" :role "investigator" :colour "green" :model "opus" :mode "plan"))
+                        :layout (:view stage :activity folded :minimap nil :talk ask
+                                 :sources-off (("ci" . "#reviewer")))
+                        :project-favourites ("sam" "ada")
+                        :project-settings (:telegram (:threads "on-demand"))))))
+      (should (equal (agent-workspace-crew-setting project 'telegram 'threads) "on-demand"))
+      (should (equal (mapcar #'car (agent-workspace-crew-members project))
+                     '("lea" "ada" "sam")))
+      (setq started nil)
+      (cl-letf (((symbol-function 'agent-workspace--loop-soon) #'ignore)
+                ((symbol-function 'agent-workspace--loop-watch-update) #'ignore))
+        (agent-workspace-open t)
+        ;; ada loops, and loops wait for you here (`agent-workspace-loop'
+        ;; nil): asleep, her loop on.
+        (should (equal (sort (copy-sequence started) #'string<) '("lea" "sam")))
+        (should (equal (mapcar (lambda (agent)
+                                 (list (agent-workspace-agent-name agent) (agent-workspace-agent-role agent)
+                                       (agent-workspace-agent-colour agent) (agent-workspace-agent-model agent)
+                                       (agent-workspace-agent-mode agent) (agent-workspace-agent-loop agent)))
+                               (agent-workspace-agents project))
+                       '(("lea" "lead" "yellow" nil nil nil)
+                         ("ada" "builder" "cyan" nil nil t)
+                         ("sam" "investigator" "green" "opus" "plan" nil))))
+        ;; No worktree yet: each made, as a new agent's is.
+        (dolist (agent (agent-workspace-agents project))
+          (should (file-exists-p (expand-file-name ".git" (agent-workspace-agent-worktree agent)))))
+        (should (equal (mapcar #'agent-workspace-agent-name (agent-workspace--favourites project)) '("sam" "ada")))
+        (should (eq (agent-workspace--favourites-saved project) :lead))
+        (should-not (agent-workspace-minimap-shown-p project))
+        (should (eq (agent-workspace--talk-switch project) 'ask))
+        (should (equal (agent-workspace-inbox-sources-off project) '(("ci" . "#reviewer"))))
+        (should-not (agent-workspace--monitors-paused project))
+        (should-not (gethash (agent-workspace-agent "ada" project) agent-workspace--crew-panels)))
+      (agent-workspace-recolour (agent-workspace-agent "lea" project) "blue")
+      (let ((local (agent-workspace-test-saved--file project)))
+        (dolist (name '("lea" "ada" "sam"))
+          (should (string-search (format "{\"name\": \"%s\"" name) local)))
+        (should (string-search "{\"name\": \"lea\", \"role\": \"lead\", \"colour\": \"blue\"}" local))
+        ;; The project's favourites and settings: not copied there.
+        (should-not (string-search "favourites" local))
+        (should-not (plist-member (agent-workspace-test-saved--as-is project) :settings))
+        (should-not (plist-member (agent-workspace-test-saved--as-is project) :removed)))
+      (should (equal (agent-workspace-test-saved--project-text project) text)))))
+
+(ert-deftest agent-workspace-saved/the-local-crew-over-the-project-s ()
+  "crew.json over the project crew file: an agent crew.json has is
+crew.json's, whole; one of the project's it lacks is added after; its
+favourites once it has some (one marked here), else the project's; the
+layout and the settings key by key, crew.json's first, a setting removed
+there the project's again.  An agent added to the project file later
+starts beside the others on a machine with a crew.json already."
+  (agent-workspace-test-saved "project-under"
+    (agent-workspace-test-saved--write-project project "{\"version\": 2,
+ \"agents\": [
+  {\"name\": \"ada\", \"role\": \"builder\", \"colour\": \"blue\", \"loop\": true},
+  {\"name\": \"ken\", \"role\": \"builder\", \"colour\": \"green\"}
+ ],
+ \"favourites\": [\"ken\"],
+ \"layout\": {\"talk\": \"ask\", \"minimap\": false},
+ \"settings\": {\"telegram\": {\"threads\": \"per-agent\", \"pin\": true}, \"other\": {\"x\": 1}}}
+")
+    (agent-workspace-test-saved--write project "{\"version\": 2,
+ \"agents\": [
+  {\"name\": \"ada\", \"role\": \"reviewer\", \"colour\": \"cyan\", \"asleep\": true}
+ ],
+ \"layout\": {\"talk\": \"off\"},
+ \"settings\": {\"telegram\": {\"threads\": \"on-demand\"}}}
+")
+    (let ((text (agent-workspace-test-saved--project-text project)))
+      (should (equal (agent-workspace-crew-read project)
+                     '((:agents ((:name "ada" :role "reviewer" :colour "cyan" :asleep t)
+                                 (:name "ken" :role "builder" :colour "green"))
+                        :layout (:talk off :minimap nil)
+                        :project-favourites ("ken")
+                        :settings (:telegram (:threads "on-demand"))
+                        :project-settings (:telegram (:threads "per-agent" :pin t) :other (:x 1))))))
+      (should (equal (agent-workspace-crew-setting project 'telegram 'threads) "on-demand"))
+      (should (eq (agent-workspace-crew-setting project 'telegram 'pin) t))
+      (should (equal (agent-workspace-crew-setting project 'other 'x) 1))
+      (setq started nil)
+      (agent-workspace-open t)
+      (should (equal started '("ken")))
+      (let ((ada (agent-workspace-agent "ada" project))
+            (ken (agent-workspace-agent "ken" project)))
+        (should (equal (list (agent-workspace-agent-role ada) (agent-workspace-agent-colour ada)
+                             (agent-workspace-agent-state ada) (agent-workspace-agent-loop ada))
+                       '("reviewer" "cyan" asleep nil)))
+        (should (equal (agent-workspace--favourites project) (list ken)))
+        (should (eq (agent-workspace--talk-switch project) 'off))
+        (should-not (agent-workspace-minimap-shown-p project))
+        ;; Marked here: crew.json's from then on, the project's first.
+        (agent-workspace--favourite-set ada t)
+        (should (equal (agent-workspace--favourites project) (list ken ada)))
+        (should (string-search "\"favourites\": [\"ken\", \"ada\"]" (agent-workspace-test-saved--file project))))
+      (should (equal (plist-get (agent-workspace-test-saved--as-is project) :settings)
+                     '(:telegram (:threads "on-demand"))))
+      (agent-workspace-crew-setting-remove project 'telegram 'threads)
+      (should (equal (agent-workspace-crew-setting project 'telegram 'threads) "per-agent"))
+      (should-not (plist-get (agent-workspace-test-saved--as-is project) :settings))
+      (should (equal (agent-workspace-test-saved--project-text project) text))
+      ;; sam added to the project file later, committed, pulled here.
+      (agent-workspace-test-saved--write-project
+       project (replace-regexp-in-string
+                "\n ],\n \"favourites\""
+                ",\n  {\"name\": \"sam\", \"role\": \"investigator\", \"colour\": \"magenta\"}\n ],\n \"favourites\""
+                text))
+      (should (equal (agent-workspace-test-saved--again project) '("ada" "ken" "sam")))
+      (should (equal (agent-workspace-agent-colour (agent-workspace-agent "sam" project)) "magenta"))
+      (should (equal (mapcar #'agent-workspace-agent-name (agent-workspace--favourites project)) '("ken" "ada"))))))
+
+(ert-deftest agent-workspace-saved/the-project-file-s-problems ()
+  "A problem of the project crew file is said with its path, the rest read:
+an unknown key, a wrong agent left out.  One that isn't a crew: said,
+crew.json's crew alone.  crew.json that isn't a crew: nothing, whatever
+the project's says."
+  (agent-workspace-test-saved "project-problems"
+    (agent-workspace-test-saved--write-project project "{\"agents\": [
+  {\"name\": \"ada\", \"role\": \"builder\"},
+  {\"name\": \"bob\"}
+ ],
+ \"crew\": 1}
+")
+    (should (equal (agent-workspace-crew-read project)
+                   '((:agents ((:name "ada" :role "builder")) :layout nil)
+                     ".agent-workspace/crew.json: unknown key \"crew\": ignored"
+                     ".agent-workspace/crew.json: agent 2 (bob): no role: left out")))
+    (agent-workspace-test-saved--write project "{\"agents\": [{\"name\": \"ken\", \"role\": \"builder\"}]}\n")
+    (agent-workspace-test-saved--write-project project "{\"agents\": [}\n")
+    (should (equal (agent-workspace-crew-read project)
+                   '((:agents ((:name "ken" :role "builder")) :layout nil)
+                     ".agent-workspace/crew.json: not a crew: not JSON (line 1)")))
+    (agent-workspace-test-saved--write project "[]\n")
+    (agent-workspace-test-saved--write-project project "{\"agents\": [{\"name\": \"ada\", \"role\": \"builder\"}]}\n")
+    (should (equal (agent-workspace-crew-read project)
+                   '(nil "crew.json: not a crew: not a JSON object")))))
+
+(ert-deftest agent-workspace-saved/a-project-agent-forgotten-stays-gone ()
+  "An agent of the project crew file forgotten: its name in crew.json's
+removed, the project file as it was; opened again, it isn't started.
+One renamed: its old name removed, a favourite of the project's still one,
+marked here.  One not of the project's forgotten: not in removed.  An agent made with a removed name: off the list again,
+crew.json's own."
+  (agent-workspace-test-saved "project-forgotten"
+    (agent-workspace-test-saved--write-project project "{\"version\": 2,
+ \"agents\": [
+  {\"name\": \"ada\", \"role\": \"builder\", \"colour\": \"blue\"},
+  {\"name\": \"ken\", \"role\": \"builder\", \"colour\": \"green\"},
+  {\"name\": \"tim\", \"role\": \"builder\", \"colour\": \"cyan\"}
+ ],
+ \"favourites\": [\"tim\"]}
+")
+    (let ((text (agent-workspace-test-saved--project-text project)))
+      (cl-flet ((removed () (plist-get (agent-workspace-test-saved--as-is project) :removed)))
+        (agent-workspace-open t)
+        (should (equal (sort (mapcar #'agent-workspace-agent-name (agent-workspace-agents project)) #'string<)
+                       '("ada" "ken" "tim")))
+        (agent-workspace-create :role "investigator" :name "sam")
+        (agent-workspace-forget (agent-workspace-agent "ken" project) 'keep)
+        (agent-workspace-forget (agent-workspace-agent "sam" project) 'keep)
+        (should (equal (removed) ["ken"]))
+        (should (string-search "\"agents\": [\n    {\n      \"name\": \"ada\""
+                               (with-temp-buffer (insert-file-contents (agent-workspace-test-saved--path project))
+                                                 (buffer-string))))
+        (should (eq (agent-workspace--favourites-saved project) :lead))
+        (agent-workspace-rename (agent-workspace-agent "tim" project) "bob")
+        (should (equal (removed) ["ken" "tim"]))
+        (should (equal (agent-workspace--favourites-saved project) '("bob")))
+        (should (equal (agent-workspace-test-saved--project-text project) text))
+        (should (equal (agent-workspace-test-saved--again project) '("ada" "bob")))
+        (should (equal (removed) ["ken" "tim"]))
+        (should-not (agent-workspace-crew-saved project))
+        (agent-workspace-create :role "reviewer" :name "ken")
+        (should (equal (removed) ["tim"]))
+        (should (equal (agent-workspace-test-saved--again project) '("ada" "bob" "ken")))
+        (should (equal (agent-workspace-agent-role (agent-workspace-agent "ken" project)) "reviewer"))
+        (should (equal (agent-workspace-test-saved--project-text project) text))))))
+
+(ert-deftest agent-workspace-saved/saved-as-the-project-s-crew ()
+  "Saved as the project's crew (`agent-workspace-crew-save-project'): the
+crew as it is in .agent-workspace/crew.json, as jq prints it, only the
+project's keys: each agent's name, role, colour, model, mode and loop,
+never its asleep or panels; the favourites marked; the layout without
+selected and open; the settings, crew.json's over the project file's; no
+monitors, no removed (emptied: none of them is in it now).  Said and
+returned; again, unchanged.  crew.json keeps what's this machine's.  No
+crew running: refused."
+  (agent-workspace-test-saved "save-project"
+    (let ((messages nil)
+          (agent-workspace--monitors-paused (make-hash-table :test #'equal)))
+      (cl-letf (((symbol-function 'message)
+                 (lambda (format &rest args) (when format (push (apply #'format format args) messages)))))
+        (should-error (agent-workspace-crew-save-project project) :type 'user-error)
+        (agent-workspace-test-saved--write-project project "{\"version\": 2,
+ \"agents\": [{\"name\": \"tim\", \"role\": \"builder\", \"colour\": \"cyan\"}],
+ \"settings\": {\"telegram\": {\"threads\": \"per-agent\", \"pin\": true}}}
+")
+        (let ((app (agent-workspace-open t)))
+          (agent-workspace-forget (agent-workspace-agent "tim" project) 'keep)
+          (should (equal (agent-workspace--crew-removed project) '("tim")))
+          (let ((lea (agent-workspace-create :role "lead" :name "lea" :colour "yellow"))
+                (ada (agent-workspace-create :role "builder" :name "ada" :colour "blue" :model "opus" :mode "plan"))
+                (ken (agent-workspace-create :role "builder" :name "ken" :colour "green")))
+            (ignore lea)
+            (setf (agent-workspace-agent-loop ada) t)
+            (agent-workspace--changed ada 'loop)
+            (agent-workspace-sleep ken)
+            (puthash ken '("logs") agent-workspace--crew-panels)
+            (puthash project '("unstick") agent-workspace--monitors-paused)
+            (agent-workspace--favourite-set ken t)
+            (agent-workspace-crew-setting-set project 'telegram 'threads "on-demand")
+            (setf (agent-workspace--app-selected app) ken
+                  (agent-workspace--app-open app) ken)
+            (agent-workspace-crew-save project)
+            (let ((local (agent-workspace-test-saved--as-is project)))
+              (should (equal (plist-get local :removed) ["tim"]))
+              (should (equal (plist-get local :monitors) '(:paused ["unstick"])))
+              (should (seq-find (lambda (entry) (plist-get entry :panels)) (plist-get local :agents))))
+            (setq messages nil)
+            (let* ((saved (agent-workspace-crew-save-project project))
+                   (text (agent-workspace-test-saved--project-text project))
+                   (data (agent-workspace-test-saved--as-is project text)))
+              (should (equal saved (list :file (agent-workspace-test-saved--project-path project)
+                                         :agents '("ada" "ken" "lea")
+                                         :keys '("agents" "favourites" "layout" "settings")
+                                         :changed t)))
+              (should (equal (car messages)
+                             "Saved as the project's crew in .agent-workspace/crew.json: 3 agents (ada, ken, lea), favourites, layout, settings; commit it"))
+              (should (string-prefix-p "{\n  \"version\": 2,\n  \"agents\": [\n    {\n      \"name\": \"ada\",\n" text))
+              (should (string-suffix-p "\n}\n" text))
+              (should (equal (agent-workspace-test-saved--compact text) "{\"version\": 2,
+ \"agents\": [
+  {\"name\": \"ada\", \"role\": \"builder\", \"colour\": \"blue\", \"model\": \"opus\", \"mode\": \"plan\", \"loop\": true},
+  {\"name\": \"ken\", \"role\": \"builder\", \"colour\": \"green\"},
+  {\"name\": \"lea\", \"role\": \"lead\", \"colour\": \"yellow\"}
+ ],
+ \"favourites\": [\"lea\", \"ken\"],
+ \"layout\": {\"view\": \"stage\", \"activity\": \"folded\", \"minimap\": true, \"talk\": \"on\", \"sources_off\": []}}
+"))
+              (should (equal (cl-loop for key in data by #'cddr collect key)
+                             '(:version :agents :favourites :layout :settings)))
+              (should (equal (plist-get data :settings) '(:telegram (:threads "on-demand" :pin t))))
+              ;; removed emptied, the rest of crew.json this machine's still.
+              (let ((local (agent-workspace-test-saved--as-is project)))
+                (should-not (plist-member local :removed))
+                (should (plist-get local :monitors))
+                (should (string-search "\"asleep\": true" (agent-workspace-test-saved--file project))))
+              ;; Again: nothing changed.
+              (should (equal (plist-get (agent-workspace-crew-save-project project) :changed) nil))
+              (should (equal (car messages)
+                             ".agent-workspace/crew.json holds the crew as it is already: nothing to commit"))
+              (should (equal (agent-workspace-test-saved--project-text project) text))
+              ;; A crew opened from it alone, elsewhere: as it was saved.
+              (delete-file (agent-workspace-test-saved--path project))
+              (should (equal (mapcar (lambda (entry) (plist-get entry :name))
+                                     (plist-get (car (agent-workspace-crew-read project t)) :agents))
+                             '("ada" "ken" "lea"))))))))))
+
+(ert-deftest agent-workspace-saved/saved-from-the-shell ()
+  "bin/agent-workspace crew-save: the crew saved as the project's, what was
+written replied; from an agent's shell, only a lead's; no crew running,
+refused."
+  (agent-workspace-test-saved "save-project-shell"
+    (let ((reply (agent-workspace-test-saved--request "crew-save" "{}")))
+      (should-not (plist-get reply :ok))
+      (should (string-prefix-p "No crew runs in " (plist-get reply :error))))
+    (agent-workspace-create :role "builder" :name "ada" :colour "blue")
+    (agent-workspace-create :role "lead" :name "lea" :colour "yellow")
+    (let ((reply (agent-workspace-test-saved--request "crew-save" "{\"agent\": \"ada\"}")))
+      (should-not (plist-get reply :ok))
+      (should (equal (plist-get reply :error) "only a lead runs the crew: ada's role, builder, doesn't lead")))
+    (should-not (file-exists-p (agent-workspace-test-saved--project-path project)))
+    (let ((reply (agent-workspace-test-saved--request "crew-save" "{\"agent\": \"lea\"}")))
+      (should (equal reply (list :ok t :file (agent-workspace-test-saved--project-path project)
+                                 :agents ["ada" "lea"] :keys ["agents" "layout"] :changed t))))
+    (should (equal (plist-get (agent-workspace-test-saved--request "crew-save" "{}") :changed) nil))))
 
 (provide 'agent-workspace-saved-tests)
 

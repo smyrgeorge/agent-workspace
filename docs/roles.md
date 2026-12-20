@@ -286,7 +286,9 @@ These ship with the package, in `starters/crews/`:
   it doesn't list.
 - An agent whose worktree can't be made isn't made, and the Activity panel says why. One whose session doesn't start is
   stuck, saying why. The others are made.
-- A crew isn't saved as such: the [saved crew](agents.md#the-saved-crew) is still just its agents.
+- A crew isn't saved as such: the [saved crew](agents.md#the-saved-crew) is still just its agents. A crew file lists
+  roles and counts; [the project's crew](agents.md#the-projects-crew), `.agent-workspace/crew.json`, is a crew itself,
+  its agents by name.
 
 ### A crew file
 

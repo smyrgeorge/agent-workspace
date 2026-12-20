@@ -21,8 +21,9 @@ issue of its role.
    name, what it does, how many of it run against its maximum, its model (`your default` if it has none), its permission
    mode (`auto` if it has none), the issues it takes (its labels, then how many the app's issue list has ready for it),
    the role it hands them to, and the one it replaced. The roles are grouped by where they come from, each group under a
-   divider: [yours, the project's, the starters](roles.md#where-roles-live), then the [crews](roles.md#crews), then the
-   role and crew files left out for a mistake.
+   divider: [yours, the project's, the starters](roles.md#where-roles-live), then the [crews](roles.md#crews), then,
+   while agents run, Save as the project's crew ([The project's crew](#the-projects-crew)), then the role and crew
+   files left out for a mistake.
 
    ```
    ──── local · .agent-shell/agent-workspace/roles ────────────────────────────────────────────────
@@ -34,6 +35,8 @@ issue of its role.
    ⁂ small         write and build; you merge        scribe, builder              nothing to add
    ⁂ full          write, build, review and merge    scribe, builder, reviewer    + reviewer
    ⁂ extended      full, with two builders           scribe, builder 2, reviewer  + builder, reviewer
+   ──── the project's crew · .agent-workspace/crew.json ───────────────────────────────────────────
+   ⇩ Save as the project's crew  the crew as it is (2 agents) in .agent-workspace/crew.json, for you to commit
    ──── left out ──────────────────────────────────────────────────────────────────────────────────
    ✗ helper        line 3: mode autoo: not one of default, acceptEdits, plan, auto, dontAsk, bypassPermissions
    ```
@@ -332,12 +335,14 @@ and is its own: `tests · ada`. A file from elsewhere is no panel: Agent UI open
 
 The crew is kept per project on this machine, in `.agent-shell/agent-workspace/crew.json`, beside the Activity panel's
 feed and the inbox. It isn't committed. `M-x agent-workspace-open` in a project whose crew isn't running starts every
-agent in it again.
+agent in it again. A project can commit its crew too, in `.agent-workspace/crew.json`, read under this one: see
+[The project's crew](#the-projects-crew).
 
 | Key or command | Action |
 |---|---|
 | `M-x agent-workspace-open` | Start the saved crew again |
 | `gR` | Read `crew.json` again, after you edit it |
+| `c`, then Save as the project's crew | Save the crew as it is in `.agent-workspace/crew.json`, to commit |
 
 It keeps:
 
@@ -348,6 +353,8 @@ It keeps:
 - your [favourites](the-app.md#favourites), by name, in the order you marked them, once you've marked or unmarked one.
   Without them, an older file's too, the crew's lead is a favourite. An empty list means none, the lead included;
 - the [monitors](monitors.md#pausing) you paused, by name, while one is (`"monitors": {"paused": ["unstick"]}`);
+- the agents of [the project's crew](#the-projects-crew) you forgot here, by name, while there's one
+  (`"removed": ["ken"]`);
 - which agent is selected, whether the minimap is shown, whether the [Activity panel](the-app.md#the-activity-panel) is
   open on the stage (`"open"`), full size (`"full"`) or folded (`"folded"`), whether its agents may message each other,
   and the event sources you turned off. An older file's room under the stage (`"room"`) is read, and left out the next
@@ -425,9 +432,42 @@ It doesn't keep an agent's session, state, issue or branch. Started again, its w
   it was. With no file yet, one is made, with no agents. A settings object that isn't one, or a package's, is reported
   and left out.
 
+### The project's crew
+
+`.agent-workspace/crew.json` is the project's crew, committed: a fresh clone starts the same crew on another machine.
+It's in `crew.json`'s format, with the project's keys only:
+
+- each agent's `name`, `role`, `colour`, `model`, `mode`, `kind` and `loop`;
+- the `favourites`;
+- the layout's `view`, `activity`, `minimap`, `talk` and `sources_off`;
+- the `settings`.
+
+An agent's `asleep` and `panels`, the monitors paused, and the layout's `selected` and `open` are each machine's: in
+the project's file, they're ignored.
+
+Your `crew.json` is read over it:
+
+- An agent your `crew.json` has is yours, whole. One of the project's it doesn't have is added, so an agent added to
+  the project's crew later starts here too.
+- An agent of the project's you forget, or rename, is added to your `crew.json`'s `removed` by the name it had, and
+  doesn't start again here. Making an agent of that name takes it off.
+- Your favourites once you've marked or unmarked one here, else the project's.
+- The layout and the settings key by key (the settings by package, then key): yours, else the project's.
+- With no `crew.json` of yours, the crew is the project's. Opening the app starts it as it would start yours: each agent
+  in its worktree, made if it isn't there yet, looping agents taking ready issues as `agent-workspace-loop` allows.
+
+Every change to the crew goes to your `crew.json`. Only Save as the project's crew writes the project's: `c`, then its
+row after the crews, `M-x agent-workspace-crew-save-project`, or `agent-workspace crew-save`
+([Command line](command-line.md#crew-save)). It writes the crew as it is, the project's keys only, says what it wrote,
+and empties your `removed`: none of them is in the project's crew any more. You commit it.
+
+It isn't a crew file of `.agent-workspace/crews/` ([Roles and crews](roles.md)): a crew file lists roles and counts,
+picked with `c` to add agents. The project's `crew.json` is the crew itself, its agents by name.
+
 | Option | Default | What it does |
 |---|---|---|
 | `agent-workspace-crew-file` | `".agent-shell/agent-workspace/crew.json"` | The saved crew, in its project |
+| `agent-workspace-project-crew-file` | `".agent-workspace/crew.json"` | The project's crew, committed, read under it |
 
 ## Closing a crew
 

@@ -258,12 +258,13 @@ activity elsewhere (a chat, a notification) reads the same entries as they're po
 
 | Function | What it does |
 |---|---|
-| `(agent-workspace-crew-read PROJECT)` | Reads its `crew.json` (JSON, never evaluated): `(CREW . PROBLEMS)`, CREW a plist (`:agents`, `:layout`, `:settings`), nil without a file or with one that isn't a crew. |
+| `(agent-workspace-crew-read PROJECT)` | Reads its `crew.json` (JSON, never evaluated) over [the project's crew](agents.md#the-projects-crew): `(CREW . PROBLEMS)`, CREW a plist (`:agents`, `:layout`, `:settings`), nil without a file or with a `crew.json` that isn't a crew. |
 | `(agent-workspace-crew-saved PROJECT)` | The agents of its saved crew not running, as `crew.json` keeps them. |
 | `(agent-workspace-crew-save &optional PROJECT)` | Writes its `crew.json` now, if it changed. |
-| `(agent-workspace-crew-setting PROJECT PACKAGE KEY &optional DEFAULT)` | Your package's setting KEY for its crew (symbols), kept in its `crew.json`'s `"settings"`, or DEFAULT if it doesn't say. A string, a number or `t`; `false` and `null` are nil, an array a vector, an object a plist. |
+| `(agent-workspace-crew-save-project &optional PROJECT)` | Saves its crew as it is as [the project's crew](agents.md#the-projects-crew), in `.agent-workspace/crew.json`; a user error if it doesn't run. A command; returns what it wrote: `(:file FILE :agents NAMES :keys KEYS :changed BOOL)`. |
+| `(agent-workspace-crew-setting PROJECT PACKAGE KEY &optional DEFAULT)` | Your package's setting KEY for its crew (symbols), kept in its `crew.json`'s `"settings"`, else the project's crew's, or DEFAULT if neither says. A string, a number or `t`; `false` and `null` are nil, an array a vector, an object a plist. |
 | `(agent-workspace-crew-setting-set PROJECT PACKAGE KEY VALUE)` | Sets it: a string, a number, `t`, nil (`false`), a vector or a plist. Written with the crew while it runs (in a moment, only if it changed); else at once, the rest of the file as it was. |
-| `(agent-workspace-crew-setting-remove PROJECT PACKAGE KEY)` | Removes it, its default again. A package left without a setting goes from the file. |
+| `(agent-workspace-crew-setting-remove PROJECT PACKAGE KEY)` | Removes it from `crew.json`: the project's crew's again, else its default. A package left without a setting goes from the file. |
 
 A package keeps its settings for a crew in the crew's `crew.json`, by package, beside what the crew keeps there. Set by
 hand, they're read again with `gR`; each change, yours or by hand, is said to `agent-workspace-crew-setting-functions`:

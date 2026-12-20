@@ -251,7 +251,7 @@ called first where `agent-workspace-state-change-functions' runs.")
 (defconst agent-workspace--renamed-handlers
   '(agent-workspace--messages-renamed-h agent-workspace--inbox-renamed-h
     agent-workspace--bd-renamed-h agent-workspace--log-renamed-h
-    agent-workspace--favourites-renamed-h)
+    agent-workspace--favourites-renamed-h agent-workspace--crew-renamed-h)
   "Its parts' own handlers:
 called first where `agent-workspace-renamed-functions' runs.")
 

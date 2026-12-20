@@ -198,8 +198,8 @@ again unmarks it: anywhere in the app, the agent you're on, and in its session a
 - `M-*`, anywhere in the app and in an agent's session (insert state too), goes to the next favourite, the cursor in its
   session; again, the one after, and after the last, the first. From an agent that isn't one, the first. It works in a
   terminal too.
-- Until you mark or unmark one, the crew's lead (an agent whose role [leads](roles.md)) is a favourite. Unmark it, and it
-  stays unmarked.
+- Until you mark or unmark one, [the project's crew](agents.md#the-projects-crew)'s favourites are, else the crew's
+  lead (an agent whose role [leads](roles.md)). Unmark it, and it stays unmarked.
 - [`crew.json`](agents.md#the-saved-crew) keeps them, once you've marked or unmarked one, across a restart of the crew
   and of Emacs. An agent you forget drops out; one you rename stays.
 

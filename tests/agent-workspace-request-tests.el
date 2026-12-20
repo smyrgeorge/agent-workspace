@@ -846,12 +846,14 @@ too (your terminal there isn't her session) (doom-pbk.148)."
           (should (eq (agent-workspace-agent-state ken) 'asleep)))))))
 
 (ert-deftest agent-workspace-request/the-script-s-wrong-uses ()
-  "status, monitors, give, wake, sleep and loop used wrong, --project
-without its folder too: 2, saying what's wrong, no Emacs asked."
+  "status, monitors, crew-save, give, wake, sleep and loop used wrong,
+--project without its folder too: 2, saying what's wrong, no Emacs asked."
   (let ((process-environment (cons "EMACS_SOCKET_NAME=/tmp/no-such-agent-workspace-server"
                                    process-environment)))
     (dolist (case '((("status" "x") "status: unknown argument \\\"x\\\"; agent-workspace status")
                     (("monitors" "x") "monitors: unknown argument \\\"x\\\"; agent-workspace monitors")
+                    (("crew-save" "full") "crew-save: unknown argument \\\"full\\\"; agent-workspace crew-save")
+                    (("crew-save" "--project") "--project: give it a value")
                     (("give") "give: which issue? agent-workspace give ISSUE --to NAME")
                     (("give" "demo-1") "give: to whom? agent-workspace give demo-1 --to NAME")
                     (("give" "demo-1" "--to") "--to: give it a value")
@@ -878,7 +880,7 @@ without its folder too: 2, saying what's wrong, no Emacs asked."
                     (("monitor" "add" "--when" "stuck" "--soon") "monitor add: unknown argument \\\"--soon\\\"")
                     (("monitor" "remove") "monitor remove: which one? agent-workspace monitor remove NAME")
                     (("monitor" "remove" "a" "b") "monitor remove: unknown argument \\\"b\\\"")
-                    (("fly") "operations: new, crew, send, status, monitors, monitor, give, wake, sleep, loop")))
+                    (("fly") "operations: new, crew, crew-save, send, status, monitors, monitor, give, wake, sleep, loop")))
       (let ((run (apply #'agent-workspace-test-request--run (car case))))
         (should (= (car run) 2))
         (should (string-search (cadr case) (cdr run)))))

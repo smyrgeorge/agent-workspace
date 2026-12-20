@@ -376,7 +376,7 @@ the columns lined up across the groups."
                            ("broken" . out) ("local/scribe" . out))))
           (should (equal (mapcar #'agent-workspace--role-group-title agent-workspace--role-groups)
                          '("local · .agent-shell/agent-workspace/roles" "project · .agent-workspace/roles"
-                           "starters" "crews" "left out")))
+                           "starters" "crews" "the project's crew · .agent-workspace/crew.json" "left out")))
           (should (equal (mapcar (lambda (row) (substring-no-properties (concat (nth 2 row) (nth 1 row) (nth 3 row))))
                                  (agent-workspace--role-rows facts 200))
                          '("▶ reviewer      my reviews                             your default  auto                                      replaces the starter"
@@ -485,7 +485,9 @@ the starters. A row each: its icon, its name (crew/NAME when a role has
 it), its description in the roles' column, then its agents, what it would
 add and where it comes from, lined up; nothing to add: dimmed, saying so.
 Narrower: where it comes from goes first, then its agents; what it would
-add is cut last; no row wider than the minibuffer."
+add is cut last; no row wider than the minibuffer.  While agents run, Save
+as the project's crew after them, under its file's divider, what it does
+in the rest of its row, its long name widening no column."
   (agent-workspace-test-with-four-starters
     (agent-workspace-test-new "crews"
       (agent-workspace-test-new--agent project "ada" "scribe")
@@ -495,8 +497,9 @@ add is cut last; no row wider than the minibuffer."
           (should (equal (mapcar (lambda (fact) (cons (car fact) (agent-workspace--role-group fact))) facts)
                          '(("builder" . starter) ("investigator" . starter) ("reviewer" . starter)
                            ("scribe" . starter) ("crew/scribe" . crew) ("pair" . crew) ("review" . crew)
-                           ("broken" . out))))
+                           ("Save as the project's crew" . save) ("broken" . out))))
           (should (equal (agent-workspace--role-group-title 'crew) "crews"))
+          (should (equal (agent-workspace--role-group-title 'save) "the project's crew · .agent-workspace/crew.json"))
           (should (equal (agent-workspace-test-new--crew-rows facts 200)
                          '("⚙ builder       builds what you give it                 0 of 4  your default  auto  build                    → reviewer"
                            "⌕ investigator  investigates what you give it           0 of 2  your default  auto  investigation, incident  → builder"
@@ -505,6 +508,7 @@ add is cut last; no row wider than the minibuffer."
                            "⁂ crew/scribe   named as a role                         scribe                       nothing to add         project"
                            "⁂ pair          mine, with a long description for once  builder 3                    + builder 3            project, replaces the starter"
                            "⁂ review        write, build, review                    scribe, builder 2, reviewer  + builder 2, reviewer"
+                           "⇩ Save as the project's crew  the crew as it is (1 agent) in .agent-workspace/crew.json, for you to commit"
                            "✗ broken        line 3: agents wizard: no such role (builder, investigator, reviewer, scribe)")))
           (should (equal (agent-workspace-test-new--crew-rows facts 100)
                          '("⚙ builder       builds what you give it                 0 of 4  your default  auto"
@@ -514,6 +518,7 @@ add is cut last; no row wider than the minibuffer."
                            "⁂ crew/scribe   named as a role                         nothing to add"
                            "⁂ pair          mine, with a long description for once  + builder 3"
                            "⁂ review        write, build, review                    + builder 2, reviewer"
+                           "⇩ Save as the project's crew  the crew as it is (1 agent) in .agent-workspace/crew.json, for you to…"
                            "✗ broken        line 3: agents wizard: no such role (builder, investigator, reviewer, scribe)")))
           (should (equal (agent-workspace-test-new--crew-rows facts 60)
                          '("⚙ builder       builds what you give it   0 of 4"
@@ -523,10 +528,13 @@ add is cut last; no row wider than the minibuffer."
                            "⁂ crew/scribe   named as a role           nothing to add"
                            "⁂ pair          mine, with a long descr…  + builder 3"
                            "⁂ review        write, build, review      + builder 2, revi…"
+                           "⇩ Save as the project's crew  the crew as it is (1 agent) i…"
                            "✗ broken        line 3: agents wizard: no such role (builde…")))
+          ;; Its name alone wider than the narrowest: itself, nothing after.
           (dolist (width '(200 140 100 80 60 40 30 24))
             (dolist (row (agent-workspace-test-new--crew-rows facts width))
-              (should (<= (string-width row) width))))
+              (should (<= (string-width row) (max width (string-width "⇩ Save as the project's crew"))))))
+          (should (equal (car (last (agent-workspace-test-new--crew-rows facts 30) 2)) "⇩ Save as the project's crew"))
           ;; Nothing to add: dimmed, the whole of it; what it would add, not.
           (pcase-let ((`(_ ,name ,icon ,rest ,dim) (assoc "crew/scribe" (agent-workspace--role-rows facts 200))))
             (should dim)
@@ -596,7 +604,26 @@ Role:."
                        (setq collection names)
                        (pop answers))))
             (agent-workspace-new)
-            (should (equal collection '("builder" "investigator" "reviewer" "scribe" "pair" "review")))))))))
+            (should (equal collection '("builder" "investigator" "reviewer" "scribe" "pair" "review"
+                                        "Save as the project's crew")))))))))
+
+(ert-deftest agent-workspace-new/saved-as-the-project-s-crew ()
+  "c, Save as the project's crew picked: the crew saved
+\(`agent-workspace-crew-save-project'), no name asked; returned what it
+wrote.  Not offered while no agent runs, nor for an issue."
+  (agent-workspace-test-with-four-starters
+    (agent-workspace-test-new "save-picked"
+      (agent-workspace-test-new--no-warnings
+        (should-not (assoc "Save as the project's crew" (agent-workspace--role-picker project t)))
+        (agent-workspace-test-new--agent project "ada" "builder")
+        (should-not (assoc "Save as the project's crew" (agent-workspace--role-picker project)))
+        (let ((saved nil))
+          (cl-letf (((symbol-function 'agent-workspace-crew-save-project)
+                     (lambda (root) (push root saved) '(:file "crew.json" :changed t))))
+            (agent-workspace-test-new--answering '("Save as the project's crew")
+              (should (equal (agent-workspace-new) '(:file "crew.json" :changed t)))
+              (should (equal asked '("Role or crew: ")))))
+          (should (equal saved (list project))))))))
 
 (ert-deftest agent-workspace-new/its-name-asked ()
   "Left empty, the name made for it; one taken or not valid, asked again."

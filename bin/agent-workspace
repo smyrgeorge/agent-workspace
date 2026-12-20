@@ -15,6 +15,14 @@
 #                                "made": [{"name", "role", "worktree",
 #                                "branch", "state"}...]}; those not made too,
 #                                "failed": [{"role", "error"}...]
+#   agent-workspace crew-save    this folder's project's crew as it is now,
+#                                saved as the project's crew in
+#                                .agent-workspace/crew.json, for you to
+#                                commit -> {"ok": true, "file", "agents":
+#                                ["ada"...], "keys": ["agents",
+#                                "favourites", "layout", "settings"],
+#                                "changed"}; "changed" false if it held it
+#                                already
 #   agent-workspace send --to NAME|#ROLE|#all [--from SOURCE] [--steer] TEXT|-
 #                                an event for an agent, a role's first free
 #                                agent or every agent (TEXT, or - for stdin),
@@ -90,7 +98,7 @@
 #
 # give, wake, sleep and loop are said in the Activity panel, with who did
 # them (the agent, or shell). From an agent's session they're refused unless
-# its role leads (leads: true), new and crew too; status, monitors and monitor work
+# its role leads (leads: true), new, crew and crew-save too; status, monitors and monitor work
 # from any (monitor add's check, and removing another's monitor, from a
 # lead's). Emacs tells
 # an agent's session by this script's process (one of its descendants),
@@ -165,7 +173,7 @@ case "$1" in -h|--help|help) usage; exit 0 ;; esac
 op=$1; shift
 project=""
 case "$op" in
-  crew|status|monitors|give|wake|sleep|loop)
+  crew|crew-save|status|monitors|give|wake|sleep|loop)
     take_project "$@"
     # bash 3.2 has an empty array unbound, under set -u.
     set -- ${rest[@]+"${rest[@]}"} ;;
@@ -197,6 +205,9 @@ case "$op" in
     case "$1" in -*) fail 2 "crew: unknown argument \"$1\"; agent-workspace crew NAME" ;; esac
     [ $# -gt 1 ] && fail 2 "crew: unknown argument \"$2\"; agent-workspace crew NAME"
     payload=$(printf '{"name":%s,"agent":%s}' "$(json_string "$1")" "$(json_string "${AGENT_WORKSPACE_AGENT:-}")") ;;
+  crew-save)
+    [ $# -gt 0 ] && fail 2 "crew-save: unknown argument \"$1\"; agent-workspace crew-save"
+    payload=$(printf '{"agent":%s}' "$(json_string "${AGENT_WORKSPACE_AGENT:-}")") ;;
   send)
     to="" from="" text="" have_text="" steer=false
     while [ $# -gt 0 ]; do
@@ -320,7 +331,7 @@ case "$op" in
     payload=$(printf '{"name":%s,"on":%s,"agent":%s}' \
                      "$(json_string "$1")" "$on" "$(json_string "${AGENT_WORKSPACE_AGENT:-}")") ;;
   *)
-    fail 2 "unknown operation \"$op\"; operations: new, crew, send, status, monitors, monitor, give, wake, sleep, loop" ;;
+    fail 2 "unknown operation \"$op\"; operations: new, crew, crew-save, send, status, monitors, monitor, give, wake, sleep, loop" ;;
 esac
 # --project's folder as is: Emacs reads it from this folder, ~ too.
 if [ -n "$project" ]; then

@@ -28,6 +28,7 @@ A few settings are plain variables rather than user options, marked *(variable)*
 | `agent-workspace-local-crews-directory` *(always)* | `".agent-shell/agent-workspace/crews"` | Where a project keeps your own crew files, out of git. |
 | `agent-workspace-worktrees-directory` | `".agent-shell/worktrees"` | Where agents' worktrees go, in their project. `.agent-shell/` is kept out of git. |
 | `agent-workspace-crew-file` | `".agent-shell/agent-workspace/crew.json"` | The saved crew ([The saved crew](agents.md#the-saved-crew)). |
+| `agent-workspace-project-crew-file` | `".agent-workspace/crew.json"` | The project's crew, committed, read under the saved crew ([The project's crew](agents.md#the-projects-crew)). |
 | `agent-workspace-inbox-file` | `".agent-shell/agent-workspace/inbox.jsonl"` | Where a project's queued events are kept. |
 | `agent-workspace-messages-file` | `".agent-shell/agent-workspace/messages.json"` | Where a project's stopped threads and messages waiting for your OK are kept. |
 | `agent-workspace-starter-roles-directory` *(variable)* | `starters/roles/` in the package's folder | The starter roles. |
