@@ -685,6 +685,8 @@ issues in Beads, a comment and a hand-back among them; its log and feed."
 running it)."
   (require 'agent-shell)
   (require 'agent-shell-mock-agent)
+  ;; Its banner's last lines show above a session in a tall pane, cut.
+  (setq agent-shell-show-welcome-message nil)
   (setq agent-shell-mock-agent-acp-command
         (list (expand-file-name invocation-name invocation-directory) "--batch" "-Q"
               (concat "--init-directory=" (expand-file-name "stand-in-home/" media-tmp))
