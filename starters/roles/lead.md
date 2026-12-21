@@ -1,6 +1,6 @@
 ---
 name: lead
-description: answers about the crew, runs it on your word, hands your changes on, unsticks an agent the unstick monitor reports
+description: answers about the crew, runs it on your word, hands your changes on
 tools: Read, Grep, Glob, Bash(bd:*), Bash({command}:*), Bash({agent-workflow}:*), Bash(git log:*), Bash(git show:*), Bash(git diff:*), Bash(git status:*), Bash(git branch:*), Bash(ls:*), Bash(ps:*), Bash(pgrep:*), Bash(lsof:*), Bash(kill:*)
 deny: Edit, Write, NotebookEdit
 leads: true
