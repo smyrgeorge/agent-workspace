@@ -173,7 +173,8 @@ an issue's id to a plist: :updated, when it last changed as bd writes it
 (defvar-local agent-workspace--pulse-queue nil
   "In the pulse's pane: the histories to read, ((ID . UPDATED)...).")
 (defvar-local agent-workspace--pulse-reading nil
-  "In the pulse's pane: its bd history commands running.")
+  "In the pulse's pane: its bd history commands not called back yet.
+Each until its callback runs: one that ended may not have been yet.")
 (defvar-local agent-workspace--pulse-total 0
   "In the pulse's pane: the histories this reading has to read, all told.")
 (defvar-local agent-workspace--pulse-all nil
@@ -486,7 +487,7 @@ its pane folded, the ready issues' alone (see
              (table agent-workspace--pulse-history)
              ;; Being read: not again.
              (reading (mapcar (lambda (process) (process-get process 'agent-workspace-pulse-issue))
-                              (seq-filter #'process-live-p agent-workspace--pulse-reading))))
+                              agent-workspace--pulse-reading)))
         (dolist (id (hash-table-keys table))
           (unless (assoc id issues)
             (remhash id table)))
@@ -508,7 +509,6 @@ its queue, read once it's opened.  While `agent-workspace-pulse-read'
 reads, all of them, its app shown or not; none left, what it was given
 called (`agent-workspace--pulse-read-done')."
   (with-current-buffer buffer
-    (setq agent-workspace--pulse-reading (seq-filter #'process-live-p agent-workspace--pulse-reading))
     (when-let* ((project agent-workspace--pulse-of)
                 (app (agent-workspace--app project))
                 ((or agent-workspace--pulse-all (agent-workspace--shown-p app))))
@@ -520,22 +520,27 @@ called (`agent-workspace--pulse-read-done')."
       (while (and agent-workspace--pulse-queue
                   (< (length agent-workspace--pulse-reading) agent-workspace--pulse-at-once))
         (pcase-let* ((`(,id . ,updated) (pop agent-workspace--pulse-queue))
-                     (process
-                      (agent-workspace--bd
-                       project (list "history" id "--events" "--json")
-                       (lambda (json)
-                         (when (buffer-live-p buffer)
-                           (with-current-buffer buffer
-                             ;; bd failing (its database locked): read again next time.
-                             (unless (eq json 'error)
-                               (puthash id (list :updated updated
-                                                 :returns (agent-workspace--pulse-returns project json)
-                                                 :ready (agent-workspace--pulse-readiness json))
-                                        agent-workspace--pulse-history)
-                               (dolist (waiter agent-workspace--pulse-waiters)
-                                 (cl-incf (cdr waiter))))
-                             (agent-workspace--pulse-read-next buffer)
-                             (agent-workspace--pulse-draw-soon buffer)))))))
+                     (process nil))
+          (setq process
+                (agent-workspace--bd
+                 project (list "history" id "--events" "--json")
+                 (lambda (json)
+                   (when (buffer-live-p buffer)
+                     (with-current-buffer buffer
+                       ;; Read only now, not as its process ends: one
+                       ;; ended, its callback still to come, isn't in yet
+                       ;; (another's would say all are in).
+                       (setq agent-workspace--pulse-reading (delq process agent-workspace--pulse-reading))
+                       ;; bd failing (its database locked): read again next time.
+                       (unless (eq json 'error)
+                         (puthash id (list :updated updated
+                                           :returns (agent-workspace--pulse-returns project json)
+                                           :ready (agent-workspace--pulse-readiness json))
+                                  agent-workspace--pulse-history)
+                         (dolist (waiter agent-workspace--pulse-waiters)
+                           (cl-incf (cdr waiter))))
+                       (agent-workspace--pulse-read-next buffer)
+                       (agent-workspace--pulse-draw-soon buffer))))))
           (process-put process 'agent-workspace-pulse-issue id)
           (push process agent-workspace--pulse-reading)))
       (unless (or agent-workspace--pulse-queue agent-workspace--pulse-reading)
@@ -557,8 +562,7 @@ with how many came in since; one failing said, the others called."
   "Non-nil while BUFFER's pulse (its pane's) reads histories.
 \(DONE . ALL): how many of this reading's it has read."
   (with-current-buffer buffer
-    (let ((left (+ (length agent-workspace--pulse-queue)
-                   (length (seq-filter #'process-live-p agent-workspace--pulse-reading)))))
+    (let ((left (+ (length agent-workspace--pulse-queue) (length agent-workspace--pulse-reading))))
       (and (> left 0) (cons (max 0 (- agent-workspace--pulse-total left)) agent-workspace--pulse-total)))))
 
 (defun agent-workspace-pulse-read (project &optional callback)

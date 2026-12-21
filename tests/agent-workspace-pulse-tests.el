@@ -1188,6 +1188,59 @@ agent an hour ago, a note on it since, has waited an hour."
                                  (plist-get (agent-workspace--pulse-figures-of project t) :roles))))
               (should (< (abs (- (plist-get row :oldest) 3600)) 60)))))))))
 
+(ert-deftest agent-workspace-pulse/read-once-each-history-called-back ()
+  "`agent-workspace-pulse-read''s callback called once each history it
+reads is called back, not once their bd processes ended: two ended, the
+first called back, it's still reading the second (it said all were in, 1
+of 2, on a loaded machine); the second called back, its callback told 2."
+  (agent-workspace-test-with-stand-in-bd
+    (agent-workspace-test-pulse "called-back"
+      (agent-workspace-test-pulse--crew '("ada" "builder") '("rex" "reviewer"))
+      (let* ((now (float-time))
+             (at (lambda (hours) (format-time-string "%Y-%m-%dT%H:%M:%SZ" (- now (* hours 3600)) t)))
+             (bd (symbol-function 'agent-workspace--bd))
+             (histories nil)
+             (read nil))
+        (agent-workspace-test-stand-in-bd-init)
+        (write-region
+         (json-serialize
+          (list :next 100
+                :issues (vector (list :id "demo-1" :title "Lex it" :status "closed" :issue_type "task" :labels ["build"]
+                                      :created_at (funcall at 3) :started_at (funcall at 2) :closed_at (funcall at 1.5)
+                                      :updated_at (funcall at 1.5))
+                                (list :id "demo-2" :title "Parse it" :status "open" :issue_type "task" :labels ["review"]
+                                      :created_at (funcall at 1) :updated_at (funcall at 1)))))
+         nil ".beads/stand-in.json" nil 'silent)
+        (cl-letf (((symbol-function 'agent-workspace--issues-refresh) agent-workspace-test-pulse--refresh))
+          (cl-letf (((symbol-function 'agent-workspace--issues-refresh) #'ignore))
+            (agent-workspace-open t)
+            (agent-workspace-leave t))
+          (agent-workspace--issues-refresh project)
+          (let ((pane (agent-workspace--pulse-buffer project)))
+            (should (agent-workspace-test-wait-for
+                     (lambda () (and (agent-workspace-issues-data project)
+                                     (buffer-local-value 'agent-workspace--pulse-closed-day pane)))))
+            ;; Each history's bd a process that ends at once, its callback
+            ;; called by hand: (PROCESS . CALLBACK), the first last.
+            (cl-letf (((symbol-function 'agent-workspace--bd)
+                       (lambda (dir args callback)
+                         (if (not (equal (car args) "history"))
+                             (funcall bd dir args callback)
+                           (let ((process (make-process :name "history" :command '("true") :noquery t
+                                                        :connection-type 'pipe :sentinel #'ignore)))
+                             (push (cons process callback) histories)
+                             process)))))
+              (should (agent-workspace-pulse-read project (lambda (n) (setq read n))))
+              (should (= (length histories) 2))
+              (should (agent-workspace-test-wait-for
+                       (lambda () (not (seq-some (lambda (history) (process-live-p (car history))) histories)))))
+              (funcall (cdr (cadr histories)) nil)
+              (should-not read)
+              (should (equal (agent-workspace--pulse-reading-p pane) '(1 . 2)))
+              (funcall (cdr (car histories)) nil)
+              (should (equal read 2))
+              (should-not (agent-workspace--pulse-reading-p pane)))))))))
+
 (ert-deftest agent-workspace-pulse/for-a-package-its-app-not-shown ()
   "For a package showing the pulse elsewhere, its app not shown: why
 there's none (`agent-workspace-no-pulse-reason') until its app is open
