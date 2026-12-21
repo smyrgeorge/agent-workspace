@@ -28,7 +28,8 @@
 ;;
 ;; A line an agent, in the crew's order, never moving as it starts or stops
 ;; working (activity.el's data): its avatar and its role's icon (its name and
-;; role on hover), its last `agent-workspace-activity-minutes' minutes a cell
+;; role on hover; a ⚠ in its place while it's held behind the main branch at
+;; rest, why on hover), its last `agent-workspace-activity-minutes' minutes a cell
 ;; each (read, edit, run, a hand raised: what it did most then), then its
 ;; state's glyph and where it is now: the file and line it's in this turn
 ;; while it works, what it asks you while its hand is raised; otherwise
@@ -555,13 +556,19 @@ a column."
 AGENT's avatar, then its role's icon (`agent-workspace-role-glyph', as on
 its line), two columns each: the icon in its colour, dimmed while it is, as
 its avatar (not shadow: hard to read on the minimap's background); its name
-and role on hover, \"ada · scribe\"."
-  (let ((face (if (and (agent-workspace-dim-p agent) (fboundp 'agent-ui-blend))
-                  (list :foreground (agent-ui-blend (agent-ui-background)
-                                                    (agent-ui-color (agent-workspace-agent-face agent)) 0.4))
-                (agent-workspace--fg agent))))
-    (propertize (concat (agent-workspace-agent-avatar agent) " " (agent-workspace-role-glyph agent face))
-                'help-echo (format "%s · %s" (agent-workspace-agent-name agent) (agent-workspace-agent-role agent)))))
+and role on hover, \"ada · scribe\".  Held behind the main branch at rest,
+a ⚠ in the icon's place (`agent-workspace-held-mark'), why on hover."
+  (let* ((face (if (and (agent-workspace-dim-p agent) (fboundp 'agent-ui-blend))
+                   (list :foreground (agent-ui-blend (agent-ui-background)
+                                                     (agent-ui-color (agent-workspace-agent-face agent)) 0.4))
+                 (agent-workspace--fg agent)))
+         (who (format "%s · %s" (agent-workspace-agent-name agent) (agent-workspace-agent-role agent)))
+         (held (agent-workspace-held-mark agent who)))
+    (concat (propertize (concat (agent-workspace-agent-avatar agent) " ") 'help-echo who)
+            ;; In the icon's two columns: every lane's cells in the same ones.
+            (if held
+                (concat held (propertize " " 'help-echo (get-text-property 0 'help-echo held)))
+              (propertize (agent-workspace-role-glyph agent face) 'help-echo who)))))
 
 (defun agent-workspace--minimap-where (agent width)
   "Where AGENT is now, WIDTH columns at most:
@@ -736,7 +743,7 @@ it's shown."
 (defun agent-workspace--minimap-changed-h (agent what)
   "AGENT did something, or its state changed (WHAT):
 its minimap drawn again soon.  In `agent-workspace-change-functions'."
-  (when (memq what '(activity state created forgotten renamed colour role favourite closed))
+  (when (memq what '(activity state created forgotten renamed colour role favourite held closed))
     (agent-workspace--minimap-soon (agent-workspace-agent-project agent))))
 
 

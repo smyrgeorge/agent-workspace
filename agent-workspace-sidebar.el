@@ -303,7 +303,7 @@ its lanes under treemacs drawn again soon, if they're shown, else when
 their window is put back; a crew made or gone, the frames' worked out
 again.  In `agent-workspace-change-functions'."
   (let ((project (agent-workspace--root (agent-workspace-agent-project agent))))
-    (when (memq what '(activity state created forgotten renamed colour role closed))
+    (when (memq what '(activity state created forgotten renamed colour role held closed))
       (if (not (agent-workspace--sidebar-windows project))
           (puthash project t agent-workspace--sidebar-stale)
         (let ((timer (gethash project agent-workspace--sidebar-timers)))

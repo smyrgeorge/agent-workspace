@@ -351,7 +351,7 @@ These hooks are yours: the agent workspace's own handlers aren't on them, and ru
 
 | Hook | Called |
 |---|---|
-| `agent-workspace-change-functions` | With an agent and what changed, a symbol: `created`, `state`, `renamed`, `role`, `unmoved` (a rename or role change failed), `colour`, `settings` (its model or mode), `issue`, `branch`, `panels`, `canvas` (one closed or emptied), `loop`, `session` (a new one started), `usage`, `activity`, `favourite` (marked or unmarked), `forgotten`, `closed` (its crew closed). |
+| `agent-workspace-change-functions` | With an agent and what changed, a symbol: `created`, `state`, `renamed`, `role`, `unmoved` (a rename or role change failed), `colour`, `settings` (its model or mode), `issue`, `branch`, `held` (resting behind the main branch, unable to follow it, or no longer), `panels`, `canvas` (one closed or emptied), `loop`, `session` (a new one started), `usage`, `activity`, `favourite` (marked or unmarked), `forgotten`, `closed` (its crew closed). |
 | `agent-workspace-state-change-functions` | With an agent, its old state and its new one, when its state changes (before `agent-workspace-change-functions`). |
 | `agent-workspace-hand-functions` | With an agent that raised its hand, its `ask` set: for each request, a second one while the first still waits too. |
 | `agent-workspace-session-functions` | With an agent and its session's buffer, once its session started. |

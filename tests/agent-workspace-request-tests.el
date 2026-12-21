@@ -184,7 +184,8 @@ changed; sam, a builder asleep."
 
 (ert-deftest agent-workspace-request/status ()
   "status: each agent of the crew in the stage's order: its state and its
-words as its bar says them, its turn's time, loop, issue, branch, worktree, its
+words as its bar says them, its turn's time, loop, issue, branch, why it's
+held behind main at rest (null: it isn't), worktree, its
 worktrees of other repositories (none here), changed files, its raised hand, the events waiting for it; then the files
 two agents changed (the minimap's ⚠), the room's offers still standing (not
 one whose issue isn't ready any more, nor one for another role now) and the
@@ -207,18 +208,18 @@ talk setting. From an agent's shell too, any role's."
         (should (equal (plist-get reply :project) (directory-file-name project)))
         (should (equal (plist-get reply :agents)
                        (list (list :name "sam" :role "builder" :state "asleep" :words "asleep" :time :null
-                                   :loop :false :issue :null :issue_title :null :branch "agent/sam"
+                                   :loop :false :issue :null :issue_title :null :branch "agent/sam" :held :null
                                    :worktree (expand-file-name ".agent-shell/worktrees/builder-sam" project)
                                    :repositories nil
                                    :changed nil :asking :null :events 0)
                              (list :name "ada" :role "builder" :state "working" :words "demo-1"
                                    :time "5m" :loop t :issue "demo-1" :issue_title "the lexer"
-                                   :branch "task/demo-1-the-lexer"
+                                   :branch "task/demo-1-the-lexer" :held :null
                                    :worktree (expand-file-name ".agent-shell/worktrees/builder-ada" project)
                                    :repositories nil
                                    :changed '("src/lexer.el" "README") :asking :null :events 0)
                              (list :name "linus" :role "reviewer" :state "hand" :words "wants to run npm install"
-                                   :time "40s" :loop :false :issue :null :issue_title :null :branch "agent/linus"
+                                   :time "40s" :loop :false :issue :null :issue_title :null :branch "agent/linus" :held :null
                                    :worktree (expand-file-name ".agent-shell/worktrees/reviewer-linus" project)
                                    :repositories nil
                                    :changed '("src/lexer.el")
@@ -242,7 +243,17 @@ talk setting. From an agent's shell too, any role's."
     ;; Working on no issue: no words, as its bar has its role's icon alone.
     (setf (agent-workspace-agent-issue ada) nil)
     (should (equal (plist-get (cadr (plist-get (agent-workspace-test-request--request "status" "{}") :agents)) :words)
-                   "")))
+                   ""))
+    ;; Held behind main at rest: why, as the Activity panel said it; the
+    ;; others null.  Free again, null.
+    (let ((why "stays on agent/sam, behind main: it holds commits main hasn't"))
+      (agent-workspace--held-set sam why)
+      (should (equal (mapcar (lambda (agent) (plist-get agent :held))
+                             (plist-get (agent-workspace-test-request--request "status" "{}") :agents))
+                     (list why :null :null)))
+      (agent-workspace--held-set sam nil)
+      (should (equal (plist-get (car (plist-get (agent-workspace-test-request--request "status" "{}") :agents)) :held)
+                     :null))))
   ;; No crew there.
   (let ((default-directory (file-name-as-directory (make-temp-file (agent-workspace-test-tmp-file "awq-nogit-") t))))
     (should (string-prefix-p "No crew here: not a git repository" (agent-workspace-test-request--error "status" "{}")))))

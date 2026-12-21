@@ -600,6 +600,28 @@ high; its frame marked (tiling leaves it alone)."
         (should (agent-workspace-frame-p))
         (ignore ken)))))
 
+(ert-deftest agent-workspace-app/a-held-agent-s-line ()
+  "Held behind main at rest: a ⚠ after its name, in the warning face, why
+on hover, on its bar and its pane's header line, under 90 columns too; its
+bar drawn again as it's held and as it's free, the ⚠ gone then."
+  (agent-workspace-test-app "held-line"
+    (pcase-let ((`(,sam ,ada) (agent-workspace-test-app--crew '("sam" "investigator") '("ada" "builder"))))
+      (let ((why "stays on agent/sam, behind main: it holds commits main hasn't")
+            (bar (lambda () (with-current-buffer (agent-workspace--bar-buffer sam) (buffer-string)))))
+        (agent-workspace-open t)
+        (should-not (string-search "⚠" (funcall bar)))
+        (agent-workspace--held-set sam why)
+        (should (string-prefix-p "▸ ▌S sam ⚠ · investigator · ○ at the desk" (funcall bar)))
+        (dolist (line (list (agent-workspace-line sam 170 nil t) (agent-workspace-line sam 170 t nil)
+                            (agent-workspace-line sam 60 nil t)))
+          (should (string-match-p "\\`[▸▾] ▌S sam ⚠ · " (substring-no-properties line)))
+          (let ((at (string-search "⚠" line)))
+            (should (equal (get-text-property at 'help-echo line) why))
+            (should (memq 'warning (ensure-list (get-text-property at 'face line))))))
+        (should-not (string-search "⚠" (agent-workspace-line ada 170 t nil)))
+        (agent-workspace--held-set sam nil)
+        (should (string-prefix-p "▸ ▌S sam · investigator · ○ at the desk" (funcall bar)))))))
+
 (ert-deftest agent-workspace-app/its-time-as-its-state ()
   "An agent's turn time on its line (its pane's header line, its bar) in its
 state's words' face: the text's while it works or is at the desk, readable on

@@ -93,7 +93,7 @@ hands, usage and commands' times, for [the pulse](the-app.md#the-pulse)) in `.ag
 | Option | Default | What it does |
 |---|---|---|
 | `agent-workspace-close-on-merge` | `t` | Merging an issue's branch closes the issue. nil: it closes none. |
-| `agent-workspace-rest-follows-main` | `t` | An agent at rest follows your branch: as its session and each of its turns start, `agent/ada` is fast-forwarded to your branch's tip, unless it holds commits of its own or uncommitted changes (the Activity panel says so once). nil: it moves only when the agent's branch is merged ([Its branches](agents.md#its-branches)). |
+| `agent-workspace-rest-follows-main` | `t` | An agent at rest follows your branch: as its session and each of its turns start, `agent/ada` is fast-forwarded to your branch's tip, unless it holds commits of its own or uncommitted changes (the Activity panel says so once, and a `⚠` marks it until it's free). nil: it moves only when the agent's branch is merged ([Its branches](agents.md#its-branches)). |
 
 ## The app
 
@@ -122,7 +122,7 @@ hands, usage and commands' times, for [the pulse](the-app.md#the-pulse)) in `.ag
 | `agent-workspace-log-days` | `14` | The days a crew's log keeps, today the last: its agents' states, the hands raised and answered, each turn's tokens and cost, for [the pulse's pane](the-app.md#the-pulse). Older lines are dropped as the crew opens, and as a day's first line is written. `0`: no log kept. |
 | `agent-workspace-sidebar` | `t` | A crew's lanes under treemacs, while treemacs shows its project. nil: never. |
 | `agent-workspace-mode-line-tally` | `needs-you` | What a crew's tally says in the mode line of a frame not showing it: `needs-you`, its hands raised, done and stuck (nothing when none); `all`, its working agents too; nil, nothing. |
-| `agent-workspace-glyphs` *(variable)* | nerd icons, and their glyphs for a terminal | The state glyphs: `(WHAT NERD-ICON GLYPH)` each, for `waking`, `working`, `hand`, `done`, `desk`, `waiting`, `nap`, `loop`, `asleep`, `stuck`, `home`, `canvas`, `branch`; the pulse's `timer`, `bottleneck`, `stalled`; a monitor's, `monitor`. A role's come from its file (`icon:`). |
+| `agent-workspace-glyphs` *(variable)* | nerd icons, and their glyphs for a terminal | The state glyphs: `(WHAT NERD-ICON GLYPH)` each, for `waking`, `working`, `hand`, `done`, `desk`, `waiting`, `nap`, `loop`, `asleep`, `stuck`, `home`, `canvas`, `branch`, `held` (resting behind your branch); the pulse's `timer`, `bottleneck`, `stalled`; a monitor's, `monitor`. A role's come from its file (`icon:`). |
 | `agent-workspace-minimap-glyphs` *(variable)* | nerd icons (a magnifying glass, a pencil, a play, a hand), and `≡`, `+`, `>`, `!`, `·` | A minimap cell's glyphs by what the agent did most in its minute: `(KIND NERD-ICON GLYPH...)`. In a graphical frame its nerd icon, drawn as large as fits a column; else, and in a terminal, the first glyph drawn one column wide, else the next. |
 | `agent-workspace-issues-timeout` *(variable)* | `30` | Seconds a fetch of the issues may take: longer (`bd` hanging on a lock), it's stopped, and the list says so. |
 | `agent-workspace-claim-timeout` *(variable)* | `10` | Seconds `bd` may take to claim an issue you give an agent: longer, it's stopped and asked whether it claimed it. Claimed, the issue is given; not, nothing is given; no answer, the claim is given back, unless the agent held the issue already. |

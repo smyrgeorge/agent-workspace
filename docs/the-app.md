@@ -172,6 +172,9 @@ the others in role order. The selected agent's pane is open, and the others are 
   is its role's icon, then its issue: `⚙ demo-1` (the icon alone on no issue). While it
   [waits on its background work](agents.md#waiting-on-its-background-work), what on: `⧖ 2 commands`. It shows `↻`
   while it loops, `✉2` while two events wait for it, and `◫2` when it has two panels open.
+- A `⚠` after its name means it rests on `agent/ada` behind your branch, which it can't follow: it holds commits your
+  branch hasn't, or uncommitted changes ([Its branches](agents.md#its-branches)). Hover it for why: `stays on
+  agent/ada, behind main: it holds commits main hasn't`. It goes once the agent is free to follow again.
 - A bar and an open pane's header line show, first on their right, how full the agent's context is: `20%`. It's green,
   yellow from 60% and red from 85%, as agent-shell colours it. Hover it for the tokens and cost. It's updated as the
   agent reports its usage, and shows nothing until it has. Then come its permission mode, its model and its branch.
@@ -640,6 +643,8 @@ order.
 
 - Each lane starts with the agent's avatar and its role's icon (`▶` for a role without one). The icon is dimmed with the
   avatar: waking, asleep, gone home. Hover either for the agent's name and role, `ada · builder`.
+- A `⚠` in the icon's place: the agent rests behind your branch, which it can't follow, as on its bar. Hover it for
+  why.
 - A cell is a minute. It shows what the agent did most then: a magnifying glass when it read and searched, a pencil
   when it edited, a play when it ran a command, a hand when it asked you. In a terminal they're `≡`, `+`, `>` and `!`
   (as in the examples here). `·` means nothing.

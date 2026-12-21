@@ -272,7 +272,8 @@ reopening never starts work by itself, waking one does."
 ;; event). Between pieces of work it rests on
 ;; agent/NAME at the main branch's tip, fast-forwarded there again as its
 ;; session and each turn start (agent-workspace-rest-follows-main; one with
-;; commits of its own there or changes not committed stays, said once):
+;; commits of its own there or changes not committed stays, said once and
+;; marked held, a ⚠ on its line and lane, until it's free):
 ;; nothing is merged from it (one with work from before keeps it, merged as
 ;; before). A
 ;; branch it leaves holding nothing (a question, an investigation) is

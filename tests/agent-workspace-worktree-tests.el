@@ -607,6 +607,53 @@ it changes. Free again, it follows."
         (agent-workspace-test-worktree--turn lead "And now?")
         (should (equal (length posted) 2))))))
 
+(ert-deftest agent-workspace-worktree/at-rest-held-back-marked-until-free ()
+  "Held back at rest (its own commits on agent/NAME, main moved since):
+marked held from the turn that finds it, why (`agent-workspace--held'), a
+`held' change said once, kept at its next turns; reset by hand to main,
+unmarked as its next turn starts; held again, then put on an issue's
+branch, unmarked at once (back at rest, its next turn says)."
+  (let* ((project (agent-workspace-test-worktree--project "marked"))
+         (meg (agent-workspace--make-agent :name "meg" :role "scribe" :colour "blue" :project project))
+         (hers (agent-workspace-worktree-ensure meg))
+         (why "stays on agent/meg, behind main: it holds commits main hasn't")
+         (said nil)
+         (changes 0))
+    (agent-workspace-test-worktree--with-crew project (list meg)
+      (cl-letf (((symbol-function 'agent-workspace-room-post) #'ignore))
+        (let ((agent-workspace-change-functions
+               (list (lambda (agent what) (when (and (eq agent meg) (eq what 'held)) (cl-incf changes))))))
+          (agent-workspace-test-worktree--saying said
+            (should-not (agent-workspace--held meg))
+            ;; Its own commit there, main moved since: held, said once.
+            (agent-workspace-test-worktree--change hers "notes" "old\n" "meg's notes from before")
+            (agent-workspace-test-worktree--change project "CLAUDE.md" "new rules\n" "new rules")
+            (agent-workspace-test-worktree--turn meg "What's left?")
+            (should (equal (agent-workspace--held meg) why))
+            (should (= changes 1))
+            (agent-workspace-test-worktree--turn meg "And now?")
+            (should (equal (agent-workspace--held meg) why))
+            (should (= changes 1))
+            ;; Reset by hand to main: free as its next turn starts, at main's tip.
+            (let ((default-directory hers))
+              (agent-workspace-test-worktree--git "reset" "--hard" "--quiet" "main"))
+            (should (equal (agent-workspace--held meg) why))
+            (agent-workspace-test-worktree--turn meg "Go on")
+            (should-not (agent-workspace--held meg))
+            (should (= changes 2))
+            ;; Held again, then on an issue's branch: no longer at rest.
+            (agent-workspace-test-worktree--change hers "notes" "newer\n" "meg's newer notes")
+            (agent-workspace-test-worktree--change project "more" "more\n" "more")
+            (agent-workspace-test-worktree--turn meg "And now?")
+            (should (equal (agent-workspace--held meg) why))
+            (should (= changes 3))
+            (agent-workspace-branch-open meg "fix/meg-x" "main")
+            (should (equal (agent-workspace-agent-branch meg) "fix/meg-x"))
+            (should-not (agent-workspace--held meg))
+            (should (= changes 4))))
+        ;; Said as it was held, each time, not at the turns between.
+        (should (= (cl-count (concat "meg " why) said :test #'equal) 2))))))
+
 (ert-deftest agent-workspace-worktree/a-prompt-named-as-a-folder ()
   "A prompt's branch never a folder of branches, nor one the app makes:
 \"Fix\" gets fix-2 (a bug still gets its fix/ID-... after), \"agent\"

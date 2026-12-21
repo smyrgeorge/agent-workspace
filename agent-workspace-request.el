@@ -127,6 +127,7 @@
 (declare-function agent-workspace-crew-make "agent-workspace-crews")
 (declare-function agent-workspace-crew-save-project "agent-workspace-saved")
 (declare-function agent-workspace-no-crew-reason "agent-workspace-worktree")
+(declare-function agent-workspace--held "agent-workspace-worktree")
 (declare-function agent-workspace-agent-repositories "agent-workspace-repositories")
 (declare-function agent-workspace-pool-name "agent-workspace-new")
 
@@ -324,6 +325,8 @@ NAMED: DIRECTORY was named with --project, and the error names it:
           :issue (agent-workspace--request-or-null (agent-workspace-agent-issue agent))
           :issue_title (agent-workspace--request-or-null (agent-workspace-agent-issue-title agent))
           :branch (agent-workspace--request-or-null (agent-workspace-agent-branch agent))
+          :held (agent-workspace--request-or-null
+                 (and (fboundp 'agent-workspace--held) (agent-workspace--held agent)))
           :worktree (agent-workspace--request-or-null
                      (and (agent-workspace-agent-worktree agent)
                           (directory-file-name (agent-workspace-agent-worktree agent))))

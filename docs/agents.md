@@ -197,6 +197,11 @@ opened once).
   - One with commits of its own on `agent/ada`, or uncommitted changes, stays where it is. The Activity panel says so
     once, as its session starts or at a turn, not again until that changes: `ada stays on agent/ada, behind main: it has
     changes not committed`.
+  - Held there, it's marked until it's free: a `⚠` after its name on its bar and its pane's header line, and in its
+    role's icon's place in the [minimap](the-app.md#the-minimap); hover it for why. `agent-workspace status` gives it as
+    `held`. It reads your branch as it was when it was held: merge its commits (`M`), or reset `agent/ada` to your
+    branch. The `⚠` goes as its next session or turn starts and finds it free, or once it leaves `agent/ada` for an
+    issue's branch (back there, the next start says again).
   - Another branch (an issue's, a builder's a reviewer is on) is never moved, nor anything for a prompt steered into a
     turn running.
   - `agent-workspace-rest-follows-main` nil: `agent/ada` moves only when the agent's branch is merged.

@@ -34,12 +34,13 @@
 ;; foreground; success, warning, error and shadow for states.
 ;;
 ;; An agent's line (its pane's header line, or its bar when its pane is
-;; folded): ▾/▸, avatar, name (↻ while it loops), role, state glyph and words,
-;; time; on the right its context used (20%, agent-shell's colours for it),
-;; its panels counted (◫2), its permission mode, model and branch, at the
-;; edge to the pixel; its canvas or a panel full size in its pane (V): their
-;; tabs there instead.  Tinted in its colour (30% its open pane's, 14% a bar),
-;; the warning colour for a raised hand, its options then buttons before them
+;; folded): ▾/▸, avatar, name (↻ while it loops, ⚠ while it's held behind the
+;; main branch at rest, why on hover), role, state glyph and words, time; on
+;; the right its context used (20%, agent-shell's colours for it), its panels
+;; counted (◫2), its permission mode, model and branch, at the edge to the
+;; pixel; its canvas or a panel full size in its pane (V): their tabs there
+;; instead.  Tinted in its colour (30% its open pane's, 14% a bar), the
+;; warning colour for a raised hand, its options then buttons before them
 ;; (hands.el).  Under 90 columns: name, state, buttons, context and panels
 ;; only.
 
@@ -69,6 +70,7 @@
 (declare-function agent-workspace--ask-key "agent-workspace-hands")
 (declare-function agent-workspace--background-words "agent-workspace-background")
 (declare-function agent-workspace--favourite-mark "agent-workspace-favourites")
+(declare-function agent-workspace--held "agent-workspace-worktree")
 ;; agent-shell's own, internal: guarded.
 (declare-function agent-shell-subscribe-to "agent-shell")
 (declare-function agent-shell--context-usage-face "agent-shell-usage")
@@ -95,6 +97,7 @@
     (branch       "nf-md-source_branch"             "⑂")
     (timer        "nf-md-timer_outline"             "⏱")
     (bottleneck   "nf-md-alert"                     "⚠")
+    (held         "nf-md-alert"                     "⚠")
     (stalled      "nf-md-timer_sand_paused"         "⧗")
     (monitor      "nf-md-radar"                     "◎")
     (activity     "nf-md-forum_outline"             "≡"))
@@ -332,6 +335,18 @@ work, a dot for a raised hand, done, stuck); in a terminal ▌A."
           (svg-circle svg (- w 3.5) 3.5 3.2 :fill (agent-ui-color badge) :stroke bg :stroke-width 1.2))
         (propertize text 'display (agent-ui-svg-image svg))))))
 
+(defun agent-workspace-held-mark (agent &optional who)
+  "A ⚠ if AGENT is held behind the main branch, at rest, else nil.
+
+A ⚠ (`agent-workspace-glyphs'' held, one glyph, in the warning face) if
+AGENT is held behind the main branch, at rest (worktree.el's AT REST, AT
+MAIN'S TIP); why on hover, after WHO if given: \"ada · builder: stays on
+agent/ada, behind main: it holds commits main hasn't\"."
+  (when-let* (((fboundp 'agent-workspace--held))
+              (why (agent-workspace--held agent)))
+    (propertize (string-trim-right (agent-workspace-glyph 'held 'warning))
+                'help-echo (if who (format "%s: %s" who why) why))))
+
 (defun agent-workspace-agent-name-text (agent)
   "AGENT's name, bold in its colour (dimmed while it isn't there to work)."
   (propertize (agent-workspace-agent-name agent)
@@ -460,7 +475,8 @@ too, makes the line a cut one to Emacs, its arrow in the right fringe."
   "AGENT's line, WIDTH columns:
 its pane's header line (OPEN: its pane is the open one, tinted brighter)
 or its bar (FOLDED: ▸).  A star before its name if it's a favourite, a
-blank as wide if another is (`agent-workspace--favourite-mark').  TABS
+blank as wide if another is (`agent-workspace--favourite-mark'); a ⚠
+after it while it's held at rest (`agent-workspace-held-mark').  TABS
 \(its canvas and panels', one shown full size in its pane) at its right,
 for its mode, model and branch."
   (let* ((hand (eq (agent-workspace-agent-state agent) 'hand))
@@ -475,6 +491,7 @@ for its mode, model and branch."
                            (concat " " (propertize (string-trim-right (agent-workspace-glyph 'loop))
                                                    'help-echo "It loops: once free, it takes the next ready issue (L)"))
                          "")
+                       (if-let* ((held (agent-workspace-held-mark agent))) (concat " " held) "")
                        (if narrow "" (concat sep (propertize (agent-workspace-agent-role agent) 'face 'agent-workspace-label)))
                        sep
                        (let ((words (agent-workspace-state-words agent)))

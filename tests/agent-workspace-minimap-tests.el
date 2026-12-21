@@ -418,6 +418,38 @@ changed, ⚠, the last line: nothing under it (doom-pbk.91, doom-pbk.130)."
         (should (equal (agent-workspace-test-minimap--bar (nth 2 lanes)) (agent-workspace-test-minimap--bar (nth 0 lanes)))))
       (ignore ken))))
 
+(ert-deftest agent-workspace-minimap/a-held-agent-s-lane ()
+  "Held behind main at rest: a ⚠ in its role's icon's place, in the warning
+face, why on hover after its name and role (its avatar's still its name
+and role); its │ in the others' column, wide and narrow; its lane drawn
+again as it's held and as it's free, its icon back then."
+  (agent-workspace-test-minimap "held"
+    (let ((ada (agent-workspace-create :role "builder" :name "ada"))
+          (ken (agent-workspace-create :role "builder" :name "ken"))
+          (why "stays on agent/ken, behind main: it holds commits main hasn't"))
+      (agent-workspace-open t)
+      (agent-workspace--held-set ken why)
+      (dolist (width '(80 33))
+        (let ((lane (agent-workspace--minimap-lane ken width))
+              (other (agent-workspace--minimap-lane ada width)))
+          (should (string-prefix-p " ▌K ⚠ " (substring-no-properties lane)))
+          (should (<= (string-width lane) width))
+          (should (equal (agent-workspace-test-minimap--bar lane) (agent-workspace-test-minimap--bar other)))
+          (let ((at (string-search "⚠" lane)))
+            (should (equal (get-text-property at 'help-echo lane) (concat "ken · builder: " why)))
+            (should (equal (get-text-property (1+ at) 'help-echo lane) (concat "ken · builder: " why)))
+            (should (memq 'warning (ensure-list (get-text-property at 'face lane)))))
+          (should (equal (get-text-property 1 'help-echo lane) "ken · builder"))
+          (should-not (string-search "⚠" (agent-workspace--minimap-lane ada width)))))
+      (should (agent-workspace-test-wait-for
+               (lambda () (string-match-p "^  ?▌K ⚠ " (agent-workspace-test-minimap--text project)))
+               5))
+      (agent-workspace--held-set ken nil)
+      (should (string-prefix-p " ▌K ⚙ " (substring-no-properties (agent-workspace--minimap-lane ken 80))))
+      (should (agent-workspace-test-wait-for
+               (lambda () (string-match-p "^  ?▌K ⚙ " (agent-workspace-test-minimap--text project)))
+               5)))))
+
 (ert-deftest agent-workspace-minimap/a-narrow-lane-without-its-words ()
   "A lane with fewer than `agent-workspace-minimap-words-width' columns
 left for its words (12) drops them rather than cut them: its avatar, its

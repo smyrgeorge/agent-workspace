@@ -560,11 +560,16 @@ agent/NAME).  Its branch slot set, said."
   "AGENT's branch slot as its worktree is (BRANCH: the one it's on, known).
 
 AGENT's branch slot as its worktree is (BRANCH: the one it's on, known),
-said to `agent-workspace-change-functions' (`branch') if it changed."
+said to `agent-workspace-change-functions' (`branch') if it changed.  Off
+agent/NAME, no longer held (see AT REST, AT MAIN'S TIP)."
   (when-let* ((dir (agent-workspace--worktree-live agent)))
     (let ((branch (or branch (agent-workspace--worktree-head dir))))
       (unless (equal branch (agent-workspace-agent-branch agent))
         (setf (agent-workspace-agent-branch agent) branch)
+        ;; Back on agent/NAME later, the next session or turn start says
+        ;; whether it's held: nothing stale shown meanwhile.
+        (unless (equal branch (agent-workspace-branch (agent-workspace-agent-name agent)))
+          (agent-workspace--held-set agent nil))
         (agent-workspace--changed agent 'branch)))))
 
 (defun agent-workspace-rest (agent)
@@ -765,7 +770,9 @@ and docs/x), or one of `agent-workspace--branch-folders'."
 ;; prompt starts there. A fast-forward, local (nothing fetched). Its own
 ;; commits there (work from before) or changes not committed: it stays
 ;; where it is, said once (as its session starts or at a turn, not again
-;; until that changes). An agent that can't edit never leaves agent/NAME
+;; until that changes), and marked held (a ⚠ on its line and its minimap
+;; lane, `held' in status) until a session or turn start finds it free, or
+;; it leaves agent/NAME. An agent that can't edit never leaves agent/NAME
 ;; (NO BRANCH FOR ONE THAT CAN'T EDIT) and is never merged: this alone keeps
 ;; it current. Another branch (an issue's, a builder's a reviewer is on) is
 ;; never moved, nor anything for a prompt steered into a turn running.
@@ -784,24 +791,44 @@ agent's branch is merged."
 
 An agent at rest left behind the main branch: what was said of it
 \(\"stays on agent/ada, behind main: it has changes not committed\"),
-not said again at its next turns (see AT REST, AT MAIN'S TIP).")
+not said again at its next turns, and shown until it's free (see AT
+REST, AT MAIN'S TIP).")
+
+(defun agent-workspace--held (agent)
+  "Why AGENT, at rest, is held behind the main branch, or nil.
+
+Why AGENT, at rest, is held behind the main branch: \"stays on agent/ada,
+behind main: it holds commits main hasn't\", as its session or last turn
+started found it (see AT REST, AT MAIN'S TIP); nil once one finds it
+free, or it leaves agent/NAME."
+  (gethash agent agent-workspace--rest-held))
+
+(defun agent-workspace--held-set (agent why)
+  "AGENT held behind the main branch for WHY (a string), or not (nil).
+Said to `agent-workspace-change-functions' (`held') if it changed."
+  (unless (equal why (agent-workspace--held agent))
+    (if why
+        (puthash agent why agent-workspace--rest-held)
+      (remhash agent agent-workspace--rest-held))
+    (agent-workspace--changed agent 'held)))
 
 (defun agent-workspace--rest-follow (agent dir head)
   "AGENT's worktree DIR, on HEAD, at the main checkout's branch's tip.
 
 AGENT's worktree DIR, on HEAD, fast-forwarded to the main checkout's
 branch's tip if HEAD is agent/NAME, behind it, holding nothing it hasn't
-and no changes not committed; else left as it is, said once (see AT
-REST, AT MAIN'S TIP).  A failure is said, never signalled."
+and no changes not committed; else left as it is, said once and marked
+held until it's free (see AT REST, AT MAIN'S TIP).  A failure is said,
+never signalled."
   (let ((why (and agent-workspace-rest-follows-main
                   (equal head (agent-workspace-branch (agent-workspace-agent-name agent)))
                   (condition-case err
                       (agent-workspace--rest-behind agent dir head)
                     (error (format "stays on %s: %s" head (error-message-string err)))))))
-    (cond ((not why) (remhash agent agent-workspace--rest-held))
-          ((not (equal why (gethash agent agent-workspace--rest-held)))
-           (puthash agent why agent-workspace--rest-held)
-           (agent-workspace--branch-say agent why)))))
+    (unless (equal why (agent-workspace--held agent))
+      (agent-workspace--held-set agent why)
+      (when why
+        (agent-workspace--branch-say agent why)))))
 
 (defun agent-workspace--rest-behind (agent dir head)
   "Why AGENT's worktree DIR stays on HEAD, behind the main branch, or nil.
