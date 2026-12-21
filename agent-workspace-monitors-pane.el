@@ -40,9 +40,10 @@
 ;;
 ;; Its pane, drawn with Agent UI's components: the monitors (each its
 ;; status, when, what it does, when it last fired and its outcome, when
-;; it fires next, where it comes from when some aren't the project's own), those that don't run and why, then the recent firings
-;; (when, the monitor, its agent, what it did, the outcome: those waiting
-;; for theirs, then the crew's log's).  Its keys: RET opens the monitor's
+;; it fires next, where it comes from when some aren't the project's
+;; own), those that don't run and why, then the recent firings (when, the
+;; monitor, its agent, what it did, the outcome: those waiting for
+;; theirs, then the crew's log's).  Its keys: RET opens the monitor's
 ;; file, x fires it now, p pauses or resumes it, gr reads them again, ?
 ;; lists the keys; on a monitor's row, or one picked.
 ;;
