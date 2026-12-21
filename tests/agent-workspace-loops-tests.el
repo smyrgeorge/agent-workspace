@@ -942,6 +942,69 @@ condition not met) is an answer: not run again."
               (should (< (- (float-time) start) (/ agent-workspace-claim-timeout 2.0))))
           (advice-remove 'make-process busy))))))
 
+;; The stand-in bd, slow as $SLOW says: `backup', a claim written, then bd
+;; backing its database up before it exits, unless BD_BACKUP_ENABLED is
+;; false; `after', a claim written, then bd not exiting; `before', bd not
+;; exiting before its claim's write; `unknown', a claim written, then neither
+;; it nor a show exiting. Each `sleep' exec'd: stopped with its bd.
+(defconst agent-workspace-test-loops--slow-bd
+  "#!/bin/sh
+case \"$SLOW:$*\" in
+  before:*--claim*) exec sleep 5;;
+  backup:*--claim*) perl %s \"$@\"; status=$?; [ \"$BD_BACKUP_ENABLED\" = false ] && exit $status; exec sleep 5;;
+  after:*--claim*|unknown:*--claim*) perl %s \"$@\"; exec sleep 5;;
+  unknown:show*) exec sleep 5;;
+esac
+exec perl %s \"$@\"
+"
+  "A stand-in bd slow as $SLOW says, the stand-in's path `format'ted in thrice.")
+
+(defvar agent-workspace-test-loops--slow-bd-bin nil
+  "A folder with the slow stand-in bd as bd, made once a run.")
+
+(defun agent-workspace-test-loops--slow-bd-bin ()
+  "A folder whose bd is the slow stand-in bd: its folder's name."
+  (or agent-workspace-test-loops--slow-bd-bin
+      (let ((bin (file-name-as-directory (make-temp-file (agent-workspace-test-tmp-file "slow-bd-") t)))
+            (stand-in (shell-quote-argument agent-workspace-test-stand-in-bd)))
+        (with-temp-file (expand-file-name "bd" bin)
+          (insert (format agent-workspace-test-loops--slow-bd stand-in stand-in stand-in)))
+        (set-file-modes (expand-file-name "bd" bin) #o755)
+        (setq agent-workspace-test-loops--slow-bd-bin bin))))
+
+(defmacro agent-workspace-test-loops--slow (slow &rest body)
+  "BODY with bd the stand-in slow as SLOW says (a string, see
+`agent-workspace-test-loops--slow-bd'), a claim's time 1 s."
+  (declare (indent 1))
+  `(let ((exec-path (cons (agent-workspace-test-loops--slow-bd-bin) exec-path))
+         (process-environment (append (list (concat "PATH=" (agent-workspace-test-loops--slow-bd-bin)
+                                                    path-separator (getenv "PATH"))
+                                            (concat "SLOW=" ,slow))
+                                      process-environment))
+         (agent-workspace-claim-timeout 1))
+     ,@body))
+
+(defun agent-workspace-test-loops--holder (project id)
+  "Issue ID of PROJECT: its status and assignee, (STATUS . ASSIGNEE)."
+  (let* ((default-directory project)
+         (issue (car (json-parse-string (agent-workspace-test-loops--run "bd" "show" id "--json")
+                                        :object-type 'alist :array-type 'list :null-object nil))))
+    (cons (alist-get 'status issue) (alist-get 'assignee issue))))
+
+(ert-deftest agent-workspace-loops/a-claim-is-made-without-bd-s-backup ()
+  "A claim bd writes, then backs its database up before it exits (bd's
+backup after a write, every 15 minutes: 10 s and more for a crew's): made
+without it (BD_BACKUP_ENABLED false), claimed at once, not waited for past
+its write."
+  (agent-workspace-test-loops--with-crew "claim-no-backup"
+    (let ((one (agent-workspace-test-loops--issue project "the lexer" "build" 1))
+          (ada (agent-workspace--make-agent :name "ada" :role "builder" :project project)))
+      (agent-workspace-test-loops--slow "backup"
+        (let ((start (float-time)))
+          (should-not (agent-workspace--bd-claim ada one))
+          (should (< (- (float-time) start) (/ agent-workspace-claim-timeout 2.0)))))
+      (should (equal (agent-workspace-test-loops--holder project one) '("in_progress" . "ada"))))))
+
 (ert-deftest agent-workspace-loops/killed-it-gives-its-issue-back ()
   "K on an agent with the issue you gave it in progress, its: open again,
 unassigned, in bd, given back as the agent; bd failing: said in the room,

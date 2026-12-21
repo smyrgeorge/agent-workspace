@@ -977,7 +977,8 @@ its errors first when it failed.  nil without bd or Beads there.
 Run again, a moment after, when it fails for a moment
 \(`agent-workspace--bd-for-a-moment-p'), `agent-workspace-bd-tries' times
 at most, within those seconds: ARGS are ones that can be (a claim, an
-assignee, a list)."
+assignee, a list).  Without bd's backup after a write (BD_BACKUP_ENABLED
+false): the next bd that writes makes it."
   (when (and (executable-find "bd") (file-directory-p (expand-file-name ".beads" project)))
     (let ((end (+ (float-time) agent-workspace-claim-timeout))
           (tries agent-workspace-bd-tries)
@@ -986,7 +987,14 @@ assignee, a list)."
                (setq result
                      (with-temp-buffer
                        (let* ((default-directory project)
-                              (process-environment (cons (concat "BEADS_ACTOR=" actor) process-environment))
+                              ;; bd backs its whole database up after a
+                              ;; write, at most every 15 minutes, before it
+                              ;; exits: 10 s and more for a crew's database,
+                              ;; Emacs waiting (a claim written, its give
+                              ;; refused at the deadline).
+                              (process-environment (append (list (concat "BEADS_ACTOR=" actor)
+                                                                 "BD_BACKUP_ENABLED=false")
+                                                           process-environment))
                               (errors (generate-new-buffer " *agent-workspace-bd-errors*" t))
                               (stderr (make-pipe-process :name "agent-workspace-bd-now errors" :buffer errors
                                                          :noquery t :sentinel #'ignore))
