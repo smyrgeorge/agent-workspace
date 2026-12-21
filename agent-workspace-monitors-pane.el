@@ -29,8 +29,8 @@
 ;; A bar on the stage after the pulse's, last, always in view: the stage's
 ;; last row when the bars are more than fit (stage.el).  Only while the
 ;; project has monitors.  "◎ monitors", an icon where an agent's avatar
-;; is, so it isn't read as one: folded, how many monitors are on and
-;; paused (and not trusted or refused, standing out); on its right the
+;; is, so it isn't read as one: folded, how many monitors are on, off
+;; and paused (and not trusted or refused, standing out); on its right the
 ;; last firing and its outcome ("unstick fired 10m ago: linus moved"),
 ;; then what fires next ("next: standup 09:00"), both if they fit, else
 ;; the last firing alone.  RET, TAB or a click opens its pane in place, as
@@ -40,7 +40,7 @@
 ;;
 ;; Its pane, drawn with Agent UI's components: the monitors (each its
 ;; status, when, what it does, when it last fired and its outcome, when
-;; it fires next), those that don't run and why, then the recent firings
+;; it fires next, where it comes from when some aren't the project's own), those that don't run and why, then the recent firings
 ;; (when, the monitor, its agent, what it did, the outcome: those waiting
 ;; for theirs, then the crew's log's).  Its keys: RET opens the monitor's
 ;; file, x fires it now, p pauses or resumes it, gr reads them again, ?
@@ -201,7 +201,7 @@ and :error nil.  nil if it has none, or its crew isn't open."
 
 (defun agent-workspace--monitors-row (monitor)
   "MONITOR (its crew's, as it keeps it) as its pane shows it, a plist.
-:name, :status and :why, :when-text, :last and :next as
+:name, :status and :why, :origin-text, :when-text, :last and :next as
 `agent-workspace-monitors' gives them (not whether it's trusted: its
 status says, and asking costs); :do-text, its message's text whole, not
 cut (\"send to ada: Monitor unstick: an agent has stalled (below)...\" to
@@ -211,6 +211,7 @@ temporary one ends (\"once, until 18:30\")."
   (list :name (plist-get monitor :name)
         :status (plist-get monitor :status)
         :why (plist-get monitor :why)
+        :origin-text (agent-workspace--monitor-origin-text monitor)
         :temporary (plist-get monitor :temporary)
         :ends-text (agent-workspace--monitor-ends-text monitor)
         :when-text (agent-workspace--monitor-when-text (plist-get monitor :when))
@@ -224,12 +225,11 @@ temporary one ends (\"once, until 18:30\")."
   "PROJECT's monitors as their bar and pane show them, at NOW: a plist.
 
 :monitors, each as its pane shows it (`agent-workspace--monitors-row');
-:on, :paused, :untrusted and
-:refused, how many; :firings, the recent firings, the newest first,
-\(NAME . FIRING) each, those waiting for their outcome and the crew's
-log's, `agent-workspace--monitors-firings' at most; :last, the newest of
-them; :next, the first to fire, (NAME . TIME); :log-reading, non-nil
-while the crew's log is read; :now."
+:on, :off, :paused, :untrusted and :refused, how many; :firings, the
+recent firings, the newest first, (NAME . FIRING) each, those waiting
+for their outcome and the crew's log's, `agent-workspace--monitors-firings'
+at most; :last, the newest of them; :next, the first to fire, (NAME .
+TIME); :log-reading, non-nil while the crew's log is read; :now."
   (let* ((root (agent-workspace--root project))
          (monitors (mapcar #'agent-workspace--monitors-row
                            (plist-get (agent-workspace--monitors-state root) :monitors)))
@@ -249,7 +249,7 @@ while the crew's log is read; :now."
                                           collect (cons (plist-get monitor :name) (plist-get monitor :next))))))
          (count (lambda (status) (seq-count (lambda (monitor) (eq (plist-get monitor :status) status)) monitors))))
     (list :monitors monitors
-          :on (funcall count 'on) :paused (funcall count 'paused)
+          :on (funcall count 'on) :off (funcall count 'off) :paused (funcall count 'paused)
           :untrusted (funcall count 'untrusted) :refused (funcall count 'refused)
           :firings firings :last (car firings) :next next
           :log-reading (agent-workspace--log-reading-p root)
@@ -292,12 +292,13 @@ Waiting for it (:outcome nil): \"watching linus\"."
       (outcome (format "%s" outcome)))))
 
 (defun agent-workspace--monitors-counts (figures)
-  "FIGURES' monitors on, paused, not trusted and refused, in words.
-\"3 on · 1 paused\"; those not trusted or refused only if any, standing
-out: \"2 on · 1 not trusted · 1 refused\"."
+  "FIGURES' monitors on, off, paused, not trusted and refused, in words.
+\"3 on · 1 paused\"; those off, paused, not trusted or refused only if
+any, the last two standing out: \"2 on · 1 not trusted · 1 refused\"."
   (let ((sep (propertize " · " 'face 'agent-workspace-label)))
     (string-join
      (cl-loop for (key words face help) in '((:on "on" nil "on: they fire")
+                                             (:off "off" shadow "off: a file of its name turns it off")
                                              (:paused "paused" shadow "paused: p in their pane resumes one")
                                              (:untrusted "not trusted" warning
                                                          "not trusted yet: M-x agent-workspace-trust-monitor")
@@ -406,9 +407,11 @@ several lines (its Do, its Did, its Why) has it on each, for its keys
   (mapcar (lambda (cell) (propertize cell 'agent-workspace-monitor name)) cells))
 
 (defun agent-workspace--monitors-status (monitor)
-  "MONITOR's status in words, in its face: on, paused, not trusted, refused."
+  "MONITOR's status in words, in its face.
+On, off, paused, not trusted, refused."
   (pcase (plist-get monitor :status)
     ('on (propertize "on" 'face 'success))
+    ('off (propertize "off" 'face 'shadow 'help-echo (plist-get monitor :why)))
     ('paused (propertize "paused" 'face 'shadow 'help-echo "p resumes it"))
     ('untrusted (propertize "not trusted" 'face 'warning 'help-echo (plist-get monitor :why)))
     ('refused (propertize "refused" 'face 'error 'help-echo (plist-get monitor :why)))
@@ -420,28 +423,35 @@ A monitor a row: its name, its status (a paused one marked so), when it
 fires (a temporary one's end after it), what it does (its message whole,
 wrapped onto as many lines as it needs, the row as tall), when it last
 fired and its outcome (one waiting for it, watching its agent), when it
-fires next."
+fires next, where it comes from (\"starter, :when changed by project\"):
+that column only when one comes from a starter or a file of yours, not
+all from the project's own."
   (let* ((monitors (plist-get figures :monitors))
          (now (plist-get figures :now))
-         (dash (propertize "–" 'face 'shadow)))
+         (dash (propertize "–" 'face 'shadow))
+         (from (seq-some (lambda (monitor)
+                           (not (member (or (plist-get monitor :origin-text) "project") '("project" "temporary"))))
+                         monitors)))
     (agent-workspace--pulse-box
      "monitors-box" (format "Monitors · %d · %s" (length monitors) (agent-workspace--monitors-counts figures))
      (list :type "table" :id "monitors" :fill "Do"
-           :columns '("Monitor" "Status" "When" "Do" "Last fired" "Outcome" "Next")
-           :align '("left" "left" "left" "left" "right" "left" "right")
+           :columns (append '("Monitor" "Status" "When" "Do" "Last fired" "Outcome" "Next") (and from '("From")))
+           :align (append '("left" "left" "left" "left" "right" "left" "right") (and from '("left")))
            :rows (mapcar (lambda (monitor)
                            (let ((last (or (car (last (plist-get monitor :pending))) (plist-get monitor :last))))
                              (agent-workspace--monitors-cells
                               (plist-get monitor :name)
-                              (list (agent-workspace--monitors-name (plist-get monitor :name))
-                                    (agent-workspace--monitors-status monitor)
-                                    (agent-workspace--monitors-when monitor)
-                                    (plist-get monitor :do-text)
-                                    (if last (agent-workspace--monitors-ago (plist-get last :time) now) dash)
-                                    (if last (agent-workspace--monitors-outcome last) dash)
-                                    (if (plist-get monitor :next)
-                                        (agent-workspace--monitors-at-time (plist-get monitor :next) now)
-                                      dash)))))
+                              (append
+                               (list (agent-workspace--monitors-name (plist-get monitor :name))
+                                     (agent-workspace--monitors-status monitor)
+                                     (agent-workspace--monitors-when monitor)
+                                     (plist-get monitor :do-text)
+                                     (if last (agent-workspace--monitors-ago (plist-get last :time) now) dash)
+                                     (if last (agent-workspace--monitors-outcome last) dash)
+                                     (if (plist-get monitor :next)
+                                         (agent-workspace--monitors-at-time (plist-get monitor :next) now)
+                                       dash))
+                               (and from (list (propertize (or (plist-get monitor :origin-text) "") 'face 'shadow)))))))
                          monitors)))))
 
 (defun agent-workspace--monitors-idle-box (figures)
@@ -712,7 +722,7 @@ size, the branches, an issue).  GO: the cursor in its pane."
   (or (agent-workspace--monitors-at)
       (completing-read prompt (or (mapcar (lambda (monitor) (plist-get monitor :name))
                                           (agent-workspace-monitors project))
-                                  (user-error "No monitors in %s" agent-workspace--monitors-directory))
+                                  (user-error "No monitors"))
                        nil t)))
 
 (defun agent-workspace-monitors-visit ()

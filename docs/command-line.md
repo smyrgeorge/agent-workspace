@@ -234,14 +234,18 @@ The crew as it is. It works from any shell, an agent's too.
 agent-workspace monitors
 ```
 
-The project's [monitors](monitors.md) as they are: each one's status, what it does, its last firing and when it next
-fires. It works from any shell, an agent's too, and while the crew isn't open (as their files are then).
+The project's [monitors](monitors.md) as they are, the [starters](monitors.md#the-starters) among them: each one's
+status, where it comes from, what it does, its last firing and when it next fires. It works from any shell, an agent's too, and while the crew isn't open (as their files are then).
 
 ```json
 {"ok": true, "project": "/home/you/src/demo",
  "monitors": [{"name": "unstick", "file": "/home/you/src/demo/.agent-workspace/monitors/unstick.el",
-               "status": "on", "why": null, "trusted": true, "paused": false,
-               "when": "stalled 20m", "do": "send: You've shown no progress for 20 minutes.", "then": "tell you",
+               "origin": "project", "from": "starter, :when changed by project",
+               "layers": [{"origin": "starter", "file": ".../starters/monitors/unstick.eld", "how": null, "keys": []},
+                          {"origin": "project", "file": "/home/you/src/demo/.agent-workspace/monitors/unstick.el",
+                           "how": "extends", "keys": ["when"]}],
+               "off": null, "status": "on", "why": null, "trusted": true, "paused": false,
+               "when": "stalled 30m", "do": "send to #lead: Monitor unstick: an agent has stalled (below)...", "then": "tell you",
                "tries": 3, "cooldown": 15,
                "last": {"time": 1797600000, "agent": "linus", "issue": "demo-a1b", "event": "stalled", "try": 1,
                         "did": "sent linus: You've shown no progress for 20 minutes.", "outcome": "moved",
@@ -253,8 +257,12 @@ fires. It works from any shell, an agent's too, and while the crew isn't open (a
 
 | Key | What |
 |---|---|
-| `status` | `on`, `paused`, `untrusted` (not trusted yet) or `refused` (its file is wrong, or calls what waits) |
-| `why` | Why it isn't on: what's wrong with its file, or that it isn't trusted; null when on or paused |
+| `origin` | Where its last file is: `starter`, `project` or `local` (yours, or a temporary one) |
+| `from` | Where it comes from, in words: `starter`, `project`, `temporary`, `starter, :when changed by project`, `starter, turned off by local` |
+| `layers` | Its files in order, the starter's first: each one's `origin`, `file`, and `how` it acts on the one before (null for the first, `replaces`, `extends` with the `keys` it changes, `off`) |
+| `off` | The file that turned it off, or null |
+| `status` | `on`, `off` (a file of its name turned it off), `paused`, `untrusted` (not trusted yet) or `refused` (its file is wrong, or calls what waits) |
+| `why` | Why it isn't on: what's wrong with its file, that it isn't trusted, or which file turned it off; null when on or paused |
 | `when`, `do`, `then` | What it says, in words: `"every 1h"`, `"daily at 09:00"`, `"stalled 20m"`, `"a hand raised 30m"`, `"stuck"`; `"send to #builder: ..."`, `"workflow review on its issue"`, `"tell you"`, `"its function"` |
 | `last` | Its last firing, or null: when (seconds since the epoch), its agent, its issue, its event, which try, what it did, its `outcome` (`moved`, `still`, `gone`, `done`, `failed`, `told`, `unknown`) and its error |
 | `next` | When it next fires, seconds since the epoch: a schedule's next time, or an event's next try; null when not known |

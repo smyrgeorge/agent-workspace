@@ -86,8 +86,24 @@
 ;; turn started since, an event or a prompt queued for it, its background
 ;; work, text typed at its prompt): it waits for its next rest.
 ;;
-;; Temporary monitors: PROJECT/.agent-shell/agent-workspace/monitors/NAME.el,
-;; local (out of git), made by bin/agent-workspace monitor add
+;; Starters: starters/monitors/NAME.eld, shipped with the package
+;; (`agent-workspace-starter-monitors-directory'), every crew's, run
+;; without asking for trust: unstick (a stalled agent reported to the
+;; lead) and restart-long-running (the lead and the scribe started again,
+;; fresh, after 10 minutes at rest).  Monitors are read from the starters,
+;; then the project's folder, then your local one
+;; (PROJECT/.agent-shell/agent-workspace/monitors/, out of git), a file
+;; acting on the one of its name before it, the last deciding: a whole
+;; monitor replaces it; (:extends t ...) changes only the keys it gives;
+;; (:off t) turns it off (its status off, with the file that did).  The
+;; files whose code it runs (the last that replaced it whole, those after
+;; that changed it) are each trusted, a starter's always.  Its status
+;; says where it comes from: :origin, :layers, :origin-text ("starter,
+;; :when changed by project").
+;;
+;; Temporary monitors: PROJECT/.agent-shell/agent-workspace/monitors/NAME.el
+;; with how it ends (:once, :until) or who made it (:made-by, :made): any
+;; other file there is yours.  Made by bin/agent-workspace monitor add
 ;; (`agent-workspace-monitor-add'), for an agent or a script waiting for
 ;; something without a loop of its own.  Read as the others, with how it
 ;; ends: :once t, after it fires once; :until TIME, at TIME (ISO 8601,
@@ -152,8 +168,18 @@
 (defconst agent-workspace--monitors-local-directory ".agent-shell/agent-workspace/monitors/"
   "Where a project's temporary monitors are, in its root: local, out of git.")
 
+(defvar agent-workspace-starter-monitors-directory
+  (expand-file-name "starters/monitors/" agent-workspace--directory)
+  "The starter monitors, shipped with the package: NAME.eld each.
+Every crew has them, but those a file of the same name in its project's
+or your local folder replaces, changes or turns off.  nil: none.")
+
 (defconst agent-workspace--monitor-keys '(:version :when :do :tries :cooldown :then)
   "What a monitor's form has.")
+
+(defconst agent-workspace--monitor-layer-keys '(:extends :off)
+  "What a file of a monitor's name has besides, for the one before it.
+:extends t, only the keys it gives changed; :off t, it turned off.")
 
 (defconst agent-workspace--monitor-temporary-keys '(:once :until :made-by :made)
   "What a temporary monitor's form has besides: how it ends, who made it.")
@@ -198,7 +224,7 @@ monitor's (:tell-user), and its :then (:tell-user) after its last try.")
   "Each crew's monitors, while it's open: its project's root to a plist.
 
 Each crew's monitors, while it's open: its project's root to a plist.
-:monitors, each a plist (`agent-workspace--monitor-read', then what it
+:monitors, each a plist (`agent-workspace--monitor-build', then what it
 does); :timer, its next look; :soon, a look in a moment; :reread, its
 folder read again in a moment; :watches, file-notify's ((DESCRIPTOR .
 FILE)...); :processes, its commands running.")
@@ -221,9 +247,9 @@ changes.")
 PROPS as they are, data, not evaluated: but its :do when it's a function,
 \(lambda (monitor event) ...) or #\\='NAME."
   (cl-loop for (key _) on props by #'cddr
-           unless (memq key '(:version :when :do :tries :cooldown :then :once :until :made-by :made))
+           unless (memq key '(:version :when :do :tries :cooldown :then :extends :off :once :until :made-by :made))
            do (error "Agent workspace: agent-workspace-monitor has %S: it has %s" key
-                     "version, when, do, tries, cooldown, then, once, until, made-by, made"))
+                     "version, when, do, tries, cooldown, then, extends, off, once, until, made-by, made"))
   `(list ,@(cl-loop for (key value) on props by #'cddr
                     append (list key (if (and (eq key :do)
                                               (or (eq (car-safe value) 'lambda) (eq (car-safe value) 'function)))
@@ -240,23 +266,40 @@ PROPS as they are, data, not evaluated: but its :do when it's a function,
   "PROJECT's temporary monitors' folder: local, out of git."
   (expand-file-name agent-workspace--monitors-local-directory (agent-workspace--root project)))
 
-(defun agent-workspace--monitor-folder-files (folder)
-  "FOLDER's monitors' files, by their names."
-  (and (file-directory-p folder)
-       (sort (directory-files folder t "\\`[^.#].*\\.el\\'") #'string<)))
+(defun agent-workspace--monitor-folder-files (folder &optional extension)
+  "FOLDER's monitors' files, by their names: NAME.el, or NAME.EXTENSION.
+FOLDER nil or not there: none."
+  (and folder (file-directory-p folder)
+       (sort (directory-files folder t (format "\\`[^.#].*\\.%s\\'" (or extension "el"))) #'string<)))
 
 (defun agent-workspace--monitor-files (project)
-  "PROJECT's monitors' files, by their names: its own, then its temporary ones.
-A temporary one named as one of its own is left out: names are unique."
-  (let* ((own (agent-workspace--monitor-folder-files (agent-workspace--monitors-folder project)))
-         (names (mapcar #'file-name-base own)))
-    (append own (seq-remove (lambda (file) (member (file-name-base file) names))
-                            (agent-workspace--monitor-folder-files
-                             (agent-workspace--monitors-local-folder project))))))
+  "PROJECT's monitors' files in its folders, by their names.
+Its own, then your local ones (temporary ones among them); not the
+starters, the package's."
+  (append (agent-workspace--monitor-folder-files (agent-workspace--monitors-folder project))
+          (agent-workspace--monitor-folder-files (agent-workspace--monitors-local-folder project))))
 
-(defun agent-workspace--monitor-temporary-file-p (file)
-  "Non-nil if FILE is a temporary monitor's: in its project's local folder."
+(defun agent-workspace--monitor-local-file-p (file)
+  "Non-nil if FILE is in its project's local monitors' folder.
+Yours, or a temporary one's."
   (string-suffix-p agent-workspace--monitors-local-directory (file-name-directory file)))
+
+(defun agent-workspace--monitor-origin (file)
+  "Where FILE, a monitor's, comes from: starter, project or local."
+  (cond ((and agent-workspace-starter-monitors-directory
+              (file-in-directory-p file agent-workspace-starter-monitors-directory))
+         'starter)
+        ((agent-workspace--monitor-local-file-p file) 'local)
+        (t 'project)))
+
+(defun agent-workspace--monitor-place (origin name)
+  "Where the file of the monitor NAME from ORIGIN is, in words.
+\"the starter\", \".agent-workspace/monitors/unstick.el\",
+\".agent-shell/agent-workspace/monitors/unstick.el\"."
+  (pcase origin
+    ('starter "the starter")
+    ('local (concat agent-workspace--monitors-local-directory name ".el"))
+    (_ (concat agent-workspace--monitors-directory name ".el"))))
 
 (defun agent-workspace--monitor-wrong (format &rest args)
   "A user error saying what's wrong with a monitor: FORMAT with ARGS."
@@ -482,97 +525,270 @@ It ends (:once t, :until TIME), it only sends, its maker a name."
           ((and (plist-get props :made) (not (agent-workspace--monitor-time (plist-get props :made))))
            (format "its :made is a time, not %s" (agent-workspace--monitor-show (plist-get props :made)))))))
 
-(defun agent-workspace--monitor-parse (monitor text)
-  "MONITOR (a plist) as TEXT, its file's, says: it, its keys set.
-A temporary one's (its :temporary) has how it ends and who made it too.
-A user error saying what's wrong with it."
+(defun agent-workspace--monitor-form (text)
+  "TEXT's one form, a monitor file's, read, never evaluated: its keys.
+\(agent-workspace-monitor :when (:stuck) :do (:tell-user)) gives (:when
+\(:stuck) :do (:tell-user)).  A user error if it's not one such form."
   (let* ((forms (agent-workspace--monitor-forms text))
-         (form (car forms))
-         (props (cdr-safe form))
-         (temporary (plist-get monitor :temporary)))
+         (form (car forms)))
     (unless (and (= (length forms) 1) (eq (car-safe form) 'agent-workspace-monitor))
       (agent-workspace--monitor-wrong "its file holds one form, (agent-workspace-monitor :when ... :do ...), not %s"
                                       (if (= (length forms) 1)
                                           (agent-workspace--monitor-show form)
                                         (format "%d forms" (length forms)))))
-    (when-let* (((not temporary))
-                ((proper-list-p props))
-                (key (seq-find (lambda (key) (plist-member props key)) agent-workspace--monitor-temporary-keys)))
-      (agent-workspace--monitor-wrong "%s is a temporary monitor's, in %s" key
-                                      agent-workspace--monitors-local-directory))
-    (when-let* ((why (agent-workspace--monitor-keys-problem
-                      props (if temporary
-                                (append agent-workspace--monitor-keys agent-workspace--monitor-temporary-keys)
-                              agent-workspace--monitor-keys)
-                      "agent-workspace-monitor")))
+    (cdr form)))
+
+(defun agent-workspace--monitor-temporary-props-p (props)
+  "Non-nil if PROPS, a monitor's form's keys, have a temporary one's.
+:once, :until, :made-by, :made: how it ends, who made it."
+  (and (proper-list-p props)
+       (seq-some (lambda (key) (plist-member props key)) agent-workspace--monitor-temporary-keys)))
+
+(defun agent-workspace--monitor-props (props text temporary)
+  "PROPS, the keys of TEXT's form (a monitor file's), checked as a file's.
+Its keys a monitor's, and :extends or :off, or a TEMPORARY one's (none
+of those two); its version; :off t alone; nothing in TEXT calling what
+waits.  PROPS; a user error saying what's wrong."
+  (when-let* (((not temporary))
+              ((proper-list-p props))
+              (key (seq-find (lambda (key) (plist-member props key)) agent-workspace--monitor-temporary-keys)))
+    (agent-workspace--monitor-wrong "%s is a temporary monitor's, in %s" key
+                                    agent-workspace--monitors-local-directory))
+  (when-let* ((why (agent-workspace--monitor-keys-problem
+                    props (append agent-workspace--monitor-keys
+                                  (if temporary
+                                      agent-workspace--monitor-temporary-keys
+                                    agent-workspace--monitor-layer-keys))
+                    "agent-workspace-monitor")))
+    (agent-workspace--monitor-wrong "%s" why))
+  (unless (memql (plist-get props :version) (list nil agent-workspace-monitor-version))
+    (agent-workspace--monitor-wrong "it's version %s: this agent workspace reads version %d"
+                                    (agent-workspace--monitor-show (plist-get props :version))
+                                    agent-workspace-monitor-version))
+  (dolist (key agent-workspace--monitor-layer-keys)
+    (unless (memq (plist-get props key) '(nil t))
+      (agent-workspace--monitor-wrong "its %s is t or nil, not %s" key
+                                      (agent-workspace--monitor-show (plist-get props key)))))
+  (when-let* (((plist-get props :off))
+              (other (cl-loop for (key _) on props by #'cddr
+                              unless (memq key '(:version :off)) return key)))
+    (agent-workspace--monitor-wrong "an :off t file turns its monitor off and has nothing else, not %s" other))
+  (when-let* ((why (car (agent-workspace--monitor-blocking text))))
+    (agent-workspace--monitor-wrong "%s" why))
+  props)
+
+(defun agent-workspace--monitor-fill (monitor props)
+  "MONITOR (a plist) as PROPS, its form's keys (checked), say: it, its keys set.
+A temporary one's (its :temporary) has how it ends and who made it too.
+A user error saying what's wrong with it."
+  (let* ((temporary (plist-get monitor :temporary))
+         (when (plist-get props :when))
+         (do (plist-get props :do))
+         (tries (if (plist-member props :tries) (plist-get props :tries) 1))
+         (cooldown (if (plist-member props :cooldown) (plist-get props :cooldown) agent-workspace--monitor-cooldown))
+         (then (plist-get props :then))
+         (schedule (agent-workspace--monitor-schedule-p when)))
+    (when-let* ((why (or (and (not (plist-member props :when)) "it has no :when: (:when (:stalled 20)), say")
+                         (and (not (plist-member props :do)) "it has no :do: (:do (:send \"...\")), say")
+                         (agent-workspace--monitor-when-problem when)
+                         (agent-workspace--monitor-do-problem do (agent-workspace--monitor-no-agent when))
+                         (and (not (and (natnump tries) (> tries 0)))
+                              (format "its :tries is how many at most, 1 or more, not %s"
+                                      (agent-workspace--monitor-show tries)))
+                         (and (not (agent-workspace--monitor-minutes-p cooldown))
+                              (format "its :cooldown is minutes above 0, not %s"
+                                      (agent-workspace--monitor-show cooldown)))
+                         (agent-workspace--monitor-then-problem then)
+                         (and temporary (agent-workspace--monitor-temporary-problem props)))))
       (agent-workspace--monitor-wrong "%s" why))
-    (unless (memql (plist-get props :version) (list nil agent-workspace-monitor-version))
-      (agent-workspace--monitor-wrong "it's version %s: this agent workspace reads version %d"
-                                      (agent-workspace--monitor-show (plist-get props :version))
-                                      agent-workspace-monitor-version))
-    (let* ((when (plist-get props :when))
-           (do (plist-get props :do))
-           (tries (if (plist-member props :tries) (plist-get props :tries) 1))
-           (cooldown (if (plist-member props :cooldown) (plist-get props :cooldown) agent-workspace--monitor-cooldown))
-           (then (plist-get props :then))
-           (schedule (agent-workspace--monitor-schedule-p when)))
-      (when-let* ((why (or (and (not (plist-member props :when)) "it has no :when: (:when (:stalled 20)), say")
-                           (and (not (plist-member props :do)) "it has no :do: (:do (:send \"...\")), say")
-                           (agent-workspace--monitor-when-problem when)
-                           (agent-workspace--monitor-do-problem do (agent-workspace--monitor-no-agent when))
-                           (and (not (and (natnump tries) (> tries 0)))
-                                (format "its :tries is how many at most, 1 or more, not %s"
-                                        (agent-workspace--monitor-show tries)))
-                           (and (not (agent-workspace--monitor-minutes-p cooldown))
-                                (format "its :cooldown is minutes above 0, not %s"
-                                        (agent-workspace--monitor-show cooldown)))
-                           (agent-workspace--monitor-then-problem then)
-                           (and temporary (agent-workspace--monitor-temporary-problem props))
-                           (car (agent-workspace--monitor-blocking text)))))
-        (agent-workspace--monitor-wrong "%s" why))
-      (plist-put monitor :when (agent-workspace--monitor-plain when))
-      (plist-put monitor :do (if (agent-workspace--monitor-code-p do) do (agent-workspace--monitor-plain do)))
-      (plist-put monitor :tries tries)
-      (plist-put monitor :cooldown cooldown)
-      (plist-put monitor :then (agent-workspace--monitor-plain then))
-      (when temporary
-        (plist-put monitor :once (plist-get props :once))
-        (plist-put monitor :until (agent-workspace--monitor-time (plist-get props :until)))
-        (plist-put monitor :made-by (agent-workspace--monitor-plain (plist-get props :made-by)))
-        (plist-put monitor :made (agent-workspace--monitor-time (plist-get props :made))))
-      (plist-put monitor :warnings
-                 (and schedule (or (> tries 1) then)
-                      (list "its :tries and :then count for an agent's event: a schedule fires each time it comes")))
-      monitor)))
+    (plist-put monitor :when (agent-workspace--monitor-plain when))
+    (plist-put monitor :do (if (agent-workspace--monitor-code-p do) do (agent-workspace--monitor-plain do)))
+    (plist-put monitor :tries tries)
+    (plist-put monitor :cooldown cooldown)
+    (plist-put monitor :then (agent-workspace--monitor-plain then))
+    (when temporary
+      (plist-put monitor :once (plist-get props :once))
+      (plist-put monitor :until (agent-workspace--monitor-time (plist-get props :until)))
+      (plist-put monitor :made-by (agent-workspace--monitor-plain (plist-get props :made-by)))
+      (plist-put monitor :made (agent-workspace--monitor-time (plist-get props :made))))
+    (plist-put monitor :warnings
+               (and schedule (or (> tries 1) then)
+                    (list "its :tries and :then count for an agent's event: a schedule fires each time it comes")))
+    monitor))
 
-(defun agent-workspace--monitor-read (file)
-  "FILE, a monitor's, read, never evaluated: a plist.
+(defun agent-workspace--monitor-parse (monitor text)
+  "MONITOR (a plist) as TEXT, its one file's, says: it, its keys set.
+A temporary one's (its :temporary) has how it ends and who made it too.
+A user error saying what's wrong with it."
+  (agent-workspace--monitor-fill
+   monitor (agent-workspace--monitor-props (agent-workspace--monitor-form text) text
+                                           (plist-get monitor :temporary))))
 
-FILE, a monitor's, read, never evaluated: a plist.  :name (its file's),
-:file, :hash (the sha256 of its content as read: its code, as let run),
-:when, :do, :tries, :cooldown, :then, :warnings; :temporary, in its
-project's local folder, and then :once, :until (a `float-time'),
-:made-by, :made; :problem, what's wrong with it (refused), nil if
-nothing.  Then what it does, nil yet: :status, :why, :due, :episodes,
-:pending, :last, :function, :check (its command's run: :process, :due,
-:passed), :ended (why it ends, once it does).
-\(:name \"unstick\" :file \"/p/.agent-workspace/monitors/unstick.el\"
-:when (:stalled 20) :do (:send \"...\") :tries 3 :cooldown 15 :then
-\(:tell-user) ...)."
-  (let* ((bytes (with-temp-buffer
+(defun agent-workspace--monitor-layer (file &optional origin)
+  "FILE, a monitor's, read, never evaluated: a plist, one of its layers.
+
+FILE, a monitor's, read, never evaluated: a plist, one of its layers.
+:origin, ORIGIN or where FILE is (starter, project or local); :file;
+:hash, the sha256 of its content as read (its code, as let run); :props,
+its form's keys, checked as a file's (`agent-workspace--monitor-props');
+:temporary, a local one with a temporary monitor's keys (:once, :until,
+:made-by, :made); :problem, what's wrong with it, nil if nothing.
+\(:origin project :file \"/p/.agent-workspace/monitors/unstick.el\" :hash
+\"9f2c...\" :props (:version 1 :extends t :when (:stalled 30)) ...)."
+  (let* ((origin (or origin (agent-workspace--monitor-origin file)))
+         (bytes (with-temp-buffer
                   (set-buffer-multibyte nil)
                   (insert-file-contents-literally file)
                   (buffer-string)))
-         (monitor (list :name (file-name-base file) :file file :hash (secure-hash 'sha256 bytes)
+         (layer (list :origin origin :file file :hash (secure-hash 'sha256 bytes)
+                      :props nil :temporary nil :problem nil)))
+    (condition-case err
+        (let* ((text (decode-coding-string bytes 'utf-8))
+               (props (agent-workspace--monitor-form text))
+               (temporary (and (eq origin 'local) (agent-workspace--monitor-temporary-props-p props))))
+          (plist-put layer :temporary temporary)
+          (plist-put layer :props (agent-workspace--monitor-props props text temporary)))
+      (user-error (plist-put layer :problem (error-message-string err))))
+    layer))
+
+(defun agent-workspace--monitor-layers-shown (layers)
+  "LAYERS, a monitor's files read, as its status gives them: a plist each.
+:origin, :file; :how, what it does to the one before it: nil (the
+first), `replaces', `extends' (:keys, those it changes) or `off'."
+  (let ((first t))
+    (mapcar (lambda (layer)
+              (let ((props (plist-get layer :props)))
+                (prog1 (list :origin (plist-get layer :origin) :file (plist-get layer :file)
+                             :how (cond ((plist-get props :off) 'off)
+                                        ((plist-get props :extends) 'extends)
+                                        ((not first) 'replaces))
+                             :keys (and (plist-get props :extends)
+                                        (cl-loop for (key _) on props by #'cddr
+                                                 unless (memq key '(:version :extends)) collect key)))
+                  (setq first nil))))
+            layers)))
+
+(defun agent-workspace--monitor-build (name layers)
+  "The monitor NAME from LAYERS, its files read, in order: a plist.
+
+The monitor NAME from LAYERS, its files read
+\(`agent-workspace--monitor-layer'), in order: the starter's, the
+project's, your local one, a later one acting on the one before it.  A
+file of its own replaces it whole; one with :extends t changes only the
+keys it gives, the rest as before; one with :off t turns it off.  The
+last decides: one after an :off replaces or changes the one before the
+:off, on again.
+
+A plist: :name; :file, :origin and :temporary, the last file's; :hash,
+the last file's sha256, or of all their sha256 when they're more than
+one; :layers (`agent-workspace--monitor-layers-shown'); :runs-from, the
+files whose code it runs (:origin, :file, :hash: from the last that
+replaced it whole, those after that change it), each let run unless a
+starter's; :off, the file that turned it off (:origin, :file), or nil;
+:when, :do, :tries, :cooldown, :then, :warnings; a temporary one's :once,
+:until (a `float-time'), :made-by, :made; :problem, what's wrong with
+it (refused), nil if nothing, a file's before the last said with where
+it is.  Then what it does, nil yet: :status, :why, :due, :episodes,
+:pending, :last, :function, :check (its command's run: :process, :due,
+:passed), :ended (why it ends, once it does).
+\(:name \"unstick\" :file \"/p/.agent-workspace/monitors/unstick.el\"
+:origin project :when (:stalled 30) :do (:send \"...\" :to \"#lead\")
+:tries 3 :cooldown 15 :then (:tell-user) ...)."
+  (let* ((last (car (last layers)))
+         (monitor (list :name name :file (plist-get last :file) :origin (plist-get last :origin)
+                        :hash (if (cdr layers)
+                                  (secure-hash 'sha256 (mapconcat (lambda (layer) (plist-get layer :hash)) layers " "))
+                                (plist-get last :hash))
+                        :layers (agent-workspace--monitor-layers-shown layers) :runs-from nil :off nil
                         :when nil :do nil :tries 1 :cooldown agent-workspace--monitor-cooldown :then nil
-                        :temporary (agent-workspace--monitor-temporary-file-p file)
+                        :temporary (plist-get last :temporary)
                         :once nil :until nil :made-by nil :made nil
                         :warnings nil :problem nil
                         :status nil :why nil :due nil :episodes nil :pending nil :last nil :function nil
-                        :check nil :ended nil)))
+                        :check nil :ended nil))
+         (props nil)
+         (off nil)
+         (runs nil))
     (condition-case err
-        (agent-workspace--monitor-parse monitor (decode-coding-string bytes 'utf-8))
-      (user-error (plist-put monitor :problem (error-message-string err))))))
+        (progn
+          (dolist (layer layers)
+            (when-let* ((problem (plist-get layer :problem)))
+              (agent-workspace--monitor-wrong
+               "%s" (if (eq layer last)
+                        problem
+                      (format "%s: %s" (agent-workspace--monitor-place (plist-get layer :origin) name) problem))))
+            (let ((given (plist-get layer :props)))
+              (cond ((plist-get given :off)
+                     (unless props
+                       (agent-workspace--monitor-wrong "its :off t turns off nothing: there's no monitor %s before it"
+                                                       name))
+                     (setq off layer))
+                    ((plist-get given :extends)
+                     (unless props
+                       (agent-workspace--monitor-wrong
+                        "its :extends t changes nothing: there's no monitor %s before it" name))
+                     (setq props (copy-sequence props))
+                     (cl-loop for (key value) on given by #'cddr
+                              unless (memq key '(:version :extends))
+                              do (setq props (plist-put props key value)))
+                     (setq off nil
+                           runs (append runs (list layer))))
+                    (t (setq props given
+                             off nil
+                             runs (list layer))))))
+          (plist-put monitor :runs-from (mapcar (lambda (layer)
+                                                  (list :origin (plist-get layer :origin) :file (plist-get layer :file)
+                                                        :hash (plist-get layer :hash)))
+                                                runs))
+          (if (not off)
+              (agent-workspace--monitor-fill monitor props)
+            (plist-put monitor :off (list :origin (plist-get off :origin) :file (plist-get off :file)))
+            ;; Off, what it would do still shown, if it reads.
+            (condition-case nil
+                (agent-workspace--monitor-fill monitor props)
+              (user-error nil))))
+      (user-error (plist-put monitor :problem (error-message-string err))))
+    monitor))
+
+(defun agent-workspace--monitor-read (file)
+  "FILE, a monitor's, read alone, never evaluated: a plist.
+As `agent-workspace--monitor-build' gives it, FILE its one layer, its
+origin where it is (starter, project or local)."
+  (agent-workspace--monitor-build (file-name-base file) (list (agent-workspace--monitor-layer file))))
+
+(defun agent-workspace--monitor-sources (project)
+  "PROJECT's monitors' files, read, by their names: ((NAME . LAYERS)...).
+
+PROJECT's monitors' files, read (`agent-workspace--monitor-layer'),
+gathered by their names: ((NAME . LAYERS)...), LAYERS a monitor's files
+in order, the starter's (`agent-workspace-starter-monitors-directory'),
+the project's, your local one.  A temporary one, in your local folder
+too, is a monitor of its own, left out when named as another: names are
+unique.  Those not temporary by their names, then the temporary ones."
+  (let ((root (agent-workspace--root project))
+        (names nil))
+    (cl-flet ((add (layer)
+                (let ((cell (assoc (file-name-base (plist-get layer :file)) names)))
+                  (if cell
+                      (setcdr cell (append (cdr cell) (list layer)))
+                    (push (list (file-name-base (plist-get layer :file)) layer) names)))))
+      (dolist (file (agent-workspace--monitor-folder-files agent-workspace-starter-monitors-directory "eld"))
+        (add (agent-workspace--monitor-layer file 'starter)))
+      (dolist (file (agent-workspace--monitor-folder-files (agent-workspace--monitors-folder root)))
+        (add (agent-workspace--monitor-layer file 'project)))
+      (dolist (file (agent-workspace--monitor-folder-files (agent-workspace--monitors-local-folder root)))
+        (let ((layer (agent-workspace--monitor-layer file 'local)))
+          (unless (and (plist-get layer :temporary) (assoc (file-name-base file) names))
+            (add layer)))))
+    (let ((sources (sort names (lambda (a b) (string< (car a) (car b))))))
+      (cl-flet ((temporary-p (source) (plist-get (cadr source) :temporary)))
+        (append (seq-remove #'temporary-p sources) (seq-filter #'temporary-p sources))))))
+
+(defun agent-workspace--monitors-built (project)
+  "PROJECT's monitors as their files make them: plists, by their names.
+Each as `agent-workspace--monitor-build' gives it."
+  (mapcar (lambda (source) (agent-workspace--monitor-build (car source) (cdr source)))
+          (agent-workspace--monitor-sources project)))
 
 ;; ====== IN WORDS ======
 
@@ -618,6 +834,24 @@ nothing.  Then what it does, nil yet: :status, :why, :due, :episodes,
                                  (and (plist-get monitor :until)
                                       (concat "until " (agent-workspace--monitor-clock (plist-get monitor :until) now)))))
                  ", ")))
+
+(defun agent-workspace--monitor-origin-text (monitor)
+  "Where MONITOR comes from, in words: its first file, then what each did.
+\"starter\", \"project\", \"temporary\"; \"starter, :when changed by
+project\", \"starter, replaced by local\", \"starter, turned off by
+project\"."
+  (if (plist-get monitor :temporary)
+      "temporary"
+    (mapconcat (lambda (layer)
+                 (let ((origin (symbol-name (plist-get layer :origin))))
+                   (pcase (plist-get layer :how)
+                     ('replaces (concat "replaced by " origin))
+                     ('extends (if-let* ((keys (plist-get layer :keys)))
+                                   (format "%s changed by %s" (mapconcat #'symbol-name keys ", ") origin)
+                                 (concat "extended by " origin)))
+                     ('off (concat "turned off by " origin))
+                     (_ origin))))
+               (plist-get monitor :layers) ", ")))
 
 (defun agent-workspace--monitor-text-start (text)
   "TEXT's first line, cut to 50 characters."
@@ -726,14 +960,29 @@ of its try."
                  agent-workspace--monitors-paused)
       paused)))
 
+(defun agent-workspace--monitor-untrusted (monitor)
+  "MONITOR's files whose code isn't let run yet: those of its :runs-from.
+A starter's runs: the package's own.  Another's, its project trusted, or
+its file as read."
+  (seq-remove (lambda (layer)
+                (or (eq (plist-get layer :origin) 'starter)
+                    (agent-ui-dashboard-trusted-p (plist-get layer :file) (plist-get layer :hash))))
+              (plist-get monitor :runs-from)))
+
 (defun agent-workspace--monitor-trusted-p (monitor)
-  "Non-nil if MONITOR's code may run: its project trusted, or its file as read."
-  (agent-ui-dashboard-trusted-p (plist-get monitor :file) (plist-get monitor :hash)))
+  "Non-nil if MONITOR's code may run: each of its files', a starter's always.
+Its project trusted, or each of its files as read."
+  (not (agent-workspace--monitor-untrusted monitor)))
 
 (defun agent-workspace--monitor-status-now (project monitor)
   "MONITOR's status in PROJECT, and why: (STATUS . WHY).
-`refused' (wrong, or it calls what waits), `paused', `untrusted' or `on'."
+`refused' (wrong, or it calls what waits), `off' (a file of its name
+turned it off: \"turned off by .agent-workspace/monitors/unstick.el\"),
+`paused', `untrusted' or `on'."
   (cond ((plist-get monitor :problem) (cons 'refused (plist-get monitor :problem)))
+        ((when-let* ((off (plist-get monitor :off)))
+           (cons 'off (concat "turned off by "
+                              (agent-workspace--monitor-place (plist-get off :origin) (plist-get monitor :name))))))
         ((member (plist-get monitor :name) (agent-workspace--monitors-paused project)) (cons 'paused nil))
         ((not (agent-workspace--monitor-trusted-p monitor))
          (cons 'untrusted "not trusted yet: M-x agent-workspace-trust-monitor lets it run"))
@@ -753,6 +1002,10 @@ of its try."
   (list :name (plist-get monitor :name)
         :file (plist-get monitor :file)
         :project (agent-workspace--root project)
+        :origin (plist-get monitor :origin)
+        :layers (plist-get monitor :layers)
+        :origin-text (agent-workspace--monitor-origin-text monitor)
+        :off (plist-get (plist-get monitor :off) :file)
         :status (plist-get monitor :status)
         :why (plist-get monitor :why)
         :trusted (and (not (plist-get monitor :problem)) (agent-workspace--monitor-trusted-p monitor))
@@ -914,6 +1167,20 @@ it's :did."
         (whole (concat words ": " (string-trim text))))
     (list :did did :did-whole (unless (equal whole did) whole))))
 
+(defun agent-workspace--monitor-no-role (project to)
+  "The role TO names (\"#lead\": \"lead\") if PROJECT's crew has none of it.
+nil if TO is an agent's name, #all, an agent's #NAME, or a role the crew
+has an agent of."
+  (when-let* (((stringp to))
+              ((string-match "\\`#\\([a-z][a-z0-9-]*\\)\\'" to))
+              (name (match-string 1 to))
+              ((not (equal name "all")))
+              ((not (agent-workspace-agent name project)))
+              (role (string-remove-suffix "s" name))
+              ((not (seq-some (lambda (agent) (equal (agent-workspace-agent-role agent) role))
+                              (agent-workspace-agents project)))))
+    role))
+
 (defun agent-workspace--monitor-send (project monitor text to event)
   "MONITOR's TEXT sent in PROJECT as the room sends it: to TO, or EVENT's agent.
 TO: an agent's name, #ROLE (its first free agent) or #all.  An agent
@@ -922,7 +1189,20 @@ other than EVENT's gets TEXT with what EVENT is about under it
 schedule (no agent's event), TEXT alone.  What it did, a plist: :did, in
 words (\"sent linus: You've shown...\"), and :did-whole
 \(`agent-workspace--monitor-sent'); :agents, those it reached.  A user
-error if it reached none."
+error if it reached none.  TO a #ROLE the crew has no agent of: you're
+told instead (\"Monitor unstick: linus stalled 25m (no lead in the crew
+to send it to)\"), :did \"no lead in the crew: told you\", :told."
+  (if-let* ((role (agent-workspace--monitor-no-role project to)))
+      (progn
+        (agent-workspace--monitor-tell project monitor
+                                       (format "%s (no %s in the crew to send it to)"
+                                               (agent-workspace--monitor-event-text event) role))
+        (list :did (format "no %s in the crew: told you" role) :told t :settled t))
+    (agent-workspace--monitor-send-to project monitor text to event)))
+
+(defun agent-workspace--monitor-send-to (project monitor text to event)
+  "MONITOR's TEXT sent in PROJECT to TO, or EVENT's agent: what it did.
+See `agent-workspace--monitor-send'."
   (pcase-let ((`(,agents . ,why)
                (cond (to (agent-workspace--recipients
                           project (concat (if (string-prefix-p "#" to) "" "#") to " " text)))
@@ -1071,8 +1351,9 @@ By `agent-workspace-monitor-tell-functions', else the echo area."
 (defun agent-workspace--monitor-act (project monitor event)
   "MONITOR's :do done on EVENT in PROJECT: what it did, a plist.
 :did, in words; :agents, those its message reached; :settled, nothing
-to follow (its outcome done at once); :quiet, not said in the room;
-:error, why it failed.  Its error caught, said: its code's too."
+to follow (its outcome done at once); :told, you were told instead (its
+outcome told); :quiet, not said in the room; :error, why it failed.
+Its error caught, said: its code's too."
   (condition-case err
       (pcase (plist-get monitor :do)
         (`(:send ,text . ,keys)
@@ -1094,7 +1375,7 @@ to follow (its outcome done at once); :quiet, not said in the room;
 Not said when it was quiet (its function returned :quiet).  Its outcome
 written in the crew's log: once the agents its message reached (else
 EVENT's agent) moved, or its cooldown ended without; at once with none
-to watch."
+to watch.  What its :do did, a plist (`agent-workspace--monitor-act')."
   (let* ((result (agent-workspace--monitor-act project monitor event))
          (failure (plist-get result :error))
          (agent (plist-get event :agent))
@@ -1119,10 +1400,13 @@ to watch."
     (if watched
         (plist-put monitor :pending (append (plist-get monitor :pending)
                                             (mapcar (lambda (watch) (append (list :watch watch) firing)) watched)))
-      (agent-workspace--monitor-settle project monitor firing (if failure 'failed 'done) now failure))
+      (agent-workspace--monitor-settle project monitor firing
+                                       (cond (failure 'failed) ((plist-get result :told) 'told) (t 'done))
+                                       now failure))
     (when (plist-get monitor :once)
       (plist-put monitor :ended "it fired once"))
-    (agent-workspace--monitor-changed project monitor)))
+    (agent-workspace--monitor-changed project monitor)
+    result))
 
 (defun agent-workspace--monitor-moved-p (agent since)
   "Non-nil if AGENT moved after SINCE, a `float-time'.
@@ -1194,9 +1478,10 @@ You're told."
 (defun agent-workspace--monitor-events (project monitor now)
   "MONITOR's event tried at NOW, for each of PROJECT's agents it's on.
 Or once, a check's or an issue's.  At most its :tries times, its
-:cooldown apart; after the last, its :then, once.  An agent it's no
-longer on is forgotten: tried anew next time.  Ended (:once, fired),
-it tries no more."
+:cooldown apart; after the last, its :then, once.  You told instead (no
+agent of the role it sends to), it's done with that event: no more
+tries, no :then.  An agent it's no longer on is forgotten: tried anew
+next time.  Ended (:once, fired), it tries no more."
   (let ((cooldown (* 60 (plist-get monitor :cooldown)))
         (episodes nil))
     (pcase-dolist (`(,key . ,event) (agent-workspace--monitor-occurring project monitor now))
@@ -1207,8 +1492,12 @@ it tries no more."
                (last (plist-get episode :last)))
           (when (or (null last) (>= now (+ last cooldown)))
             (cond ((< tries (plist-get monitor :tries))
-                   (setq episode (list :tries (1+ tries) :last now :told nil))
-                   (agent-workspace--monitor-fire project monitor (append event (list :try (1+ tries))) now))
+                   (setq episode
+                         (if (plist-get (agent-workspace--monitor-fire project monitor
+                                                                       (append event (list :try (1+ tries))) now)
+                                        :told)
+                             (list :tries (plist-get monitor :tries) :last now :told t)
+                           (list :tries (1+ tries) :last now :told nil))))
                   ((and (plist-get monitor :then) (not (plist-get episode :told))
                         (not (seq-some (lambda (firing) (eq (plist-get firing :watch) key))
                                        (plist-get monitor :pending))))
@@ -1244,6 +1533,7 @@ in its event."
         (when (plist-get monitor :when)))
     (pcase (plist-get monitor :status)
       ('paused (user-error "Monitor %s is paused: resume it first" name))
+      ('off (user-error "Monitor %s is off: %s" name (plist-get monitor :why)))
       ((or 'untrusted 'refused) (user-error "Monitor %s doesn't run: %s" name (plist-get monitor :why))))
     (let ((events (if (agent-workspace--monitor-schedule-p when)
                       (list (cons nil (agent-workspace--monitor-schedule-event when)))
@@ -1454,18 +1744,19 @@ Their files deleted, each said in the room (see
 ;; ====== READING THEM ======
 
 (defun agent-workspace--monitors-read (project &optional now)
-  "PROJECT's monitors read again from their folder, at NOW.
-A new one in, one gone out (said to `agent-workspace-monitor-functions'
-as removed), one changed read anew: what it did kept, the events it was
-trying forgotten.  Each change told."
+  "PROJECT's monitors read again from their files, at NOW.
+The starters, its folder's, your local ones
+\(`agent-workspace--monitors-built').  A new one in, one gone out (said
+to `agent-workspace-monitor-functions' as removed), one changed read
+anew: what it did kept, the events it was trying forgotten.  Each change
+told."
   (when-let* ((state (agent-workspace--monitors-state project)))
     (let* ((root (agent-workspace--root project))
            (now (or now (float-time)))
            (old (plist-get state :monitors))
            (new (mapcar
-                 (lambda (file)
-                   (let ((monitor (agent-workspace--monitor-read file))
-                         (was (seq-find (lambda (m) (equal (plist-get m :name) (file-name-base file))) old)))
+                 (lambda (monitor)
+                   (let ((was (seq-find (lambda (m) (equal (plist-get m :name) (plist-get monitor :name))) old)))
                      (if (not was)
                          (plist-put monitor :last (agent-workspace--monitor-logged root (plist-get monitor :name)))
                        (dolist (key '(:status :why :pending :last))
@@ -1474,7 +1765,7 @@ trying forgotten.  Each change told."
                          (dolist (key '(:due :episodes :function :check))
                            (plist-put monitor key (plist-get was key)))))
                      monitor))
-                 (agent-workspace--monitor-files root))))
+                 (agent-workspace--monitors-built root))))
       (plist-put state :monitors new)
       (dolist (gone old)
         (unless (seq-find (lambda (m) (equal (plist-get m :name) (plist-get gone :name))) new)
@@ -1629,48 +1920,59 @@ Their statuses worked out again, if its crew is open."
   "PROJECT's monitors (default: the current project's), their statuses.
 
 PROJECT's monitors (default: the current project's), their statuses,
-plists: :name, :file, :project; :status, on, paused, untrusted or
-refused, and :why when it isn't on; :trusted, :paused; :when, :do (its
-form, or `function'), :tries, :cooldown, :then as its file has them, and
-:when-text (\"stalled 20m\"), :do-text (\"send: You've shown...\"); :last,
-its last firing (:time, :agent, :issue, :event, :try, :did, :did-whole,
-the message it sent whole, when :did cuts it; :outcome: moved, still,
-gone, done, failed, told, unknown; :error), nil if none;
-:next, when it next fires (a `float-time': its schedule, or the next try
-of an event), nil if not known; :warnings.  Its crew not open: as their
-files are now."
+plists: :name, :file (the last of its files), :project; :origin, where
+that file is (starter, project or local); :layers, its files in order
+\(:origin, :file, :how: nil the first, `replaces', `extends' with :keys
+those it changes, or `off'); :origin-text, in words (\"starter, :when
+changed by project\"); :off, the file that turned it off, or nil;
+:status, on, off, paused, untrusted or refused, and :why when it isn't
+on; :trusted, :paused; :when, :do (its form, or `function'), :tries,
+:cooldown, :then as its files make them, and :when-text (\"stalled
+20m\"), :do-text (\"send: You've shown...\"); :last, its last firing
+\(:time, :agent, :issue, :event, :try, :did, :did-whole, the message it
+sent whole, when :did cuts it; :outcome: moved, still, gone, done,
+failed, told, unknown; :error), nil if none; :next, when it next fires
+\(a `float-time': its schedule, or the next try of an event), nil if not
+known; :warnings.  Its crew not open: as their files are now."
   (let* ((project (or project (agent-workspace-project) (user-error "Not in a project")))
          (root (agent-workspace--root project)))
     (if-let* ((state (agent-workspace--monitors-state root)))
         (mapcar (lambda (monitor) (agent-workspace--monitor-public root monitor)) (plist-get state :monitors))
-      (mapcar (lambda (file)
-                (let ((monitor (agent-workspace--monitor-read file)))
-                  (pcase-let ((`(,status . ,why) (agent-workspace--monitor-status-now root monitor)))
-                    (plist-put monitor :status status)
-                    (plist-put monitor :why why))
-                  (plist-put monitor :last (agent-workspace--monitor-logged root (plist-get monitor :name)))
-                  (agent-workspace--monitor-public root monitor)))
-              (agent-workspace--monitor-files root)))))
+      (mapcar (lambda (monitor)
+                (pcase-let ((`(,status . ,why) (agent-workspace--monitor-status-now root monitor)))
+                  (plist-put monitor :status status)
+                  (plist-put monitor :why why))
+                (plist-put monitor :last (agent-workspace--monitor-logged root (plist-get monitor :name)))
+                (agent-workspace--monitor-public root monitor))
+              (agent-workspace--monitors-built root)))))
 
 (defun agent-workspace--monitor-get (project name)
   "PROJECT's monitor NAME as its crew has it, or nil."
   (seq-find (lambda (monitor) (equal (plist-get monitor :name) name))
             (plist-get (agent-workspace--monitors-state project) :monitors)))
 
+(defun agent-workspace--monitor-named (project name)
+  "PROJECT's monitor NAME as its files make it now, read anew.
+As `agent-workspace--monitor-build' gives it.  A user error naming its
+monitors if none."
+  (let ((sources (agent-workspace--monitor-sources project)))
+    (if-let* ((layers (cdr (assoc name sources))))
+        (agent-workspace--monitor-build name layers)
+      (user-error "No monitor %s%s" name
+                  (if sources (format ": %s" (mapconcat #'car sources ", ")) "")))))
+
 (defun agent-workspace--monitor-file (project name)
-  "PROJECT's monitor NAME's file, its own or a temporary one's.
-A user error naming its monitors if none."
-  (let ((files (agent-workspace--monitor-files project)))
-    (or (seq-find (lambda (file) (and (equal (file-name-base file) name) (file-readable-p file))) files)
-        (user-error "No monitor %s in %s%s" name agent-workspace--monitors-directory
-                    (if files (format ": %s" (mapconcat #'file-name-base files ", ")) "")))))
+  "PROJECT's monitor NAME's file: the last of its files, the one that decides.
+A starter's, the project's own, your local one or a temporary one's.  A
+user error naming its monitors if none."
+  (plist-get (agent-workspace--monitor-named project name) :file))
 
 (defun agent-workspace--monitor-read-name (prompt project predicate)
   "A monitor of PROJECT, its name, read with PROMPT.
 Among those PREDICATE (given its status) takes."
   (let ((names (cl-loop for monitor in (agent-workspace-monitors project)
                         when (funcall predicate monitor) collect (plist-get monitor :name))))
-    (unless names (user-error "No monitor for that in %s" agent-workspace--monitors-directory))
+    (unless names (user-error "No monitor for that"))
     (completing-read prompt names nil t)))
 
 (defun agent-workspace--monitor-set-paused (project name paused)
@@ -1728,35 +2030,39 @@ to pick from; in the monitors' pane, x."
   "Let PROJECT's monitor NAME run, as Agent UI's dashboards are let run.
 
 Let PROJECT's monitor NAME run, as Agent UI's dashboards are let run.
-Asked: run it (its file as it is, remembered until it changes), trust
-the project (all of its code, its dashboards and workflows too, confirmed
-with a yes typed), view its file first, or not now.  Interactively, the
-current project's monitors not trusted to pick from."
+Asked: run it (its files as they are, those not let run yet, remembered
+until one changes: a project's file replacing or changing a starter, say;
+a starter's runs, the package's own), trust the project (all of its
+code, its dashboards and workflows too, confirmed with a yes typed),
+view its files first, or not now.  Interactively, the current project's
+monitors not trusted to pick from."
   (interactive (let ((project (or (agent-workspace-project) (user-error "Not in a project"))))
                  (list project (agent-workspace--monitor-read-name
                                 "Trust the monitor: " project
                                 (lambda (m) (and (not (plist-get m :trusted))
-                                                 (not (eq (plist-get m :status) 'refused))))))))
+                                                 (not (memq (plist-get m :status) '(refused off)))))))))
   (let* ((root (agent-workspace--root project))
-         (file (agent-workspace--monitor-file root name))
-         (monitor (agent-workspace--monitor-read file))
+         (monitor (agent-workspace--monitor-named root name))
+         (files (mapcar (lambda (layer) (plist-get layer :file)) (agent-workspace--monitor-untrusted monitor)))
+         (viewed 0)
          (answer nil))
     (when (plist-get monitor :problem)
       (user-error "Monitor %s is refused: %s" name (plist-get monitor :problem)))
-    (if (agent-workspace--monitor-trusted-p monitor)
+    (if (not files)
         (message "Monitor %s is trusted: it runs" name)
       (while (not answer)
         (pcase (car (read-multiple-choice
                      (format "Monitor %s runs code from %s, as Emacs itself. Let it run?"
-                             name (abbreviate-file-name file))
-                     `((?y "run it" "Let it run, remembered until its file changes")
+                             name (mapconcat #'abbreviate-file-name files " and "))
+                     `((?y "run it" "Let it run, remembered until its files change")
                        (?p "trust the project"
                            ,(format "Let all of %s's code run, whatever its files become (M-x agent-ui-forget-project undoes it)"
                                     (abbreviate-file-name root)))
-                       (?v "view it" "Its file first, read-only; asked again after")
+                       (?v "view it" "Its files first, read-only, one each time; asked again after")
                        (?n "not now" "It doesn't run"))))
-          (?y (if (equal (plist-get (agent-workspace--monitor-read file) :hash) (plist-get monitor :hash))
-                  (progn (agent-ui-dashboard-trust file (plist-get monitor :hash))
+          (?y (if (equal (plist-get (agent-workspace--monitor-named root name) :hash) (plist-get monitor :hash))
+                  (progn (dolist (layer (agent-workspace--monitor-untrusted monitor))
+                           (agent-ui-dashboard-trust (plist-get layer :file) (plist-get layer :hash)))
                          (setq answer 'yes))
                 (message "Monitor %s changed while you were asked: not let run" name)
                 (setq answer 'no)))
@@ -1765,7 +2071,8 @@ current project's monitors not trusted to pick from."
                                            (abbreviate-file-name root))))
                 (agent-ui-trust-project root)
                 (setq answer 'yes)))
-          (?v (view-file-other-window file))
+          (?v (view-file-other-window (nth (% viewed (length files)) files))
+              (cl-incf viewed))
           (_ (setq answer 'no))))
       (when (eq answer 'yes)
         (when (agent-workspace--monitors-state root)
@@ -1900,7 +2207,8 @@ error, nothing made, if NAME is taken or it's wrong.
     (unless (and (stringp name) (string-match-p "\\`[a-z0-9][a-z0-9-]*\\'" name))
       (user-error "Not a name for a monitor: %S (lowercase letters, digits and -)" name))
     (when (or (file-exists-p file)
-              (file-exists-p (expand-file-name (concat name ".el") (agent-workspace--monitors-folder root))))
+              (file-exists-p (expand-file-name (concat name ".el") (agent-workspace--monitors-folder root)))
+              (assoc name (agent-workspace--monitor-sources root)))
       (user-error "%s" (format "There's a monitor %s already" name)))
     (when (and until (<= until now))
       (user-error "Its end, %s, has passed" (format-time-string "%F %H:%M" until)))
@@ -1935,11 +2243,17 @@ A user error if PROJECT has no temporary monitor NAME (its own monitors,
 committed, are removed as their files are)."
   (let* ((root (agent-workspace--root project))
          (file (expand-file-name (concat name ".el") (agent-workspace--monitors-local-folder root))))
-    (unless (file-exists-p file)
-      (if (file-exists-p (expand-file-name (concat name ".el") (agent-workspace--monitors-folder root)))
-          (user-error "%s" (format "Monitor %s is the project's, in %s: remove its file there" name
-                                   agent-workspace--monitors-directory))
-        (user-error "No temporary monitor %s" name)))
+    (cond ((file-exists-p file)
+           (unless (plist-get (agent-workspace--monitor-layer file 'local) :temporary)
+             (user-error "%s" (format "Monitor %s is yours, in %s: remove its file there" name
+                                      agent-workspace--monitors-local-directory))))
+          ((file-exists-p (expand-file-name (concat name ".el") (agent-workspace--monitors-folder root)))
+           (user-error "%s" (format "Monitor %s is the project's, in %s: remove its file there" name
+                                    agent-workspace--monitors-directory)))
+          ((assoc name (agent-workspace--monitor-sources root))
+           (user-error "%s" (format "Monitor %s is a starter: a file of its name, (agent-workspace-monitor :version 1 :off t), turns it off"
+                                    name)))
+          (t (user-error "No temporary monitor %s" name)))
     (agent-workspace--monitor-drop
      root (or (seq-find (lambda (monitor) (equal (plist-get monitor :file) file))
                         (plist-get (agent-workspace--monitors-state root) :monitors))

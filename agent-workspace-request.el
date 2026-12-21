@@ -65,7 +65,11 @@
 ;;        "agents"}...] (the minimap's ⚠), "offers": [{"issue", "title",
 ;;        "to", "role"}...] (the room's, still standing), "talk"}
 ;;   monitors {} -> {"ok": true, "project", "monitors": [{"name", "file",
-;;        "status" (on, paused, untrusted, refused), "why" (not on), "trusted",
+;;        "origin" (starter, project, local), "from" (in words: "starter,
+;;        :when changed by project"), "layers" ([{"origin", "file", "how"
+;;        (null, replaces, extends, off), "keys"}...]: its files), "off"
+;;        (the file that turned it off), "status" (on, off, paused,
+;;        untrusted, refused), "why" (not on), "trusted",
 ;;        "paused", "when", "do", "then" (in words), "tries", "cooldown",
 ;;        "last" ({"time", "agent", "issue", "event", "try", "did",
 ;;        "outcome", "error"}: its last firing), "next" (when it next fires,
@@ -382,6 +386,16 @@ Its words as the room says them; its times in seconds since the epoch."
         (next (plist-get monitor :next)))
     (list :name (plist-get monitor :name)
           :file (plist-get monitor :file)
+          :origin (symbol-name (plist-get monitor :origin))
+          :from (plist-get monitor :origin-text)
+          :layers (vconcat (mapcar (lambda (layer)
+                                     (list :origin (symbol-name (plist-get layer :origin))
+                                           :file (plist-get layer :file)
+                                           :how (if-let* ((how (plist-get layer :how))) (symbol-name how) :null)
+                                           :keys (vconcat (mapcar (lambda (key) (substring (symbol-name key) 1))
+                                                                  (plist-get layer :keys)))))
+                                   (plist-get monitor :layers)))
+          :off (agent-workspace--request-or-null (plist-get monitor :off))
           :status (symbol-name (plist-get monitor :status))
           :why (agent-workspace--request-or-null (plist-get monitor :why))
           :trusted (if (plist-get monitor :trusted) t :false)

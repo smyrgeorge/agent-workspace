@@ -11,8 +11,9 @@
 ;; init, copied from a template made once a run), a stand-in bd answering at
 ;; once (tests/stand-in-bd.pl), the four first starter
 ;; roles and two crews of them (fixtures/: so a starter added doesn't
-;; change what the tests of how roles are listed expect), and a stand-in
-;; agent (tests/stand-in.el, agent-shell's mock agent kind running it).
+;; change what the tests of how roles are listed expect), no starter
+;; monitor in a crew unless a test asks, and a stand-in agent
+;; (tests/stand-in.el, agent-shell's mock agent kind running it).
 
 ;;; Code:
 
@@ -362,6 +363,15 @@ this one, as the real bd does)."
 
 (defconst agent-workspace-test-two-crews (expand-file-name "fixtures/crews/" agent-workspace-test-dir)
   "Two starter crews of the four first starters: pair, review.")
+
+;; The starter monitors (starters/monitors/) not in the tests' crews, which
+;; expect none they didn't make: their own tests bind it to them, as they
+;; ship.
+(defvar agent-workspace-starter-monitors-directory)
+(setq agent-workspace-starter-monitors-directory nil)
+
+(defconst agent-workspace-test-starter-monitors (expand-file-name "starters/monitors/" agent-workspace-test-root)
+  "The starter monitors, as they ship.")
 
 (defmacro agent-workspace-test-with-four-starters (&rest body)
   "BODY with only the four first starters and two crews of them.

@@ -84,8 +84,10 @@ ready issues by themselves, hand work on to each other through the issues, and w
   when something happens (an agent stalled, a hand left raised, an agent stuck): a message sent, a workflow started,
   an agent started again, your function called, you told after its last try. Each firing in the Activity panel with
   whether it helped; a bar after the pulse's with the last firing and the next, its pane each monitor and its recent
-  firings. Temporary ones too, made from the shell by an agent or a script waiting for something (an agent at rest, an
-  issue closed, CI done): its message sent once it happens, then gone.
+  firings. Two to start with, every crew's: a stalled agent reported to the lead, and the lead and the scribe started
+  again, fresh, after 10 minutes at rest; a file of the same name changes, replaces or turns one off, the project's for
+  the team, yours for you. Temporary ones too, made from the shell by an agent or a script waiting for something (an
+  agent at rest, an issue closed, CI done): its message sent once it happens, then gone.
 
 <p align="center">
   <img src="docs/images/monitors.png" width="480" alt="The monitors' pane on the stage: each monitor, its status, when it fires, what it does (a long message wrapped whole), its last firing and its next; then the recent firings, each with its agent and its outcome">
@@ -134,8 +136,9 @@ Test what the builder built against its issue, then run the whole suite.
 
 Its front matter says what its agents may do, which issues they take (`labels`), and where they hand them when done.
 The text after it is their instructions. The package ships starters: the roles `scribe`, `investigator`, `builder`,
-`reviewer`, `tester`, `documenter`, `triager`, `planner`, `designer`, `security`, `profiler` and `lead`, and the crews
-`small`, `full` and `extended`. Every key: [Roles and crews](docs/roles.md).
+`reviewer`, `tester`, `documenter`, `triager`, `planner`, `designer`, `security`, `profiler` and `lead`, the crews
+`small`, `full` and `extended`, and the monitors `unstick` and `restart-long-running`. Every key:
+[Roles and crews](docs/roles.md), [Monitors](docs/monitors.md#the-starters).
 
 ## Requirements
 

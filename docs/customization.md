@@ -33,6 +33,7 @@ A few settings are plain variables rather than user options, marked *(variable)*
 | `agent-workspace-messages-file` | `".agent-shell/agent-workspace/messages.json"` | Where a project's stopped threads and messages waiting for your OK are kept. |
 | `agent-workspace-starter-roles-directory` *(variable)* | `starters/roles/` in the package's folder | The starter roles. |
 | `agent-workspace-starter-crews-directory` *(variable)* | `starters/crews/` in the package's folder | The starter crews. |
+| `agent-workspace-starter-monitors-directory` *(variable)* | `starters/monitors/` in the package's folder | The [starter monitors](monitors.md#the-starters), every crew's; nil, none. |
 | `agent-workspace-command` *(constant)* | `bin/agent-workspace` in the package's folder | The command, its full path: what you run from a shell, and what an agent runs to see its crew and message another. |
 
 The Activity panel's feed is kept in `.agent-shell/agent-workspace/room.jsonl`, the crew's log (its agents' hours,

@@ -124,7 +124,7 @@ left out)."
 
 (defun agent-workspace-test-monitors-pane--figures (&rest keys)
   "The monitors' figures, KEYS over none on, at 10:00 on 2026-12-18."
-  (append keys (list :on 0 :paused 0 :untrusted 0 :refused 0
+  (append keys (list :on 0 :off 0 :paused 0 :untrusted 0 :refused 0
                      :now (agent-workspace-test-monitors-pane--time "2026-12-18 10:00"))))
 
 (defun agent-workspace-test-monitors-pane--cell (text name key column)
@@ -539,6 +539,28 @@ own, with why.  Each row naming a monitor its monitor's, for its keys."
           (should (equal (agent-workspace--monitors-at) "unstick"))
           (goto-char (point-min))
           (should-not (agent-workspace--monitors-at)))))))
+
+(ert-deftest agent-workspace-monitors-pane/where-each-comes-from ()
+  "Each monitor's row says where it comes from, last: a starter, what a
+file of its name changed.  One turned off says off, dimmed, the file
+that did on hover; the counts say how many are off."
+  (let* ((figures (agent-workspace-test-monitors-pane--figures
+                   :on 1 :off 1
+                   :monitors (list (list :name "unstick" :status 'on :origin-text "starter, :when changed by project"
+                                         :when-text "stalled 30m" :do-text "send to #lead: Report.")
+                                   (list :name "restart" :status 'off
+                                         :why "turned off by .agent-workspace/monitors/restart.el"
+                                         :origin-text "starter, turned off by project"
+                                         :when-text "idle 10m" :do-text "start it again, fresh"))))
+         (text (substring-no-properties
+                (agent-ui-render (agent-workspace--monitors-table-box figures) (list :width 160 :graphic nil))))
+         (off (agent-workspace--monitors-status (cadr (plist-get figures :monitors)))))
+    (should (equal (agent-workspace-test-monitors-pane--cell text "unstick" 1 8) "starter, :when changed by project"))
+    (should (equal (agent-workspace-test-monitors-pane--cell text "restart" 1 8) "starter, turned off by project"))
+    (should (equal (agent-workspace-test-monitors-pane--cell text "restart" 1 2) "off"))
+    (should (eq (get-text-property 0 'face off) 'shadow))
+    (should (equal (get-text-property 0 'help-echo off) "turned off by .agent-workspace/monitors/restart.el"))
+    (should (equal (substring-no-properties (agent-workspace--monitors-counts figures)) "1 on · 1 off"))))
 
 (ert-deftest agent-workspace-monitors-pane/a-temporary-one-s-end ()
   "A temporary monitor's When in its pane: its event, then the timer's

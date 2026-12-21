@@ -348,15 +348,15 @@ any. It opens like the pulse's pane: what each monitor does, and what it did lat
 ▸ ◎  monitors · 3 on · 1 paused                  unstick fired 10m ago: linus moved · next: standup 09:00
 ```
 
-- Folded, it shows how many monitors are on and paused, and those not trusted (in the warning colour) or refused (in
-  the error colour) if any. Its icon is the feed's for a monitor (`◎` in a terminal), where an agent's avatar is, so it
+- Folded, it shows how many monitors are on, then those off and paused, and those not trusted (in the warning colour)
+  or refused (in the error colour), if any. Its icon is the feed's for a monitor (`◎` in a terminal), where an agent's avatar is, so it
   isn't read as an agent: its name starts in the agents' names' column.
 - On its right: the last firing and its outcome (`linus moved`, `linus didn't move`, `told you`, `failed: ...`; one
   with no agent to watch, what it did), then the next firing: a schedule's, or an event's next try. Both if they fit,
   else the last firing alone.
 - It's always in view, after the pulse, before the [Activity panel](#the-activity-panel): when the agents' bars are more
-  than fit, the pulse, the monitors and the Activity panel keep the stage's last rows. With no monitor in the project,
-  there's no bar.
+  than fit, the pulse, the monitors and the Activity panel keep the stage's last rows. With no monitor (no
+  [starter](monitors.md#the-starters), none of the project's), there's no bar; those turned off still count.
 - `RET`, `TAB` or a click on its bar opens its pane in place, the bars above it, its line as the pane's header line.
   `TAB` in it folds it again; selecting an agent, opening the pulse or killing its pane's buffer folds it too.
 - `j` and `k` on the bars reach it: after the pulse, before the Activity panel. `M-]` and `M-[` skip it.
@@ -366,7 +366,7 @@ Its pane, drawn with Agent UI's components as the pulse's is:
 
 | Part | What it shows |
 |---|---|
-| Monitors | Each monitor, a row: its name, its status (`on`, `paused`, `not trusted`, `refused`), when it fires (`stalled 20m`, `daily at 09:00`), what it does (`send to ada: ...` with its message whole, every line, wrapped onto as many lines as it needs), how long ago it last fired and its outcome (one waiting for it: `watching linus`), when it next fires |
+| Monitors | Each monitor, a row: its name, its status (`on`, `off`, `paused`, `not trusted`, `refused`), when it fires (`stalled 20m`, `daily at 09:00`), what it does (`send to ada: ...` with its message whole, every line, wrapped onto as many lines as it needs), how long ago it last fired and its outcome (one waiting for it: `watching linus`), when it next fires, and where it comes from (`starter`, `starter, :when changed by project`: a column only when some come from a starter or a local file) |
 | Not running | Only when some don't run: each monitor not trusted or refused, and why |
 | Recent firings | The last 15, the newest first: when, the monitor, its agent (its avatar and name), what it did (`by you:` before one you fired; a message it sent whole, every line, as the Monitors' Do has it; wrapped as it needs), its outcome. Those waiting for their outcome, then the crew's log's |
 

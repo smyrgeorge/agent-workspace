@@ -351,6 +351,10 @@ The README's and the docs' screenshots are made by `make media` (macOS; see `scr
    number.
 5. A crew: `starters/crews/NAME.md` (`description`, `agents`), its row in `docs/roles.md`'s table of crews,
    `agent-workspace-crews/the-starters`, and the README's list and number.
+6. A monitor: `starters/monitors/NAME.eld` (`.eld`, not `.el`: MELPA's tools would lint it as the package's Lisp),
+   its commentary saying why it's there and how a project turns it off; every crew has it, run without asking for
+   trust, so it names roles (`"#lead"`), not agents. Its row in `docs/monitors.md`'s starters, the README's list,
+   and `agent-workspace-monitors/the-starters`.
 
 ## Adding a command-line operation
 

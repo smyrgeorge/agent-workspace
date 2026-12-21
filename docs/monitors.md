@@ -6,7 +6,7 @@ does it by itself, on a schedule or when something happens in it. Each time, the
 the crew's log keeps whether it helped.
 
 ```elisp
-;;; unstick.el --- Monitor: nudge a stalled agent -*- lexical-binding: t; -*-
+;;; nudge.el --- Monitor: nudge a stalled agent -*- lexical-binding: t; -*-
 (agent-workspace-monitor
  :version 1
  :when (:stalled 20)
@@ -18,15 +18,20 @@ the crew's log keeps whether it helped.
 This one sends a message to any agent that has shown no progress for 20 minutes. If the agent still hasn't moved 15
 minutes later, it sends it again, up to 3 times, and then tells you.
 
+Every crew has two monitors to start with, which ship with the package: `unstick`, reporting a stalled agent to the
+crew's lead, and `restart-long-running`, starting the lead and the scribe again, fresh, after 10 minutes at rest
+([The starters](#the-starters)). A project changes one, replaces it or turns it off with a file of the same name, and
+so do you, for yourself alone ([A file of the same name](#a-file-of-the-same-name)).
+
 A monitor can be [temporary](#temporary-monitors) too: made by a command, for a while, by an agent or a script waiting
 for something (an agent at rest, an issue closed, CI done) without a loop of its own. It sends its message when that
 happens, and ends.
 
 ## Its file
 
-Each monitor is a file, `.agent-workspace/monitors/NAME.el` in the project, committed with it. It holds one
-`(agent-workspace-monitor ...)` form. The files are read as the crew opens (its first agent in this Emacs), and again
-when the folder changes. They run while the crew is open.
+Each monitor is a file, `.agent-workspace/monitors/NAME.el` in the project, committed with it, or one of the
+[starters](#the-starters). It holds one `(agent-workspace-monitor ...)` form. The files are read as the crew opens (its
+first agent in this Emacs), and again when the folder changes. They run while the crew is open.
 
 | Key | What it is |
 |---|---|
@@ -36,6 +41,8 @@ when the folder changes. They run while the crew is open.
 | `:cooldown` | The minutes between its tries, and the minutes an agent has to move before a try counts as not helping. Default `15` |
 | `:then` | `(:tell-user)`, or `(:tell-user TEXT)`: after its last try, if that didn't help, you're told once |
 | `:version` | `1` |
+| `:extends` | `t`: it changes the monitor of its name before it, only the keys it gives ([A file of the same name](#a-file-of-the-same-name)) |
+| `:off` | `t`: it turns the monitor of its name before it off, and has nothing else but `:version` |
 
 The file is read as data, never run as it is: only a function in its `:do` is code, and it runs once you trust it
 ([Trusting a monitor](#trusting-a-monitor)).
@@ -66,7 +73,7 @@ starts passing again.
 | `:do` | It does |
 |---|---|
 | `(:send TEXT)` | Sends TEXT to the event's agent, as the Activity panel sends it: at once, or after its turn if it's busy |
-| `(:send TEXT :to NAME)` | Sends it to the agent NAME, to a role's first free agent (`"#builder"`), or to every agent awake (`"#all"`). An agent other than the event's gets who and what it's about under TEXT ([A message to another agent](#a-message-to-another-agent)). A schedule has no agent of its own, so it needs `:to` |
+| `(:send TEXT :to NAME)` | Sends it to the agent NAME, to a role's first free agent (`"#builder"`), or to every agent awake (`"#all"`). An agent other than the event's gets who and what it's about under TEXT ([A message to another agent](#a-message-to-another-agent)). A schedule has no agent of its own, so it needs `:to`. A role the crew has no agent of: you're told instead, once while the event lasts (`Monitor unstick: linus stalled 25m (no lead in the crew to send it to)`), its outcome `told`, with no more tries |
 | `(:workflow NAME :issue ID)` | Starts a run of the agent workflow NAME on the issue, and doesn't wait for it. `:issue it` is the event's agent's issue. It needs [agent-workflow](https://github.com/smyrgeorge/agent-workflow) |
 | `(:workflow NAME :input (:KEY VALUE...))` | Starts a run of a workflow that takes no issue, given its inputs |
 | `(:restart)` | Starts the event's agent again, fresh, as `r` does: its worktree, branch and issue stay, its conversation goes ([Starting an agent again](#starting-an-agent-again)). A schedule, an issue closed and a check have no agent of their own: it's refused there |
@@ -179,12 +186,13 @@ agent a schedule sends to.
 ## Starting an agent again
 
 An agent that never loops through issues, a crew's lead say, keeps one conversation for as long as it runs, and each
-of its turns reads all of it again. `(:restart)` on `(:idle ...)` starts it again, fresh, once it has rested a while:
+of its turns reads all of it again. `(:restart)` on `(:idle ...)` starts it again, fresh, once it has rested a while.
+The starter `restart-long-running` does it for the lead and the scribe:
 
 ```elisp
-;;; refresh-idle.el --- Monitor: start the lead again, fresh, after 10 minutes at rest -*- lexical-binding: t; -*-
 (agent-workspace-monitor
- :when (:idle 10 :agents ("#lead"))
+ :version 1
+ :when (:idle 10 :agents ("#lead" "#scribe"))
  :do (:restart))
 ```
 
@@ -199,6 +207,52 @@ of its turns reads all of it again. `(:restart)` on `(:idle ...)` starts it agai
   notes.
 
 On any other agent's event, `(:restart)` starts it again at once, as `r` does, saying why: `stuck`, `stalled 25m`.
+
+## The starters
+
+Every crew has these, unless a file of the same name changes, replaces or turns one off
+([A file of the same name](#a-file-of-the-same-name)). They ship in the package's `starters/monitors/` (`NAME.eld`,
+read as a monitor's file is), and run without asking your trust: they're the package's own code.
+
+| Monitor | When | It does | Why |
+|---|---|---|---|
+| `unstick` | `(:stalled 20)`: an agent holding an issue with no progress for 20 minutes, or a command run far past its usual time | Sends the crew's lead `Monitor unstick: an agent has stalled (below). Check it, then nudge it or stop its hung command, as your role allows, and tell the user what you found and what you did.` with who stalled and on what under it (`:to "#lead"`). 3 tries, 15 minutes apart, then you're told. With no lead in the crew, you're told at once instead | The starter lead acts on its reports by itself, a standing permission its role gives it and no other: it checks the agent, nudges it, stops its command if it's clearly hung, and tells you ([The lead](working-together.md#the-lead)) |
+| `restart-long-running` | `(:idle 10 :agents ("#lead" "#scribe"))`: the lead or the scribe at the desk or done, 10 minutes since its last turn ended | `(:restart)`: starts it again, fresh ([Starting an agent again](#starting-an-agent-again)) | The roles that never loop keep one conversation, which only grows, and each turn reads all of it again. Agents that loop start each issue in a fresh session already |
+
+`agent-workspace-starter-monitors-directory` is their folder; nil, none.
+
+## A file of the same name
+
+A crew's monitors are read from three places, in this order:
+
+| Place | Whose |
+|---|---|
+| The starters, `starters/monitors/` in the package's folder | Every crew's |
+| `.agent-workspace/monitors/` in the project, committed | The team's |
+| `.agent-shell/agent-workspace/monitors/` in the project's main checkout, out of git | Yours alone (temporary monitors are kept there too) |
+
+A file with the name of a monitor before it acts on that one. The last file decides:
+
+| The file | It |
+|---|---|
+| A whole monitor, without `:extends` | Replaces it whole |
+| `(agent-workspace-monitor :version 1 :extends t :when (:stalled 30))` | Changes only the keys it gives, at the top level: here its `:when`. The rest stay the one before's, and follow it when it changes (a starter updated with the package) |
+| `(agent-workspace-monitor :version 1 :off t)` | Turns it off: in the project's folder for everyone, in your local folder for you alone. Its status is `off`, with the file that did (`turned off by .agent-workspace/monitors/unstick.el`); it fires nothing, not even by hand |
+
+- A file that replaces or changes a starter is code from the repository, or yours: it runs once you trust it, as any
+  monitor's file ([Trusting a monitor](#trusting-a-monitor)). Only the files a monitor runs code from are asked: the
+  last that replaced it whole and those after that changed it, never a starter. A file that turns one off asks nothing.
+- After an `:off`, a later file that replaces or changes it turns it on again: your local file over the project's
+  `:off`, say.
+- `:extends t` or `:off t` with no monitor of its name before it is refused, as is `:off t` with any key but
+  `:version`. A file before the last that's wrong refuses the monitor, saying where it is
+  (`the starter: ...`, `.agent-workspace/monitors/unstick.el: ...`).
+- Turning one off isn't pausing: a file says it, and git keeps it for the team. Pausing is a switch you flip while the
+  crew runs, kept in `crew.json` ([Pausing](#pausing)).
+- Each monitor's status says where it comes from: its `:origin`, where its last file is (`starter`, `project` or
+  `local`), and its `:layers`, its files in order, each with what it did. In words: `starter`, `project`,
+  `starter, :when changed by project`, `starter, replaced by local`, `starter, turned off by project`. The app's
+  monitors pane shows it in its From column, `agent-workspace monitors` in `"from"` and `"layers"`.
 
 ## Tries, cooldown and telling you
 
@@ -253,7 +307,7 @@ agent-workspace monitor add --name wait-barbara --when "agent-rest barbara" \
 
 | It's | How |
 |---|---|
-| Where | `.agent-shell/agent-workspace/monitors/NAME.el` in the project: local, out of git, never committed. The project's own stay in `.agent-workspace/monitors/`. A temporary one named as one of those is left out |
+| Where | `.agent-shell/agent-workspace/monitors/NAME.el` in the project: local, out of git, never committed. The project's own stay in `.agent-workspace/monitors/`. A temporary one named as a starter or the project's is left out, and the command makes none with a name in use |
 | How it ends | After it fires once (`--once`), after MINUTES (`--for`), at a time (`--until`), or whichever comes first with `--once`. Then its file is deleted, and the Activity panel says so. Emacs restarted meanwhile, it goes on until its end; one whose end passed meanwhile ends as it's read |
 | What it does | Only sends: `--send TEXT` (to `--to NAME` or `--to '#ROLE'`; without `--to`, to the event's agent), or `--tell-user TEXT`. A file of one with anything else (a workflow, a function) is refused |
 | Who made it | The agent that ran the command, or the shell. An agent's message to another agent goes as that agent's own, the crew's talk switch applying: off, it isn't sent; ask, it waits for your OK. To itself, and `--tell-user`, it always goes |
@@ -294,15 +348,17 @@ Its file holds what the command made, read as the others are, with how it ends a
 | `:made-by` | The agent that made it; none, the shell |
 | `:made` | When it was made |
 
-These keys are a temporary monitor's only: in the project's own, they're refused. A temporary monitor's message isn't
-followed: its outcome is `done` (or `failed`) at once.
+These keys are a temporary monitor's only: in the project's own, they're refused. In the local folder, a file without
+them is your own monitor, not a temporary one ([A file of the same name](#a-file-of-the-same-name)). A temporary
+monitor's message isn't followed: its outcome is `done` (or `failed`) at once.
 
 ## In the app
 
 The crew's app has a bar for its monitors on the stage, after the pulse's: how many are on and paused, the last firing
 and its outcome, and what fires next. It opens into a pane with each monitor's status and its last firing, and the
-recent firings (a message one sent whole, every line), where `RET` opens a monitor's file, `x` fires it, `p` pauses or
-resumes it. A temporary one's When says how it ends, after the timer's glyph: `barbara at rest  ⏱ once, until 18:30`.
+recent firings (a message one sent whole, every line), where `RET` opens a monitor's file (its last one), `x` fires it,
+`p` pauses or resumes it. Its From column says where each comes from (`starter, :when changed by project`), when some
+come from a starter or a local file; one turned off says `off`. A temporary one's When says how it ends, after the timer's glyph: `barbara at rest  ⏱ once, until 18:30`.
 See [The monitors](the-app.md#the-monitors).
 
 <p align="center">
@@ -324,11 +380,12 @@ See [The monitors](the-app.md#the-monitors).
 
 A monitor's file comes from the project's repository, and it makes the crew act: it runs only once you've trusted it,
 as Agent UI's [project dashboards](https://github.com/smyrgeorge/agent-ui/blob/main/docs/dashboards.md) do, and
-shares their trust.
+shares their trust. A [starter](#the-starters) runs without asking: it's the package's own. A file of the project's
+or yours that replaces or changes one is asked about as any other.
 
 | Command | What it does |
 |---|---|
-| `M-x agent-workspace-trust-monitor` | Pick a monitor not trusted yet, then: `y` run it, `p` trust the project, `v` view its file first, `n` not now |
+| `M-x agent-workspace-trust-monitor` | Pick a monitor not trusted yet, then: `y` run it (each of its files not trusted yet), `p` trust the project, `v` view its files first, one each time, `n` not now |
 | `M-x agent-ui-trust-project` | Trust the current project: all of its code runs without asking, its monitors too |
 | `M-x agent-ui-forget-project` | Stop trusting a project you trusted |
 
@@ -357,7 +414,7 @@ A paused monitor stays paused after Emacs restarts: the [saved crew](agents.md#t
 
 | Function or hook | What it is |
 |---|---|
-| `(agent-workspace-monitors &optional PROJECT)` | Every monitor's status, a plist each: `:name`, `:file`, `:status` (`on`, `paused`, `untrusted`, `refused`), `:why`, `:trusted`, `:paused`, `:when`, `:do`, `:tries`, `:cooldown`, `:then`, `:when-text`, `:do-text`, `:last` (its last firing and its outcome, `:by-you` if you fired it, `:did-whole` a message it sent whole), `:next` (when it next fires), `:warnings`; a temporary one's `:temporary`, `:once`, `:until` (a `float-time`), `:made-by` and `:ends-text` (`"once, until 18:30"`). With the crew not open, as their files are now |
+| `(agent-workspace-monitors &optional PROJECT)` | Every monitor's status, a plist each: `:name`, `:file` (its last file), `:origin` (`starter`, `project`, `local`), `:layers` (its files in order, each `:origin`, `:file`, `:how`: nil the first, `replaces`, `extends` with its `:keys`, or `off`), `:origin-text` (`"starter, :when changed by project"`), `:off` (the file that turned it off), `:status` (`on`, `off`, `paused`, `untrusted`, `refused`), `:why`, `:trusted`, `:paused`, `:when`, `:do`, `:tries`, `:cooldown`, `:then`, `:when-text`, `:do-text`, `:last` (its last firing and its outcome, `:by-you` if you fired it, `:did-whole` a message it sent whole), `:next` (when it next fires), `:warnings`; a temporary one's `:temporary`, `:once`, `:until` (a `float-time`), `:made-by` and `:ends-text` (`"once, until 18:30"`). With the crew not open, as their files are now |
 | `(agent-workspace-monitor-add PROJECT NAME &key when do once until made-by)` | Makes a [temporary monitor](#temporary-monitors): WHEN and DO as its file's `:when` and `:do`, ONCE non-nil, UNTIL a `float-time`, MADE-BY an agent's name. Its status; a user error, nothing made, if NAME is taken or it's wrong |
 | `(agent-workspace-monitor-remove PROJECT NAME &optional BY)` | Removes a temporary monitor before its end, said in the Activity panel as removed by BY |
 | `(agent-workspace-monitor-fire PROJECT NAME)` | Fires the monitor NAME now ([Firing one by hand](#firing-one-by-hand)): how many times it fired |

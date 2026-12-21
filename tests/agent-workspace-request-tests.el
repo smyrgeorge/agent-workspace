@@ -281,17 +281,65 @@ none, an empty list.  Its crew not open: as their files are."
                                                   :issue "p-1" :event stalled :try 1 :did "sent linus: Say why."
                                                   :outcome still))
       (should (equal (plist-get (agent-workspace-test-request--request "monitors") :monitors)
-                     (list (list :name "unstick" :file (expand-file-name "unstick.el" folder) :status "on" :why :null
+                     (list (list :name "unstick" :file (expand-file-name "unstick.el" folder) :origin "project"
+                                 :from "project"
+                                 :layers (list (list :origin "project" :file (expand-file-name "unstick.el" folder)
+                                                     :how :null :keys nil))
+                                 :off :null :status "on" :why :null
                                  :trusted t :paused :false :when "stalled 20m" :do "send: Say why." :then "tell you"
                                  :tries 3 :cooldown 15
                                  :last (list :time 1797600000 :agent "linus" :issue "p-1" :event "stalled" :try 1
                                              :did "sent linus: Say why." :outcome "still" :error :null)
                                  :next :null :warnings nil :temporary :false :ends :null :until :null :made_by :null)
-                           (list :name "wrong" :file (expand-file-name "wrong.el" folder) :status "refused"
+                           (list :name "wrong" :file (expand-file-name "wrong.el" folder) :origin "project"
+                                 :from "project"
+                                 :layers (list (list :origin "project" :file (expand-file-name "wrong.el" folder)
+                                                     :how :null :keys nil))
+                                 :off :null :status "refused"
                                  :why "its :when is (:every MINUTES), (:daily \"HH:MM\"), (:stalled MINUTES), (:hand MINUTES), (:stuck), (:issue-closed ID), (:agent-rest NAME), (:idle MINUTES) or (:check COMMAND :every MINUTES), not (:soon)"
                                  :trusted :false :paused :false :when "" :do "" :then :null :tries 1 :cooldown 15
                                  :last :null :next :null :warnings nil :temporary :false :ends :null :until :null
                                  :made_by :null)))))))
+
+(ert-deftest agent-workspace-request/monitors-from-a-starter ()
+  "monitors: where each comes from, in words too, and its files, what
+each does to the one before it; one turned off, off, the file that did."
+  (agent-workspace-test-with-reset
+    (let* ((project (agent-workspace-test-request--project "monitors-from"))
+           (default-directory project)
+           (trust (agent-workspace-test-tmp-file "awq-trust/monitors-from.eld"))
+           (agent-ui-trust-file (progn (when (file-exists-p trust) (delete-file trust)) trust))
+           (agent-workspace--crews (make-hash-table :test #'equal))
+           (agent-workspace--monitors (make-hash-table :test #'equal))
+           (agent-workspace--monitors-paused (make-hash-table :test #'equal))
+           (agent-workspace--logs (make-hash-table :test #'equal))
+           (starters (file-name-as-directory (agent-workspace-test-tmp-file "awq-starters/")))
+           (agent-workspace-starter-monitors-directory starters)
+           (folder (expand-file-name ".agent-workspace/monitors/" project)))
+      (make-directory starters t)
+      (make-directory folder t)
+      (dolist (name '("nudge" "quiet"))
+        (with-temp-file (expand-file-name (concat name ".eld") starters)
+          (insert "(agent-workspace-monitor :when (:stalled 20) :do (:send \"Say why.\"))\n")))
+      (with-temp-file (expand-file-name "nudge.el" folder)
+        (insert "(agent-workspace-monitor :version 1 :extends t :when (:stalled 30) :tries 2)\n"))
+      (with-temp-file (expand-file-name "quiet.el" folder)
+        (insert "(agent-workspace-monitor :version 1 :off t)\n"))
+      (should (equal (mapcar (lambda (monitor)
+                               (mapcar (lambda (key) (plist-get monitor key)) '(:name :origin :from :layers :off :status)))
+                             (plist-get (agent-workspace-test-request--request "monitors") :monitors))
+                     (list (list "nudge" "project" "starter, :when, :tries changed by project"
+                                 (list (list :origin "starter" :file (expand-file-name "nudge.eld" starters)
+                                             :how :null :keys nil)
+                                       (list :origin "project" :file (expand-file-name "nudge.el" folder)
+                                             :how "extends" :keys '("when" "tries")))
+                                 :null "untrusted")
+                           (list "quiet" "project" "starter, turned off by project"
+                                 (list (list :origin "starter" :file (expand-file-name "quiet.eld" starters)
+                                             :how :null :keys nil)
+                                       (list :origin "project" :file (expand-file-name "quiet.el" folder)
+                                             :how "off" :keys nil))
+                                 (expand-file-name "quiet.el" folder) "off")))))))
 
 (ert-deftest agent-workspace-request/status-of-an-empty-crew ()
   "status where a crew could be, but none's running: no agents, nothing

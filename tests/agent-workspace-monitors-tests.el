@@ -187,7 +187,7 @@ dropped."
       (should (equal (problem "(agent-workspace-monitor :when (:stuck) :do (:tell-user)")
                      "its file ends inside a form (a parenthesis or a quote missing?)"))
       (should (equal (problem "(agent-workspace-monitor :when (:stuck) :do (:tell-user) :every 5)")
-                     "agent-workspace-monitor has :every: it has :version, :when, :do, :tries, :cooldown, :then"))
+                     "agent-workspace-monitor has :every: it has :version, :when, :do, :tries, :cooldown, :then, :extends, :off"))
       (should (equal (problem "(agent-workspace-monitor :do (:tell-user))")
                      "it has no :when: (:when (:stalled 20)), say"))
       (should (equal (problem "(agent-workspace-monitor :when (:every 0) :do (:send \"hi\" :to \"ada\"))")
@@ -1117,13 +1117,12 @@ open ends as it's read, not fired."
       (should-not (agent-workspace-monitors project)))))
 
 (ert-deftest agent-workspace-monitors/temporary-refused ()
-  "A temporary monitor only sends, and ends: else refused, saying why; its
-keys a temporary one's only.  Made with a function, or a name taken:
-nothing made."
+  "A temporary monitor only sends: else refused, saying why; its keys a
+temporary one's only.  A local file without them is yours, not
+temporary: anything a monitor does.  Made with a function, or a name
+taken: nothing made."
   (agent-workspace-test-monitors "temporary-refused"
-    (dolist (case '(("(agent-workspace-monitor :when (:stuck) :do (:tell-user))"
-                     "a temporary monitor ends: :once t, :until \"2026-12-19T18:30:00+0200\", or both")
-                    ("(agent-workspace-monitor :when (:stuck) :do (lambda (_m _e) t) :once t)"
+    (dolist (case '(("(agent-workspace-monitor :when (:stuck) :do (lambda (_m _e) t) :once t)"
                      "a temporary monitor only sends: its :do is (:send TEXT :to NAME) or (:tell-user TEXT), not a function")
                     ("(agent-workspace-monitor :when (:stuck) :do (:workflow \"review\" :issue it) :once t)"
                      "a temporary monitor only sends: its :do is (:send TEXT :to NAME) or (:tell-user TEXT), not (:workflow \"review\" :issue it)")
@@ -1139,6 +1138,12 @@ nothing made."
                                 project "own" "(agent-workspace-monitor :when (:stuck) :do (:tell-user) :once t)"))
                               :problem)
                    ":once is a temporary monitor's, in .agent-shell/agent-workspace/monitors/"))
+    (let ((yours (agent-workspace--monitor-read
+                  (agent-workspace-test-monitors--local project "yours"
+                                                        "(agent-workspace-monitor :when (:stuck) :do (lambda (_m _e) t))"))))
+      (should-not (plist-get yours :problem))
+      (should-not (plist-get yours :temporary))
+      (should (eq (plist-get yours :origin) 'local)))
     (should (string-match-p "only sends"
                             (cadr (should-error (agent-workspace-monitor-add project "f" :when '(:stuck)
                                                                              :do '(lambda (_m _e) t) :once t)
@@ -1308,6 +1313,230 @@ who removed it.  The project's own aren't removed so; none, said."
     (should (file-exists-p (expand-file-name ".agent-workspace/monitors/own.el" project)))
     (should (equal (cadr (should-error (agent-workspace-monitor-remove project "none") :type 'user-error))
                    "No temporary monitor none"))))
+
+;; ====== STARTERS AND THE FILES THAT CHANGE THEM ======
+
+(defconst agent-workspace-test-monitors--nudge
+  "(agent-workspace-monitor :version 1 :when (:stalled 20) :do (:send \"Say why.\") :tries 3 :cooldown 15
+ :then (:tell-user))"
+  "A starter of the tests' own: a stalled agent nudged.")
+
+(defun agent-workspace-test-monitors--starters (name &rest files)
+  "A folder of starter monitors, the test NAME's: FILES, (NAME . TEXT) each.
+Its path, made anew."
+  (let ((dir (file-name-as-directory (agent-workspace-test-tmp-file (format "awm-starters/%s/" name)))))
+    (when (file-exists-p dir) (delete-directory dir t))
+    (make-directory dir t)
+    (pcase-dolist (`(,file . ,text) files)
+      (with-temp-file (expand-file-name (concat file ".eld") dir) (insert text)))
+    dir))
+
+(ert-deftest agent-workspace-monitors/the-starters ()
+  "The starters as they ship, every crew's with no file of their names:
+unstick, reporting a stalled agent to the lead, 3 tries, then you told;
+restart-long-running, the lead and the scribe started again, fresh,
+after 10 minutes at rest.  On without your trust (the package's own),
+from the starter; its crew not open, the same.  Each file says why it's
+there, and how a project turns it off."
+  (agent-workspace-test-monitors "starters"
+    (let ((agent-workspace-starter-monitors-directory agent-workspace-test-starter-monitors))
+      (should (equal (mapcar #'file-name-base (directory-files agent-workspace-starter-monitors-directory nil "\\.eld\\'"))
+                     '("restart-long-running" "unstick")))
+      (should (equal (mapcar (lambda (monitor) (list (plist-get monitor :name) (plist-get monitor :status)))
+                             (agent-workspace-monitors project))
+                     '(("restart-long-running" on) ("unstick" on))))
+      (agent-workspace-test-monitors--start project)
+      (let ((unstick (agent-workspace-test-monitors--status project "unstick"))
+            (restart (agent-workspace-test-monitors--status project "restart-long-running")))
+        (dolist (status (list unstick restart))
+          (should (equal (list (plist-get status :status) (plist-get status :trusted) (plist-get status :origin)
+                               (plist-get status :origin-text) (plist-get status :warnings))
+                         '(on t starter "starter" nil))))
+        (should (equal (list (plist-get unstick :when) (plist-get unstick :tries) (plist-get unstick :cooldown)
+                             (plist-get unstick :then) (plist-get (cddr (plist-get unstick :do)) :to))
+                       '((:stalled 20) 3 15 (:tell-user) "#lead")))
+        (should (string-prefix-p "Monitor unstick: an agent has stalled (below)." (cadr (plist-get unstick :do))))
+        (should (equal (list (plist-get restart :when) (plist-get restart :do))
+                       '((:idle 10 :agents ("#lead" "#scribe")) (:restart)))))
+      (should-not (agent-workspace-test-monitors--texts said))
+      (dolist (file (directory-files agent-workspace-starter-monitors-directory t "\\.eld\\'"))
+        (with-temp-buffer
+          (insert-file-contents file)
+          (should (> (how-many "^;; [A-Za-z(]" (point-min) (point-max)) 8))
+          (should (search-forward "(agent-workspace-monitor :version 1 :off t)" nil t)))))))
+
+(ert-deftest agent-workspace-monitors/a-starter-replaced ()
+  "A project's file of a starter's name replaces it whole, and waits for
+your trust; your local one replaces the project's.  Each says where it
+comes from and what it replaced: one monitor of the name."
+  (agent-workspace-test-monitors "replaced"
+    (let ((agent-workspace-starter-monitors-directory
+           (agent-workspace-test-monitors--starters "replaced" (cons "nudge" agent-workspace-test-monitors--nudge)))
+          (own (agent-workspace-test-monitors--write
+                project "nudge" "(agent-workspace-monitor :when (:stuck) :do (:tell-user))")))
+      (agent-workspace-test-monitors--start project)
+      (let ((status (agent-workspace-test-monitors--status project "nudge")))
+        (should (equal (list (plist-get status :status) (plist-get status :origin) (plist-get status :origin-text)
+                             (plist-get status :when) (plist-get status :tries) (plist-get status :then)
+                             (plist-get status :file))
+                       (list 'untrusted 'project "starter, replaced by project" '(:stuck) 1 nil own)))
+        (should (equal (mapcar (lambda (layer) (plist-get layer :how)) (plist-get status :layers)) '(nil replaces))))
+      (agent-ui-dashboard-trust own)
+      (agent-workspace--monitors-read project)
+      (should (eq (plist-get (agent-workspace-test-monitors--status project "nudge") :status) 'on))
+      (let ((local (agent-workspace-test-monitors--local
+                    project "nudge" "(agent-workspace-monitor :when (:hand 5) :do (:tell-user))")))
+        (agent-workspace--monitors-read project)
+        (let ((status (agent-workspace-test-monitors--status project "nudge")))
+          (should (equal (list (plist-get status :status) (plist-get status :origin) (plist-get status :origin-text)
+                               (plist-get status :when) (plist-get status :temporary))
+                         (list 'untrusted 'local "starter, replaced by project, replaced by local" '(:hand 5) nil))))
+        (agent-ui-dashboard-trust local)
+        (agent-workspace--monitors-read project)
+        (should (eq (plist-get (agent-workspace-test-monitors--status project "nudge") :status) 'on))
+        (should (equal (mapcar (lambda (monitor) (plist-get monitor :name)) (agent-workspace-monitors project))
+                       '("nudge")))))))
+
+(ert-deftest agent-workspace-monitors/a-starter-extended ()
+  "A file with :extends t changes only the keys it gives, the rest the
+starter's, its later changes too.  It waits for your trust (asked, its
+file let run, the starter's never asked).  With nothing before it,
+refused."
+  (agent-workspace-test-monitors "extended"
+    (let* ((starters (agent-workspace-test-monitors--starters "extended" (cons "nudge" agent-workspace-test-monitors--nudge)))
+           (agent-workspace-starter-monitors-directory starters)
+           (own (agent-workspace-test-monitors--write
+                 project "nudge" "(agent-workspace-monitor :version 1 :extends t :when (:stalled 30))")))
+      (agent-workspace-test-monitors--start project)
+      (let ((status (agent-workspace-test-monitors--status project "nudge")))
+        (should (equal (list (plist-get status :status) (plist-get status :origin) (plist-get status :origin-text)
+                             (plist-get status :when) (plist-get status :do) (plist-get status :tries)
+                             (plist-get status :then))
+                       '(untrusted project "starter, :when changed by project" (:stalled 30) (:send "Say why.") 3
+                                   (:tell-user))))
+        (should (equal (mapcar (lambda (layer) (list (plist-get layer :how) (plist-get layer :keys)))
+                               (plist-get status :layers))
+                       '((nil nil) (extends (:when))))))
+      (let ((asked nil))
+        (cl-letf (((symbol-function 'read-multiple-choice)
+                   (lambda (prompt &rest _) (push prompt asked) '(?y "run it"))))
+          (agent-workspace-trust-monitor project "nudge"))
+        (should (string-match-p (concat "runs code from " (regexp-quote (abbreviate-file-name own)) ", as Emacs")
+                                (car asked))))
+      (should (agent-ui-dashboard-trusted-p own))
+      (should (eq (plist-get (agent-workspace-test-monitors--status project "nudge") :status) 'on))
+      ;; The starter changed (the package updated): what it didn't change follows.
+      (with-temp-file (expand-file-name "nudge.eld" starters)
+        (insert (string-replace "Say why." "Say why, now." agent-workspace-test-monitors--nudge)))
+      (agent-workspace--monitors-read project)
+      (let ((status (agent-workspace-test-monitors--status project "nudge")))
+        (should (equal (list (plist-get status :status) (plist-get status :when) (plist-get status :do))
+                       '(on (:stalled 30) (:send "Say why, now.")))))
+      ;; A stalled agent: the starter's text, at 30 minutes, not 20.
+      (let ((linus (agent-workspace-test-monitors--agent project "linus" 'working "p-1")))
+        (agent-workspace-test-monitors--heard linus (- t0 (* 25 60)))
+        (agent-workspace-test-monitors--run project t0)
+        (should-not sent)
+        (agent-workspace-test-monitors--run project (+ t0 (* 6 60)))
+        (should (equal sent '(("linus" . "Say why, now.")))))
+      (agent-workspace-test-monitors--write project "alone" "(agent-workspace-monitor :version 1 :extends t :tries 2)")
+      (agent-workspace--monitors-read project)
+      (should (equal (plist-get (agent-workspace-test-monitors--status project "alone") :why)
+                     "its :extends t changes nothing: there's no monitor alone before it"))
+      ;; A file before the last that's wrong: said with where it is.
+      (with-temp-file (expand-file-name "nudge.eld" starters)
+        (insert "(agent-workspace-monitor :when (:stuck) :do (:tell-user) :every 5)"))
+      (agent-workspace--monitors-read project)
+      (should (string-prefix-p "the starter: agent-workspace-monitor has :every: it has"
+                               (plist-get (agent-workspace-test-monitors--status project "nudge") :why))))))
+
+(ert-deftest agent-workspace-monitors/a-starter-turned-off ()
+  "A file with :off t turns the monitor off: the project's for everyone,
+your local one for you alone.  Its status off, saying which file; it
+fires nothing, not even by hand, asks no trust and says nothing in the
+room.  A file after it replacing it: on again.  :off t with anything
+else, or with nothing before it: refused."
+  (agent-workspace-test-monitors "off"
+    (let ((agent-workspace-starter-monitors-directory
+           (agent-workspace-test-monitors--starters "off" (cons "nudge" agent-workspace-test-monitors--nudge)))
+          (linus (agent-workspace-test-monitors--agent project "linus" 'working "p-1"))
+          (off "(agent-workspace-monitor :version 1 :off t)"))
+      (agent-workspace-test-monitors--heard linus (- t0 (* 25 60)))
+      (let ((own (agent-workspace-test-monitors--write project "nudge" off)))
+        (agent-workspace-test-monitors--start project)
+        (agent-workspace-test-monitors--run project t0)
+        (should-not sent)
+        (let ((status (agent-workspace-test-monitors--status project "nudge")))
+          (should (equal (list (plist-get status :status) (plist-get status :why) (plist-get status :off)
+                               (plist-get status :origin-text) (plist-get status :trusted) (plist-get status :when))
+                         (list 'off "turned off by .agent-workspace/monitors/nudge.el" own
+                               "starter, turned off by project" t '(:stalled 20)))))
+        (should (equal (cadr (should-error (agent-workspace-monitor-fire project "nudge") :type 'user-error))
+                       "Monitor nudge is off: turned off by .agent-workspace/monitors/nudge.el"))
+        (should-not (agent-workspace-test-monitors--texts said))
+        (delete-file own))
+      (agent-workspace-test-monitors--local project "nudge" off)
+      (agent-workspace--monitors-read project)
+      (should (equal (plist-get (agent-workspace-test-monitors--status project "nudge") :why)
+                     "turned off by .agent-shell/agent-workspace/monitors/nudge.el"))
+      ;; The project's off, your local one replacing it: on again, yours.
+      (agent-workspace-test-monitors--write project "nudge" off)
+      (agent-ui-dashboard-trust (agent-workspace-test-monitors--local
+                                 project "nudge" "(agent-workspace-monitor :when (:stalled 20) :do (:send \"Mine.\"))"))
+      (agent-workspace--monitors-read project)
+      (should (equal (plist-get (agent-workspace-test-monitors--status project "nudge") :origin-text)
+                     "starter, turned off by project, replaced by local"))
+      (agent-workspace-test-monitors--run project (+ t0 60))
+      (should (equal sent '(("linus" . "Mine."))))
+      (cl-flet ((problem (text)
+                  (plist-get (agent-workspace--monitor-read (agent-workspace-test-monitors--write project "m" text))
+                             :problem)))
+        (should (equal (problem "(agent-workspace-monitor :off t :when (:stuck))")
+                       "an :off t file turns its monitor off and has nothing else, not :when"))
+        (should (equal (problem "(agent-workspace-monitor :off yes)") "its :off is t or nil, not yes"))
+        (should (equal (problem "(agent-workspace-monitor :version 1 :off t)")
+                       "its :off t turns off nothing: there's no monitor m before it"))))))
+
+(ert-deftest agent-workspace-monitors/to-a-role-the-crew-lacks ()
+  "unstick, as it ships, reports a stalled agent to the crew's lead; with no
+lead in the crew, you're told instead, once while it lasts: no more
+tries, nor its :then.  A lead in the crew, the report goes to it."
+  (agent-workspace-test-monitors "no-lead"
+    (let ((agent-workspace-starter-monitors-directory agent-workspace-test-starter-monitors)
+          (linus (agent-workspace-test-monitors--agent project "linus" 'working "p-1")))
+      (agent-workspace-test-monitors--heard linus (- t0 (* 25 60)))
+      (agent-workspace-test-monitors--start project)
+      (dolist (minutes '(0 15 30 45 60))
+        (agent-workspace-test-monitors--run project (+ t0 (* 60 minutes))))
+      (should-not sent)
+      (should (equal told '("Monitor unstick: linus stalled 25m (no lead in the crew to send it to)")))
+      (should (equal (agent-workspace-test-monitors--logged project) '(("unstick" "linus" 1 told))))
+      (should (equal (agent-workspace-test-monitors--texts said)
+                     '("linus stalled 25m: no lead in the crew: told you (try 1 of 3)")))
+      (agent-workspace-test-monitors--agent project "ada" 'desk nil "lead")
+      (agent-workspace-test-monitors--heard linus (+ t0 (* 61 60)))
+      (agent-workspace-test-monitors--run project (+ t0 (* 62 60)))
+      (agent-workspace-test-monitors--run project (+ t0 (* 82 60)))
+      (should (equal (mapcar #'car sent) '("ada")))
+      (should (string-prefix-p "Monitor unstick: an agent has stalled (below)." (cdar sent)))
+      (should (string-match-p "\n\nMonitor unstick, about linus (builder):\n- Its issue: p-1" (cdar sent))))))
+
+(ert-deftest agent-workspace-monitors/a-starter-s-name-taken ()
+  "A temporary monitor can't take a starter's name.  A starter, or your
+own local monitor, isn't removed as a temporary one is: each says how."
+  (agent-workspace-test-monitors "names"
+    (let ((agent-workspace-starter-monitors-directory
+           (agent-workspace-test-monitors--starters "names" (cons "nudge" agent-workspace-test-monitors--nudge))))
+      (should (equal (cadr (should-error (agent-workspace-monitor-add project "nudge" :when '(:stuck)
+                                                                      :do '(:tell-user) :once t)
+                                         :type 'user-error))
+                     "There's a monitor nudge already"))
+      (should (string-match-p "is a starter: a file of its name, (agent-workspace-monitor :version 1 :off t), turns it off"
+                              (cadr (should-error (agent-workspace-monitor-remove project "nudge") :type 'user-error))))
+      (agent-workspace-test-monitors--local project "mine" "(agent-workspace-monitor :when (:stuck) :do (:tell-user))")
+      (should (string-match-p "is yours, in .agent-shell/agent-workspace/monitors/"
+                              (cadr (should-error (agent-workspace-monitor-remove project "mine") :type 'user-error))))
+      (should (file-exists-p (expand-file-name ".agent-shell/agent-workspace/monitors/mine.el" project))))))
 
 ;; ====== ITS STATUS ======
 

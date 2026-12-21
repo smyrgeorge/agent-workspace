@@ -46,7 +46,11 @@
 #                                "role"}...], "talk"}
 #   agent-workspace monitors     the crew's monitors as they are -> {"ok":
 #                                true, "project", "monitors": [{"name",
-#                                "file", "status" (on, paused, untrusted,
+#                                "file", "origin" (starter, project,
+#                                local), "from" ("starter, :when changed
+#                                by project"), "layers" ([{"origin",
+#                                "file", "how", "keys"}...]), "off",
+#                                "status" (on, off, paused, untrusted,
 #                                refused), "why", "trusted", "paused",
 #                                "when", "do", "then", "tries", "cooldown",
 #                                "last" ({"time", "agent", "issue",
