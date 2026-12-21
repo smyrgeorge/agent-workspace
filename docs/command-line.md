@@ -326,10 +326,10 @@ session.
 ```
 
 `prompt` is `sent`, or `queued` after its turn (its fresh start too, once it rests). It's refused, giving nothing, for an
-issue `bd` doesn't know, a closed issue or an epic, another agent's issue, an agent asleep or gone home, an agent whose
-worktree has uncommitted changes, and in a project whose issues Beads doesn't track. An agent to start again fresh is
-refused too while text is typed at its prompt and not sent, which a fresh session would lose, and while another issue
-given to it waits for its turn's end.
+issue `bd` doesn't know, a closed issue or an epic, another agent's issue, a claim `bd` doesn't make in time
+(`agent-workspace-claim-timeout`), an agent asleep or gone home, an agent whose worktree has uncommitted changes, and in
+a project whose issues Beads doesn't track. An agent to start again fresh is refused too while text is typed at its
+prompt and not sent, which a fresh session would lose, and while another issue given to it waits for its turn's end.
 
 ## wake, sleep
 

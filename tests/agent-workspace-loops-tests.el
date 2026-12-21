@@ -1005,6 +1005,64 @@ its write."
           (should (< (- (float-time) start) (/ agent-workspace-claim-timeout 2.0)))))
       (should (equal (agent-workspace-test-loops--holder project one) '("in_progress" . "ada"))))))
 
+(ert-deftest agent-workspace-loops/a-claim-bd-is-slow-to-end-gives-on ()
+  "An issue you give whose claim bd writes, then doesn't end in
+`agent-workspace-claim-timeout' (stopped): bd asked, it's claimed for the
+agent: given in full, its branch opened, its prompt sent."
+  (agent-workspace-test-loops--with-crew "claim-slow-to-end"
+    (let ((one (agent-workspace-test-loops--issue project "the lexer" "build" 1))
+          (ada (agent-workspace-test-loops--create "ada")))
+      (agent-workspace-test-loops--slow "after"
+        (should (eq (agent-workspace-give-issue ada one "the lexer" "task") 'sent)))
+      (should (equal (agent-workspace-test-loops--holder project one) '("in_progress" . "ada")))
+      (should (equal (agent-workspace-agent-issue ada) one))
+      (should (equal (let ((default-directory (agent-workspace-agent-worktree ada)))
+                       (string-trim (agent-workspace-test-loops--run "git" "branch" "--show-current")))
+                     (agent-workspace-issue-branch one "task" "the lexer")))
+      (should (agent-workspace-test-loops--wait
+               (lambda () (member (format "Work on %s: the lexer" one) (agent-workspace-test-loops--prompts "ada"))))))))
+
+(ert-deftest agent-workspace-loops/a-claim-bd-never-made-gives-nothing ()
+  "An issue you give whose claim bd doesn't make in time (stopped before
+its write): bd asked, it's not the agent's: refused, saying so, the issue
+as it was, open and nobody's; nothing noted, nothing sent."
+  (agent-workspace-test-loops--with-crew "claim-never-made"
+    (let ((one (agent-workspace-test-loops--issue project "the lexer" "build" 1))
+          (ada (agent-workspace-test-loops--create "ada")))
+      (agent-workspace-test-loops--slow "before"
+        (should (equal (cadr (should-error (agent-workspace-give-issue ada one "the lexer" "task") :type 'user-error))
+                       (format "%s not given to ada: bd didn't answer in 1s, and hadn't claimed it" one))))
+      (should (equal (agent-workspace-test-loops--holder project one) '("open")))
+      (should-not (agent-workspace-agent-issue ada))
+      (should-not (agent-workspace-test-loops--prompts "ada")))))
+
+(ert-deftest agent-workspace-loops/a-claim-bd-never-answers-is-given-back ()
+  "An issue you give whose claim bd writes, then answers neither it nor
+the look after (both stopped): refused, saying so, its claim given back
+as bd answers again, open and nobody's. An issue the agent held already
+\(given it before): refused the same, still the agent's."
+  (agent-workspace-test-loops--with-crew "claim-never-answers"
+    (let ((one (agent-workspace-test-loops--issue project "the lexer" "build" 1))
+          (two (agent-workspace-test-loops--issue project "the parser" "build" 1))
+          (ada (agent-workspace-test-loops--create "ada")))
+      (agent-workspace-test-loops--slow "unknown"
+        (should (equal (cadr (should-error (agent-workspace-give-issue ada one "the lexer" "task") :type 'user-error))
+                       (format "%s not given to ada: bd didn't answer in 1s, nor to a look after: \
+its claim given back, if it made one" one))))
+      (should (agent-workspace-test-loops--wait
+               (lambda () (equal (agent-workspace-test-loops--holder project one) '("open"))) 20))
+      (should-not (agent-workspace-agent-issue ada))
+      (should-not (agent-workspace-test-loops--prompts "ada"))
+      ;; Held already: still hers.
+      (should (eq (agent-workspace-give-issue ada two "the parser" "task") 'sent))
+      (agent-workspace-test-loops--stop-turn ada)
+      (agent-workspace-test-loops--slow "unknown"
+        (should (equal (cadr (should-error (agent-workspace-give-issue ada two "the parser" "task") :type 'user-error))
+                       (format "%s not given to ada: bd didn't answer in 1s, nor to a look after: still ada's" two))))
+      (agent-workspace-test-loops--sleep 1)
+      (should (equal (agent-workspace-test-loops--holder project two) '("in_progress" . "ada")))
+      (should (equal (agent-workspace-agent-issue ada) two)))))
+
 (ert-deftest agent-workspace-loops/killed-it-gives-its-issue-back ()
   "K on an agent with the issue you gave it in progress, its: open again,
 unassigned, in bd, given back as the agent; bd failing: said in the room,

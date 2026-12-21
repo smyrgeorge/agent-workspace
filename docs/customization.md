@@ -125,7 +125,7 @@ hands, usage and commands' times, for [the pulse](the-app.md#the-pulse)) in `.ag
 | `agent-workspace-glyphs` *(variable)* | nerd icons, and their glyphs for a terminal | The state glyphs: `(WHAT NERD-ICON GLYPH)` each, for `waking`, `working`, `hand`, `done`, `desk`, `waiting`, `nap`, `loop`, `asleep`, `stuck`, `home`, `canvas`, `branch`; the pulse's `timer`, `bottleneck`, `stalled`; a monitor's, `monitor`. A role's come from its file (`icon:`). |
 | `agent-workspace-minimap-glyphs` *(variable)* | nerd icons (a magnifying glass, a pencil, a play, a hand), and `≡`, `+`, `>`, `!`, `·` | A minimap cell's glyphs by what the agent did most in its minute: `(KIND NERD-ICON GLYPH...)`. In a graphical frame its nerd icon, drawn as large as fits a column; else, and in a terminal, the first glyph drawn one column wide, else the next. |
 | `agent-workspace-issues-timeout` *(variable)* | `30` | Seconds a fetch of the issues may take: longer (`bd` hanging on a lock), it's stopped, and the list says so. |
-| `agent-workspace-claim-timeout` *(variable)* | `10` | Seconds `bd` may take to claim an issue you give an agent: longer, nothing is given. |
+| `agent-workspace-claim-timeout` *(variable)* | `10` | Seconds `bd` may take to claim an issue you give an agent: longer, it's stopped and asked whether it claimed it. Claimed, the issue is given; not, nothing is given; no answer, the claim is given back, unless the agent held the issue already. |
 | `agent-workspace-bd-tries` *(variable)* | `3` | Times `bd` is run for a claim that fails for a moment. |
 
 The app draws an agent's canvases and panels with Agent UI: their colours and keys follow Agent UI's options

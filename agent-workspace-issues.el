@@ -952,7 +952,8 @@ on its heading.  Kept so while the app is open, through each fetch;
 
 (defvar agent-workspace-claim-timeout 10
   "Seconds bd may take to claim an issue you give an agent:
-longer, it's stopped and nothing is given.")
+longer, it's stopped, then asked whether it claimed it: given on if it
+did, nothing given if it didn't (`agent-workspace--bd-claim').")
 
 (defvar agent-workspace-bd-tries 3
   "Times bd is run for a claim when it fails for a moment (below).")
@@ -1052,12 +1053,54 @@ false): the next bd that writes makes it."
 in progress and AGENT's, so no looping agent takes it while its prompt
 waits for its turn to end.  nil once claimed (AGENT's already too), or with
 nothing to claim it in (no bd, its project's issues not tracked by Beads);
-else why not, in bd's words (another agent has it)."
-  (pcase (agent-workspace--bd-now (agent-workspace-agent-project agent) (agent-workspace-agent-name agent)
-                                  (list "update" id "--claim"))
-    (`(timeout . ,_) (format "bd didn't answer in %ss" agent-workspace-claim-timeout))
-    (`(0 . ,_) nil)
-    (`(,_ . ,output) (agent-workspace--bd-why output))))
+else why not, in bd's words (another agent has it).
+
+bd not answering in `agent-workspace-claim-timeout' seconds, stopped
+\(maybe after its write): asked what ID is now, so that it's never left
+claimed and not given.  In progress and AGENT's: claimed, nil.  Else:
+\"bd didn't answer in 10s, and hadn't claimed it\".  No answer to that
+either: given back in the background (`agent-workspace--bd-give-back'),
+unless AGENT held it before (`agent-workspace--holds-p'), which stays
+AGENT's."
+  (let ((project (agent-workspace-agent-project agent))
+        (name (agent-workspace-agent-name agent))
+        (held (agent-workspace--holds-p agent id)))
+    (pcase (agent-workspace--bd-now project name (list "update" id "--claim"))
+      (`(timeout . ,_)
+       (pcase (agent-workspace--bd-claimed project name id)
+         ('yes nil)
+         ('no (format "bd didn't answer in %ss, and hadn't claimed it" agent-workspace-claim-timeout))
+         (_ (unless held (agent-workspace--bd-give-back agent id))
+            (format "bd didn't answer in %ss, nor to a look after: %s" agent-workspace-claim-timeout
+                    (if held (format "still %s's" name) "its claim given back, if it made one")))))
+      (`(0 . ,_) nil)
+      (`(,_ . ,output) (agent-workspace--bd-why output)))))
+
+(defun agent-workspace--holds-p (agent id)
+  "Non-nil if AGENT holds issue ID, as the agent workspace knows it now:
+given it (its issue), or in progress and AGENT's as its issue list last
+fetched it (claimed by itself)."
+  (or (equal (agent-workspace-agent-issue agent) id)
+      (seq-some (lambda (issue) (and (equal (plist-get issue :id) id)
+                                     (equal (plist-get issue :assignee) (agent-workspace-agent-name agent))))
+                (plist-get (agent-workspace-issues-data (agent-workspace-agent-project agent)) :doing))))
+
+(defun agent-workspace--bd-claimed (project name id)
+  "Whether bd says PROJECT's issue ID is claimed for the agent NAME:
+`yes' (in progress, NAME's), `no', or nil if bd doesn't answer (as NAME,
+waited for as a claim is)."
+  (pcase (agent-workspace--bd-now project name (list "show" id "--json"))
+    (`(0 . ,output)
+     ;; [{"id": "demo-1", "status": "in_progress", "assignee": "ada", ...}]
+     (when-let* ((issues (condition-case nil
+                             (json-parse-string output :object-type 'alist :array-type 'list
+                                                :null-object nil :false-object nil)
+                           (error nil)))
+                 ((and (consp issues) (consp (car issues)) (consp (caar issues)))))
+       (if (and (equal (alist-get 'status (car issues)) "in_progress")
+                (equal (alist-get 'assignee (car issues)) name))
+           'yes
+         'no)))))
 
 (defun agent-workspace--bd-renamed-h (agent was)
   "AGENT renamed from WAS:
@@ -1137,7 +1180,8 @@ is free, after its turn if it's working (`queued' then).  Its session
 had a turn, none on ID: it starts again first, fresh, as its loop's
 does for each issue (loops.el); ID given back to the session that
 worked on it keeps it.  A user error, nothing given: AGENT asleep or
-gone, the claim refused (another agent has it), its branch not opened
+gone, the claim refused (another agent has it) or not made, bd not
+answering in time (`agent-workspace--bd-claim'), its branch not opened
 \(changes not committed: the claim given back); its session to start
 again, but text typed at its prompt, not sent, that it would lose, or
 another issue given it waiting for its turn's end."
