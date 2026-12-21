@@ -446,7 +446,10 @@ or two folders of the same name: errors, the role left out."
     ;; Runs the crew from its shell, on your word, and agent-workflow's
     ;; runs (its command's path filled in); a change you give it goes to an
     ;; agent of the crew.
-    ("lead" ("Edit" "Write" "NotebookEdit") ("Bash({command}:*)" "Bash({agent-workflow}:*)" "Bash(git log:*)")
+    ;; It checks a stalled agent the unstick monitor reports, and stops its
+    ;; hung command (ps, pgrep, lsof, kill).
+    ("lead" ("Edit" "Write" "NotebookEdit") ("Bash({command}:*)" "Bash({agent-workflow}:*)" "Bash(git log:*)"
+                                             "Bash(ps:*)" "Bash(pgrep:*)" "Bash(lsof:*)" "Bash(kill:*)")
      ("Edit" "Write" "NotebookEdit" "Bash(git push:*)" "Bash(git commit:*)")))
   "The starters and what each may do: denied, allowed, not allowed.")
 
@@ -461,7 +464,9 @@ its subcommand; what each does alone is allowed (bd). The triager on
 haiku, the others on your default; the reviewer handing nothing on (it
 merges), its changes back to the builders. Only the lead leads: one per
 crew, no labels (no issue its, no loop), handing nothing on, adding no
-agent by itself: none of a role free for a change you gave it, it asks."
+agent by itself: none of a role free for a change you gave it, it asks.
+On the unstick monitor's reports alone, it acts by itself: checks the
+agent, nudges it, stops its hung command, tells you."
   (let ((dir agent-workspace-starter-roles-directory))
     (should (equal (mapcar #'file-name-base (directory-files dir nil "\\.md\\'"))
                    (sort (mapcar #'car agent-workspace-test-roles--starters) #'string<)))
@@ -497,7 +502,14 @@ agent by itself: none of a role free for a change you gave it, it asks."
       ;; It added one by itself when none was free, the user's change its
       ;; only word: an agent costs a session, the crew's size is theirs.
       (should (string-match-p "None free: [^.]*ask whether to add one" (plist-get lead :instructions)))
-      (should (string-match-p "Never add an agent without their OK" (plist-get lead :instructions))))))
+      (should (string-match-p "Never add an agent without their OK" (plist-get lead :instructions)))
+      ;; The unstick monitor's reports: the one thing it acts on by itself,
+      ;; that monitor's alone, and never more than checking, nudging,
+      ;; stopping a hung command and telling you.
+      (should (string-match-p "The unstick monitor's reports: the one thing you act on without the user's word"
+                              (plist-get lead :instructions)))
+      (should (string-match-p "a message from the monitor unstick (it names itself)" (plist-get lead :instructions)))
+      (should (string-match-p "Never by yourself, even then" (plist-get lead :instructions))))))
 
 (ert-deftest agent-workspace-roles/a-project-with-none-of-its-own ()
   "A project with no roles of its own has the starters."

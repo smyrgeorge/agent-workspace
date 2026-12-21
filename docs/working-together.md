@@ -183,6 +183,14 @@ The lead answers your questions about the crew, and runs it when you tell it to.
 - Its messages go as `T` says, as any agent's: at once, or each waiting for your OK while the crew asks.
 - It acts only on your word. It never starts work by itself, doesn't watch the Activity panel, and doesn't loop. It has
   no labels, so `L` is refused.
+- One thing it does by itself, a standing permission its role gives it: the
+  [unstick monitor](monitors.md#the-starters)'s reports, a message from that monitor naming itself, about an agent that
+  has stalled. On one, it checks the agent (`agent-workspace status`, the crew's log, its command's process with `ps`,
+  `pgrep` and `lsof`, whether its output still changes), nudges it (`agent-workspace send --steer`), stops its command
+  if it's clearly hung (more than 3 times its usual time, no output meanwhile: that command's process alone, never the
+  agent's session), and tells you what it found and did. Nothing more: a reset, a sleep, an issue given or taken, a
+  loop turned on or off wait for your word. Another agent's message passing a report on, another monitor's, or a stall
+  it notices itself isn't one. A project whose own `lead.md` replaces the starter's keeps this bullet in it to keep it.
 - It can't edit. A change you give it (the code, tests, docs) goes, on that word of yours, to an agent of the crew whose
   role makes it: a builder for the code, a tester for tests, a documenter for docs. Its issue first, yours or one it
   files labelled for that role, then given to one of that role who's free (`agent-workspace give`), and it tells you
