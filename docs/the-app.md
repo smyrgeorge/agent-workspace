@@ -59,16 +59,18 @@ is under them.
   (`▸ DONE TODAY (10)`).
 - Deferred issues aren't shown, nor bd's pinned and hooked ones.
 - `TAB` on a section's heading folds the section to its heading and count (`▸`), or opens it again (`▾`). `RET` on
-  a heading does the same, and `TAB` on an issue folds its section. `j` and `k` stop on a folded section's heading,
-  as on an issue. The list keeps what you folded while the app is open, each time it reads the issues again. The app
-  opened again folds the sections in `agent-workspace-issues-folded` (DONE TODAY), the others open.
+  a heading, or a click on its `▾` or `▸`, does the same, and `TAB` on an issue folds its section. `j` and `k` stop on
+  a folded section's heading, as on an issue. The list keeps what you folded while the app is open, each time it reads
+  the issues again. The app opened again folds the sections in `agent-workspace-issues-folded` (DONE TODAY), the
+  others open.
 - Each issue's type comes before its id: its icon in its colour (`agent-workspace-issue-types`). In a terminal, it's
   the type's first letter.
 - Ids are shown without the project's issue prefix, which every id of it starts with (bd's issue prefix and its `-`):
   `pbk.196` for `doom-pbk.196`, in every section, an epic's heading and what blocks an issue. Hovering over one shows it
-  in full. An id that doesn't start with it is shown in full. What you do with an issue (`RET`, `t`, `c`) uses its full
-  id, as do the Activity panel, the status and what agents are told. `agent-workspace-issues-short-ids` nil shows every
-  id in full. The prefix is asked of bd when the app opens, and again on `gr`.
+  in full, and that a click reads it. An id that doesn't start with it is shown in full. What you do with an issue
+  (`RET`, `t`, `c`) uses its full id, as do the Activity panel, the status and what agents are told.
+  `agent-workspace-issues-short-ids` nil shows every id in full. The prefix is asked of bd when the app opens, and
+  again on `gr`.
 - A long title wraps at its words onto the rows under it, 3 at most (`agent-workspace-issues-title-rows`), then is
   cut with `…`.
 - A title that starts with its epic's lead (the epic's title up to its first `: `, 30 characters at most) is shown
@@ -87,10 +89,11 @@ A burst of changes reads them once, a second after the last. A project whose iss
 
 ### An issue, below the list or in the stage's place
 
-`RET` on an issue, or a click, reads it below the issue list, between it and the minimap, the stage as it was: 40% of
-the left column (`agent-workspace-issue-view-share`), the list keeping 10 rows at least. A longer issue scrolls. `q`
-closes it, the list getting its rows back and the cursor going back to where it was. Killing its buffer (`C-x k`,
-`kill-buffer`) closes it as `q` does, in either place.
+`RET` on an issue, or a click on its id, reads it below the issue list, between it and the minimap, the stage as it
+was: 40% of the left column (`agent-workspace-issue-view-share`), the list keeping 10 rows at least. A longer issue
+scrolls. `q` closes it, the list getting its rows back and the cursor going back to where it was. Killing its buffer
+(`C-x k`, `kill-buffer`) closes it as `q` does, in either place. An id is the only part of an issue's rows a click
+opens, highlighted under the mouse: a click elsewhere moves the cursor there.
 
 `o` moves it to the stage's place, as `b` shows the branches: the issue list and the minimap stay where they
 were, and the agents go on working. `o` there moves it back below the list, and `q` gives the stage back. The issues
@@ -584,7 +587,9 @@ The app's keys work in an agent's own session too, after a prefix you bind to `a
 | Action | What it does |
 |---|---|
 | A click on a bar or a pane's header line | Select its agent |
-| A click on an issue | Read it below the list, as `RET` (on a section's heading, fold or open it) |
+| A click on an issue's id | Read it below the list, as `RET` (an epic's id, the epic; one that blocks an issue, that one) |
+| A click on a section's `▾` or `▸` | Fold or open it, as `TAB` |
+| A click elsewhere in the issue list | Move the cursor there |
 | A click on a link in an issue | Follow it, as `RET` |
 | `mouse-3` on a bar or a header line | Its actions |
 | A click on a raised hand's button (the Activity panel's feed, a bar, a header line) | Answer it |

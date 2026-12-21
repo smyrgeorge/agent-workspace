@@ -24,8 +24,8 @@
 ;;; Commentary:
 
 ;; An issue of the crew's, read below the issue list or in the stage's place.
-;; RET on an issue in the list (a click too) shows it below the list, between
-;; it and the minimap, its share of the column
+;; RET on an issue in the list (a click on its id too) shows it below the
+;; list, between it and the minimap, its share of the column
 ;; (`agent-workspace-issue-view-share'), the stage as it was; q closes it,
 ;; the list getting its rows back.  o moves it to the stage's place, as b
 ;; shows the branches (the list and the minimap staying, the agents going on
@@ -108,7 +108,7 @@ it."
 (defcustom agent-workspace-issue-view-place 'below
   "Where an issue opened with RET in the issue list is read first.
 
-Where an issue opened with RET (a click) in the issue list is read
+Where an issue opened with RET (a click on its id) in the issue list is read
 first: `below' the list, between it and the minimap, the stage as it
 was; `stage', in the stage's place, as b shows the branches.  o there
 moves it to the other place, where the issues opened after it are read

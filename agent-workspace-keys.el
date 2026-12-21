@@ -103,8 +103,7 @@ an agent's session too (M-], M-[, M-\\=`, M-*)."
      ("RET" . agent-workspace-issue-open) ("<return>" . agent-workspace-issue-open)
      ("l" . agent-workspace-issue-open) ("o" . agent-workspace-issue-open)
      ("TAB" . agent-workspace-issue-fold) ("<tab>" . agent-workspace-issue-fold)
-     ("t" . agent-workspace-issue-give) ("gr" . agent-workspace-issues-refresh)
-     ("<mouse-1>" . agent-workspace-issue-click))
+     ("t" . agent-workspace-issue-give) ("gr" . agent-workspace-issues-refresh))
     ;; An issue read below the list or in the stage's place (RET on one): o
     ;; moves it to the other place, q closes it.
     (agent-workspace-reader-mode-map

@@ -32,14 +32,16 @@
 ;; role whose labels they have; a role nobody in the crew has, flagged; then
 ;; by epic, their nearest open ancestor of that type, under its heading),
 ;; blocked (by what), done today (who, when).  A section folds to its
-;; heading and count (TAB on it, RET too; DONE TODAY folded as the app opens,
-;; `agent-workspace-issues-folded'), kept so while the app is open; j and k
-;; stop on a folded one's heading.  A title on rows of its own when long,
-;; `agent-workspace-issues-title-rows' (3) at most, cut with … past them,
-;; without the lead it shares with its epic's ("Agent workspace: ").
+;; heading and count (TAB on it, RET or a click on its ▾ too; DONE TODAY
+;; folded as the app opens, `agent-workspace-issues-folded'), kept so while
+;; the app is open; j and k stop on a folded one's heading.  A title on
+;; rows of its own when long, `agent-workspace-issues-title-rows' (3) at
+;; most, cut with … past them, without the lead it shares with its epic's
+;; ("Agent workspace: ").
 ;; Moving onto an issue in progress selects its agent.  RET on an issue (a
-;; click too) reads it below the list, or in the stage's place (reader.el:
-;; o moves it); while it's shown, moving onto another issue shows that one.
+;; click on its id too: an id is the only link of its rows) reads it below
+;; the list, or in the stage's place (reader.el: o moves it); while it's
+;; shown, moving onto another issue shows that one.
 ;; Fetched again when the app opens, gr, after an agent's bd command (that
 ;; agent noted with what's fetched: the room says what it did, room.el), at
 ;; the end of each of its turns, and when the project's .beads changes, by
@@ -172,6 +174,39 @@ them.")
               cursor-in-non-selected-windows nil
               header-line-format '(:eval (agent-workspace--issues-header)))
   (add-hook 'post-command-hook #'agent-workspace--issues-moved nil t))
+
+(defvar agent-workspace-issues-link-map
+  (let ((map (make-sparse-keymap)))
+    (define-key map [mouse-1] #'agent-workspace-issue-click)
+    (define-key map [mouse-2] #'agent-workspace-issue-click)
+    (define-key map (kbd "RET") #'agent-workspace-issue-follow)
+    (define-key map [return] #'agent-workspace-issue-follow)
+    map)
+  "Keys on a link in the issue list (an id, a section's ▾ or ▸):
+a click follows it, RET too.  Elsewhere a click only moves the cursor.")
+
+(defun agent-workspace--issues-link (text link help)
+  "TEXT as a link of the issue list: a click on it follows LINK.
+LINK: (issue . ID), that issue read below the list; (section . SECTION),
+that section folded or opened.  HELP: what hovering it says, its
+issue's full id and what a click does, for an id."
+  (let ((text (copy-sequence text)))
+    (add-text-properties 0 (length text)
+                         (list 'agent-workspace-issues-link link
+                               'mouse-face 'highlight
+                               'keymap agent-workspace-issues-link-map
+                               'help-echo help)
+                         text)
+    text))
+
+(defun agent-workspace--issues-id-link (id prefix face)
+  "Issue ID as the issue list shows it, in FACE, a link reading it.
+Without PREFIX (`agent-workspace--short-id'): \"pbk.199\" for
+\"doom-pbk.199\" (PREFIX \"doom-\"); its full id on hover, and what a
+click does."
+  (agent-workspace--issues-link (propertize (agent-workspace--short-id id prefix) 'face face)
+                                (cons 'issue id)
+                                (format "%s: mouse-1 reads it" id)))
 
 (defun agent-workspace--issues-buffer (project)
   "PROJECT's issue list (made the first time)."
@@ -527,11 +562,12 @@ on 1 row, (\"Fix the p…\")."
 (defun agent-workspace--issue-lines (project issue width &optional deeper prefix)
   "ISSUE's rows (one, more when its title is long), WIDTH wide:
 its agent's avatar (PROJECT's agent on it), its type
-\(`agent-workspace-type-glyph', a column of its own), its id, its title
-without the lead it shares with its epic's (:lead); on the right its
-agent's state, what blocks it, its priority, or when it was done; its
-title on `agent-workspace-issues-title-rows' rows at most, each after
-the first under its start.  DEEPER: that many columns further in (under
+\(`agent-workspace-type-glyph', a column of its own), its id (a link: a
+click reads it), its title without the lead it shares with its epic's
+\(:lead); on the right its agent's state, what blocks it (their ids
+links too), its priority, or when it was done; its title on
+`agent-workspace-issues-title-rows' rows at most, each after the first
+under its start.  DEEPER: that many columns further in (under
 its epic's heading), its other rows too.  PREFIX: the project's issue
 prefix (\"doom-\"), left out of its id and its blockers'
 \(`agent-workspace--short-id')."
@@ -539,16 +575,15 @@ prefix (\"doom-\"), left out of its id and its blockers'
          (agent (and (memq status '(in_progress closed)) (agent-workspace--issue-agent project issue)))
          (avatar (if agent (agent-workspace-agent-avatar agent) "  "))
          (type (agent-workspace-type-glyph (plist-get issue :type) (eq status 'closed)))
-         (id (propertize (agent-workspace--short-id (plist-get issue :id) prefix)
-                         'face (if (eq status 'closed) 'shadow 'link)))
+         (id (agent-workspace--issues-id-link (plist-get issue :id) prefix
+                                              (if (eq status 'closed) 'shadow 'link)))
          (title-face (if (memq status '(closed blocked)) 'shadow 'default))
          (right (pcase status
                   ('in_progress (if agent (agent-workspace-state-glyph agent)
                                   (propertize (or (plist-get issue :assignee) "") 'face 'shadow)))
                   ;; Under BLOCKED already: only what blocks it.
-                  ('blocked (propertize (mapconcat (lambda (id) (agent-workspace--short-id id prefix))
-                                                   (plist-get issue :blocked-by) " ")
-                                        'face 'shadow))
+                  ('blocked (mapconcat (lambda (id) (agent-workspace--issues-id-link id prefix 'shadow))
+                                       (plist-get issue :blocked-by) " "))
                   ('ready (if (eql (plist-get issue :priority) 1) (propertize "P1" 'face 'warning)
                             (if (eql (plist-get issue :priority) 0) (propertize "P0" 'face 'error) "")))
                   (_ (propertize (concat (or (plist-get issue :assignee) "") " "
@@ -588,16 +623,21 @@ their order."
 each carrying its issue (and its agent); in READY, each role group's
 split by epic (`agent-workspace--by-epic'), under their headings (each
 carrying its epic), when it has one.  Ids without DATA's :prefix, the
-project's issue prefix (`agent-workspace--short-id').  Each section's
-heading carries its section (`doing', `ready', `blocked', `done'), ▾
-before it, its count after its name: \"▾ READY (3)\"; one in FOLDED, its
-heading alone, ▸ before it, its count kept: \"▸ DONE TODAY (10)\"."
+project's issue prefix (`agent-workspace--short-id'), each a link
+reading its issue.  Each section's heading carries its section (`doing',
+`ready', `blocked', `done'), ▾ before it, its count after its name:
+\"▾ READY (3)\"; one in FOLDED, its heading alone, ▸ before it, its count
+kept: \"▸ DONE TODAY (10)\"; the ▾ or ▸ a link folding or opening it."
   (let ((lines nil)
         (prefix (plist-get data :prefix)))
     (cl-flet* ((head (section title count)
                  ;; Non-nil if SECTION is open: its lines to come.
                  (push (propertize
-                        (concat " " (propertize (if (memq section folded) "▸" "▾") 'face 'shadow)
+                        (concat " " (agent-workspace--issues-link
+                                     (propertize (if (memq section folded) "▸" "▾") 'face 'shadow)
+                                     (cons 'section section)
+                                     (format "%s: mouse-1 %s it" title
+                                             (if (memq section folded) "opens" "folds")))
                                 " " (propertize title 'face '(shadow bold))
                                 " " (propertize (format "(%s)" count) 'face 'shadow))
                         'agent-workspace-section section)
@@ -616,8 +656,7 @@ heading alone, ▸ before it, its count kept: \"▸ DONE TODAY (10)\"."
                         (agent-workspace--at-right
                          (if epic
                              (concat "    " (agent-workspace-type-glyph "epic") " "
-                                     (propertize (agent-workspace--short-id (plist-get epic :id) prefix)
-                                                 'face 'shadow)
+                                     (agent-workspace--issues-id-link (plist-get epic :id) prefix 'shadow)
                                      " "
                                      (propertize (or (plist-get epic :title) "") 'face 'bold))
                            (concat "    " (propertize "no epic" 'face 'shadow)))
@@ -913,15 +952,41 @@ a section's heading, it folded or opened (`agent-workspace-issue-fold')."
     (cond (issue (agent-workspace--reader-show agent-workspace--issues-project (plist-get issue :id) t))
           ((get-text-property (point) 'agent-workspace-section) (agent-workspace-issue-fold)))))
 
+(defun agent-workspace-issue-follow ()
+  "RET on a link in the issue list: it followed.
+An id (an issue's, an epic's, one blocking an issue): that issue read
+below the list, as RET on its row reads it; a section's ▾ or ▸: it
+folded or opened."
+  (interactive)
+  (agent-workspace--issues-follow (get-text-property (point) 'agent-workspace-issues-link)))
+
+(defun agent-workspace--issues-follow (link)
+  "LINK of the issue list followed (`agent-workspace--issues-link').
+nil, not on one: what RET does (`agent-workspace-issue-open')."
+  (pcase link
+    (`(issue . ,id) (agent-workspace--reader-show agent-workspace--issues-project id t))
+    (`(section . ,_) (agent-workspace-issue-fold))
+    (_ (agent-workspace-issue-open))))
+
 (defun agent-workspace-issue-click (event)
-  "A click in the issue list (EVENT): the cursor there, then what RET does.
-On an issue in progress, its agent selected first, as moving onto it
-does."
+  "A click on a link in the issue list (EVENT): the cursor there, it followed.
+On an id, its issue read below the list, as RET reads it; an issue in
+progress's, its agent selected first, as moving onto it does.  On a
+section's ▾ or ▸, it folded or opened.  Elsewhere in the list (bound
+over all of it: a map's bindings copied before ids were its only links)
+only the cursor there, as Emacs's own `mouse-set-point'."
   (interactive "e")
   (mouse-set-point event)
   (with-current-buffer (window-buffer (posn-window (event-end event)))
-    (agent-workspace--issues-moved)
-    (agent-workspace-issue-open)))
+    ;; Its link read first: selecting its agent moves the cursor to the
+    ;; start of its issue's rows.
+    (when-let* ((link (get-text-property (point) 'agent-workspace-issues-link)))
+      (agent-workspace--issues-moved)
+      (agent-workspace--issues-follow link)))
+  ;; The issue read, the cursor in it: its buffer current as the command
+  ;; ends, as after RET, so the list's `post-command-hook' doesn't take
+  ;; the reader back to the row's issue (a blocker's id clicked).
+  (set-buffer (window-buffer (selected-window))))
 
 (defun agent-workspace-issue-fold ()
   "TAB on a section's heading: the section folded to it, or opened.

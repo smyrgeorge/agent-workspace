@@ -3330,16 +3330,21 @@ full. A long title's second row starts under its title, as before."
       (should (member "    t qkl4 Waits pbk.199 other-x1" text))
       (should (member " ▌A t raf2.1 Set up ada" done))
       (should-not (seq-some (lambda (line) (string-search "doom-" line)) text))
-      ;; The full id on hover; the row's issue, its epic, theirs.
+      ;; The full id on hover, and what a click does; the row's issue, its
+      ;; epic, theirs.
       (let ((row (seq-find (lambda (line) (string-search "pbk.199 next" line)) lines))
             (heading (seq-find (lambda (line) (string-search "pbk Agent" line)) lines))
             (blocked (seq-find (lambda (line) (string-search "qkl4 Waits" line)) lines)))
-        (should (equal (get-text-property (string-search "pbk.199" row) 'help-echo row) "doom-pbk.199"))
+        (should (equal (get-text-property (string-search "pbk.199" row) 'help-echo row)
+                       "doom-pbk.199: mouse-1 reads it"))
         (should (equal (plist-get (get-text-property 0 'agent-workspace-issue row) :id) "doom-pbk.199"))
-        (should (equal (get-text-property (string-search "pbk " heading) 'help-echo heading) "doom-pbk"))
+        (should (equal (get-text-property (string-search "pbk " heading) 'help-echo heading)
+                       "doom-pbk: mouse-1 reads it"))
         (should (equal (plist-get (get-text-property 0 'agent-workspace-epic heading) :id) "doom-pbk"))
-        (should (equal (get-text-property (string-search "pbk.199" blocked) 'help-echo blocked) "doom-pbk.199"))
-        (should-not (get-text-property (string-search "other-x1" blocked) 'help-echo blocked)))
+        (should (equal (get-text-property (string-search "pbk.199" blocked) 'help-echo blocked)
+                       "doom-pbk.199: mouse-1 reads it"))
+        (should (equal (get-text-property (string-search "other-x1" blocked) 'help-echo blocked)
+                       "other-x1: mouse-1 reads it")))
       ;; In full: the option off, no prefix, none set.
       (dolist (full (list (let ((agent-workspace-issues-short-ids nil))
                             (agent-workspace--issues-lines project (agent-workspace-test-app--prefixed project) 49))
@@ -3399,6 +3404,169 @@ stays on it; c makes an agent for it, t gives it."
                                             (plist-get agent-workspace--issues-data :ready))
                                   :given)
                        "ada"))))))
+
+(ert-deftest agent-workspace-app/an-issue-s-id-is-its-link ()
+  "In the issue list, an id is the only part of an issue's rows a click
+reads: highlighted under the mouse, its hover its full id and what a
+click does; a click on it reads its issue, an issue in progress's
+selecting its agent first.  An epic's heading's id reads the epic, a
+blocker's that issue.  A section's ▾ or ▸ a link too, folding or opening
+it.  A click on a title, an avatar, a type, a state or the blank space of
+a row only moves the cursor there.  RET, l and o read the issue from
+anywhere on its rows; RET on a blocker's id, that one."
+  (agent-workspace-test-app "id-links"
+    (pcase-let* ((`(,ada ,ken) (agent-workspace-test-app--crew '("ada" "builder") '("ken" "builder")))
+                 (app (agent-workspace-open t))
+                 (list (agent-workspace-test-app--list project))
+                 (read nil))
+      (should-not (lookup-key agent-workspace-issues-mode-map [mouse-1]))
+      (with-current-buffer "*issues · id-links*"
+        (setq agent-workspace--issues-data (agent-workspace-test-app--prefixed project))
+        (agent-workspace--issues-redraw project)
+        (select-window list)
+        (cl-letf (((symbol-function 'agent-workspace--reader-show)
+                   (lambda (_project id &rest _)
+                     (push (list id (agent-workspace-agent-name (agent-workspace--app-selected app))) read))))
+          (cl-flet* ((at (text &optional from)
+                       ;; Where TEXT starts, after FROM's.
+                       (save-excursion
+                         (goto-char (point-min))
+                         (when from (search-forward from))
+                         (search-forward text)
+                         (match-beginning 0)))
+                     (link (pos)
+                       (and (eq (get-text-property pos 'mouse-face) 'highlight)
+                            (eq (key-binding [mouse-1] nil nil pos) #'agent-workspace-issue-click)
+                            (list (get-text-property pos 'agent-workspace-issues-link)
+                                  (get-text-property pos 'help-echo))))
+                     ;; A click at POS: what Emacs runs for it there, then
+                     ;; the hook after a command, in the buffer it left.
+                     (click (pos)
+                       (funcall (key-binding [mouse-1] nil nil pos) (agent-workspace-test-app--click list pos))
+                       (run-hooks 'post-command-hook)))
+            ;; An issue's id: each of its characters, nothing else of its rows.
+            (let ((id (at "pbk.196")))
+              (dotimes (i (length "pbk.196"))
+                (should (equal (link (+ id i)) '((issue . "doom-pbk.196") "doom-pbk.196: mouse-1 reads it")))))
+            (dolist (else (list (at "▌A") (at "t pbk.196") (at "on it") (+ (at "on it") (length "on it"))
+                                (at "○" "on it") (1- (at "pbk.196")) (+ (at "pbk.196") (length "pbk.196"))))
+              (should-not (link else))
+              (should-not (get-text-property else 'mouse-face)))
+            ;; An epic's heading's id, a blocker's, the blocked one's own; the
+            ;; space between two blockers none.
+            (should (equal (link (at "pbk Agent")) '((issue . "doom-pbk") "doom-pbk: mouse-1 reads it")))
+            (should-not (link (at "Agent workspace: enhancements")))
+            (should (equal (link (at "qkl4")) '((issue . "doom-qkl4") "doom-qkl4: mouse-1 reads it")))
+            (should (equal (link (at "pbk.199" "Waits")) '((issue . "doom-pbk.199") "doom-pbk.199: mouse-1 reads it")))
+            (should (equal (link (at "other-x1" "Waits")) '((issue . "other-x1") "other-x1: mouse-1 reads it")))
+            (should-not (link (1- (at "other-x1" "Waits"))))
+            ;; A section's ▾ or ▸, not its name.
+            (should (equal (link (at "▾ READY")) '((section . ready) "READY: mouse-1 folds it")))
+            (should-not (link (at "READY")))
+            (should (equal (link (at "▸ DONE TODAY")) '((section . done) "DONE TODAY: mouse-1 opens it")))
+            ;; A click on the title: the cursor there, nothing read.
+            (click (at "next"))
+            (should (= (point) (at "next")))
+            (should (= (window-point list) (point)))
+            (should-not read)
+            ;; The click's own command there (bound over the whole list, as
+            ;; a copy of the list's bindings made before had it): the same.
+            (goto-char (point-min))
+            (agent-workspace-issue-click (agent-workspace-test-app--click list (at "next")))
+            (should (= (point) (at "next")))
+            (should-not read)
+            ;; On an issue in progress's title, another agent selected: its
+            ;; agent selected, as moving onto it does; nothing read.
+            (agent-workspace-select ken)
+            (click (at "on it"))
+            (should (eq (agent-workspace--app-selected app) ada))
+            (should (equal (plist-get (get-text-property (point) 'agent-workspace-issue) :id) "doom-pbk.196"))
+            ;; Its blank space, its state, its avatar: the cursor there.
+            (dolist (pos (list (+ (at "on it") (length "on it")) (at "○" "on it") (at "▌A")))
+              (click pos)
+              (should (= (point) pos)))
+            (should-not read)
+            ;; On its id: its agent selected first, then it read.
+            (agent-workspace-select ken)
+            (click (+ 2 (at "pbk.196")))
+            (should (equal read '(("doom-pbk.196" "ada"))))
+            (should (eq (agent-workspace--app-selected app) ada))
+            ;; The epic's id, the epic; a blocker's, that one.
+            (click (at "pbk Agent"))
+            (click (1+ (at "other-x1" "Waits")))
+            (click (at "pbk.199" "Waits"))
+            (should (equal (mapcar #'car read) '("doom-pbk.199" "other-x1" "doom-pbk" "doom-pbk.196")))
+            ;; ▸ DONE TODAY: opened; its ▾ again, folded.
+            (click (at "▸ DONE TODAY"))
+            (should (equal (agent-workspace-test-app--heading 'done) "▾ DONE TODAY (1)"))
+            (should (string-search "raf2.1 Set up" (buffer-string)))
+            (should (equal (link (at "▾ DONE TODAY")) '((section . done) "DONE TODAY: mouse-1 folds it")))
+            (click (at "▾ DONE TODAY"))
+            (should (equal (agent-workspace-test-app--heading 'done) "▸ DONE TODAY (1)"))
+            ;; RET, l and o from the title; RET on a blocker's id, that one.
+            (setq read nil)
+            (dolist (key '("RET" "<return>" "l" "o"))
+              (goto-char (at "next"))
+              (call-interactively (key-binding (kbd key))))
+            (should (equal (mapcar #'car read) (make-list 4 "doom-pbk.199")))
+            (setq read nil)
+            (dolist (key '("RET" "<return>"))
+              (goto-char (at "other-x1" "Waits"))
+              (should (eq (key-binding (kbd key)) #'agent-workspace-issue-follow))
+              (call-interactively (key-binding (kbd key))))
+            (goto-char (at "other-x1" "Waits"))
+            (call-interactively (key-binding (kbd "l")))
+            (should (equal (mapcar #'car read) '("doom-qkl4" "other-x1" "other-x1")))))))))
+
+(ert-deftest agent-workspace-app/a-click-on-a-blocker-s-id-reads-it ()
+  "A click on the id of what blocks an issue, the reader below the list
+shown: the reader shows it, the cursor in it, and stays on it once the
+command is done (the list's hook after a command not run, nor taking it
+back to the blocked issue its cursor is on)."
+  (agent-workspace-test-with-stand-in-bd
+    (agent-workspace-test-app "blocker-click"
+      (agent-workspace-test-app--crew '("ada" "builder"))
+      (let ((issues '((:id "c-1" :title "Build the lexer" :status "open" :priority 1 :issue_type "feature")
+                      (:id "c-2" :title "Release" :status "open" :priority 2 :issue_type "task"
+                       :dependencies [((type . "blocks") (depends_on_id . "c-1"))]))))
+        (agent-workspace-test-app--stand-in-issues issues)
+        (agent-workspace-open t)
+        (let ((list (agent-workspace-test-app--list project))
+              (buffer (agent-workspace--reader-buffer project)))
+          (with-current-buffer "*issues · blocker-click*"
+            (setq agent-workspace--issues-data
+                  (agent-workspace--issues-parse project
+                                                 (list :all (apply #'agent-workspace-test-app--bd-json issues)
+                                                       :ready (agent-workspace-test-app--bd-json '(:id "c-1"))
+                                                       :done nil)))
+            (agent-workspace--issues-redraw project)
+            (select-window list))
+          (cl-flet ((click (text from)
+                      ;; As Emacs runs a click: in the list, then the hook
+                      ;; after a command in the buffer it left current.
+                      (set-buffer "*issues · blocker-click*")
+                      (let ((pos (save-excursion
+                                   (goto-char (point-min))
+                                   (search-forward from)
+                                   (search-forward text)
+                                   (match-beginning 0))))
+                        (funcall (key-binding [mouse-1] nil nil pos)
+                                 (agent-workspace-test-app--click (agent-workspace-test-app--list project) pos))
+                        (run-hooks 'post-command-hook)))
+                    (shown ()
+                      (and (get-buffer-window buffer) (buffer-local-value 'agent-workspace--reader-id buffer))))
+            ;; Its own id: c-2 read below the list.
+            (click "c-2" "BLOCKED")
+            (should (equal (shown) "c-2"))
+            ;; Back in the list, its blocker's id: c-1, and still once done.
+            (select-window (agent-workspace-test-app--list project))
+            (click "c-1" "Release")
+            (should (eq (window-buffer (selected-window)) buffer))
+            (should (equal (shown) "c-1"))
+            (should (agent-workspace-test-wait-for
+                     (lambda () (not (or (buffer-local-value 'agent-workspace--reader-fetch buffer)
+                                         (buffer-local-value 'agent-workspace--reader-soon buffer))))))
+            (should (equal (shown) "c-1"))))))))
 
 (defconst agent-workspace-test-app--refresh (symbol-function 'agent-workspace--issues-refresh)
   "issues.el's fetch, as it is (the tests' app stubs it).")
