@@ -286,6 +286,7 @@ hand, they're read again with `gR`; each change, yours or by hand, is said to `a
 |---|---|
 | `(agent-workspace-monitors &optional PROJECT)` | Its [monitors](monitors.md)' statuses, a plist each (`:name`, `:origin`, `:layers`, `:origin-text`, `:status`, `:why`, `:when-text`, `:do-text`, `:last`, `:next`...): the starters, the project's, your local ones. With its crew not open, as their files are now. |
 | `(agent-workspace-monitor-pause PROJECT NAME)`, `(agent-workspace-monitor-resume PROJECT NAME)` | Pauses or resumes the monitor NAME, kept in its `crew.json`. |
+| `(agent-workspace-monitors-pause-all &optional PROJECT)`, `(agent-workspace-monitors-resume-all &optional PROJECT)` | Pauses every monitor that's on, or resumes every paused one, `crew.json` written once; those off, not trusted or refused left as they are. The names of those it changed. |
 | `(agent-workspace-monitor-pending PROJECT NAME)` | The monitor NAME's firings waiting for their outcome, the oldest first, as its log will have them: plists as a status's `:last`, their `:outcome` nil. nil with its crew not open. |
 | `(agent-workspace-monitor-fire PROJECT NAME)` | Fires the monitor NAME now, as its `:when` would: a schedule once, an event for each agent it's on. How many times it fired. |
 | `(agent-workspace-trust-monitor PROJECT NAME)` | Asks you whether the monitor NAME may run, as Agent UI asks of a dashboard. |

@@ -952,6 +952,67 @@ again (this Emacs's own forgotten)."
       (agent-workspace-test-monitors--run project t0)
       (should (equal (mapcar #'car sent) '("linus"))))))
 
+(ert-deftest agent-workspace-monitors/paused-all ()
+  "Every monitor on paused at once: those not trusted, refused or already
+paused left as they are; each paused said in the room and told once,
+crew.json written once; read back as the crew opens again.  Every paused
+one resumed at once, but one paused since refused.  Each gives the names
+it changed; run with M-x, it says them."
+  (agent-workspace-test-monitors "paused-all"
+    (let ((saves 0)
+          (messages nil))
+      (dolist (name '("nudge" "standup" "unstick"))
+        (agent-ui-dashboard-trust (agent-workspace-test-monitors--write project name
+                                                                        agent-workspace-test-monitors--unstick)))
+      (agent-workspace-test-monitors--write project "later" "(agent-workspace-monitor :when (:stalled 30) :do (:tell-user))")
+      (agent-workspace-test-monitors--write project "wrong" "(agent-workspace-monitor :when (:soon))")
+      (agent-workspace-test-monitors--start project)
+      (agent-workspace-monitor-pause project "standup")
+      (agent-workspace-test-monitors--quiet project)
+      (setq said nil changes nil)
+      (cl-flet ((statuses ()
+                  (mapcar (lambda (name) (plist-get (agent-workspace-test-monitors--status project name) :status))
+                          '("nudge" "standup" "unstick" "later" "wrong")))
+                (names (monitors) (sort (mapcar (lambda (m) (plist-get m :name)) monitors) #'string<)))
+        (cl-letf* ((save (symbol-function 'agent-workspace--crew-save-soon))
+                   ((symbol-function 'agent-workspace--crew-save-soon)
+                    (lambda (root) (cl-incf saves) (funcall save root)))
+                   ((symbol-function 'message)
+                    (lambda (format &rest args) (push (apply #'format-message format args) messages))))
+          (should (equal (agent-workspace-monitors-pause-all project) '("nudge" "unstick")))
+          (agent-workspace-test-monitors--quiet project)
+          (should (= saves 1))
+          (should (equal (statuses) '(paused paused paused untrusted refused)))
+          (should (equal (agent-workspace-test-monitors--texts said) '("paused" "paused")))
+          (should (equal (names changes) '("nudge" "unstick")))
+          ;; None on any more: nothing done, nothing written.
+          (setq said nil)
+          (should-not (agent-workspace-monitors-pause-all project))
+          (should (= saves 1))
+          (should-not said)
+          (call-interactively #'agent-workspace-monitors-pause-all)
+          (should (equal (car messages) "No monitor is on: none paused"))
+          ;; crew.json says so: read back with the crew.
+          (agent-workspace-test-monitors--crew-json project)
+          (agent-workspace--monitors-stop project)
+          (clrhash agent-workspace--monitors-paused)
+          (agent-workspace-test-monitors--start project)
+          (should (equal (statuses) '(paused paused paused untrusted refused)))
+          ;; nudge refused meanwhile: it stays paused, the others resumed.
+          (agent-workspace-test-monitors--write project "nudge" "(agent-workspace-monitor :when (:soon))")
+          (agent-workspace--monitors-read project)
+          (agent-workspace-test-monitors--quiet project)
+          (setq said nil changes nil saves 0)
+          (call-interactively #'agent-workspace-monitors-resume-all)
+          (agent-workspace-test-monitors--quiet project)
+          (should (equal (car messages) "Resumed 2 monitors: standup, unstick"))
+          (should (= saves 1))
+          (should (equal (statuses) '(refused on on untrusted refused)))
+          (should (equal (agent-workspace--monitors-paused project) '("nudge")))
+          (should (equal (agent-workspace-test-monitors--texts said) '("resumed" "resumed")))
+          (should (equal (names changes) '("standup" "unstick")))
+          (should-not (agent-workspace-monitors-resume-all project)))))))
+
 (ert-deftest agent-workspace-monitors/fired-by-you ()
   "Fired by you (x in the monitors' pane): a schedule's once, its next
 firing as it was; a crew event's for each agent it's on now, its tries as

@@ -402,11 +402,15 @@ or yours that replaces or changes one is asked about as any other.
 |---|---|
 | `M-x agent-workspace-monitor-pause` | Pause a monitor: it fires nothing |
 | `M-x agent-workspace-monitor-resume` | Resume a paused monitor |
+| `M-x agent-workspace-monitors-pause-all` | Pause every monitor that's on |
+| `M-x agent-workspace-monitors-resume-all` | Resume every paused monitor |
 | `M-x agent-workspace-monitor-fire` | Fire a monitor now ([Firing one by hand](#firing-one-by-hand)) |
 | `M-x agent-workspace-monitors-reload` | Read the monitors' files again, when a change wasn't noticed |
 
-A paused monitor stays paused after Emacs restarts: the [saved crew](agents.md#the-saved-crew) keeps it, in
-`crew.json`'s `"monitors": {"paused": [...]}`. Resumed, a schedule starts again from then.
+A paused monitor stays paused after Emacs restarts, those paused all at once too: the
+[saved crew](agents.md#the-saved-crew) keeps it, in `crew.json`'s `"monitors": {"paused": [...]}`, written once for
+all. Resumed, a schedule starts again from then. Pausing or resuming all leaves monitors off, not trusted or refused as
+they are: one paused, then turned off or refused, stays paused.
 
 ## From Lisp and the shell
 
@@ -418,5 +422,6 @@ A paused monitor stays paused after Emacs restarts: the [saved crew](agents.md#t
 | `(agent-workspace-monitor-add PROJECT NAME &key when do once until made-by)` | Makes a [temporary monitor](#temporary-monitors): WHEN and DO as its file's `:when` and `:do`, ONCE non-nil, UNTIL a `float-time`, MADE-BY an agent's name. Its status; a user error, nothing made, if NAME is taken or it's wrong |
 | `(agent-workspace-monitor-remove PROJECT NAME &optional BY)` | Removes a temporary monitor before its end, said in the Activity panel as removed by BY |
 | `(agent-workspace-monitor-fire PROJECT NAME)` | Fires the monitor NAME now ([Firing one by hand](#firing-one-by-hand)): how many times it fired |
+| `(agent-workspace-monitors-pause-all &optional PROJECT)`, `(agent-workspace-monitors-resume-all &optional PROJECT)` | Pauses every monitor that's on, or resumes every paused one, `crew.json` written once: the names of those it changed, nil if none |
 | `agent-workspace-monitor-functions` | Called with a project and a monitor's status each time it changes: read, read again, its last firing found in the crew's log (read after it), removed (`:status` `removed`; a temporary one's `:ended` says why: `"ended: it fired once"`, `"removed by ada"`), paused or resumed, trusted, fired, its outcome known, you told |
 | `agent-workspace-monitor-tell-functions` | Called with a project, a text and a monitor's status to tell you, until one returns non-nil. None does: the echo area |

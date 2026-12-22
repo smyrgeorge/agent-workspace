@@ -1975,18 +1975,33 @@ Among those PREDICATE (given its status) takes."
     (unless names (user-error "No monitor for that"))
     (completing-read prompt names nil t)))
 
+(defun agent-workspace--monitors-set-paused (project names paused)
+  "PROJECT's monitors NAMES PAUSED (non-nil) or resumed, all at once.
+
+PROJECT's monitors NAMES paused (PAUSED non-nil) or resumed, all at
+once: those already so left as they are; the others kept in its
+crew.json, written once, each said in its room (\"paused\",
+\"resumed\"), their statuses worked out again once, after all of them
+\(each change told once, its pane drawn again once).  Those it changed,
+their names: (\"unstick\" \"standup\"); nil if none."
+  (let* ((root (agent-workspace--root project))
+         (was (agent-workspace--monitors-paused root))
+         (changed (seq-remove (lambda (name) (eq (and (member name was) t) (and paused t)))
+                              (seq-uniq names))))
+    (when changed
+      (puthash root (if paused (append was changed) (seq-difference was changed)) agent-workspace--monitors-paused)
+      (when (fboundp 'agent-workspace--crew-save-soon)
+        (agent-workspace--crew-save-soon root))
+      (dolist (name changed)
+        (when-let* ((monitor (agent-workspace--monitor-get root name)))
+          (agent-workspace--monitor-say root monitor (if paused "paused" "resumed"))))
+      (agent-workspace--monitors-statuses root))
+    changed))
+
 (defun agent-workspace--monitor-set-paused (project name paused)
   "PROJECT's monitor NAME PAUSED (non-nil) or resumed, kept in crew.json."
   (agent-workspace--monitor-file project name)
-  (let* ((root (agent-workspace--root project))
-         (names (agent-workspace--monitors-paused root)))
-    (unless (eq (and (member name names) t) (and paused t))
-      (puthash root (if paused (append names (list name)) (remove name names)) agent-workspace--monitors-paused)
-      (when (fboundp 'agent-workspace--crew-save-soon)
-        (agent-workspace--crew-save-soon root))
-      (when-let* ((monitor (agent-workspace--monitor-get root name)))
-        (agent-workspace--monitor-say root monitor (if paused "paused" "resumed"))
-        (agent-workspace--monitors-statuses root)))))
+  (agent-workspace--monitors-set-paused project (list name) paused))
 
 (defun agent-workspace-monitor-pause (project name)
   "Pause PROJECT's monitor NAME: it fires nothing until resumed.
@@ -2004,6 +2019,54 @@ Interactively, the current project's paused ones to pick from."
                  (list project (agent-workspace--monitor-read-name
                                 "Resume the monitor: " project (lambda (m) (plist-get m :paused))))))
   (agent-workspace--monitor-set-paused project name nil))
+
+(defun agent-workspace--monitors-with-status (project status)
+  "PROJECT's monitors whose status is STATUS (on, paused...), their names."
+  (cl-loop for monitor in (agent-workspace-monitors project)
+           when (eq (plist-get monitor :status) status)
+           collect (plist-get monitor :name)))
+
+(defun agent-workspace--monitors-all-said (names paused)
+  "NAMES, the monitors just PAUSED (non-nil) or resumed, said in the echo area.
+\"Paused 2 monitors: unstick, standup\"; none, \"No monitor is on: none
+paused\" (\"No monitor is paused: none resumed\")."
+  (message "%s" (cond (names (format "%s %d %s: %s" (if paused "Paused" "Resumed") (length names)
+                                     (if (cdr names) "monitors" "monitor") (string-join names ", ")))
+                      (paused "No monitor is on: none paused")
+                      (t "No monitor is paused: none resumed"))))
+
+(defun agent-workspace-monitors-pause-all (&optional project)
+  "Pause every monitor of PROJECT that's on (default: the current project's).
+
+Pause every monitor of PROJECT that's on (default: the current
+project's), as `agent-workspace-monitor-pause' pauses one: each fires
+nothing until resumed, and stays paused after Emacs restarts (crew.json
+keeps them, written once for all).  Those off, already paused, not
+trusted or refused are left as they are.  The names of those it paused:
+\(\"unstick\" \"standup\"); nil if none was on."
+  (interactive)
+  (let* ((project (or project (agent-workspace-project) (user-error "Not in a project")))
+         (names (agent-workspace--monitors-set-paused
+                 project (agent-workspace--monitors-with-status project 'on) t)))
+    (when (called-interactively-p 'any)
+      (agent-workspace--monitors-all-said names t))
+    names))
+
+(defun agent-workspace-monitors-resume-all (&optional project)
+  "Resume every paused monitor of PROJECT (default: the current project's).
+
+Resume every paused monitor of PROJECT (default: the current project's),
+as `agent-workspace-monitor-resume' resumes one: each fires again
+\(crew.json written once for all).  One paused that's since been turned
+off or refused stays paused, as it is.  The names of those it resumed:
+\(\"unstick\" \"standup\"); nil if none was paused."
+  (interactive)
+  (let* ((project (or project (agent-workspace-project) (user-error "Not in a project")))
+         (names (agent-workspace--monitors-set-paused
+                 project (agent-workspace--monitors-with-status project 'paused) nil)))
+    (when (called-interactively-p 'any)
+      (agent-workspace--monitors-all-said names nil))
+    names))
 
 (defun agent-workspace-monitor-fire (project name)
   "Fire PROJECT's monitor NAME now, as its :when would, whenever it's due.
