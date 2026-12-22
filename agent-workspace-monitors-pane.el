@@ -38,14 +38,19 @@
 ;; (app.el's `agent-workspace--current'); j and k on the bars reach it,
 ;; M-] and M-[ skip it.
 ;;
-;; Its pane, drawn with Agent UI's components: the monitors (each its
-;; status, when, what it does, when it last fired and its outcome, when
-;; it fires next, where it comes from when some aren't the project's
-;; own), those that don't run and why, then the recent firings (when, the
-;; monitor, its agent, what it did, the outcome: those waiting for
-;; theirs, then the crew's log's).  Its keys: RET opens the monitor's
-;; file, x fires it now, p pauses or resumes it, gr reads them again, ?
-;; lists the keys; on a monitor's row, or one picked.
+;; Its pane, drawn with Agent UI's components: a toolbar (Pause all while
+;; one is on, Resume all while one is paused, Reload), the monitors (each
+;; its status, its buttons, when, what it does, when it last fired and
+;; its outcome, when it fires next, where it comes from when some aren't
+;; the project's own), those that don't run and why, then the recent
+;; firings (when, the monitor, its agent, what it did, the outcome: those
+;; waiting for theirs, then the crew's log's).  Its keys: RET opens the
+;; monitor's file, x fires it now, p pauses or resumes it, gr reads them
+;; again, ? lists the keys; on a monitor's row, or one picked.  Its
+;; buttons, Agent UI's (a click or RET), do the same: a row's Pause or
+;; Resume, Fire and Open on its monitor.  They put no prompt into a
+;; session, as on a canvas: the pane's `agent-ui-action-function' runs
+;; its own commands.
 ;;
 ;; Drawn again as a monitor's status changes (its handler of
 ;; `agent-workspace-monitor-functions'), the stage laid out again if its
@@ -71,6 +76,9 @@
 
 (declare-function agent-ui-render "agent-ui-core")
 (declare-function agent-ui-even-glyphs "agent-ui-core")
+
+(defvar agent-ui-action-function)
+(defvar agent-ui-answer-function)
 
 ;; ====== VARIABLES ======
 
@@ -124,7 +132,13 @@ drawn again only when that changes.")
   (setq-local truncate-lines t
               mode-line-format nil
               tab-line-exclude t
-              cursor-in-non-selected-windows nil)
+              cursor-in-non-selected-windows nil
+              ;; Its buttons, Agent UI's, run its own commands: pressed,
+              ;; one would put its prompt into a canvas's session, and
+              ;; there's none here.  Hovered, each says what it does
+              ;; (`agent-ui-action-help'), not a prompt.
+              agent-ui-action-function #'agent-workspace--monitors-press
+              agent-ui-answer-function #'agent-workspace--monitors-press)
   (add-hook 'kill-buffer-hook #'agent-workspace--monitors-killed-h nil t))
 
 (defun agent-workspace--monitors-killed-h ()
@@ -404,8 +418,27 @@ dimmed."
   "CELLS, a table's row of the monitor NAME, each cell its monitor's.
 Its `agent-workspace-monitor' NAME, as its name's: a row wrapped onto
 several lines (its Do, its Did, its Why) has it on each, for its keys
-\(`agent-workspace--monitors-rows')."
-  (mapcar (lambda (cell) (propertize cell 'agent-workspace-monitor name)) cells))
+\(`agent-workspace--monitors-rows').  A cell of buttons as it is: its
+labels have it (`agent-workspace--monitors-buttons')."
+  (mapcar (lambda (cell) (if (stringp cell) (propertize cell 'agent-workspace-monitor name) cell)) cells))
+
+(defun agent-workspace--monitors-buttons (monitor)
+  "MONITOR's buttons (a row) in its pane: a table's cell of Agent UI's.
+Pause and Fire on one on, Resume on one paused, Open on each: one off,
+not trusted or refused has Open alone.  Each a prompt for the pane's
+`agent-workspace--monitors-press', the verb and the monitor's name:
+\(:button \"Pause\" :prompt \"pause unstick\" :help ...).  Its label
+its monitor's, as its row's cells (`agent-workspace--monitors-cells')."
+  (let ((name (plist-get monitor :name)))
+    (mapcar (pcase-lambda (`(,label ,verb ,help))
+              (list :button (propertize label 'agent-workspace-monitor name)
+                    :prompt (concat verb " " name)
+                    :help help))
+            (append (pcase (plist-get monitor :status)
+                      ('on '(("Pause" "pause" "pause it: it fires nothing until resumed (p)")
+                             ("Fire" "fire" "fire it now, as its :when would (x)")))
+                      ('paused '(("Resume" "resume" "resume it: it fires again (p)"))))
+                    '(("Open" "open" "open its file (RET)"))))))
 
 (defun agent-workspace--monitors-status (monitor)
   "MONITOR's status in words, in its face.
@@ -420,13 +453,15 @@ On, off, paused, not trusted, refused."
 
 (defun agent-workspace--monitors-table-box (figures)
   "The monitors, from FIGURES: a box, its table.
-A monitor a row: its name, its status (a paused one marked so), when it
-fires (a temporary one's end after it), what it does (its message whole,
-wrapped onto as many lines as it needs, the row as tall), when it last
-fired and its outcome (one waiting for it, watching its agent), when it
-fires next, where it comes from (\"starter, :when changed by project\"):
-that column only when one comes from a starter or a file of yours, not
-all from the project's own."
+A monitor a row: its name, its status (a paused one marked so), its
+buttons (`agent-workspace--monitors-buttons': beside its status, kept
+when a narrow pane leaves the last columns out), when it fires (a
+temporary one's end after it), what it does (its message whole, wrapped
+onto as many lines as it needs, the row as tall), when it last fired and
+its outcome (one waiting for it, watching its agent), when it fires
+next, where it comes from (\"starter, :when changed by project\"): that
+column only when one comes from a starter or a file of yours, not all
+from the project's own."
   (let* ((monitors (plist-get figures :monitors))
          (now (plist-get figures :now))
          (dash (propertize "–" 'face 'shadow))
@@ -436,8 +471,8 @@ all from the project's own."
     (agent-workspace--pulse-box
      "monitors-box" (format "Monitors · %d · %s" (length monitors) (agent-workspace--monitors-counts figures))
      (list :type "table" :id "monitors" :fill "Do"
-           :columns (append '("Monitor" "Status" "When" "Do" "Last fired" "Outcome" "Next") (and from '("From")))
-           :align (append '("left" "left" "left" "left" "right" "left" "right") (and from '("left")))
+           :columns (append '("Monitor" "Status" "" "When" "Do" "Last fired" "Outcome" "Next") (and from '("From")))
+           :align (append '("left" "left" "left" "left" "left" "right" "left" "right") (and from '("left")))
            :rows (mapcar (lambda (monitor)
                            (let ((last (or (car (last (plist-get monitor :pending))) (plist-get monitor :last))))
                              (agent-workspace--monitors-cells
@@ -445,6 +480,7 @@ all from the project's own."
                               (append
                                (list (agent-workspace--monitors-name (plist-get monitor :name))
                                      (agent-workspace--monitors-status monitor)
+                                     (agent-workspace--monitors-buttons monitor)
                                      (agent-workspace--monitors-when monitor)
                                      (plist-get monitor :do-text)
                                      (if last (agent-workspace--monitors-ago (plist-get last :time) now) dash)
@@ -506,12 +542,28 @@ needs, the row as tall), its outcome; none, a line saying so."
                        "…"
                      "None yet: each firing shows here, and in the Activity panel."))))))
 
+(defun agent-workspace--monitors-toolbar (figures)
+  "The monitors' pane's toolbar, from FIGURES: Agent UI's text, its buttons.
+Pause all while one is on, Resume all while one is paused, Reload; each
+a prompt for the pane's `agent-workspace--monitors-press': \"pause-all\",
+\"resume-all\", \"reload\"."
+  (list :type "text" :id "toolbar" :text ""
+        :actions (append (and (> (or (plist-get figures :on) 0) 0)
+                              '((:label "Pause all" :prompt "pause-all"
+                                        :help "pause every monitor that's on")))
+                         (and (> (or (plist-get figures :paused) 0) 0)
+                              '((:label "Resume all" :prompt "resume-all"
+                                        :help "resume every paused monitor")))
+                         '((:label "Reload" :prompt "reload" :help "read the monitors' files again (gr)")))))
+
 (defun agent-workspace--monitors-components (figures agents)
   "The monitors' pane from FIGURES, as Agent UI's components (plists).
-The monitors (`agent-workspace--monitors-table-box'), those that don't
-run (`agent-workspace--monitors-idle-box'), the recent firings
+Its toolbar (`agent-workspace--monitors-toolbar'), the monitors
+\(`agent-workspace--monitors-table-box'), those that don't run
+\(`agent-workspace--monitors-idle-box'), the recent firings
 \(`agent-workspace--monitors-firings-box', AGENTS the crew)."
-  (delq nil (list (agent-workspace--monitors-table-box figures)
+  (delq nil (list (agent-workspace--monitors-toolbar figures)
+                  (agent-workspace--monitors-table-box figures)
                   (agent-workspace--monitors-idle-box figures)
                   (agent-workspace--monitors-firings-box figures agents))))
 
@@ -726,34 +778,43 @@ size, the branches, an issue).  GO: the cursor in its pane."
                                   (user-error "No monitors"))
                        nil t)))
 
+(defun agent-workspace--monitors-visit (project name)
+  "PROJECT's monitor NAME's file opened: its last one (RET, a row's Open)."
+  (pop-to-buffer (find-file-noselect (agent-workspace--monitor-file project name))))
+
 (defun agent-workspace-monitors-visit ()
   "The monitor's file opened, the one at point or picked (RET in their pane)."
   (interactive)
   (let ((project (agent-workspace--monitors-project)))
-    (pop-to-buffer (find-file-noselect
-                    (agent-workspace--monitor-file project (agent-workspace--monitors-pick "Open the monitor: "
-                                                                                           project))))))
+    (agent-workspace--monitors-visit project (agent-workspace--monitors-pick "Open the monitor: " project))))
+
+(defun agent-workspace--monitors-fire (project name)
+  "PROJECT's monitor NAME fired now, said in the echo area (x, a row's Fire)."
+  (let ((times (agent-workspace-monitor-fire project name)))
+    (message "Monitor %s fired%s: its outcome in the Activity panel" name (if (> times 1) (format " %d times" times) ""))))
 
 (defun agent-workspace-monitors-fire ()
   "The monitor fired now, the one at point or picked (x in their pane).
 As its :when would: see `agent-workspace-monitor-fire'."
   (interactive)
-  (let* ((project (agent-workspace--monitors-project))
-         (name (agent-workspace--monitors-pick "Fire the monitor now: " project))
-         (times (agent-workspace-monitor-fire project name)))
-    (message "Monitor %s fired%s: its outcome in the Activity panel" name (if (> times 1) (format " %d times" times) ""))))
+  (let ((project (agent-workspace--monitors-project)))
+    (agent-workspace--monitors-fire project (agent-workspace--monitors-pick "Fire the monitor now: " project))))
+
+(defun agent-workspace--monitors-pause (project name pause)
+  "PROJECT's monitor NAME paused (PAUSE non-nil) or resumed, said so.
+In the echo area.  p, a row's Pause or Resume."
+  (if pause
+      (agent-workspace-monitor-pause project name)
+    (agent-workspace-monitor-resume project name))
+  (message "Monitor %s %s" name (if pause "paused: it fires nothing until resumed" "resumed")))
 
 (defun agent-workspace-monitors-pause ()
   "The monitor paused, or resumed if it is: the one at point or picked (p).
 See `agent-workspace-monitor-pause', `agent-workspace-monitor-resume'."
   (interactive)
   (let* ((project (agent-workspace--monitors-project))
-         (name (agent-workspace--monitors-pick "Pause or resume the monitor: " project))
-         (paused (member name (agent-workspace--monitors-paused project))))
-    (if paused
-        (agent-workspace-monitor-resume project name)
-      (agent-workspace-monitor-pause project name))
-    (message "Monitor %s %s" name (if paused "resumed" "paused: it fires nothing until resumed"))))
+         (name (agent-workspace--monitors-pick "Pause or resume the monitor: " project)))
+    (agent-workspace--monitors-pause project name (not (member name (agent-workspace--monitors-paused project))))))
 
 (defun agent-workspace-monitors-refresh ()
   "The monitors read again from their files, drawn again (gr in their pane)."
@@ -761,6 +822,30 @@ See `agent-workspace-monitor-pause', `agent-workspace-monitor-resume'."
   (let ((project (agent-workspace--monitors-project)))
     (agent-workspace-monitors-reload project)
     (agent-workspace--monitors-update project)))
+
+(defun agent-workspace--monitors-press (prompt &rest _)
+  "A button of the monitors' pane pressed, PROMPT saying which: its command.
+
+A button of the monitors' pane pressed (a click or RET), PROMPT saying
+which: on a monitor's row, \"pause unstick\", \"resume unstick\", \"fire
+unstick\" or \"open unstick\" (`agent-workspace--monitors-buttons'),
+that monitor paused, resumed, fired or its file opened, as p, x and RET
+do; on its toolbar (`agent-workspace--monitors-toolbar'), \"pause-all\"
+or \"resume-all\", every monitor on paused or every one paused resumed
+\(`agent-workspace-monitors-pause-all'), or \"reload\", as gr.  The pane's
+`agent-ui-action-function', run in it, and its `agent-ui-answer-function'."
+  (let* ((project (agent-workspace--monitors-project))
+         (space (string-search " " prompt))
+         (name (and space (substring prompt (1+ space)))))
+    (pcase (substring prompt 0 space)
+      ("pause" (agent-workspace--monitors-pause project name t))
+      ("resume" (agent-workspace--monitors-pause project name nil))
+      ("fire" (agent-workspace--monitors-fire project name))
+      ("open" (agent-workspace--monitors-visit project name))
+      ("pause-all" (agent-workspace--monitors-all-said (agent-workspace-monitors-pause-all project) t))
+      ("resume-all" (agent-workspace--monitors-all-said (agent-workspace-monitors-resume-all project) nil))
+      ("reload" (agent-workspace-monitors-refresh))
+      (_ (user-error "Not a button of the monitors' pane: %s" prompt)))))
 
 (provide 'agent-workspace-monitors-pane)
 

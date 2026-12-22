@@ -372,7 +372,8 @@ Its pane, drawn with Agent UI's components as the pulse's is:
 
 | Part | What it shows |
 |---|---|
-| Monitors | Each monitor, a row: its name, its status (`on`, `off`, `paused`, `not trusted`, `refused`), when it fires (`stalled 20m`, `daily at 09:00`), what it does (`send to ada: ...` with its message whole, every line, wrapped onto as many lines as it needs), how long ago it last fired and its outcome (one waiting for it: `watching linus`), when it next fires, and where it comes from (`starter`, `starter, :when changed by project`: a column only when some come from a starter or a local file) |
+| Toolbar | Its buttons: Pause all (while one is on), Resume all (while one is paused), Reload |
+| Monitors | Each monitor, a row: its name, its status (`on`, `off`, `paused`, `not trusted`, `refused`), its buttons (Pause or Resume, Fire, Open), when it fires (`stalled 20m`, `daily at 09:00`), what it does (`send to ada: ...` with its message whole, every line, wrapped onto as many lines as it needs), how long ago it last fired and its outcome (one waiting for it: `watching linus`), when it next fires, and where it comes from (`starter`, `starter, :when changed by project`: a column only when some come from a starter or a local file) |
 | Not running | Only when some don't run: each monitor not trusted or refused, and why |
 | Recent firings | The last 15, the newest first: when, the monitor, its agent (its avatar and name), what it did (`by you:` before one you fired; a message it sent whole, every line, as the Monitors' Do has it; wrapped as it needs), its outcome. Those waiting for their outcome, then the crew's log's |
 
@@ -386,6 +387,10 @@ which.
 | `p` | Pause it, or resume it |
 | `gr` | Read the monitors' files again |
 | `?` | The keys |
+
+Its buttons, a click or `RET` on one, do the same: a row's Pause or Resume, Fire and Open on its monitor (Pause and
+Fire on one that's on, Resume on one paused, Open on each), and the toolbar's Pause all, Resume all and Reload on all
+of them ([Pausing](monitors.md#pausing)).
 
 - It's drawn again as a monitor changes (read, paused, fired, its outcome known), and as the times it shows change.
   Its bar comes and goes as the first monitor's file is made and the last one's removed.

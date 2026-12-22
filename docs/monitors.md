@@ -361,13 +361,24 @@ recent firings (a message one sent whole, every line), where `RET` opens a monit
 come from a starter or a local file; one turned off says `off`. A temporary one's When says how it ends, after the timer's glyph: `barbara at rest  ⏱ once, until 18:30`.
 See [The monitors](the-app.md#the-monitors).
 
+Buttons do the same with the mouse (a click, or `RET` on one):
+
+- Beside each monitor's status: **Pause** on one that's on, **Resume** on one paused, **Fire** on one that's on, and
+  **Open** (its file) on each. One off, not trusted or refused has Open alone.
+- Above the table, a toolbar: **Pause all** (every monitor that's on) while one is on, **Resume all** (every one
+  paused) while one is paused, and **Reload** (their files read again, as `gr`). Monitors off, not trusted or refused
+  are left as they are.
+
+Pressed, the pane is drawn again with the new statuses and the buttons that now apply.
+
 <p align="center">
   <img src="images/monitors.png" width="480" alt="The monitors' pane on the stage: each monitor, its status, when it fires, what it does (a long message wrapped whole), its last firing and its next; then the recent firings, each with its agent and its outcome">
 </p>
 
 ## Firing one by hand
 
-`x` on a monitor in the app's monitors pane, or `M-x agent-workspace-monitor-fire`, fires it now, as its `:when` would:
+`x` on a monitor in the app's monitors pane (or its row's Fire), or `M-x agent-workspace-monitor-fire`, fires it now,
+as its `:when` would:
 
 - A schedule's `:do` is done once, and its next firing stays when it was.
 - An agent's event's is done for each agent it's on now (each agent stalled 20 minutes, say), and none if no agent is.
@@ -402,8 +413,8 @@ or yours that replaces or changes one is asked about as any other.
 |---|---|
 | `M-x agent-workspace-monitor-pause` | Pause a monitor: it fires nothing |
 | `M-x agent-workspace-monitor-resume` | Resume a paused monitor |
-| `M-x agent-workspace-monitors-pause-all` | Pause every monitor that's on |
-| `M-x agent-workspace-monitors-resume-all` | Resume every paused monitor |
+| `M-x agent-workspace-monitors-pause-all` | Pause every monitor that's on (the monitors pane's Pause all) |
+| `M-x agent-workspace-monitors-resume-all` | Resume every paused monitor (its Resume all) |
 | `M-x agent-workspace-monitor-fire` | Fire a monitor now ([Firing one by hand](#firing-one-by-hand)) |
 | `M-x agent-workspace-monitors-reload` | Read the monitors' files again, when a change wasn't noticed |
 

@@ -9,9 +9,10 @@
 ;; than fit, only with monitors, hidden by its option; their pane opened as
 ;; the pulse's (RET, TAB, a click), its tables (a Do and a Did whole,
 ;; wrapped; the short form elsewhere), drawn again as a monitor
-;; changes; its keys (RET its file, x fires it, p pauses it, gr, ?), the
-;; keys acting on an agent saying it isn't one, j/k reaching it, M-] and
-;; M-[ skipping it.
+;; changes; its keys (RET its file, x fires it, p pauses it, gr, ?), its
+;; buttons (a row's by its status, its toolbar's, pressed with RET or a
+;; click), the keys acting on an agent saying it isn't one, j/k reaching
+;; it, M-] and M-[ skipping it.
 
 ;;; Code:
 
@@ -161,6 +162,18 @@ before then, \"Sun 09:00\" after)."
 NAME, KEY and COLUMN as `agent-workspace-test-monitors-pane--cell' takes
 them; see `agent-workspace-test-monitors-pane--whole'."
   (agent-workspace-test-monitors-pane--whole (agent-workspace-test-monitors-pane--cell text name key column)))
+
+(defun agent-workspace-test-monitors-pane--row-lines (text name)
+  "How many lines the row of NAME takes in TEXT's first table naming it.
+From the line whose first field (after the box's border) is NAME, then
+each under it blank there, to the next naming one or its border."
+  (let ((count 0) (state 'before))
+    (dolist (line (split-string text "\n"))
+      (let ((first (when-let* ((field (nth 1 (split-string line "│")))) (string-trim field))))
+        (pcase state
+          ('before (when (equal first name) (setq state 'in count 1)))
+          ('in (if (equal first "") (cl-incf count) (setq state 'after))))))
+    count))
 
 (defun agent-workspace-test-monitors-pane--on (buffer key)
   "KEY typed in BUFFER, its window selected: its command run."
@@ -339,7 +352,7 @@ M-[ skip it."
         (should (eq (agent-workspace--stage-open app) :monitors))
         ;; Its pane: Agent UI's components.
         (with-current-buffer pane
-          (dolist (part '("╭─ Monitors · 2 · 2 on" "stalled 20m" "daily at 09:00" "send to ada: Standup"
+          (dolist (part '("╭─ Monitors · 2 · 2 on" "stalled 20m" "daily at 09:00" "send to ada:"
                           "╭─ Recent firings" "None yet"))
             (should (string-search part (buffer-string)))))
         ;; TAB there: folded, the cursor on its bar.
@@ -467,7 +480,7 @@ a row, the monitor picked.  gr reads their files again.  ? lists them."
          project "queue" "(agent-workspace-monitor :when (:every 60) :do (:send \"Check the queue.\" :to \"ada\"))")
         (agent-workspace-test-monitors-pane--on pane "gr")
         (agent-workspace-test-due-timers)
-        (should (string-match-p "│ +queue +│ on +│ every 1h +│" (text pane)))
+        (should (string-match-p "│ +queue +│ on +│ ⏵ Pause +│ every 1h +│" (text pane)))
         (should (string-match-p "monitors · 3 on" (line)))
         ;; Folded: its bar says the same.
         (agent-workspace-test-monitors-pane--on pane "TAB")
@@ -479,6 +492,136 @@ a row, the monitor picked.  gr reads their files again.  ? lists them."
             (should (seq-some (lambda (entry) (and (equal (caar (car entry)) (car row))
                                                    (equal (cadr entry) (cadr row))))
                               here))))))))
+
+(ert-deftest agent-workspace-monitors-pane/each-row-s-buttons ()
+  "A monitor's row has its buttons beside its status: Pause, Fire and
+Open on one on; Resume and Open on one paused; Open alone on one off,
+not trusted or refused.  Each its verb and its monitor, for the pane;
+its label its monitor's, for its keys.  Its toolbar: Pause all while one
+is on, Resume all while one is paused, Reload always."
+  (cl-flet ((buttons (status)
+              (mapcar (lambda (button) (list (plist-get button :button) (plist-get button :prompt)))
+                      (agent-workspace--monitors-buttons (list :name "unstick" :status status))))
+            (toolbar (&rest counts)
+              (mapcar (lambda (action) (plist-get action :label))
+                      (plist-get (agent-workspace--monitors-toolbar counts) :actions))))
+    (should (equal (buttons 'on) '(("Pause" "pause unstick") ("Fire" "fire unstick") ("Open" "open unstick"))))
+    (should (equal (buttons 'paused) '(("Resume" "resume unstick") ("Open" "open unstick"))))
+    (dolist (status '(off untrusted refused))
+      (should (equal (buttons status) '(("Open" "open unstick")))))
+    (should (equal (get-text-property 0 'agent-workspace-monitor (caar (buttons 'on))) "unstick"))
+    (should (equal (toolbar :on 2 :paused 1) '("Pause all" "Resume all" "Reload")))
+    (should (equal (toolbar :on 2 :paused 0) '("Pause all" "Reload")))
+    (should (equal (toolbar :on 0 :paused 1) '("Resume all" "Reload")))
+    (should (equal (toolbar :on 0 :paused 0 :untrusted 1 :refused 1) '("Reload"))))
+  ;; Drawn: each row's beside its status.
+  (let* ((figures (agent-workspace-test-monitors-pane--figures
+                   :on 1 :paused 1 :off 1 :refused 1
+                   :monitors (list (list :name "unstick" :status 'on :when-text "stalled 20m" :do-text "send: Say why.")
+                                   (list :name "standup" :status 'paused :when-text "daily at 09:00"
+                                         :do-text "send to ada: Standup")
+                                   (list :name "restart" :status 'off :when-text "idle 10m"
+                                         :do-text "start it again, fresh")
+                                   (list :name "wrong" :status 'refused :why "its :when is (:soon)"))))
+         (text (substring-no-properties
+                (agent-ui-render (agent-workspace--monitors-table-box figures) (list :width 160 :graphic nil)))))
+    (should (equal (agent-workspace-test-monitors-pane--cell text "unstick" 1 3) "⏵ Pause  ⏵ Fire  ⏵ Open"))
+    (should (equal (agent-workspace-test-monitors-pane--cell text "standup" 1 3) "⏵ Resume  ⏵ Open"))
+    (should (equal (agent-workspace-test-monitors-pane--cell text "restart" 1 3) "⏵ Open"))
+    (should (equal (agent-workspace-test-monitors-pane--cell text "wrong" 1 3) "⏵ Open"))
+    (should (equal (agent-workspace-test-monitors-pane--cell text "standup" 1 4) "daily at 09:00"))))
+
+(ert-deftest agent-workspace-monitors-pane/its-buttons-pressed ()
+  "Its buttons, pressed with RET or a click, run the pane's commands, no
+prompt put anywhere: a row's Pause pauses its monitor, its row then
+paused with Resume, which resumes it; Fire fires it, Open opens its
+file.  Its toolbar's Pause all pauses every one on, Resume all resumes
+them, the pane, its header line and its bar drawn again once for all;
+Reload reads their files again.  Hovered, each says what it does."
+  (agent-workspace-test-monitors-pane "buttons"
+    (agent-workspace-test-monitors-pane--crew '("ada" "builder"))
+    (agent-workspace-open t)
+    (let ((bar " *bar · monitors · buttons*")
+          (pane "*monitors · buttons*")
+          (popped nil)
+          (redraws 0))
+      (agent-workspace-test-monitors-pane--on bar "RET")
+      (cl-labels ((text () (with-current-buffer pane (substring-no-properties (buffer-string))))
+                  (line () (with-selected-window (get-buffer-window pane)
+                             (substring-no-properties (agent-workspace--monitors-header-line))))
+                  (toolbar () (car (split-string (string-trim (text)) "\n")))
+                  (buttons (name) (agent-workspace-test-monitors-pane--whole-cell (text) name 1 3))
+                  ;; LABEL's button: on NAME's row, else the toolbar's.
+                  (at (label &optional name)
+                    (with-current-buffer pane
+                      (goto-char (point-min))
+                      (when name
+                        (search-forward (concat " " name " ")))
+                      (search-forward (concat "⏵ " label))
+                      (- (point) (length label))))
+                  ;; RET on it, the cursor there.
+                  (press (label &optional name)
+                    (set-window-point (get-buffer-window pane) (at label name))
+                    (agent-workspace-test-monitors-pane--on pane "RET")
+                    (agent-workspace-test-due-timers))
+                  ;; A click on it, the cursor elsewhere.
+                  (click (label &optional name)
+                    (let* ((pos (at label name))
+                           (command (lookup-key (get-text-property pos 'keymap (get-buffer pane)) [mouse-1])))
+                      (set-window-point (get-buffer-window pane) 1)
+                      (funcall command (list 'mouse-1 (list (get-buffer-window pane) pos '(0 . 0) 0)))
+                      (agent-workspace-test-due-timers))))
+        (should (equal (toolbar) "⏵ Pause all   ⏵ Reload"))
+        (should (equal (buttons "standup") "⏵Pause⏵Fire⏵Open"))
+        (with-current-buffer pane
+          (should (equal (get-text-property (at "Pause" "standup") 'help-echo)
+                         "RET: pause it: it fires nothing until resumed (p)"))
+          (should (equal (get-text-property (at "Pause all") 'help-echo) "RET: pause every monitor that's on")))
+        ;; A row's Pause, then its Resume.
+        (press "Pause" "standup")
+        (should (string-match-p "monitors · 1 on · 1 paused" (line)))
+        (should (equal (agent-workspace-test-monitors-pane--cell (text) "standup" 1 2) "paused"))
+        (should (equal (buttons "standup") "⏵Resume⏵Open"))
+        (should (equal (toolbar) "⏵ Pause all   ⏵ Resume all   ⏵ Reload"))
+        (click "Resume" "standup")
+        (should (string-match-p "monitors · 2 on" (line)))
+        (should (equal (buttons "standup") "⏵Pause⏵Fire⏵Open"))
+        ;; Fire, Open.
+        (click "Fire" "standup")
+        (should (equal sent '(("ada" . "Standup: what are you on?"))))
+        (cl-letf (((symbol-function 'pop-to-buffer) (lambda (buffer &rest _) (setq popped buffer))))
+          (press "Open" "unstick"))
+        (should (equal (buffer-file-name popped) (expand-file-name ".agent-workspace/monitors/unstick.el" project)))
+        (kill-buffer popped)
+        ;; Pause all, Resume all: drawn again once.
+        (cl-letf* ((redraw (symbol-function 'agent-workspace--monitors-redraw))
+                   ((symbol-function 'agent-workspace--monitors-redraw)
+                    (lambda (app) (cl-incf redraws) (funcall redraw app))))
+          (press "Pause all")
+          (should (= redraws 1))
+          (should (string-match-p "monitors · 0 on · 2 paused" (line)))
+          (should (equal (buttons "standup") "⏵Resume⏵Open"))
+          (should (equal (buttons "unstick") "⏵Resume⏵Open"))
+          (should (equal (toolbar) "⏵ Resume all   ⏵ Reload"))
+          (should (equal (sort (copy-sequence (agent-workspace--monitors-paused project)) #'string<)
+                         '("standup" "unstick")))
+          (setq redraws 0)
+          (click "Resume all")
+          (should (= redraws 1))
+          (should (string-match-p "monitors · 2 on" (line)))
+          (should (equal (toolbar) "⏵ Pause all   ⏵ Reload")))
+        ;; Reload: a new file read.
+        (agent-workspace-test-monitors-pane--write
+         project "queue" "(agent-workspace-monitor :when (:every 60) :do (:send \"Check the queue.\" :to \"ada\"))")
+        (press "Reload")
+        (should (string-match-p "monitors · 3 on" (line)))
+        (should (equal (buttons "queue") "⏵Pause⏵Fire⏵Open"))
+        ;; Folded: its bar says the same.
+        (agent-workspace-test-monitors-pane--on pane "TAB")
+        (should (string-match-p "monitors · 3 on" (with-current-buffer bar (buffer-string))))
+        ;; Not one of its buttons: said so.
+        (with-current-buffer pane
+          (should-error (agent-workspace--monitors-press "steer unstick") :type 'user-error))))))
 
 (ert-deftest agent-workspace-monitors-pane/the-agent-keys-say-it-isn-t-one ()
   "On its bar or in its pane, the keys that act on an agent say it isn't
@@ -528,7 +671,9 @@ own, with why.  Each row naming a monitor its monitor's, for its keys."
         (let ((text (with-current-buffer "*monitors · firings*" (substring-no-properties (buffer-string)))))
           (should (string-match-p "│ standup +│ ▌A ada +│ by you: sent ada: Standup +│ ada didn't move" text))
           ;; Each monitor's last firing in its row.
-          (should (string-match-p "│ +standup +│ on +│ daily at 09:00 +│ .* +│ +10m ago │ ada didn't move │" text))
+          (should (equal (agent-workspace-test-monitors-pane--cell text "standup" 1 4) "daily at 09:00"))
+          (should (equal (agent-workspace-test-monitors-pane--cell text "standup" 1 6) "10m ago"))
+          (should (equal (agent-workspace-test-monitors-pane--cell text "standup" 1 7) "ada didn't move"))
           (should (string-match-p "│ unstick +│ +linus +│ sent linus: Say why\\. +│ linus moved" text))
           (should (string-match-p "╭─ Not running · 2" text))
           (should (string-match-p "│ +later +│ not trusted +│ not trusted yet: M-x agent-workspace-trust-monitor" text))
@@ -555,8 +700,8 @@ that did on hover; the counts say how many are off."
          (text (substring-no-properties
                 (agent-ui-render (agent-workspace--monitors-table-box figures) (list :width 160 :graphic nil))))
          (off (agent-workspace--monitors-status (cadr (plist-get figures :monitors)))))
-    (should (equal (agent-workspace-test-monitors-pane--cell text "unstick" 1 8) "starter, :when changed by project"))
-    (should (equal (agent-workspace-test-monitors-pane--cell text "restart" 1 8) "starter, turned off by project"))
+    (should (equal (agent-workspace-test-monitors-pane--cell text "unstick" 1 9) "starter, :when changed by project"))
+    (should (equal (agent-workspace-test-monitors-pane--cell text "restart" 1 9) "starter, turned off by project"))
     (should (equal (agent-workspace-test-monitors-pane--cell text "restart" 1 2) "off"))
     (should (eq (get-text-property 0 'face off) 'shadow))
     (should (equal (get-text-property 0 'help-echo off) "turned off by .agent-workspace/monitors/restart.el"))
@@ -630,13 +775,15 @@ break, whatever the time of day makes the columns' widths."
       (agent-workspace--monitors-open (agent-workspace--app project) t)
       (with-current-buffer "*monitors · whole*"
         (let ((text (substring-no-properties (buffer-string))))
-          (should (equal (agent-workspace-test-monitors-pane--whole-cell text "nudge" 1 4)
+          (should (equal (agent-workspace-test-monitors-pane--whole-cell text "nudge" 1 5)
                          (agent-workspace-test-monitors-pane--whole do)))
           (should (equal (agent-workspace-test-monitors-pane--whole-cell text "nudge" 2 4)
                          (agent-workspace-test-monitors-pane--whole did)))
-          ;; Its row several lines; a short one one.
-          (should (string-match-p "│ +nudge +│ on +│ every 1h +│ send to ada: Monitor nudge:.*\n│ +│ +│ +│ " text))
-          (should (string-match-p "│ +unstick +│ on +│ stalled 20m +│ send: Say why\\. +│[^\n]*\n╰" text)))
+          ;; Its row as tall as its Do; a short one's Do a line, its row
+          ;; as tall as its buttons (Pause, Fire, Open).
+          (should (> (agent-workspace-test-monitors-pane--row-lines text "nudge") 3))
+          (should (equal (agent-workspace-test-monitors-pane--cell text "unstick" 1 5) "send: Say why."))
+          (should (<= (agent-workspace-test-monitors-pane--row-lines text "unstick") 3)))
         ;; The keys on its row's last line, its Do's end, and on its firing's:
         ;; lines not naming it.
         (cl-flet ((named (key) (string-trim (nth key (split-string (buffer-substring (line-beginning-position)
@@ -656,7 +803,7 @@ break, whatever the time of day makes the columns' widths."
                     (mapconcat (lambda (component) (agent-ui-render component (list :width 80 :graphic nil)))
                                (agent-workspace--monitors-components figures (agent-workspace-agents project))
                                "\n"))))
-        (should (equal (agent-workspace-test-monitors-pane--whole-cell text "nudge" 1 4)
+        (should (equal (agent-workspace-test-monitors-pane--whole-cell text "nudge" 1 5)
                        (agent-workspace-test-monitors-pane--whole do)))
         (should (equal (agent-workspace-test-monitors-pane--whole-cell text "nudge" 2 4)
                        (agent-workspace-test-monitors-pane--whole did)))
