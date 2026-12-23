@@ -831,6 +831,180 @@ restart: it only sends."
     (should-error (agent-workspace-monitor-add project "fresh" :when '(:idle 10) :do '(:restart) :once t)
                   :type 'user-error)))
 
+;; ====== LEFTOVER WORK ======
+
+(defun agent-workspace-test-monitors--wait (agent since &optional commands)
+  "AGENT's turn over, waiting since SINCE on its COMMANDS (1) left running."
+  (setf (agent-workspace-agent-state agent) 'waiting)
+  (puthash agent (list :commands (or commands 1) :subagents nil :since since) agent-workspace--background))
+
+(defun agent-workspace-test-monitors--turn (agent at)
+  "AGENT's turn started AT (a `float-time'): working, moved, nothing followed."
+  (setf (agent-workspace-agent-state agent) 'working)
+  (remhash agent agent-workspace--background)
+  (agent-workspace-test-monitors--heard agent at))
+
+(defconst agent-workspace-test-monitors--leftover
+  "(agent-workspace-monitor :when (:leftover 5) :do (:send \"Stop it.\") :tries 3 :cooldown 10 :then (:tell-user))"
+  "A monitor of leftover work, as the starter's, its text short.")
+
+(ert-deftest agent-workspace-monitors/leftover-asked ()
+  "(:leftover 5): a looping agent holding no issue, waiting on its
+background work 5 minutes since that wait began, asked (its :send to
+it); not one holding an issue, not looping, or at rest.  The turn the ask
+starts doesn't end the event, nor its end's look at what's left: held,
+not tried, no timer for its cooldown.  Waiting again, asked again once
+that wait has lasted 5 minutes and the cooldown is over, its next try.
+After 3, you're told once, at its next wait long enough, and it's asked
+no more.  At rest, the event is over: waiting again, its first try anew.
+Its loop off too."
+  (agent-workspace-test-monitors "leftover"
+    (let* ((file (agent-workspace-test-monitors--write project "leftover" agent-workspace-test-monitors--leftover))
+           (agent-workspace--background (make-hash-table :test #'eq :weakness 'key))
+           (grace (agent-workspace-test-monitors--agent project "grace" 'desk))
+           (ken (agent-workspace-test-monitors--agent project "ken" 'desk "p-1"))
+           (lee (agent-workspace-test-monitors--agent project "lee" 'desk))
+           (sue (agent-workspace-test-monitors--agent project "sue" 'desk)))
+      (dolist (agent (list grace ken sue))
+        (setf (agent-workspace-agent-loop agent) t))
+      (dolist (agent (list grace ken lee))
+        (agent-workspace-test-monitors--wait agent t0))
+      (agent-ui-dashboard-trust file)
+      (agent-workspace-test-monitors--start project)
+      (cl-flet ((next (now) (agent-workspace--monitor-next
+                             project (agent-workspace--monitor-get project "leftover") now))
+                (last-said () (car (last (agent-workspace-test-monitors--texts said)))))
+        (agent-workspace-test-monitors--run project (+ t0 240))
+        (should-not sent)
+        (should (= (next (+ t0 240)) (+ t0 300)))
+        ;; Waiting 5 minutes: asked.
+        (agent-workspace-test-monitors--run project (+ t0 300))
+        (should (equal sent '(("grace" . "Stop it."))))
+        (should (equal (last-said) "grace waiting 5m on 1 command: sent grace: Stop it. (try 1 of 3)"))
+        ;; The turn it starts, then its end's look: held, nothing tried,
+        ;; no timer for its cooldown.
+        (agent-workspace-test-monitors--turn grace (+ t0 310))
+        (agent-workspace-test-monitors--run project (+ t0 320))
+        (should (equal (last-said) "grace moved, <1m after"))
+        (should-not (next (+ t0 320)))
+        (setf (agent-workspace-agent-state grace) 'done)
+        (puthash grace (list :commands 0 :subagents nil) agent-workspace--background)
+        (agent-workspace-test-monitors--run project (+ t0 330))
+        (should-not (next (+ t0 330)))
+        ;; Waiting again: asked once that wait has lasted 5 minutes, and
+        ;; its cooldown is over.
+        (agent-workspace-test-monitors--wait grace (+ t0 400))
+        (agent-workspace-test-monitors--run project (+ t0 420))
+        (should (= (next (+ t0 420)) (+ t0 700)))
+        (agent-workspace-test-monitors--run project (+ t0 700))
+        (should (= (length sent) 1))
+        (should (= (next (+ t0 700)) (+ t0 900)))
+        (agent-workspace-test-monitors--run project (+ t0 900))
+        (should (= (length sent) 2))
+        (should (equal (last-said) "grace waiting 8m on 1 command: sent grace: Stop it. (try 2 of 3)"))
+        (agent-workspace-test-monitors--turn grace (+ t0 910))
+        (agent-workspace-test-monitors--run project (+ t0 920))
+        (agent-workspace-test-monitors--wait grace (+ t0 1000))
+        (agent-workspace-test-monitors--run project (+ t0 1500))
+        (should (= (length sent) 3))
+        (should (string-suffix-p "(try 3 of 3)" (last-said)))
+        ;; Its 3 tries done: told at its next wait long enough, once.
+        (agent-workspace-test-monitors--turn grace (+ t0 1510))
+        (agent-workspace-test-monitors--run project (+ t0 1520))
+        (agent-workspace-test-monitors--wait grace (+ t0 1600))
+        (agent-workspace-test-monitors--run project (+ t0 1700))
+        (should-not told)
+        (agent-workspace-test-monitors--run project (+ t0 2100))
+        (should (equal told '("Monitor leftover: grace waiting 8m on 1 command, after 3 tries")))
+        ;; Asked no more while it waits, nor after its turns.
+        (agent-workspace-test-monitors--turn grace (+ t0 2200))
+        (agent-workspace-test-monitors--run project (+ t0 2210))
+        (agent-workspace-test-monitors--wait grace (+ t0 2300))
+        (agent-workspace-test-monitors--run project (+ t0 4000))
+        (should-not (next (+ t0 4000)))
+        (should (= (length sent) 3))
+        (should (= (length told) 1))
+        ;; At rest: over.  Waiting again: its first try anew.
+        (setf (agent-workspace-agent-state grace) 'desk)
+        (remhash grace agent-workspace--background)
+        (agent-workspace-test-monitors--run project (+ t0 4100))
+        (agent-workspace-test-monitors--wait grace (+ t0 4200))
+        (agent-workspace-test-monitors--run project (+ t0 4500))
+        (should (= (length sent) 4))
+        (should (string-suffix-p "(try 1 of 3)" (last-said)))
+        ;; Its loop off: over too, on again its first try anew.
+        (agent-workspace-test-monitors--turn grace (+ t0 4510))
+        (agent-workspace-test-monitors--run project (+ t0 4520))
+        (setf (agent-workspace-agent-loop grace) nil)
+        (agent-workspace-test-monitors--run project (+ t0 4530))
+        (setf (agent-workspace-agent-loop grace) t)
+        (agent-workspace-test-monitors--wait grace (+ t0 4600))
+        (agent-workspace-test-monitors--run project (+ t0 5200))
+        (should (= (length sent) 5))
+        (should (string-suffix-p "(try 1 of 3)" (last-said)))
+        (should (equal (delete-dups (mapcar #'car sent)) '("grace")))
+        (should (equal (seq-take (agent-workspace-test-monitors--logged project) 5)
+                       '(("leftover" "grace" 1 moved) ("leftover" "grace" 2 moved) ("leftover" "grace" 3 moved)
+                         ("leftover" "grace" nil told) ("leftover" "grace" 1 moved))))))))
+
+(ert-deftest agent-workspace-monitors/leftover-as-written ()
+  "(:leftover MINUTES) read, in words; refused when its minutes aren't
+above 0.  Its event says what the agent waits on, in the room and to
+another agent.  Fired by you: on each looping agent waiting long enough,
+not one at work on its last ask (held); none, it says so."
+  (agent-workspace-test-monitors "leftover-written"
+    (cl-flet ((problem (text)
+                (plist-get (agent-workspace--monitor-read (agent-workspace-test-monitors--write project "m" text))
+                           :problem)))
+      (should-not (problem agent-workspace-test-monitors--leftover))
+      (should (equal (problem "(agent-workspace-monitor :when (:leftover 0) :do (:send \"Stop it.\"))")
+                     "(:leftover MINUTES) takes minutes above 0, not 0"))
+      (should (string-match-p "\\`its :when is .*(:leftover MINUTES).*, not (:leftover)\\'"
+                              (problem "(agent-workspace-monitor :when (:leftover) :do (:send \"Stop it.\"))"))))
+    (should (equal (agent-workspace--monitor-when-text '(:leftover 5)) "waiting on leftover work 5m"))
+    (let* ((agent-workspace--background (make-hash-table :test #'eq :weakness 'key))
+           (grace (agent-workspace-test-monitors--agent project "grace" 'desk))
+           (kim (agent-workspace-test-monitors--agent project "kim" 'desk)))
+      (dolist (agent (list grace kim))
+        (setf (agent-workspace-agent-loop agent) t))
+      (agent-workspace-test-monitors--wait grace t0 2)
+      (should-not (agent-workspace--monitor-leftover nil grace 5 (+ t0 200)))
+      (let ((event (agent-workspace--monitor-leftover nil grace 5 (+ t0 360))))
+        (should (equal (list (plist-get event :kind) (plist-get event :since) (plist-get event :on)
+                             (plist-get event :held))
+                       (list 'leftover t0 "2 commands" nil)))
+        (should (equal (agent-workspace--monitor-event-text event) "grace waiting 6m on 2 commands"))
+        (should (equal (agent-workspace--monitor-about (list :name "leftover-background" :tries 3)
+                                                       (append event (list :try 1)))
+                       (concat "Monitor leftover-background, about grace (builder):\n- It holds no issue\n"
+                               "- Waiting 6m on what it left running: 2 commands\n- Try 1 of 3")))
+        (should (equal (agent-workspace--monitor-why event) "waiting 6m on leftover work")))
+      ;; At work on the ask: held once begun, else none.
+      (agent-workspace-test-monitors--turn grace (+ t0 400))
+      (should-not (agent-workspace--monitor-leftover nil grace 5 (+ t0 400)))
+      (should (plist-get (agent-workspace--monitor-leftover (list :episodes (list (list grace :tries 1)))
+                                                            grace 5 (+ t0 400))
+                         :held))
+      ;; Fired by you: grace waiting, not kim at work on its last ask.
+      (agent-ui-dashboard-trust (agent-workspace-test-monitors--write
+                                 project "leftover" agent-workspace-test-monitors--leftover))
+      (agent-workspace-test-monitors--wait grace t0)
+      (agent-workspace-test-monitors--wait kim t0)
+      (agent-workspace-test-monitors--start project)
+      (agent-workspace-test-monitors--run project (+ t0 300))
+      (should (equal sent '(("kim" . "Stop it.") ("grace" . "Stop it."))))
+      (agent-workspace-test-monitors--turn kim (+ t0 310))
+      (agent-workspace-test-monitors--run project (+ t0 320))
+      (let ((monitor (agent-workspace--monitor-get project "leftover")))
+        (should (= (agent-workspace--monitor-fire-now project monitor (+ t0 330)) 1))
+        (agent-workspace-test-monitors--quiet project)
+        (should (equal (car sent) '("grace" . "Stop it.")))
+        (agent-workspace-test-monitors--turn grace (+ t0 340))
+        (should (equal (cadr (should-error (agent-workspace--monitor-fire-now project monitor (+ t0 350))
+                                           :type 'user-error))
+                       (concat "Monitor leftover: no looping agent has waited 5m on its leftover work, "
+                               "nothing to run it on")))))))
+
 ;; ====== SCHEDULES ======
 
 (ert-deftest agent-workspace-monitors/every ()
@@ -1396,35 +1570,66 @@ Its path, made anew."
   "The starters as they ship, every crew's with no file of their names:
 unstick, reporting a stalled agent to the lead, 3 tries, then you told;
 restart-long-running, the lead and the scribe started again, fresh,
-after 10 minutes at rest.  On without your trust (the package's own),
-from the starter; its crew not open, the same.  Each file says why it's
-there, and how a project turns it off."
+after 10 minutes at rest; leftover-background, a looping agent waiting 5
+minutes on its leftover work asked to stop it, 3 tries 10 minutes apart,
+then you told.  Data, no function.  On without your trust (the package's
+own), from the starter; its crew not open, the same.  Each file says why
+it's there, and how a project turns it off."
   (agent-workspace-test-monitors "starters"
     (let ((agent-workspace-starter-monitors-directory agent-workspace-test-starter-monitors))
       (should (equal (mapcar #'file-name-base (directory-files agent-workspace-starter-monitors-directory nil "\\.eld\\'"))
-                     '("restart-long-running" "unstick")))
+                     '("leftover-background" "restart-long-running" "unstick")))
       (should (equal (mapcar (lambda (monitor) (list (plist-get monitor :name) (plist-get monitor :status)))
                              (agent-workspace-monitors project))
-                     '(("restart-long-running" on) ("unstick" on))))
+                     '(("leftover-background" on) ("restart-long-running" on) ("unstick" on))))
       (agent-workspace-test-monitors--start project)
       (let ((unstick (agent-workspace-test-monitors--status project "unstick"))
-            (restart (agent-workspace-test-monitors--status project "restart-long-running")))
-        (dolist (status (list unstick restart))
+            (restart (agent-workspace-test-monitors--status project "restart-long-running"))
+            (leftover (agent-workspace-test-monitors--status project "leftover-background")))
+        (dolist (status (list unstick restart leftover))
           (should (equal (list (plist-get status :status) (plist-get status :trusted) (plist-get status :origin)
                                (plist-get status :origin-text) (plist-get status :warnings))
-                         '(on t starter "starter" nil))))
+                         '(on t starter "starter" nil)))
+          (should (keywordp (car (plist-get status :do)))))
         (should (equal (list (plist-get unstick :when) (plist-get unstick :tries) (plist-get unstick :cooldown)
                              (plist-get unstick :then) (plist-get (cddr (plist-get unstick :do)) :to))
                        '((:stalled 20) 3 15 (:tell-user) "#lead")))
         (should (string-prefix-p "Monitor unstick: an agent has stalled (below)." (cadr (plist-get unstick :do))))
         (should (equal (list (plist-get restart :when) (plist-get restart :do))
-                       '((:idle 10 :agents ("#lead" "#scribe")) (:restart)))))
+                       '((:idle 10 :agents ("#lead" "#scribe")) (:restart))))
+        (should (equal (list (plist-get leftover :when) (car (plist-get leftover :do)) (cddr (plist-get leftover :do))
+                             (plist-get leftover :tries) (plist-get leftover :cooldown) (plist-get leftover :then))
+                       '((:leftover 5) :send nil 3 10 (:tell-user))))
+        (should (string-prefix-p "Monitor leftover-background: your turn is over, but you left something running"
+                                 (cadr (plist-get leftover :do)))))
       (should-not (agent-workspace-test-monitors--texts said))
       (dolist (file (directory-files agent-workspace-starter-monitors-directory t "\\.eld\\'"))
         (with-temp-buffer
           (insert-file-contents file)
           (should (> (how-many "^;; [A-Za-z(]" (point-min) (point-max)) 8))
           (should (search-forward "(agent-workspace-monitor :version 1 :off t)" nil t)))))))
+
+(ert-deftest agent-workspace-monitors/the-leftover-background-starter ()
+  "The leftover-background starter as it ships: a looping agent holding no
+issue, its turn over, waiting 5 minutes on a command it left running,
+asked to stop it unless it's still needed; not one holding an issue.
+Its own message, no one else's: what it's about isn't added under it."
+  (agent-workspace-test-monitors "leftover-starter"
+    (let* ((agent-workspace-starter-monitors-directory agent-workspace-test-starter-monitors)
+           (agent-workspace--background (make-hash-table :test #'eq :weakness 'key))
+           (grace (agent-workspace-test-monitors--agent project "grace" 'desk))
+           (ken (agent-workspace-test-monitors--agent project "ken" 'desk "p-2")))
+      (dolist (agent (list grace ken))
+        (setf (agent-workspace-agent-loop agent) t)
+        (agent-workspace-test-monitors--wait agent t0))
+      (agent-workspace-test-monitors--start project)
+      (agent-workspace-test-monitors--run project (+ t0 240))
+      (should-not sent)
+      (agent-workspace-test-monitors--run project (+ t0 300))
+      (should (equal sent
+                     '(("grace" . "Monitor leftover-background: your turn is over, but you left something running in the background, and it keeps your loop from taking your next issue. Stop it unless it's still needed, and say which."))))
+      (should (string-prefix-p "grace waiting 5m on 1 command: sent grace: Monitor leftover-background: "
+                               (car (last (agent-workspace-test-monitors--texts said))))))))
 
 (ert-deftest agent-workspace-monitors/a-starter-replaced ()
   "A project's file of a starter's name replaces it whole, and waits for

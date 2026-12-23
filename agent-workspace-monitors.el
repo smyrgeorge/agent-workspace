@@ -78,8 +78,13 @@
 ;; minute); (:agent-rest NAME), the agent at the desk, done or napping;
 ;; (:idle MINUTES :agents (NAME #ROLE...)), an agent at the desk or done
 ;; MINUTES since its session's last turn ended (napping costs nothing),
-;; those :agents names alone if it says; (:check COMMAND :every MINUTES),
-;; COMMAND run each MINUTES (5), not waited for, firing once it exits 0.
+;; those :agents names alone if it says; (:leftover MINUTES), a looping
+;; agent holding no issue, waiting on its own background work MINUTES
+;; since that wait began (its loop takes no issue meanwhile), the event
+;; lasting until it rests, its loop is off or it holds an issue: the turn
+;; a try starts doesn't end it, its next try once it has waited MINUTES
+;; again; (:check COMMAND :every MINUTES), COMMAND run each MINUTES (5),
+;; not waited for, firing once it exits 0.
 ;; :do also: (:restart), the event's agent started again, fresh, as r
 ;; does, said in the room with why ("ada started again, fresh: 10m idle");
 ;; an idle one not while anything would be lost (its hand raised, its
@@ -89,8 +94,10 @@
 ;; Starters: starters/monitors/NAME.eld, shipped with the package
 ;; (`agent-workspace-starter-monitors-directory'), every crew's, run
 ;; without asking for trust: unstick (a stalled agent reported to the
-;; lead) and restart-long-running (the lead and the scribe started again,
-;; fresh, after 10 minutes at rest).  Monitors are read from the starters,
+;; lead), restart-long-running (the lead and the scribe started again,
+;; fresh, after 10 minutes at rest) and leftover-background (a looping
+;; agent asked to stop what it left running, which keeps its loop from
+;; its next issue).  Monitors are read from the starters,
 ;; then the project's folder, then your local one
 ;; (PROJECT/.agent-shell/agent-workspace/monitors/, out of git), a file
 ;; acting on the one of its name before it, the last deciding: a whole
@@ -116,9 +123,9 @@
 ;; yours, as the project's do.
 ;;
 ;; Nothing ticks: a timer for the next thing that can happen (a schedule
-;; due, an agent becoming stalled, a hand raised long enough, a try's
-;; cooldown over, a check due, a temporary monitor's end), and a look after
-;; any agent's state changes.
+;; due, an agent becoming stalled, a hand raised long enough, a wait long
+;; enough, a try's cooldown over, a check due, a temporary monitor's end),
+;; and a look after any agent's state changes.
 
 ;;; Code:
 
@@ -150,7 +157,10 @@
 (declare-function agent-workspace--inbox-waiting "agent-workspace-inbox")
 (declare-function agent-workspace--loop-queued-p "agent-workspace-loops")
 (declare-function agent-workspace--loop-typed-p "agent-workspace-loops")
+(declare-function agent-workspace-loop-p "agent-workspace-loops")
 (declare-function agent-workspace--background-p "agent-workspace-background")
+(declare-function agent-workspace--background-since "agent-workspace-background")
+(declare-function agent-workspace--background-words "agent-workspace-background")
 
 ;; agent-workflow's, used when it's there.
 (declare-function agent-workflow-run "ext:agent-workflow")
@@ -386,6 +396,8 @@ ALLOWED: the keys it takes."
                                                 agents))))
                 (format "(:idle MINUTES :agents (\"ada\" \"#lead\")) takes agents' names and #ROLEs, not %s"
                         (agent-workspace--monitor-show agents)))))))
+    (`(:leftover ,n) (unless (agent-workspace--monitor-minutes-p n)
+                       (format "(:leftover MINUTES) takes minutes above 0, not %s" (agent-workspace--monitor-show n))))
     (`(:check ,command . ,keys)
      (cond ((not (or (and (stringp command) (not (string-blank-p command)))
                      (and command (proper-list-p command) (seq-every-p #'stringp command))))
@@ -395,7 +407,7 @@ ALLOWED: the keys it takes."
            ((and (plist-member keys :every) (not (agent-workspace--monitor-minutes-p (plist-get keys :every))))
             (format "(:check COMMAND :every MINUTES) takes minutes above 0, not %s"
                     (agent-workspace--monitor-show (plist-get keys :every))))))
-    (_ (format "its :when is (:every MINUTES), (:daily \"HH:MM\"), (:stalled MINUTES), (:hand MINUTES), (:stuck), (:issue-closed ID), (:agent-rest NAME), (:idle MINUTES) or (:check COMMAND :every MINUTES), not %s"
+    (_ (format "its :when is (:every MINUTES), (:daily \"HH:MM\"), (:stalled MINUTES), (:hand MINUTES), (:stuck), (:issue-closed ID), (:agent-rest NAME), (:idle MINUTES), (:leftover MINUTES) or (:check COMMAND :every MINUTES), not %s"
                (agent-workspace--monitor-show when)))))
 
 (defun agent-workspace--monitor-code-p (do)
@@ -809,6 +821,7 @@ Each as `agent-workspace--monitor-build' gives it."
     (`(:idle ,n . ,keys)
      (format "idle %s%s" (agent-workspace--monitor-minutes-text n)
              (if-let* ((agents (plist-get keys :agents))) (format " (%s)" (string-join agents ", ")) "")))
+    (`(:leftover ,n) (format "waiting on leftover work %s" (agent-workspace--monitor-minutes-text n)))
     (`(:check ,command . ,keys)
      (format "check every %s: %s"
              (agent-workspace--monitor-minutes-text (or (plist-get keys :every) agent-workspace--monitor-check-minutes))
@@ -888,12 +901,22 @@ Fired by you (x in the monitors' pane), said: \"every 1h, run by you\"."
               ('stuck (format "%s stuck" name))
               ('rest (format "%s at rest (%s)" name (agent-workspace--monitor-rest-text (plist-get event :state))))
               ('idle (format "%s idle %s" name (agent-workspace--pulse-duration (plist-get event :seconds))))
+              ('leftover (format "%s waiting %s on %s" name (agent-workspace--pulse-duration (plist-get event :seconds))
+                                 (agent-workspace--monitor-leftover-on event)))
               ('issue-closed (format "%s closed" (plist-get event :issue)))
               ('check (format "its check passed: %s"
                               (agent-workspace--monitor-text-start
                                (agent-workspace--monitor-command-text (plist-get event :command)))))
               (_ ""))
             (if (plist-get event :by-you) ", run by you" ""))))
+
+(defun agent-workspace--monitor-leftover-on (event)
+  "What EVENT's agent, a leftover's, waits on, in words: \"1 command\".
+Not known: \"its background work\"."
+  (if-let* ((on (plist-get event :on))
+            ((not (string-empty-p on))))
+      on
+    "its background work"))
 
 (defun agent-workspace--monitor-rest-text (state)
   "STATE, an agent's at rest, in words: \"at the desk\", \"done\", \"napping\"."
@@ -912,8 +935,9 @@ its issue, what happened to it, the try.  For linus stalled:
 A command run too long: \"- Stalled: its command \\=`make test\\=` has run
 22m; it usually takes 4m\"; a hand: \"- Its hand raised 30m\"; stuck: \"-
 Stuck: Connection lost\"; at rest: \"- At rest: at the desk\"; idle: \"-
-Idle 12m: done\"; fired by you, \"- Fired by the user, by hand\" instead
-of its try."
+Idle 12m: done\"; a leftover: \"- Waiting 6m on what it left running: 1
+command\"; fired by you, \"- Fired by the user, by hand\" instead of its
+try."
   (let* ((agent (plist-get event :agent))
          (title (agent-workspace-agent-issue-title agent))
          (on (plist-get event :on))
@@ -940,6 +964,8 @@ of its try."
                ('hand (format "Its hand raised %s" time))
                ('rest (format "At rest: %s" (agent-workspace--monitor-rest-text (plist-get event :state))))
                ('idle (format "Idle %s: %s" time (agent-workspace--monitor-rest-text (plist-get event :state))))
+               ('leftover (format "Waiting %s on what it left running: %s" time
+                                  (agent-workspace--monitor-leftover-on event)))
                ('stuck (if-let* ((why (plist-get event :error))
                                  ((not (string-empty-p (string-trim why)))))
                            (concat "Stuck: " (car (split-string (string-trim why) "\n")))
@@ -989,10 +1015,12 @@ turned it off: \"turned off by .agent-workspace/monitors/unstick.el\"),
         (t (cons 'on nil))))
 
 (defun agent-workspace--monitor-next-try (monitor)
-  "When MONITOR next tries an event already begun, a `float-time', or nil."
+  "When MONITOR next tries an event already begun, a `float-time', or nil.
+Not one :held: its next try waits for its agent, not its cooldown."
   (let ((cooldown (* 60 (plist-get monitor :cooldown))))
     (cl-loop for (_ . episode) in (plist-get monitor :episodes)
              when (and (plist-get episode :last)
+                       (not (plist-get episode :held))
                        (or (< (plist-get episode :tries) (plist-get monitor :tries))
                            (and (plist-get monitor :then) (not (plist-get episode :told)))))
              minimize (+ (plist-get episode :last) cooldown))))
@@ -1108,13 +1136,39 @@ has had no turn yet isn't idle (started again, fresh: nothing to forget)."
   (and (memq (agent-workspace-agent-state agent) agent-workspace--monitor-idle)
        (gethash agent agent-workspace--turn-ends)))
 
+(defun agent-workspace--monitor-leftover (monitor agent minutes now)
+  "MONITOR's (:leftover MINUTES) event for AGENT at NOW, a plist, or nil.
+
+MONITOR's (:leftover MINUTES) event for AGENT at NOW, a plist, or nil.
+AGENT loops, holds no issue, and waits on its background work MINUTES
+since that wait began: its loop takes no issue meanwhile.  Begun (an
+episode of MONITOR's for AGENT), the event lasts until AGENT rests (at
+the desk, done or napping, nothing of it in the background, as its loop
+sees it), its session stops, its loop is off or it holds an issue: in
+the turn a try starts, and waiting again less than MINUTES, it's :held,
+kept but not tried, so that its tries count on.  (:kind leftover :agent
+AGENT :seconds 360 :since 1766512800.0 :on \"1 command\" ...)."
+  (when-let* (((agent-workspace-loop-p agent))
+              ((not (agent-workspace-agent-issue agent)))
+              ((not (memq (agent-workspace-agent-state agent) '(asleep home)))))
+    (let ((since (agent-workspace--background-since agent)))
+      (cond ((and since (>= (- now since) (* 60 minutes)))
+             (list :kind 'leftover :agent agent :issue nil :seconds (- now since) :minutes minutes :since since
+                   :on (agent-workspace--background-words agent)))
+            ((and (assq agent (plist-get monitor :episodes))
+                  (not (and (memq (agent-workspace-agent-state agent) agent-workspace--monitor-rest)
+                            (not (agent-workspace--background-p agent)))))
+             (list :kind 'leftover :agent agent :issue nil :minutes minutes :since since :held t))))))
+
 (defun agent-workspace--monitor-event (monitor agent now)
   "MONITOR's crew event for AGENT at NOW, a plist, or nil if there's none.
-:kind (stalled, hand, stuck, rest, idle), :agent, :issue, :seconds (how
-long), :minutes (the monitor's), :on (what it's stalled on), :command
-\(non-nil: :on is a command run past its limit) and :usual (how long that
-usually takes, seconds, nil if not known), :error (stuck), :state (at
-rest, idle), :since (idle: when its last turn ended)."
+:kind (stalled, hand, stuck, rest, idle, leftover), :agent, :issue,
+:seconds (how long), :minutes (the monitor's), :on (what it's stalled
+on, or a leftover waits on), :command (non-nil: :on is a command run
+past its limit) and :usual (how long that usually takes, seconds, nil if
+not known), :error (stuck), :state (at rest, idle), :since (idle: when
+its last turn ended; a leftover: when its wait began), :held (a
+leftover's lasting, not tried now: `agent-workspace--monitor-leftover')."
   (let ((issue (agent-workspace-agent-issue agent)))
     (pcase (plist-get monitor :when)
       (`(:stalled ,minutes)
@@ -1139,7 +1193,8 @@ rest, idle), :since (idle: when its last turn ended)."
                    (since (agent-workspace--monitor-idle-since agent))
                    ((>= (- now since) (* 60 minutes))))
          (list :kind 'idle :agent agent :issue issue :state (agent-workspace-agent-state agent)
-               :seconds (- now since) :minutes minutes :since since))))))
+               :seconds (- now since) :minutes minutes :since since)))
+      (`(:leftover ,minutes) (agent-workspace--monitor-leftover monitor agent minutes now)))))
 
 (defun agent-workspace--monitor-occurring (project monitor now)
   "MONITOR's events happening in PROJECT at NOW: ((KEY . EVENT)...).
@@ -1316,6 +1371,7 @@ background work waited on, text typed at its prompt and not sent:
   (let ((time (agent-workspace--pulse-duration (or (plist-get event :seconds) 0))))
     (pcase (plist-get event :kind)
       ('idle (format "%s idle" time))
+      ('leftover (format "waiting %s on leftover work" time))
       ('stalled (format "stalled %s" time))
       ('hand (format "its hand raised %s" time))
       ('stuck "stuck")
@@ -1481,7 +1537,8 @@ Or once, a check's or an issue's.  At most its :tries times, its
 :cooldown apart; after the last, its :then, once.  You told instead (no
 agent of the role it sends to), it's done with that event: no more
 tries, no :then.  An agent it's no longer on is forgotten: tried anew
-next time.  Ended (:once, fired), it tries no more."
+next time.  An event :held lasts, untried (its episode :held too).
+Ended (:once, fired), it tries no more."
   (let ((cooldown (* 60 (plist-get monitor :cooldown)))
         (episodes nil))
     (pcase-dolist (`(,key . ,event) (agent-workspace--monitor-occurring project monitor now))
@@ -1490,7 +1547,8 @@ next time.  Ended (:once, fired), it tries no more."
                             (list :tries 0 :last nil :told nil)))
                (tries (plist-get episode :tries))
                (last (plist-get episode :last)))
-          (when (or (null last) (>= now (+ last cooldown)))
+          (when (and (not (plist-get event :held))
+                     (or (null last) (>= now (+ last cooldown))))
             (cond ((< tries (plist-get monitor :tries))
                    (setq episode
                          (if (plist-get (agent-workspace--monitor-fire project monitor
@@ -1503,7 +1561,9 @@ next time.  Ended (:once, fired), it tries no more."
                                        (plist-get monitor :pending))))
                    (setq episode (list :tries tries :last last :told t))
                    (agent-workspace--monitor-then project monitor event tries now))))
-          (push (cons key episode) episodes))))
+          (push (cons key (list :tries (plist-get episode :tries) :last (plist-get episode :last)
+                                :told (plist-get episode :told) :held (plist-get event :held)))
+                episodes))))
     (plist-put monitor :episodes (nreverse episodes))))
 
 (defun agent-workspace--monitor-schedule-event (when)
@@ -1525,9 +1585,10 @@ next time.  Ended (:once, fired), it tries no more."
 (defun agent-workspace--monitor-fire-now (project monitor now)
   "PROJECT's MONITOR fired at NOW by you, as its :when would: how many times.
 A schedule once, its next firing as it was.  A crew event for each agent
-it's on now, its tries left as they were, its cooldown from NOW: its own
-next try not at once after.  A user error if it isn't on, or no agent is
-in its event."
+it's on now (not one :held: a leftover's agent at work on the last ask),
+its tries left as they were, its cooldown from NOW: its own next try not
+at once after.  A user error if it isn't on, or no agent is in its
+event."
   (agent-workspace--monitor-update project monitor now)
   (let ((name (plist-get monitor :name))
         (when (plist-get monitor :when)))
@@ -1537,7 +1598,8 @@ in its event."
       ((or 'untrusted 'refused) (user-error "Monitor %s doesn't run: %s" name (plist-get monitor :why))))
     (let ((events (if (agent-workspace--monitor-schedule-p when)
                       (list (cons nil (agent-workspace--monitor-schedule-event when)))
-                    (agent-workspace--monitor-occurring project monitor now)))
+                    (seq-remove (lambda (pair) (plist-get (cdr pair) :held))
+                                (agent-workspace--monitor-occurring project monitor now))))
           (fired 0))
       (unless events
         (user-error "Monitor %s: %s, nothing to run it on" name
@@ -1547,6 +1609,8 @@ in its event."
                                            (agent-workspace--monitor-minutes-text n)))
                       (`(:agent-rest ,agent) (format "%s isn't at rest" agent))
                       (`(:idle ,n . ,_) (format "no agent has been idle for %s" (agent-workspace--monitor-minutes-text n)))
+                      (`(:leftover ,n) (format "no looping agent has waited %s on its leftover work"
+                                               (agent-workspace--monitor-minutes-text n)))
                       (`(:issue-closed ,id) (format "%s isn't closed, as last seen" id))
                       (`(:check . ,_) "its check hasn't passed, as last run")
                       (_ "no agent is stuck"))))
@@ -1597,7 +1661,9 @@ tried; then their next look set."
   "When PROJECT's MONITOR needs a look next, by NOW: a `float-time', or nil.
 Its schedule due, an event's next try or its :then, a firing's cooldown
 over, an agent becoming stalled (a stall a minute longer), a hand raised
-long enough, an agent idle long enough."
+long enough, an agent idle long enough, a looping agent waiting long
+enough on its leftover work (each wait: a try's turn and a wait after
+it)."
   (let ((cooldown (* 60 (plist-get monitor :cooldown)))
         (times nil))
     (dolist (firing (plist-get monitor :pending))
@@ -1625,7 +1691,16 @@ long enough, an agent idle long enough."
            (when-let* (((agent-workspace--monitor-agent-p agent (plist-get keys :agents)))
                        ((not (assq agent (plist-get monitor :episodes))))
                        (since (agent-workspace--monitor-idle-since agent)))
-             (push (+ since (* 60 minutes)) times))))))
+             (push (+ since (* 60 minutes)) times))))
+        (`(:leftover ,minutes)
+         ;; Long enough already, its event begun: its cooldown's next try.
+         (dolist (agent (agent-workspace-agents project))
+           (when-let* (((agent-workspace-loop-p agent))
+                       ((not (agent-workspace-agent-issue agent)))
+                       (since (agent-workspace--background-since agent))
+                       (at (+ since (* 60 minutes)))
+                       ((or (> at now) (not (assq agent (plist-get monitor :episodes))))))
+             (push at times))))))
     (when-let* ((times (delq nil times)))
       (apply #'min times))))
 
