@@ -14,7 +14,8 @@ loops from the start, in a project whose issues Beads tracks. An agent whose rol
 | `L` | Turn the agent's loop off, or on again |
 | `bin/agent-workspace loop NAME on` / `off` | The same, from the shell |
 
-- The Activity panel says so as a looping agent joins. Its bar shows `↻` while it loops.
+- The Activity panel says so as a looping agent joins. Its bar and its [minimap](the-app.md#the-minimap) lane show `↻`
+  while it loops.
 - Once free, a looping agent takes the next issue: one you gave it first (`t`), then one handed back to it, else the
   next ready one its role's `labels` say, the highest priority first.
 - It claims the issue as itself (`bd ready --claim`), so two looping agents never get the same one.

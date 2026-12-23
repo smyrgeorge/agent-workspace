@@ -27,22 +27,22 @@
 ;; Without treemacs: nothing.
 ;;
 ;; THE CREW UNDER TREEMACS
-;; While treemacs is shown in a frame and the project it shows has a crew
-;; open in this Emacs (the app left with q), a side window under treemacs's
-;; shows the minimap as the app does (minimap.el's lanes' window): a lane an
-;; agent (its avatar and role's icon, its last minutes, │, its state's glyph,
-;; where it is now: at treemacs's 35 columns no room for it, more minutes in
-;; its place, it on hover), a conflict's line, padded; as wide as treemacs
-;; (one column of side windows), cut to it; as tall as they are, at most
-;; `agent-workspace-minimap-lines' lanes (then they scroll with the wheel),
-;; whatever made it otherwise (treemacs shown again on a workspace switch,
-;; split from it; a border dragged): sized again as its frame's windows
+;; While treemacs is shown in a frame and the project it shows has a crew open
+;; in this Emacs (the app left with q), a side window under treemacs's shows
+;; the minimap as the app does (minimap.el's lanes' window): a lane an agent
+;; (its avatar, role's icon and ↻ while it loops, its last minutes, │, its
+;; state's glyph, where it is now: at treemacs's 35 columns no room for it,
+;; more minutes in its place, it on hover), a conflict's line, padded; as wide
+;; as treemacs (one column of side windows), cut to it; as tall as they are, at
+;; most `agent-workspace-minimap-lines' lanes (then they scroll with the
+;; wheel), whatever made it otherwise (treemacs shown again on a workspace
+;; switch, split from it; a border dragged): sized again as its frame's windows
 ;; change, against treemacs's window (treemacs gives what it gains and takes
 ;; what it frees: another's window under it, a workflow's runs, keeps its
 ;; height).  Its header line its own: CREW · PROJECT, the tally at its right.
-;; Never in the crew's own frame (the app has its minimap).  treemacs
-;; hidden, or on a project without a crew: gone.  RET or a click on a lane:
-;; the app, that agent selected; on its header: the app.
+;; Never in the crew's own frame (the app has its minimap).  treemacs hidden,
+;; or on a project without a crew: gone.  RET or a click on a lane: the app,
+;; that agent selected; on its header: the app.
 ;;
 ;; Drawn again as the minimap is (as agents change, a few times a second at
 ;; most; once a minute while a lane has something), only while it's shown: no
@@ -303,7 +303,7 @@ its lanes under treemacs drawn again soon, if they're shown, else when
 their window is put back; a crew made or gone, the frames' worked out
 again.  In `agent-workspace-change-functions'."
   (let ((project (agent-workspace--root (agent-workspace-agent-project agent))))
-    (when (memq what '(activity state created forgotten renamed colour role held closed))
+    (when (memq what '(activity state created forgotten renamed colour role held loop closed))
       (if (not (agent-workspace--sidebar-windows project))
           (puthash project t agent-workspace--sidebar-stale)
         (let ((timer (gethash project agent-workspace--sidebar-timers)))

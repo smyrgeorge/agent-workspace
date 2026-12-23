@@ -635,10 +635,10 @@ The minimap is under the issues. It shows what each agent did over the last 15 m
 order.
 
 ```text
- CREW  15 minutes                         where now
- ▌A ⚙ ≡≡≡++>++++>+++> │ ⚙  src/lexer.el:214
- ▌K ⚙ ··············· │ ○  at the desk
- ▌S ⌕ ··≡≡≡+++>!!!!!! │ !  wants to use npm ins…
+ CREW  15 minutes                           where now
+ ▌A ⚙ ↻ ≡≡≡++>++++>+++> │ ⚙  src/lexer.el:214
+ ▌K ⚙   ··············· │ ○  at the desk
+ ▌S ⌕   ··≡≡≡+++>!!!!!! │ !  wants to use npm i…
  ⚠ ada + sam: src/lexer.el
 ```
 
@@ -655,6 +655,10 @@ order.
   avatar: waking, asleep, gone home. Hover either for the agent's name and role, `ada · builder`.
 - A `⚠` in the icon's place: the agent rests behind your branch, which it can't follow, as on its bar. Hover it for
   why.
+- A `↻` after the icon: the agent [loops](working-together.md#loops), as on its bar. Once free, it takes the next ready
+  issue by itself. The `↻` is in the agent's colour, dimmed with its icon; hover it for what it means. An agent that
+  doesn't loop has two blank columns there, so the bars still line up. `L` on a lane turns its loop on or off, and the
+  lane shows it at once.
 - A cell is a minute. It shows what the agent did most then: a magnifying glass when it read and searched, a pencil
   when it edited, a play when it ran a command, a hand when it asked you. In a terminal they're `≡`, `+`, `>` and `!`
   (as in the examples here). `·` means nothing.
@@ -700,13 +704,13 @@ Each agent's activity is kept as long as the longest lane can show: `agent-works
 Once you've left the app, the minimap shows under treemacs, while treemacs shows the crew's project. It's as wide as
 treemacs. Without treemacs, there's nothing there.
 
-At treemacs's usual 35 columns there's no room for where each agent is, so a lane shows more minutes instead (23 there),
+At treemacs's usual 35 columns there's no room for where each agent is, so a lane shows more minutes instead (21 there),
 and its state's glyph at the edge. Hover over a lane's cells or its glyph for what the minimap would say after it.
 
 ```text
  CREW · demo                 ▶1 !1
- ▌A ⚙ ··≡≡≡++>++++>+++>>+++>> │ ⚙
- ▌S ⌕ ··········≡≡≡+++>!!!!!! │ !
+ ▌A ⚙ ↻ ≡≡≡++>++++>+++>>+++>> │ ⚙
+ ▌S ⌕   ········≡≡≡+++>!!!!!! │ !
 ```
 
 | Key | Action |

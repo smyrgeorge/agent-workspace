@@ -29,9 +29,10 @@
 ;; A line an agent, in the crew's order, never moving as it starts or stops
 ;; working (activity.el's data): its avatar and its role's icon (its name and
 ;; role on hover; a ⚠ in its place while it's held behind the main branch at
-;; rest, why on hover), its last `agent-workspace-activity-minutes' minutes a cell
-;; each (read, edit, run, a hand raised: what it did most then), then its
-;; state's glyph and where it is now: the file and line it's in this turn
+;; rest, why on hover), ↻ while it loops (two blank columns otherwise, what
+;; a loop does on hover), its last `agent-workspace-activity-minutes' minutes
+;; a cell each (read, edit, run, a hand raised: what it did most then), then
+;; its state's glyph and where it is now: the file and line it's in this turn
 ;; while it works, what it asks you while its hand is raised; otherwise
 ;; (before its turn's first file, done, at the desk) its state in words, o
 ;; opening the file it was last in.  One with nothing done in those minutes
@@ -52,10 +53,10 @@
 ;; padding above them and half a line under them (in a terminal, where a
 ;; line can't be halved, a blank line under them).
 ;;
-;; Drawn again as the agents do things, a few times a second at most, and once
-;; a minute (its cells move on) while a lane has something (a lane of dots
-;; doesn't change); only while it's shown: no timer otherwise.  Shown or
-;; hidden with m, kept in crew.json's layout.
+;; Drawn again as the agents do things and as a loop turns on or off, a few
+;; times a second at most, and once a minute (its cells move on) while a lane
+;; has something (a lane of dots doesn't change); only while it's shown: no
+;; timer otherwise.  Shown or hidden with m, kept in crew.json's layout.
 
 ;;; Code:
 
@@ -551,13 +552,16 @@ a column."
         (concat (substring line 0 low) "…")))))
 
 (defun agent-workspace--minimap-who (agent)
-  "AGENT's avatar, then its role's icon.
+  "AGENT's avatar, its role's icon, then ↻ while it loops.
 
-AGENT's avatar, then its role's icon (`agent-workspace-role-glyph', as on
-its line), two columns each: the icon in its colour, dimmed while it is, as
-its avatar (not shadow: hard to read on the minimap's background); its name
-and role on hover, \"ada · scribe\".  Held behind the main branch at rest,
-a ⚠ in the icon's place (`agent-workspace-held-mark'), why on hover."
+AGENT's avatar, its role's icon (`agent-workspace-role-glyph', as on its
+line), then ↻ while it loops (`agent-workspace-glyphs'' loop), two
+columns each, two blank ones for an agent that doesn't loop: the icon and
+↻ in its colour, dimmed while it is, as its avatar (not shadow: hard to
+read on the minimap's background); its name and role on hover, \"ada ·
+scribe\", what a loop does on the ↻ (`agent-workspace--loop-echo').
+Held behind the main branch at rest, a ⚠ in the icon's place
+\(`agent-workspace-held-mark'), why on hover."
   (let* ((face (if (and (agent-workspace-dim-p agent) (fboundp 'agent-ui-blend))
                    (list :foreground (agent-ui-blend (agent-ui-background)
                                                      (agent-ui-color (agent-workspace-agent-face agent)) 0.4))
@@ -565,10 +569,14 @@ a ⚠ in the icon's place (`agent-workspace-held-mark'), why on hover."
          (who (format "%s · %s" (agent-workspace-agent-name agent) (agent-workspace-agent-role agent)))
          (held (agent-workspace-held-mark agent who)))
     (concat (propertize (concat (agent-workspace-agent-avatar agent) " ") 'help-echo who)
-            ;; In the icon's two columns: every lane's cells in the same ones.
+            ;; In the icon's two columns, and the ↻'s looping or not: every
+            ;; lane's cells in the same ones.
             (if held
                 (concat held (propertize " " 'help-echo (get-text-property 0 'help-echo held)))
-              (propertize (agent-workspace-role-glyph agent face) 'help-echo who)))))
+              (propertize (agent-workspace-role-glyph agent face) 'help-echo who))
+            (if (agent-workspace-agent-loop agent)
+                (propertize (agent-workspace-glyph 'loop face) 'help-echo agent-workspace--loop-echo)
+              "  "))))
 
 (defun agent-workspace--minimap-where (agent width)
   "Where AGENT is now, WIDTH columns at most:
@@ -600,25 +608,25 @@ desk...) its state in words, dimmed: waiting, what on, after its glyph
   "A lane's minutes and its words' columns, the lane WIDTH columns wide.
 
 A lane's minutes and its words' columns, the lane WIDTH columns wide:
-\(CELLS . WORDS).  A lane is its avatar and role's icon (6 columns), a
-cell a minute, │ between spaces and its state's glyph (5), then a space
-and its words.  `agent-workspace-activity-minutes' cells and the columns
-left for the words; fewer left than `agent-workspace-minimap-words-width',
-no words (WORDS nil), its cells as many as fit, its state's glyph at its
-end.  The same for every lane of a width: their │ in a column.  80
-columns: (15 . 53); 33: (22)."
-  (let ((words (- width 6 agent-workspace-activity-minutes 5 1)))
+\(CELLS . WORDS).  A lane is its avatar, role's icon and ↻ or blanks (8
+columns), a cell a minute, │ between spaces and its state's glyph (5),
+then a space and its words.  `agent-workspace-activity-minutes' cells
+and the columns left for the words; fewer left than
+`agent-workspace-minimap-words-width', no words (WORDS nil), its cells
+as many as fit, its state's glyph at its end.  The same for every lane of
+a width: their │ in a column.  80 columns: (15 . 51); 33: (20)."
+  (let ((words (- width 8 agent-workspace-activity-minutes 5 1)))
     (if (>= words agent-workspace-minimap-words-width)
         (cons agent-workspace-activity-minutes words)
-      (list (max 1 (- width 6 5))))))
+      (list (max 1 (- width 8 5))))))
 
 (defun agent-workspace--minimap-lane (agent width &optional now)
   "AGENT's line, WIDTH columns:
-avatar and role's icon, its minutes up to NOW (a minute with nothing
-done ·, all of them for a quiet agent: its name only on hover), │ at the
-lanes' column (a space aligned to it: a cell a pixel off can't move it),
-its state's glyph, where it is (or its state in words); fitted to WIDTH
-columns on the screen.  Too narrow for where it is
+avatar, role's icon and ↻ while it loops, its minutes up to NOW (a
+minute with nothing done ·, all of them for a quiet agent: its name only
+on hover), │ at the lanes' column (a space aligned to it: a cell a pixel
+off can't move it), its state's glyph, where it is (or its state in
+words); fitted to WIDTH columns on the screen.  Too narrow for where it is
 \(`agent-workspace--minimap-cells'): more minutes, its state's glyph at
 its end, where it is on hover there, its name and role on its avatar's."
   (pcase-let* ((`(,cells . ,words) (agent-workspace--minimap-cells width))
@@ -743,7 +751,7 @@ it's shown."
 (defun agent-workspace--minimap-changed-h (agent what)
   "AGENT did something, or its state changed (WHAT):
 its minimap drawn again soon.  In `agent-workspace-change-functions'."
-  (when (memq what '(activity state created forgotten renamed colour role favourite held closed))
+  (when (memq what '(activity state created forgotten renamed colour role favourite held loop closed))
     (agent-workspace--minimap-soon (agent-workspace-agent-project agent))))
 
 

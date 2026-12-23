@@ -135,11 +135,11 @@ hover (doom-pbk.232)."
 						     (agent-workspace-minimap-text project (1- (window-body-width window)))
 						     "\n")
 					  "\n")))
-		   (should (string-match-p "\\` ▌A ⚙ ·+\\+ │" text))
+		   (should (string-match-p "\\` ▌A ⚙   ·+\\+ │" text))
 		   (let ((cells (agent-workspace--minimap-cells (1- (window-body-width window)))))
 		     (should-not (cdr cells))
 		     (should (> (car cells) agent-workspace-activity-minutes))
-		     (should (string-match-p (format "\n ▌K ⚙ %s │ ○ ?\n" (make-string (car cells) ?·)) text)))
+		     (should (string-match-p (format "\n ▌K ⚙   %s │ ○ ?\n" (make-string (car cells) ?·)) text)))
 		   (should (equal (get-text-property (string-search "○" text) 'help-echo text) "at the desk"))
 		   (should-not (string-search "ken" text))
 		   ;; Its two lanes, then its padding, a terminal's: a blank line.
@@ -198,21 +198,27 @@ while the crew isn't open, nor in the crew's own frame."
 
 (ert-deftest agent-workspace-sidebar/drawn-again-as-agents-change ()
   "Shown: a change drawn again in a moment (a timer), a new agent a line
-more (its window taller); no agent doing anything: no redraw at the next
-minute (a lane of dots doesn't change)."
+more (its window taller), a loop turned on its ↻; no agent doing
+anything: no redraw at the next minute (a lane of dots doesn't change)."
   (agent-workspace-test-sidebar "drawn"
     (agent-workspace-create :role "builder" :name "ada")
     (agent-workspace-open t)
     (agent-workspace-leave)
     (agent-workspace-test-sidebar--treemacs-show project)
-    (let ((window (agent-workspace--sidebar-window (selected-frame))))
+    (let ((window (agent-workspace--sidebar-window (selected-frame)))
+          (ken nil))
       (should (= (window-total-height window) 3))
-      (agent-workspace-create :role "builder" :name "ken")
+      (setq ken (agent-workspace-create :role "builder" :name "ken"))
       (should (gethash project agent-workspace--sidebar-timers))
       (agent-workspace--sidebar-draw project)
       (should (= (window-total-height window) 4))
-      (should (string-search "▌K" (with-current-buffer (window-buffer window) (buffer-string))))
-      (should-not (gethash project agent-workspace--sidebar-timers)))))
+      (should (string-search "▌K ⚙   " (with-current-buffer (window-buffer window) (buffer-string))))
+      (should-not (gethash project agent-workspace--sidebar-timers))
+      (setf (agent-workspace-agent-loop ken) t)
+      (agent-workspace--changed ken 'loop)
+      (should (gethash project agent-workspace--sidebar-timers))
+      (agent-workspace--sidebar-draw project)
+      (should (string-search "▌K ⚙ ↻ " (with-current-buffer (window-buffer window) (buffer-string)))))))
 
 (ert-deftest agent-workspace-sidebar/role-files-checked-once-a-second ()
   "A draw under treemacs checks the role files once, however many lanes
