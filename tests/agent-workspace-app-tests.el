@@ -700,7 +700,10 @@ before its session says."
             (should (< at (string-search "opus" line)))
             (should (memq 'agent-shell-success (ensure-list (get-text-property at 'face line))))
             (let ((hover (get-text-property at 'help-echo line)))
-              (should (string-search "Context: 204k/1m (20.4%)" hover))
+              ;; agent-shell's words, in its order: "Context: 204k/1m
+              ;; (20.4%)", its latest "Context: 20.4% (204k/1m)".
+              (should (string-match-p "Context: .*204k/1m" hover))
+              (should (string-search "20.4%" hover))
               (should (string-search "$0.42" hover)))
             ;; Made clickable, its hover kept; elsewhere the line's.
             (let ((clickable (agent-workspace--clickable line agent-workspace-line-map)))
