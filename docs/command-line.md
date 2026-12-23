@@ -225,7 +225,7 @@ The crew as it is. It works from any shell, an agent's too.
 | `changed` | The files it changed: its branch's and uncommitted |
 | `asking` | Its raised hand, or null: `kind` (`permission`, `question`...), `title`, `words` |
 | `events` | How many events wait for it |
-| `conflicts` | The files changed on two branches or more, and by whom: the minimap's `⚠` |
+| `conflicts` | The files changed on two branches or more, neither containing the other's commits, and by whom: the minimap's [`⚠`](the-app.md#the-minimap) |
 | `offers` | The Activity panel's offers still standing: an issue ready for a role, and its free agent |
 | `talk` | Whether agents may message each other now: `on`, `ask` or `off` |
 

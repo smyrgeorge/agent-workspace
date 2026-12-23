@@ -45,7 +45,11 @@
 ;; files (git, in its worktree; a branch it leaves, its files dropped at
 ;; once).  A file changed on two branches means a merge conflict later:
 ;; `agent-workspace-conflicts' (agents on one branch, a reviewer on its
-;; builder's, count as one).
+;; builder's, count as one).  Not when one agent's branch contains the
+;; other's commits (it merged them, or started from them), unless the other
+;; has an uncommitted change to that file, or committed since: with its
+;; changed files, git says each agent's commit and the branches' tips its
+;; own contains, so drawing the minimap only compares them.
 
 ;;; Code:
 
@@ -107,7 +111,10 @@ MINUTE a minute's number (`float-time' / 60), then what it did in it, the
 latest first: KIND read, edit, run or asked, CALL the tool call's id (nil:
 a hand raised, each counted); :location (FILE . LINE), where it was last,
 in this turn or one before; :located, when (a `float-time'); :changed,
-the files it changed (relative to its worktree); :waits ((START . END)...),
+the files it changed (relative to its worktree), :uncommitted, those of
+them not committed; :head, its branch's commit (nil on no branch), and
+:contains, the commits of the branches its own contains, as git last
+worked them out; :waits ((START . END)...),
 its waits on its background work, the latest first, END nil while it
 waits.")
 
@@ -449,7 +456,9 @@ run), or nil (a commit checked out, a .git file)."
 The files AGENT's worktree changed worked out in the background (git,
 Emacs not waiting: a big worktree takes a while), then noted as all of
 them: its branch's against the main checkout's branch, and its uncommitted
-ones (relative to its worktree).  Only the latest run's answer is noted."
+ones (relative to its worktree).  With them, its branch's commit and those
+of the branches it contains (`agent-workspace--merged-tips').  Only the
+latest run's answer is noted."
   (when-let* ((dir (agent-workspace-agent-worktree agent))
               ((file-directory-p dir)))
     (let* ((project (agent-workspace-agent-project agent))
@@ -458,9 +467,11 @@ ones (relative to its worktree).  Only the latest run's answer is noted."
            (default-directory dir)
            (token (list 'run))
            (left 0)
-           (files nil))
+           (committed nil)
+           (uncommitted nil)
+           (tips nil))
       (puthash agent (list token) agent-workspace--changes-since)
-      (cl-flet ((run (args parse)
+      (cl-flet ((run (args note)
                   (setq left (1+ left))
                   (let ((output (generate-new-buffer " *agent-workspace changes*")))
                     (make-process
@@ -473,20 +484,39 @@ ones (relative to its worktree).  Only the latest run's answer is noted."
                                  (unless (process-live-p process)
                                    ;; Its names NUL-separated (-z): as they
                                    ;; are, unquoted, a rename's two apart.
-                                   (let ((lines (with-current-buffer output (split-string (buffer-string) "\0" t))))
+                                   (let ((fields (with-current-buffer output (split-string (buffer-string) "\0" t))))
                                      (kill-buffer output)
                                      (when (eql 0 (process-exit-status process))
-                                       (setq files (append files (funcall parse lines))))
+                                       (funcall note fields))
                                      (when (= (setq left (1- left)) 0)
                                        (let ((since (gethash agent agent-workspace--changes-since)))
                                          ;; A later run's answer is the one.
                                          (when (eq (car since) token)
                                            (remhash agent agent-workspace--changes-since)
-                                           (agent-workspace--add-changed
-                                            agent (delete-dups (append files (cdr since))) t)))))))))))
+                                           (agent-workspace--note-changes
+                                            agent
+                                            :changed (append committed uncommitted (cdr since))
+                                            :uncommitted (append uncommitted (cdr since))
+                                            :head (car tips)
+                                            :contains (cdr tips))))))))))))
         (when main
-          (run (list "diff" "--name-only" "-z" (concat main "...HEAD")) #'identity))
-        (run (list "status" "--porcelain" "-z") #'agent-workspace--status-files)))))
+          (run (list "diff" "--name-only" "-z" (concat main "...HEAD"))
+               (lambda (fields) (setq committed fields))))
+        (run (list "status" "--porcelain" "-z")
+             (lambda (fields) (setq uncommitted (agent-workspace--status-files fields))))
+        (run (list "for-each-ref" "--merged=HEAD" "--format=%(HEAD)%(objectname)%00" "refs/heads")
+             (lambda (fields) (setq tips (agent-workspace--merged-tips fields))))))))
+
+(defun agent-workspace--merged-tips (fields)
+  "The commits git for-each-ref's FIELDS name: (HEAD . COMMITS).
+Each field the commit of a branch HEAD contains, after a * for the one
+checked out, else a space.  HEAD is the checked out one's (nil on no
+branch), COMMITS every one's, its own too: (\"86b3\" \"86b3\" \"2e03\")
+for \"*86b3\" and \" 2e03\"."
+  (let ((tips (delete "" (mapcar #'string-trim fields))))
+    (cons (when-let* ((head (seq-find (lambda (tip) (string-prefix-p "*" tip)) tips)))
+            (substring head 1))
+          (delete-dups (mapcar (lambda (tip) (string-remove-prefix "*" tip)) tips)))))
 
 (defun agent-workspace--status-files (fields)
   "The files git status --porcelain -z's FIELDS name:
@@ -503,15 +533,33 @@ name, a rename's both changed."
                 (push old files)))))))
     (nreverse files)))
 
-(defun agent-workspace--add-changed (agent files &optional replace)
-  "FILES among AGENT's changed ones (REPLACE: they're all of them now)."
+(defun agent-workspace--add-changed (agent files)
+  "FILES, just written by AGENT, among its changed ones, uncommitted."
   ;; git working them out meanwhile: kept with its answer.
-  (when-let* ((since (and (not replace) (gethash agent agent-workspace--changes-since))))
+  (when-let* ((since (gethash agent agent-workspace--changes-since)))
     (setcdr since (append files (cdr since))))
-  (let* ((activity (agent-workspace-activity agent))
-         (changed (if replace files (delete-dups (append files (plist-get activity :changed))))))
-    (unless (equal changed (plist-get activity :changed))
-      (puthash agent (plist-put activity :changed changed) agent-workspace--activity)
+  (let ((activity (agent-workspace-activity agent)))
+    (agent-workspace--note-changes
+     agent
+     :changed (append files (plist-get activity :changed))
+     :uncommitted (append files (plist-get activity :uncommitted))
+     :head (plist-get activity :head)
+     :contains (plist-get activity :contains))))
+
+(cl-defun agent-workspace--note-changes (agent &key changed uncommitted head contains)
+  "AGENT's changed files are CHANGED now, UNCOMMITTED those not committed.
+HEAD its branch's commit, CONTAINS those of the branches it contains; one
+left out, none (see `agent-workspace--activity')."
+  (let ((activity (agent-workspace-activity agent))
+        ;; Copies: the two lists may share their tail.
+        (new (list :changed (delete-dups (copy-sequence changed))
+                   :uncommitted (delete-dups (copy-sequence uncommitted))
+                   :head head :contains contains)))
+    (unless (cl-loop for (key value) on new by #'cddr
+                     always (equal value (plist-get activity key)))
+      (cl-loop for (key value) on new by #'cddr
+               do (setq activity (plist-put activity key value)))
+      (puthash agent activity agent-workspace--activity)
       (agent-workspace--changed agent 'activity))))
 
 (defun agent-workspace--activity-branch-h (agent what)
@@ -521,7 +569,7 @@ out again.  In `agent-workspace-change-functions'."
   (when (eq what 'branch)
     ;; A run under way answers for the branch it left: dropped.
     (remhash agent agent-workspace--changes-since)
-    (agent-workspace--add-changed agent nil t)
+    (agent-workspace--note-changes agent)
     (agent-workspace--branch-changes-later agent)))
 
 
@@ -532,20 +580,45 @@ no branch (a commit checked out) as a branch of its own."
   (let ((branches (mapcar #'agent-workspace-agent-branch agents)))
     (> (+ (length (delete-dups (remq nil branches))) (cl-count nil branches)) 1)))
 
-(defun agent-workspace-conflicts (&optional project)
-  "The files of PROJECT's crew changed on two branches or more.
+(defun agent-workspace--containers (agent agents)
+  "Those of AGENTS whose branch contains AGENT's commits, all of them.
+As git last worked them out for each: git not run."
+  (when-let* ((head (plist-get (agent-workspace-activity agent) :head)))
+    (seq-filter (lambda (other)
+                  (and (not (eq other agent))
+                       (member head (plist-get (agent-workspace-activity other) :contains))))
+                agents)))
 
-The files of PROJECT's crew changed on two branches or more (committed
-there or uncommitted in their worktrees): ((FILE AGENT...) ...), by file,
-every agent that changed it.  Agents on one branch count as one: a branch
-can't conflict with itself."
-  (let ((by-file (make-hash-table :test #'equal)))
-    (dolist (agent (agent-workspace-agents project))
+(defun agent-workspace-conflicts (&optional project)
+  "The files of PROJECT's crew that two branches or more changed apart.
+
+The files of PROJECT's crew that two branches or more changed apart
+\(committed there or uncommitted in their worktrees): ((FILE AGENT...)
+...), by file, each agent that conflicts with another on it.  Agents on
+one branch count as one: a branch can't conflict with itself.  Nor do two
+agents when one's branch contains the other's commits, unless the other
+has an uncommitted change to the file: that one isn't in the branch."
+  (let* ((agents (agent-workspace-agents project))
+         (containers (mapcar (lambda (agent) (cons agent (agent-workspace--containers agent agents))) agents))
+         (by-file (make-hash-table :test #'equal)))
+    (dolist (agent agents)
       (dolist (file (plist-get (agent-workspace-activity agent) :changed))
         (push agent (gethash file by-file))))
-    (sort (cl-loop for file being the hash-keys of by-file using (hash-values agents)
-                   when (agent-workspace--apart-p agents) collect (cons file (reverse agents)))
-          (lambda (a b) (string< (car a) (car b))))))
+    (cl-labels ((within-p (agent other file)
+                  (and (memq other (alist-get agent containers))
+                       (not (member file (plist-get (agent-workspace-activity agent) :uncommitted)))))
+                (conflict-p (agent other file)
+                  (and (agent-workspace--apart-p (list agent other))
+                       (not (within-p agent other file))
+                       (not (within-p other agent file)))))
+      (sort (cl-loop for file being the hash-keys of by-file using (hash-values changers)
+                     for apart = (seq-filter (lambda (agent)
+                                               (seq-some (lambda (other)
+                                                           (and (not (eq other agent)) (conflict-p agent other file)))
+                                                         changers))
+                                             changers)
+                     when apart collect (cons file (reverse apart)))
+            (lambda (a b) (string< (car a) (car b)))))))
 
 ;; ====== ITS LANE ======
 

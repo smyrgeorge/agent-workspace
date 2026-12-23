@@ -417,6 +417,122 @@ branch among them (doom-pbk.133)."
     (puthash project (list ken liz) agent-workspace--crews)
     (should-not (agent-workspace-conflicts project))))
 
+;; ====== A BRANCH THAT CONTAINS ANOTHER'S COMMITS ======
+
+(defun agent-workspace-test-activity--git (agent &rest args)
+  "Git run with ARGS in AGENT's worktree: it has to succeed."
+  (let ((default-directory (agent-workspace-agent-worktree agent)))
+    (should (eql 0 (apply #'call-process "git" nil nil nil "-c" "user.name=T" "-c" "user.email=t@t" args)))))
+
+(defun agent-workspace-test-activity--turns-over (&rest agents)
+  "AGENTS' turns over: what each changed worked out, and noted."
+  (dolist (agent agents)
+    (agent-workspace--activity-event agent '((:event . turn-complete))))
+  (should (agent-workspace-test-wait-for
+           (lambda () (apply #'agent-workspace-test-activity--settled agents)) 10)))
+
+(defun agent-workspace-test-activity--write (agent file text)
+  "TEXT written into FILE of AGENT's worktree by its tool."
+  (let ((path (expand-file-name file (agent-workspace-agent-worktree agent))))
+    (write-region text nil path)
+    (agent-workspace--activity-event agent `((:event . file-write) (:data . ((:path . ,path)))))))
+
+(defmacro agent-workspace-test-activity--with-merged (&rest body)
+  "Run BODY, linus's branch having merged grace's, their turns over.
+Grace's branch feat/x changed README and src/a.el in its one commit.
+PROJECT, GRACE and LINUS are bound."
+  (declare (indent 0) (debug t))
+  `(let* ((agent-workspace--crews (make-hash-table :test #'equal))
+          (agent-workspace--activity (make-hash-table :test #'eq :weakness 'key))
+          (agent-workspace--changes-since (make-hash-table :test #'eq :weakness 'key))
+          (project (agent-workspace-test-activity--project))
+          (grace (agent-workspace-test-activity--agent project "grace"))
+          (linus (agent-workspace-test-activity--agent project "linus")))
+     (agent-workspace--branch-switch grace "feat/x" "main")
+     (agent-workspace--branch-switch linus "chore/merge-x" "main")
+     (agent-workspace-test-activity--commit grace "README" "src/a.el")
+     (agent-workspace-test-activity--git linus "merge" "-q" "--no-ff" "-m" "merged" "feat/x")
+     (agent-workspace-test-activity--turns-over grace linus)
+     ,@body))
+
+(ert-deftest agent-workspace-activity/a-branch-that-contains-the-other-s ()
+  "linus merged grace's branch: no ⚠ between them, nor once linus changes
+one of its files further, uncommitted or committed; nor once her branch
+is in main, his next one made from it."
+  (agent-workspace-test-activity--with-merged
+    (should (equal (agent-workspace-test-activity--changed grace) '("README" "src/a.el")))
+    (should (equal (agent-workspace-test-activity--changed linus) '("README" "src/a.el")))
+    (should-not (agent-workspace-conflicts project))
+    (agent-workspace-test-activity--write linus "src/a.el" "(more)\n")
+    (should-not (agent-workspace-conflicts project))
+    (agent-workspace-test-activity--commit linus "src/a.el")
+    (agent-workspace-test-activity--turns-over linus)
+    (should-not (agent-workspace-conflicts project))
+    ;; main has her commit; what grace changed isn't worked out again.
+    (let ((default-directory project))
+      (should (eql 0 (call-process "git" nil nil nil "merge" "-q" "--ff-only" "feat/x"))))
+    (agent-workspace--branch-switch linus "fix/next" "main")
+    (agent-workspace-test-activity--write linus "src/a.el" "(next)\n")
+    (agent-workspace-test-activity--turns-over linus)
+    (should (equal (agent-workspace-test-activity--changed linus) '("src/a.el")))
+    (should (equal (agent-workspace-test-activity--changed grace) '("README" "src/a.el")))
+    (should-not (agent-workspace-conflicts project))))
+
+(ert-deftest agent-workspace-activity/the-contained-one-s-uncommitted-change ()
+  "linus merged grace's branch, then she changes one of its files again: ⚠
+on that file alone, as she writes it and once git says it's uncommitted."
+  (agent-workspace-test-activity--with-merged
+    (agent-workspace-test-activity--write grace "src/a.el" "(again)\n")
+    (should (equal (agent-workspace-conflicts project) (list (list "src/a.el" grace linus))))
+    (agent-workspace-test-activity--turns-over grace)
+    (should (equal (agent-workspace-conflicts project) (list (list "src/a.el" grace linus))))
+    ;; Undone: none again.
+    (agent-workspace-test-activity--git grace "checkout" "-q" "--" "src/a.el")
+    (agent-workspace-test-activity--turns-over grace)
+    (should-not (agent-workspace-conflicts project))))
+
+(ert-deftest agent-workspace-activity/the-contained-one-s-next-commit ()
+  "linus merged grace's branch, then she commits again: ⚠, his turn over or
+not; none once he merges that commit too."
+  (agent-workspace-test-activity--with-merged
+    (write-region "(again)\n" nil (expand-file-name "src/a.el" (agent-workspace-agent-worktree grace)))
+    (agent-workspace-test-activity--git grace "commit" "-q" "-am" "again")
+    (agent-workspace-test-activity--turns-over grace)
+    (should (member (list "src/a.el" grace linus) (agent-workspace-conflicts project)))
+    (agent-workspace-test-activity--turns-over linus)
+    (should (member (list "src/a.el" grace linus) (agent-workspace-conflicts project)))
+    (agent-workspace-test-activity--git linus "merge" "-q" "-m" "again" "feat/x")
+    (agent-workspace-test-activity--turns-over linus)
+    (should-not (agent-workspace-conflicts project))))
+
+(ert-deftest agent-workspace-activity/three-agents-in-one-file ()
+  "Three agents on a file: only those that conflict with another are named.
+grace's commits are in both ken's branch and linus's, theirs apart: linus
+and ken.  None once linus merges ken's."
+  (agent-workspace-test-activity--with-merged
+    (let ((ken (agent-workspace-test-activity--agent project "ken")))
+      ;; ken's branch from grace's, a commit of its own on it.
+      (agent-workspace--branch-switch ken "fix/y" "feat/x")
+      (agent-workspace-test-activity--commit ken "src/a.el")
+      (agent-workspace-test-activity--turns-over ken)
+      ;; ken contains grace's, linus too; ken and linus are apart, on both
+      ;; files her commit changed.
+      (should (equal (agent-workspace-conflicts project)
+                     (list (list "README" linus ken) (list "src/a.el" linus ken))))
+      (agent-workspace-test-activity--git linus "merge" "-q" "-m" "ken's" "fix/y")
+      (agent-workspace-test-activity--turns-over linus)
+      (should-not (agent-workspace-conflicts project)))))
+
+(ert-deftest agent-workspace-activity/conflicts-run-no-git ()
+  "The conflicts, worked out as the minimap draws, start no process."
+  (agent-workspace-test-activity--with-merged
+    (agent-workspace-test-activity--write grace "src/a.el" "(again)\n")
+    (cl-letf* ((fail (lambda (&rest args) (error "Ran %S" args)))
+               ((symbol-function 'process-file) fail)
+               ((symbol-function 'call-process) fail)
+               ((symbol-function 'make-process) fail))
+      (should (equal (agent-workspace-conflicts project) (list (list "src/a.el" grace linus)))))))
+
 (ert-deftest agent-workspace-activity/a-stand-in-agent-s-own ()
   "A stand-in agent reads a file, then edits one (agent-shell writing it):
 its minutes, its location, its changed file, from agent-shell's events."

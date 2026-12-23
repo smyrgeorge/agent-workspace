@@ -674,6 +674,9 @@ order.
 - An agent that did nothing in those minutes has a lane of `·`.
 - `⚠` marks a file changed on two branches, committed there or uncommitted in two worktrees: they'll conflict when you
   merge. Agents on one branch (a reviewer on its builder's) count as one.
+- No `⚠` between two agents when one's branch contains all the other's commits (a builder that merged another's branch):
+  nothing can clash. It shows again once the other changes that file, uncommitted, or commits again. With three agents
+  or more on a file, the `⚠` names only those that conflict with another.
 - An agent's changed files are checked again when its turn ends and when its branch changes. A branch it leaves no
   longer counts as its.
 - Every cell is one column, so the bars line up from lane to lane. A nerd icon is drawn small enough to fit one: about
