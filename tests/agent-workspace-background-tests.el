@@ -150,11 +150,14 @@ the desk (you looked meanwhile), its loop looking for its next issue."
   "Waiting on a command, its next turn (its task notification's, a turn it
 starts by itself; your prompt): working, its work no longer followed; its
 turn over, looked for again: waiting again while it runs, done once it
-ends (you didn't look)."
+ends (you didn't look).  When each wait began is known while it waits,
+anew for each."
   (agent-workspace-test-with-reset
     (let* ((buffer (get-buffer-create "ada · builder"))
            (agent (agent-workspace-test-background--agent :buffer buffer))
-           (agent-workspace--background-every '(0.2)))
+           (agent-workspace--background-every '(0.2))
+           (start (float-time))
+           (first nil))
       (agent-workspace-test-background--with-tree t
         (unwind-protect
             (progn
@@ -163,15 +166,21 @@ ends (you didn't look)."
               (with-current-buffer buffer
                 (setq agent-workspace--background-own (list :pids nil)))
               (agent-workspace-test-background--emit agent 'turn-complete '((:stop-reason . "end_turn")))
+              ;; Its turn's end's look running: no wait yet.
+              (should-not (agent-workspace--background-since agent))
               (should (agent-workspace-test-wait-for (lambda () (eq (agent-workspace-agent-state agent) 'waiting))))
+              (setq first (agent-workspace--background-since agent))
+              (should (<= start first (float-time)))
               ;; Its task notification: a turn of its own.
               (puthash agent (- (float-time) 60) agent-workspace--turn-ends)
               (agent-workspace-test-background--emit agent 'agent-message-chunk '((:text-chunk . "Still running.")))
               (should (eq (agent-workspace-agent-state agent) 'working))
               (should-not (agent-workspace--background-p agent))
+              (should-not (agent-workspace--background-since agent))
               (agent-workspace--self-turn-stop agent)
               (agent-workspace-test-background--emit agent 'turn-complete '((:stop-reason . "end_turn")))
               (should (agent-workspace-test-wait-for (lambda () (eq (agent-workspace-agent-state agent) 'waiting))))
+              (should (> (agent-workspace--background-since agent) first))
               ;; Your prompt.
               (agent-workspace-test-background--emit agent 'input-submitted '((:prompt . "How is it going?")))
               (should (eq (agent-workspace-agent-state agent) 'working))

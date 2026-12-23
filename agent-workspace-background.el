@@ -107,8 +107,9 @@ end running, or waiting), to a plist: :commands (how many of its
 commands run), :subagents (its sub-agents at work, (ID . HEARD) each:
 their tool call's id, when last heard from, a `float-time'), :after (its
 state once none is left: desk or done), :said (what its words said,
-last), :look (the listing it's counted from, running; `next' while it
-asks for one: `agent-workspace--background-run').")
+last), :since (when it began waiting on it, a `float-time'), :look (the
+listing it's counted from, running; `next' while it asks for one:
+`agent-workspace--background-run').")
 
 (defvar agent-workspace--background-listing nil
   "The listing of the system's processes the agents' looks share.
@@ -127,6 +128,13 @@ Its place in `agent-workspace--background-every' (the last's beyond).")
   "Non-nil if AGENT's background work is followed:
 it waits on it, or its look at its turn's end runs (not free yet)."
   (and (gethash agent agent-workspace--background) t))
+
+(defun agent-workspace--background-since (agent)
+  "When AGENT began waiting on its background work, a `float-time'.
+nil if it isn't waiting: at work, at rest, or its turn's end's look
+running.  Its next turn ends its wait; waiting after that, anew."
+  (and (eq (agent-workspace-agent-state agent) 'waiting)
+       (plist-get (gethash agent agent-workspace--background) :since)))
 
 (defun agent-workspace--background-words (agent)
   "What AGENT waits on, in words:
@@ -471,6 +479,8 @@ its next issue, and an issue you gave it meanwhile gets its fresh session
        ((memq state '(desk done nap))
         (plist-put entry :after (if (eq state 'done) 'done 'desk))
         (plist-put entry :said words)
+        ;; Before its state: the hooks that state calls may ask it.
+        (plist-put entry :since (float-time))
         (agent-workspace--set-state agent 'waiting)
         (agent-workspace--background-soon))
        (t (agent-workspace--background-forget agent))))))
