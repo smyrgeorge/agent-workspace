@@ -1901,6 +1901,18 @@ keeps its own: its firing is in the log too, no newer."
                                                         (plist-put state :reread nil)
                                                         (agent-workspace--monitors-read root))))))))
 
+(defun agent-workspace--monitors-watch-event (project watch event)
+  "EVENT of WATCH, one of PROJECT's monitors' (DESCRIPTOR . FILE): read again.
+WATCH ended (its file removed or replaced): forgotten at once, as its
+descriptor, a number with kqueue, is then given to the next watch made,
+another crew's maybe.  One ended by us, forgotten already: nothing."
+  (when-let* ((state (agent-workspace--monitors-state project)))
+    (if (not (eq (nth 1 event) 'stopped))
+        (agent-workspace--monitors-changed project)
+      (when (memq watch (plist-get state :watches))
+        (plist-put state :watches (delq watch (plist-get state :watches)))
+        (agent-workspace--monitors-changed project)))))
+
 (defun agent-workspace--monitors-watch (project)
   "PROJECT's monitors' folders watched, each of their files too.
 Without its own folder, the one it would be in, for it to be made.  Its
@@ -1923,11 +1935,14 @@ reads them again as it makes it."
           (condition-case nil (file-notify-rm-watch (car watch)) (error nil))))
       (dolist (file wanted)
         (unless (rassoc file watches)
-          (when-let* ((descriptor (condition-case nil
-                                      (file-notify-add-watch file '(change)
-                                                             (lambda (_event) (agent-workspace--monitors-changed root)))
-                                    (file-notify-error nil))))
-            (push (cons descriptor file) watches))))
+          (let ((watch (cons nil file)))
+            (when-let* ((descriptor (condition-case nil
+                                        (file-notify-add-watch
+                                         file '(change)
+                                         (lambda (event) (agent-workspace--monitors-watch-event root watch event)))
+                                      (file-notify-error nil))))
+              (setcar watch descriptor)
+              (push watch watches)))))
       (plist-put state :watches watches))))
 
 ;; ====== THE CREW OPEN ======

@@ -1891,6 +1891,62 @@ as unknown."
       (should-not (agent-workspace--monitors-state project))
       (should (equal (agent-workspace-test-monitors--logged project) '(("unstick" "linus" 1 unknown)))))))
 
+;; ====== ITS FILES WATCHED ======
+
+(defmacro agent-workspace-test-monitors--watched (&rest body)
+  "BODY with stand-in file watches, `live' those there.
+\(DESCRIPTOR FILE CALLBACK) each, a descriptor the lowest number free, as
+kqueue's."
+  (declare (indent 0))
+  `(let ((live nil))
+     (cl-letf (((symbol-function 'file-notify-add-watch)
+                (lambda (file _flags callback)
+                  (let ((descriptor (seq-find (lambda (n) (not (assq n live))) (number-sequence 1 100))))
+                    (push (list descriptor file callback) live)
+                    descriptor)))
+               ((symbol-function 'file-notify-valid-p) (lambda (descriptor) (and (assq descriptor live) t)))
+               ((symbol-function 'file-notify-rm-watch)
+                (lambda (descriptor) (setq live (assq-delete-all descriptor live)))))
+       ,@body)))
+
+(defun agent-workspace-test-monitors--watches (live file)
+  "LIVE's watches on FILE."
+  (seq-filter (lambda (watch) (equal (nth 1 watch) file)) live))
+
+(defun agent-workspace-test-monitors--tell (watches &rest actions)
+  "The callbacks of WATCHES called with each of ACTIONS: how many watches."
+  (dolist (watch watches)
+    (dolist (action actions)
+      (funcall (nth 2 watch) (list (car watch) action (nth 1 watch)))))
+  (length watches))
+
+(ert-deftest agent-workspace-monitors/a-watch-s-descriptor-reused ()
+  "Two crews' files replaced, their watches ended: one's new watch given the
+other's old descriptor, the other still watches its own file."
+  (agent-workspace-test-monitors "reused"
+    (agent-workspace-test-monitors--watched
+      (let* ((other (agent-workspace-test-monitors--project "reused-2"))
+             (files (mapcar (lambda (crew)
+                              (agent-workspace-test-monitors--write crew "unstick"
+                                                                    agent-workspace-test-monitors--unstick))
+                            (list project other))))
+        (unwind-protect
+            (progn
+              (mapc #'agent-workspace-test-monitors--start (list project other))
+              (let ((ended (seq-mapcat (lambda (file) (agent-workspace-test-monitors--watches live file)) files)))
+                (should (= (length ended) 2))
+                (setq live (seq-difference live ended))
+                (agent-workspace-test-monitors--tell ended 'deleted 'stopped))
+              ;; The other first: it's given the first one's descriptor.
+              (dolist (crew (list other project))
+                (agent-workspace-test-monitors--quiet crew)
+                (agent-workspace--monitors-read crew))
+              (dolist (file files)
+                (should (= (length (agent-workspace-test-monitors--watches live file)) 1))))
+          (agent-workspace--monitors-stop other))
+        (agent-workspace--monitors-stop project)
+        (should-not live)))))
+
 ;; ====== ITS COMMANDS ======
 
 (ert-deftest agent-workspace-monitors/run-a-command ()
