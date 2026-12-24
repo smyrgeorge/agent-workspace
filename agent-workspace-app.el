@@ -107,6 +107,10 @@
 (declare-function agent-workspace--pulse-open "agent-workspace-pulse")
 (declare-function agent-workspace--pulse-redraw "agent-workspace-pulse")
 (declare-function agent-workspace--pulse-toggle "agent-workspace-pulse")
+(declare-function agent-workspace--flow-pane-open "agent-workspace-flow-pane")
+(declare-function agent-workspace--flow-pane-redraw "agent-workspace-flow-pane")
+(declare-function agent-workspace--flow-pane-toggle "agent-workspace-flow-pane")
+(declare-function agent-workspace-flows "agent-workspace-flows")
 (declare-function agent-workspace--monitors-open "agent-workspace-monitors-pane")
 (declare-function agent-workspace--monitors-redraw "agent-workspace-monitors-pane")
 (declare-function agent-workspace--monitors-toggle "agent-workspace-monitors-pane")
@@ -217,6 +221,13 @@ made before a reload has its slots as they were.")
 
 (defvar-local agent-workspace--pulse-of nil
   "In the pulse's bar and its pane (pulse.el): its project's root.")
+
+(defvar agent-workspace--flow-pane-opened (make-hash-table :test #'eq :weakness 'key)
+  "The apps whose flow's pane is open on the stage: an app to t.
+See flow-pane.el.  Every other pane folded then.")
+
+(defvar-local agent-workspace--flow-pane-of nil
+  "In the flow's bar and its pane (flow-pane.el): its project's root.")
 
 (defvar agent-workspace--monitors-opened (make-hash-table :test #'eq :weakness 'key)
   "The apps whose monitors' pane is open on the stage: an app to t.
@@ -329,6 +340,19 @@ rex."
   (and (gethash app agent-workspace--pulse-opened)
        (agent-workspace--pulse-on-p (agent-workspace--app-project app))))
 
+(defun agent-workspace--flow-pane-on-p (project)
+  "Non-nil if PROJECT's app has its flow's bar on its stage:
+agents on the stage, and flows in the project (flows.el)."
+  (and (agent-workspace-agents project)
+       (fboundp 'agent-workspace--flow-pane-open)
+       (agent-workspace-flows project)
+       t))
+
+(defun agent-workspace--flow-pane-open-p (app)
+  "Non-nil if APP's flow's pane is the one open on its stage."
+  (and (gethash app agent-workspace--flow-pane-opened)
+       (agent-workspace--flow-pane-on-p (agent-workspace--app-project app))))
+
 (defun agent-workspace--monitors-on-p (project)
   "Non-nil if PROJECT's app has its monitors' bar on its stage:
 `agent-workspace-monitors-bar' on, agents on the stage, and monitors in
@@ -355,12 +379,19 @@ agents on the stage (activity-pane.el)."
   (and (gethash app agent-workspace--activity-pane-opened)
        (agent-workspace--activity-pane-on-p (agent-workspace--app-project app))))
 
+(defun agent-workspace--fold-panels (app)
+  "APP's pulse, flow, monitors and Activity panel folded, whichever is open."
+  (dolist (opened (list agent-workspace--pulse-opened agent-workspace--flow-pane-opened
+                        agent-workspace--monitors-opened agent-workspace--activity-pane-opened))
+    (remhash app opened)))
+
 (defun agent-workspace--stage-open (app)
   "What's open on APP's stage: an agent's pane, a panel's keyword, or nil.
-:pulse its pulse's pane, :monitors its monitors', :activity its Activity
-panel."
+:pulse its pulse's pane, :flow its flow's, :monitors its monitors',
+:activity its Activity panel."
   (or (agent-workspace--app-open app)
       (and (agent-workspace--pulse-open-p app) :pulse)
+      (and (agent-workspace--flow-pane-open-p app) :flow)
       (and (agent-workspace--monitors-open-p app) :monitors)
       (and (agent-workspace--activity-pane-open-p app) :activity)))
 
@@ -846,6 +877,9 @@ files, its agents' order, checked once a second at most
           ;; Its pulse: on, its pane open.
           (and (agent-workspace--pulse-on-p (agent-workspace--app-project app))
                (if (agent-workspace--pulse-open-p app) 'open 'folded))
+          ;; Its flow's bar: on, its pane open.
+          (and (agent-workspace--flow-pane-on-p (agent-workspace--app-project app))
+               (if (agent-workspace--flow-pane-open-p app) 'open 'folded))
           ;; Its monitors' bar: on, their pane open.
           (and (agent-workspace--monitors-on-p (agent-workspace--app-project app))
                (if (agent-workspace--monitors-open-p app) 'open 'folded))
@@ -870,25 +904,23 @@ above the echo area."
 (defun agent-workspace--settle (app agents)
   "APP's selection among AGENTS:
 the selected agent gone (or none yet), the first selected, its pane
-open (unless the pulse's, the monitors' or the Activity panel is); an
-open pane whose agent went, none; an agent's pane open, the pulse's, the
-monitors' and the Activity panel folded.  Full size only while its pane
-is the open one, with something to show."
+open (unless the pulse's, the flow's, the monitors' or the Activity panel
+is); an open pane whose agent went, none; an agent's pane open, those
+folded.  Full size only while its pane is the open one, with something to
+show."
   (unless (memq (agent-workspace--app-selected app) agents)
     (setf (agent-workspace--app-selected app) (car agents)
-          ;; The pulse's, the monitors' or the Activity panel open: it stays.
+          ;; One of the panels' open: it stays.
           (agent-workspace--app-open app) (unless (or (agent-workspace--pulse-open-p app)
+                                                      (agent-workspace--flow-pane-open-p app)
                                                       (agent-workspace--monitors-open-p app)
                                                       (gethash app agent-workspace--activity-pane-opened))
                                             (car agents))))
   (unless (memq (agent-workspace--app-open app) agents)
     (setf (agent-workspace--app-open app) nil))
-  ;; An agent's pane open: the pulse's, the monitors' and the Activity
-  ;; panel folded.
+  ;; An agent's pane open: the panels folded.
   (when (agent-workspace--app-open app)
-    (remhash app agent-workspace--pulse-opened)
-    (remhash app agent-workspace--monitors-opened)
-    (remhash app agent-workspace--activity-pane-opened))
+    (agent-workspace--fold-panels app))
   (let ((full (agent-workspace--app-full app)))
     (unless (and full (eq full (agent-workspace--app-open app)) (agent-workspace-agent-tabs full))
       (setf (agent-workspace--app-full app) nil))))
@@ -1065,6 +1097,9 @@ files checked once a second at most (`agent-workspace--roles-checked')."
     ;; Its pulse: its bar, its pane (pulse.el).
     (when (fboundp 'agent-workspace--pulse-redraw)
       (agent-workspace--pulse-redraw app))
+    ;; Its flow: its bar, its pane (flow-pane.el).
+    (when (fboundp 'agent-workspace--flow-pane-redraw)
+      (agent-workspace--flow-pane-redraw app))
     ;; Its monitors: their bar, their pane (monitors-pane.el).
     (when (fboundp 'agent-workspace--monitors-redraw)
       (agent-workspace--monitors-redraw app))
@@ -1485,9 +1520,7 @@ The agent selected before it, another, APP's last: M-\\=` goes back to it."
   (when-let* ((before (agent-workspace--app-selected app))
               ((not (eq before agent))))
     (setf (agent-workspace--app-last app) before))
-  (remhash app agent-workspace--pulse-opened)
-  (remhash app agent-workspace--monitors-opened)
-  (remhash app agent-workspace--activity-pane-opened)
+  (agent-workspace--fold-panels app)
   (setf (agent-workspace--app-selected app) agent
         (agent-workspace--app-open app) agent))
 
@@ -1554,11 +1587,13 @@ its crew's app opened, its pane open, the cursor in it."
   "The agent the command is about:
 the bar's, the pane's, the issue's, the minimap's lane's or the branch's
 at point, the canvas's or panel's, else the selected one.  On the
-pulse's, the monitors' or the Activity panel's bar, or the pulse's or
-the monitors' pane, a user error: it isn't an agent."
+pulse's, the flow's, the monitors' or the Activity panel's bar, or the
+pane of one of the first three, a user error: it isn't an agent."
   (or (buffer-local-value 'agent-workspace--bar-of (current-buffer))
       (and agent-workspace--pulse-of
            (user-error "The pulse isn't an agent: that key acts on an agent's bar or pane"))
+      (and agent-workspace--flow-pane-of
+           (user-error "The flow isn't an agent: that key acts on an agent's bar or pane"))
       (and agent-workspace--monitors-of
            (user-error "The monitors' bar isn't an agent: that key acts on an agent's bar or pane"))
       (and agent-workspace--activity-pane-of
@@ -1574,18 +1609,20 @@ the monitors' pane, a user error: it isn't an agent."
 
 (defun agent-workspace--step (n)
   "The agent N after the current one, in the stage's order (wrapping).
-Its pulse (:pulse), its monitors' bar (:monitors) and its Activity
-panel (:activity), last, among them, when they're on: from them, or to
-them."
-  (let* ((root (or agent-workspace--pulse-of agent-workspace--monitors-of agent-workspace--activity-pane-of))
+Its pulse (:pulse), its flow (:flow), its monitors' bar (:monitors) and
+its Activity panel (:activity), last, among them, when they're on: from
+them, or to them."
+  (let* ((root (or agent-workspace--pulse-of agent-workspace--flow-pane-of agent-workspace--monitors-of agent-workspace--activity-pane-of))
          (agent (unless root (agent-workspace--current)))
          (project (or root (agent-workspace-agent-project agent)))
          (stops (append (agent-workspace--stage-ordered project)
                         (and (agent-workspace--pulse-on-p project) (list :pulse))
+                        (and (agent-workspace--flow-pane-on-p project) (list :flow))
                         (and (agent-workspace--monitors-on-p project) (list :monitors))
                         (and (agent-workspace--activity-pane-on-p project) (list :activity))))
          (i (or (cl-position (or agent
                                  (cond (agent-workspace--pulse-of :pulse)
+                                       (agent-workspace--flow-pane-of :flow)
                                        (agent-workspace--monitors-of :monitors)
                                        (t :activity)))
                              stops)
@@ -1594,9 +1631,10 @@ them."
 
 (defun agent-workspace--select-stop (stop project)
   "STOP on PROJECT's stage selected, the cursor in its pane:
-an agent, :pulse, :monitors or :activity (its pane opened)."
+an agent, :pulse, :flow, :monitors or :activity (its pane opened)."
   (pcase stop
     (:pulse (agent-workspace--pulse-open (agent-workspace--app project) t))
+    (:flow (agent-workspace--flow-pane-open (agent-workspace--app project) t))
     (:monitors (agent-workspace--monitors-open (agent-workspace--app project) t))
     (:activity (agent-workspace--activity-pane-open (agent-workspace--app project) t))
     (_ (agent-workspace-select stop t))))
@@ -1605,17 +1643,18 @@ an agent, :pulse, :monitors or :activity (its pane opened)."
 
 (defun agent-workspace-next (&optional n)
   "The next agent (N: that many) selected, the cursor in its pane.
-The pulse, the monitors' bar and the Activity panel after the last (j on
-the bars)."
+The pulse, the flow, the monitors' bar and the Activity panel after the
+last (j on the bars)."
   (interactive "p")
-  (let ((project (or agent-workspace--pulse-of agent-workspace--monitors-of agent-workspace--activity-pane-of
+  (let ((project (or agent-workspace--pulse-of agent-workspace--flow-pane-of agent-workspace--monitors-of
+                     agent-workspace--activity-pane-of
                      (agent-workspace-agent-project (agent-workspace--current)))))
     (agent-workspace--select-stop (agent-workspace--step (or n 1)) project)))
 
 (defun agent-workspace-previous (&optional n)
   "The previous agent (N: that many back) selected, the cursor in its pane.
-The Activity panel, the monitors' bar and the pulse before the first (k
-on the bars)."
+The Activity panel, the monitors' bar, the flow and the pulse before the
+first (k on the bars)."
   (interactive "p")
   (agent-workspace-next (- (or n 1))))
 
@@ -1651,10 +1690,13 @@ M-\\=` anywhere in the app, an agent's session too."
 
 (defun agent-workspace-go ()
   "The agent here selected, the cursor in its pane.
-On the pulse's, the monitors' or the Activity panel's bar, its pane."
+On the pulse's, the flow's, the monitors' or the Activity panel's bar, its
+pane."
   (interactive)
   (cond (agent-workspace--pulse-of
          (agent-workspace--pulse-open (agent-workspace--app agent-workspace--pulse-of) t))
+        (agent-workspace--flow-pane-of
+         (agent-workspace--flow-pane-open (agent-workspace--app agent-workspace--flow-pane-of) t))
         (agent-workspace--monitors-of
          (agent-workspace--monitors-open (agent-workspace--app agent-workspace--monitors-of) t))
         (agent-workspace--activity-pane-of
@@ -1663,10 +1705,13 @@ On the pulse's, the monitors' or the Activity panel's bar, its pane."
 
 (defun agent-workspace-toggle ()
   "Open the agent's pane (it's selected), or fold it (every pane folded).
-On the pulse's, the monitors' or the Activity panel's bar, its pane."
+On the pulse's, the flow's, the monitors' or the Activity panel's bar, its
+pane."
   (interactive)
   (cond (agent-workspace--pulse-of
          (agent-workspace--pulse-toggle (agent-workspace--app agent-workspace--pulse-of)))
+        (agent-workspace--flow-pane-of
+         (agent-workspace--flow-pane-toggle (agent-workspace--app agent-workspace--flow-pane-of)))
         (agent-workspace--monitors-of
          (agent-workspace--monitors-toggle (agent-workspace--app agent-workspace--monitors-of)))
         (agent-workspace--activity-pane-of
@@ -1686,17 +1731,19 @@ On the pulse's, the monitors' or the Activity panel's bar, its pane."
 
 (defun agent-workspace-line-click (event)
   "A click (EVENT) on an agent's line (a bar, a header line):
-it's selected, the cursor in its pane.  On the pulse's, the monitors' or
-the Activity panel's (its bar, its feed's header), its pane."
+it's selected, the cursor in its pane.  On the pulse's, the flow's, the
+monitors' or the Activity panel's (its bar, its feed's header), its pane."
   (interactive "e")
   (let* ((window (posn-window (event-start event)))
          (buffer (and (window-live-p window) (window-buffer window)))
          (pulse-of (and buffer (buffer-local-value 'agent-workspace--pulse-of buffer)))
+         (flow-of (and buffer (buffer-local-value 'agent-workspace--flow-pane-of buffer)))
          (monitors-of (and buffer (buffer-local-value 'agent-workspace--monitors-of buffer)))
          (activity-of (and buffer (or (buffer-local-value 'agent-workspace--activity-pane-of buffer)
                                       (and (eq (buffer-local-value 'major-mode buffer) 'agent-workspace-room-mode)
                                            (buffer-local-value 'agent-workspace--room-project buffer))))))
     (cond (pulse-of (agent-workspace--pulse-open (agent-workspace--app pulse-of) t))
+          (flow-of (agent-workspace--flow-pane-open (agent-workspace--app flow-of) t))
           (monitors-of (agent-workspace--monitors-open (agent-workspace--app monitors-of) t))
           (activity-of (agent-workspace--activity-pane-open (agent-workspace--app activity-of) t))
           (t (when-let* ((agent (agent-workspace--window-agent window)))
@@ -1977,6 +2024,8 @@ its agent selected, the cursor on what it asks."
      (agent-workspace-reader-move . "below the list / in the stage's place")
      (agent-workspace-reader-quit . "close it")
      (agent-workspace-pulse-refresh . "read it again")
+     (agent-workspace-flow-visit . "read the issue / unfold or fold the box")
+     (agent-workspace-flow-refresh . "read it again")
      (agent-workspace-monitors-visit . "the monitor's file")
      (agent-workspace-monitors-fire . "fire it now")
      (agent-workspace-monitors-pause . "pause / resume it")

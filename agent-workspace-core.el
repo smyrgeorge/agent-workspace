@@ -283,7 +283,8 @@ called first where `agent-workspace-offer-skip-functions' runs.")
 (defconst agent-workspace--issues-fetched-handlers
   '(agent-workspace--issues-mine-h agent-workspace--repositories-fetched-h
     agent-workspace--offer-fetched-h agent-workspace--room-issues-h
-    agent-workspace--reader-fetched-h agent-workspace--pulse-fetched-h)
+    agent-workspace--reader-fetched-h agent-workspace--pulse-fetched-h
+    agent-workspace--flow-pane-fetched-h)
   "Its parts' own handlers:
 called first where `agent-workspace-issues-fetched-functions' runs.")
 

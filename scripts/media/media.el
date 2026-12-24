@@ -41,6 +41,10 @@
 ;;   activity  the Activity panel full size (V), a message in its compose
 ;;             line: activity.png (the stage alone)
 ;;   branches  the branches waiting to be merged (b): branches.png
+;;   flow      the flow's pane open on the stage, two of its flows unfolded:
+;;             flow.png (the stage alone).  Last: the project has flows from
+;;             then on, their bar in no other scene.  Needs agent-workflow
+;;             and yaml, which read them
 ;;
 ;; Its progress, lines starting with "media:", go to stderr.
 
@@ -832,6 +836,107 @@ being written."
   (agent-workspace-branches)
   (lambda () (and (media--ready) (media--shows-p 'agent-workspace-branches-mode "cleanly"))))
 
+(defconst media--flows
+  '(("change" . "name: change
+description: A change to the compiler, up to its merge.
+jobs:
+  build:
+    role: builder
+  review:
+    needs: build
+    role: reviewer
+  approve:
+    needs: review
+    role: user
+    outcomes:
+      approved: continue
+      changes: rerun build
+  merge:
+    needs: approve
+    role: reviewer
+")
+    ("question" . "name: question
+description: Something odd, looked into.
+jobs:
+  investigate:
+    role: investigator
+    outcomes:
+      fix: flow change build
+      answered: end
+")
+    ("release" . "name: release
+description: A version, out.
+jobs:
+  cut:
+    role: builder
+  announce:
+    needs: cut
+    role: user
+"))
+  "The project's flows, in the scene of them: a name, its file's text.")
+
+(defconst media--flow-moves
+  '(("demo-1" ("flow:change") (28 "ada" claimed))
+    ("demo-2" ("flow:change") (300 "ken" claimed) (200 "ken" "+review" "-build")
+     (150 "alex" "+step:approve") (45 "alex" "-step:approve" "-review" "+build"))
+    ("demo-3" ("flow:question") (12 "sam" claimed))
+    ("demo-4" ("flow:change" "step:review") (90 "ken" claimed) (32 "ken" "+review" "+step:review" "-build"))
+    ("demo-5" ("flow:release" "step:announce") (400 "ken" claimed) (75 "ken" "+step:announce"))
+    ("demo-8" ("flow:change" "review" "step:approve") (600 "ken" claimed) (400 "ken" "+review" "-build")
+     (130 "alex" "+step:approve")))
+  "The issues put in a flow: each its labels to add, then how it came there.
+\(MINUTES-AGO WHO WHAT...) a move, WHAT claimed, \"+LABEL\" or \"-LABEL\".")
+
+(defun media--flow-history (id)
+  "ID's history as bd has it, made up from `media--flow-moves', newest first.
+bd's own says all of it happened just now."
+  (let* ((moves (cddr (assoc id media--flow-moves)))
+         (flow (car (cadr (assoc id media--flow-moves))))
+         (first (if (equal id "demo-3") "+investigation" "+build"))
+         (events nil))
+    (pcase-dolist (`(,minutes ,who . ,whats) (cons (list (+ 60 (caar moves)) "alex" 'created (concat "+" flow) first) moves))
+      (dolist (what whats)
+        (push `((actor . ,who) (created_at . ,(media--iso (media--ago minutes)))
+                ,@(pcase what
+                    ('created '((event_type . "created") (new_value . "")))
+                    ('claimed `((event_type . "claimed")
+                                (new_value . ,(json-encode `((assignee . ,who) (status . "in_progress"))))))
+                    ((pred (string-prefix-p "+"))
+                     `((event_type . "label_added") (comment . ,(concat "Added label: " (substring what 1)))))
+                    (_ `((event_type . "label_removed") (comment . ,(concat "Removed label: " (substring what 1)))))))
+              events)))
+    events))
+
+(defun media-scene-flow ()
+  "The flow's pane open on the stage: what waits for you, two flows unfolded."
+  (media--crew)
+  (pcase-dolist (`(,name . ,text) media--flows)
+    (media--write media--project (concat ".agent-workspace/flows/" name ".yml") text))
+  (pcase-dolist (`(,id ,labels . ,_) media--flow-moves)
+    (let ((default-directory media--project))
+      (apply #'media--as "alex" "bd" "update" id (seq-mapcat (lambda (label) (list "--add-label" label)) labels))))
+  (let ((default-directory media--project))
+    (media--as "alex" "bd" "update" "demo-8" "--remove-label" "build"))
+  (advice-add 'agent-workspace--bd :around
+              (lambda (bd project args callback &rest more)
+                (apply bd project args
+                       (if (and (equal (car args) "history") (assoc (cadr args) media--flow-moves))
+                           (lambda (json) (funcall callback (if (eq json 'error) json (media--flow-history (cadr args)))))
+                         callback)
+                       more))
+              '((name . media-flow)))
+  ;; At work first: her state's change is progress.
+  (media--wait #'media--ready 20)
+  (media--stalled (car media--crew))
+  (puthash media--project (list "change" "question") agent-workspace--flow-pane-unfolded)
+  (agent-workspace--issues-refresh media--project)
+  (media--wait (lambda () (agent-workspace-flows media--project)) 10)
+  (agent-workspace--flow-pane-open (agent-workspace--app media--project) t)
+  (lambda () (and (media--ready)
+                  (media--shows-p 'agent-workspace-flow-mode "Waiting for you · 2")
+                  ;; Every history in.
+                  (not (media--shows-p 'agent-workspace-flow-mode "…")))))
+
 (defconst media-scenes
   '(("app" media-scene-app)
     ("issues" media-scene-issues :crop media--issues-windows)
@@ -839,7 +944,8 @@ being written."
     ("pulse" media-scene-pulse :size (1500 . 1500) :crop media--stage-windows)
     ("monitors" media-scene-monitors :size (1500 . 1100) :crop media--stage-windows)
     ("activity" media-scene-activity :crop media--stage-windows)
-    ("branches" media-scene-branches))
+    ("branches" media-scene-branches)
+    ("flow" media-scene-flow :size (1500 . 1300) :crop media--stage-windows))
   "The scenes, in order: (NAME SCENE :size SIZE :crop CROP) each.
 SIZE: the frame's, if not `media-size'; CROP, a function of the frame:
 the windows the image is cut to (see `media--capture').")

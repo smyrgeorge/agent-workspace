@@ -1,0 +1,31 @@
+name: review
+description: A merge request read by four lenses, then with the user.
+ticket: true
+jobs:
+  gather:
+    steps:
+      - run: echo gather
+  lenses:
+    needs: gather
+    steps:
+      - run: echo lenses
+  report:
+    needs: lenses
+    steps:
+      - run: echo report
+  discuss:
+    needs: report
+    outcomes:
+      deeper: rerun gather
+      agreed: continue
+    steps:
+      - ask: Is the review right?
+        options:
+          - label: Agreed
+            outcome: agreed
+          - label: Deeper
+            outcome: deeper
+  publish:
+    needs: discuss
+    steps:
+      - run: echo publish

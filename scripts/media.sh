@@ -7,7 +7,7 @@
 #
 #   scripts/media.sh                    every scene
 #   scripts/media.sh app branches       those named (app, issues, stage, pulse,
-#                                       monitors, activity, branches)
+#                                       monitors, activity, branches, flow)
 #
 # Needs macOS (screencapture), git, bd, and the dependencies in .deps/ (make
 # deps; make media-deps adds doom-themes, the screenshots' theme). The

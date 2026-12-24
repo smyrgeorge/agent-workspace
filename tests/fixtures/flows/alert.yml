@@ -1,0 +1,9 @@
+name: alert
+description: An alert, looked into; its fix and its check are issues of their own.
+jobs:
+  investigate:
+    role: investigator
+    outcomes:
+      fix: flow ticket open
+      verify: flow verify reproduce
+      nothing: end

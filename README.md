@@ -77,6 +77,10 @@ ready issues by themselves, hand work on to each other through the issues, and w
   <img src="docs/images/pulse.png" width="480" alt="The pulse's pane on the stage: the issues closed today, how long they take, the hands waiting on you and today's cost as tiles, then the agent stalled, the flow by role, each agent and the hands waiting">
 </p>
 
+- **The flow**: in a project with [flows](docs/working-together.md#flows), a bar after the pulse's with the issues
+  moving, waiting for you and sent back; its pane what waits for you first, then the flows as a graph, each open issue
+  on the step it's at, with its agent and how long it's been there.
+
 ### Monitors
 
 - **Monitors**: what you'd do to the crew by hand, again and again, written once in a file of the project's: nudge a
@@ -254,8 +258,8 @@ own crew, committed in `.agent-workspace/crew.json`, is read under it.
 ## Documentation
 
 - [Getting started](docs/getting-started.md)
-- [The app](docs/the-app.md): opening it, the issues, the stage, the pulse, the monitors, the keys, the minimap, the
-  crew under treemacs, the Activity panel, raised hands, the branches to merge
+- [The app](docs/the-app.md): opening it, the issues, the stage, the pulse, the flow, the monitors, the keys, the
+  minimap, the crew under treemacs, the Activity panel, raised hands, the branches to merge
 - [Agents](docs/agents.md): making one, its worktree, its states, its branches, what you do to one, its panels, the
   saved crew
 - [Roles and crews](docs/roles.md): role files, the starters, crew files, agents other than Claude Code

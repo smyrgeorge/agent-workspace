@@ -53,6 +53,7 @@
 (require 'agent-workspace-reader)
 (require 'agent-workspace-minimap)
 (require 'agent-workspace-pulse)
+(require 'agent-workspace-flow-pane)
 (require 'agent-workspace-monitors-pane)
 (require 'agent-workspace-activity-pane)
 (require 'agent-workspace-sidebar)
@@ -131,6 +132,12 @@ an agent's session too (M-], M-[, M-\\=`, M-*)."
     (agent-workspace-pulse-mode-map
      app ("TAB" . agent-workspace-toggle) ("<tab>" . agent-workspace-toggle)
      ("gr" . agent-workspace-pulse-refresh))
+    ;; The project's flow, its pane open on the stage: TAB folds it; RET
+    ;; reads the issue at point, or unfolds or folds the box.
+    (agent-workspace-flow-mode-map
+     app ("TAB" . agent-workspace-toggle) ("<tab>" . agent-workspace-toggle)
+     ("RET" . agent-workspace-flow-visit) ("<return>" . agent-workspace-flow-visit)
+     ("gr" . agent-workspace-flow-refresh))
     ;; The crew's monitors, their pane open on the stage: TAB folds it; on
     ;; a monitor's row (else one picked), RET its file, x fires it, p
     ;; pauses or resumes it.

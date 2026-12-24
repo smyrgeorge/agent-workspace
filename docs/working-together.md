@@ -195,6 +195,9 @@ merge, your step then:
 - With `agent-workspace-agents-talk` set to nil, it hands nothing on: it tells you the outcome, who is next and the
   command that moves the issue there.
 
+[The flow's pane](the-app.md#the-flow), on the app's stage, shows the project's flows with every open issue on its step,
+and what waits for you first.
+
 Nothing runs a flow: agents take their issues as they do without one. `M-x agent-workspace-check-roles` lists the flow
 files' problems, with the roles'; a flow with an error is left out. From Lisp, see
 [Flows](lisp.md#flows).

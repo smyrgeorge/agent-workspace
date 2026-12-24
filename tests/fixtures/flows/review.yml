@@ -1,0 +1,5 @@
+name: review
+description: A merge request of someone else's, reviewed.
+jobs:
+  review:
+    workflow: review

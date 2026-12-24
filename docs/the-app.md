@@ -166,7 +166,8 @@ then is read anew.
 
 The stage is beside the issues. Every agent has a pane there: your [favourites](#favourites) first, then
 the others in role order. The selected agent's pane is open, and the others are folded to a bar. After them comes
-[the crew's pulse](#the-pulse), a bar of its own, then, while the project has any, [the monitors](#the-monitors).
+[the crew's pulse](#the-pulse), a bar of its own, then, while the project has any, [its flows](#the-flow) and
+[the monitors](#the-monitors).
 
 <p align="center">
   <img src="images/stage.png" width="480" alt="The stage: ada's session at work on her issue, her plan on her canvas below it, ken's bar, sam's bar with its hand raised and its buttons, then the pulse's, the monitors' and the Activity panel's bars">
@@ -245,8 +246,8 @@ where its work waits. It's a bar on the stage after every agent's, and it opens 
 - Before it, the worst stall (`⧗` in a terminal): the agent whose work has gone longest without moving, for how long,
   and what it's on (below, [Stalls](#stalls)). It needs you sooner than the bottleneck: when both don't fit, the stall
   shows alone.
-- It's always the last bar, and always in view: when the agents' bars are more than fit, it keeps the stage's last
-  row, and the agents past the rows left are left out.
+- It's always after the agents' bars, and always in view: when they're more than fit, it and the bars after it keep the
+  stage's last rows, and the agents past the rows left are left out.
 - `RET`, `TAB` or a click on its bar opens its pane in place, the bars above it, its line as the pane's header line.
   `s` opens it from anywhere in the app. `TAB` in it folds it again; selecting an agent or killing its pane's buffer
   folds it too.
@@ -355,10 +356,58 @@ machine:
   then, and as a day's first line is written.
 - The cost is what the agent reports (Claude Code's, through agent-shell): an agent that says none counts none.
 
+## The flow
+
+A project with [flows](working-together.md#flows) has a bar of its own on the stage, after the pulse's: how its work
+moves, and what of it waits for you. It opens like the pulse's pane: the flows, with the open issues on their steps.
+
+```text
+▸ ▌∿ pulse · ✓32 today · ⏱15m · ▶14 ☾6 !3
+▸ ⇶  flow · 4 moving · 2 waiting · 1 sent back                              ◆ a1b waits for you at approve, 2h
+```
+
+- Folded, it shows how many issues are moving (an agent on them), waiting for you, sent back to a step they had been
+  at, and queued (at an agent's step, nobody on them yet); none, left out. Each issue is counted once. On its right, the
+  one that has waited for you longest, if it fits.
+- It's always in view, after the pulse, before [the monitors](#the-monitors). A project with no flows has no such bar:
+  it comes with the first flow's file and goes with the last.
+- `RET`, `TAB` or a click on its bar opens its pane in place, its line as the pane's header line. `TAB` in it folds it
+  again; selecting an agent, opening another of these panes or killing its buffer folds it too.
+- `j` and `k` on the bars reach it: after the pulse, before the monitors. `M-]` and `M-[` skip it.
+- It isn't an agent: on its bar or in its pane, the keys that act on one say so, and do nothing.
+
+| Part | What it shows |
+|---|---|
+| Waiting for you | The issues at a step of yours, across all the flows, the longest first: each its flow, its step, for how long, its title. It's there whether their flows are folded or not, and an issue leaves it once you act. Nothing waiting: no list |
+| The flows | One graph: each flow a box with its count of issues, and the arrows from flow to flow. Unfolded, its steps, whose each is, the arrows between them named by their outcomes, and each issue under the step it's at. A step of yours is marked `◆`, in the warning colour. A step that's an Agent workflow workflow shows that workflow's jobs, from its file (not its runs) |
+| Issues in a flow | Each open issue in a flow, a row: its flow, its step and its round there (`review r2`; `?`: a guess), who has it, how long it's been there, its state (`moving`, `waits for you`, `sent back`, `queued`; stalled, for how long; off its path, why), its title |
+| In no flow | A line, how many open issues are in none; unfolded, they're listed, with why when their labels name a flow or a step there isn't. None: no line |
+
+On the graph, an issue is its id, who has it and how long it's been at its step, after a mark: `●` moving, `◆` waiting
+for you, `↩` sent back, `○` queued. One whose agent's work has [stalled](#stalls) says so, as on the pulse, in the
+warning colour. A step shows 8 issues at most, then how many more.
+
+| Key | Action |
+|---|---|
+| `RET` or a click on an issue | Read it in the [issue reader](#an-issue-below-the-list-or-in-the-stages-place), at its Flow section |
+| `RET` or a click on a flow, or on the line of the issues in none | Unfold it, or fold it: kept so while Emacs runs |
+| `TAB` | Fold the pane |
+| `gr` | Read it all again |
+
+In a graphical frame the graph is a picture: a row of buttons under it, one a flow, folds and unfolds its boxes. In a
+terminal it's text, and its own lines do.
+
+- An issue's step comes from its labels, at once; since when it's there, and whether it was sent back, from `bd`'s
+  history of it. That's read in the background, three at a time, and again only once the issue changed. While it's read
+  again the issue stays where it was; one not read yet shows `…` for how long.
+- It's drawn again as the issues are fetched, the agents' states change and its times go up, and only the parts that
+  changed. Closed issues aren't shown.
+
 ## The monitors
 
-The project's [monitors](monitors.md) have a bar of their own on the stage, after the pulse's, while the project has
-any. It opens like the pulse's pane: what each monitor does, and what it did lately.
+The project's [monitors](monitors.md) have a bar of their own on the stage, after the pulse's and [the
+flow](#the-flow)'s, while the project has any. It opens like the pulse's pane: what each monitor does, and what it did
+lately.
 
 <p align="center">
   <img src="images/monitors.png" width="480" alt="The monitors' pane on the stage: each monitor, its status, when it fires, what it does (a long message wrapped whole), its last firing and its next; then the recent firings, each with its agent and its outcome">
@@ -375,12 +424,12 @@ any. It opens like the pulse's pane: what each monitor does, and what it did lat
 - On its right: the last firing and its outcome (`linus moved`, `linus didn't move`, `told you`, `failed: ...`; one
   with no agent to watch, what it did), then the next firing: a schedule's, or an event's next try. Both if they fit,
   else the last firing alone.
-- It's always in view, after the pulse, before the [Activity panel](#the-activity-panel): when the agents' bars are more
-  than fit, the pulse, the monitors and the Activity panel keep the stage's last rows. With no monitor (no
+- It's always in view, after the pulse and the flow, before the [Activity panel](#the-activity-panel): when the agents'
+  bars are more than fit, the pulse, the monitors and the Activity panel keep the stage's last rows. With no monitor (no
   [starter](monitors.md#the-starters), none of the project's), there's no bar; those turned off still count.
 - `RET`, `TAB` or a click on its bar opens its pane in place, the bars above it, its line as the pane's header line.
   `TAB` in it folds it again; selecting an agent, opening the pulse or killing its pane's buffer folds it too.
-- `j` and `k` on the bars reach it: after the pulse, before the Activity panel. `M-]` and `M-[` skip it.
+- `j` and `k` on the bars reach it: after the flow, before the Activity panel. `M-]` and `M-[` skip it.
 - It isn't an agent: on its bar or in its pane, the keys that act on one say so, and do nothing.
 
 Its pane, drawn with Agent UI's components as the pulse's is:
@@ -522,9 +571,10 @@ and an agent's canvas have keys of their own only.
 | `TAB` | the issues | Fold the section, or open it (on its heading); on an issue, fold its section |
 | `t` | the issues | Give the issue to an agent, on a [branch of its own](agents.md#its-branches), in a [fresh session](working-together.md#work-handed-on-through-issues) if its own had a turn: now if it's free, after its turn if it's working |
 | `gr` | the issues | Read the issues again |
-| `j` / `k` | a bar | The next / previous agent, the cursor in its pane; after the last, [the pulse](#the-pulse), [the monitors](#the-monitors), then [the Activity panel](#the-activity-panel) |
+| `j` / `k` | a bar | The next / previous agent, the cursor in its pane; after the last, [the pulse](#the-pulse), [the flow](#the-flow), [the monitors](#the-monitors), then [the Activity panel](#the-activity-panel) |
 | `RET` / `TAB` | a bar | Its pane / open or fold it |
 | `TAB` / `gr` | the pulse | Fold it / read it again |
+| `RET` / `TAB` / `gr` | the flow | Read the issue, or unfold or fold the box / fold the pane / read it again |
 | `TAB` / `gr` | the monitors | Fold them / read their files again |
 | `TAB` / `V` / `F` | the Activity panel | Fold it / full size, or the stage again / filter its feed |
 | `RET` / `x` / `p` | the monitors | On a monitor: its file / fire it now / pause or resume it |
@@ -559,10 +609,10 @@ and an agent's canvas have keys of their own only.
 | `q` / `Q` | anywhere | Leave / close |
 | `?` | anywhere | [A menu of the keys of where you are](#the-keys-menu), a key in it running its command |
 
-"Anywhere" is the issues, the issue read, the bars, the pulse, the monitors, the minimap and the branches' view.
-The agent a key acts on is the one you're on: the issue's, the bar's, the lane's, the branch's, else the selected one.
-On the pulse, the monitors and the Activity panel's bar, a key that acts on an agent says it isn't one. The Activity
-panel's feed has `s` too.
+"Anywhere" is the issues, the issue read, the bars, the pulse, the flow, the monitors, the minimap and the branches'
+view. The agent a key acts on is the one you're on: the issue's, the bar's, the lane's, the branch's, else the selected
+one. On the pulse, the flow, the monitors and the Activity panel's bar, a key that acts on an agent says it isn't one.
+The Activity panel's feed has `s` too.
 
 "Everywhere" is every window of the app, in its frame: anywhere's, the Activity panel's feed and its compose line, the
 events, an
@@ -574,13 +624,13 @@ do the same.
 
 ### The keys' menu
 
-`?` opens a menu of the keys of where you are (the issues, the issue read, a bar, the pulse, the monitors, the minimap,
-the Activity panel's feed, the branches, the events, an agent's session after your prefix), as magit's menus: across the
-bottom of the app's frame, its full width, in columns.
+`?` opens a menu of the keys of where you are (the issues, the issue read, a bar, the pulse, the flow, the monitors, the
+minimap, the Activity panel's feed, the branches, the events, an agent's session after your prefix), as magit's menus:
+across the bottom of the app's frame, its full width, in columns.
 
 | Column | Its keys |
 |---|---|
-| Here | The view's own: `j` / `k`, `RET`, `TAB`, `t`, `gr` in the issues; `n` / `p`, `l` / `r`, `RET`, `TAB`, `c`, `t`, `#`, `e`, `d`, `gr`, `o`, `q` in the issue; `j` / `k`, `RET`, `o`, `d` in the minimap; `TAB`, `gr` in the pulse; `TAB`, `RET`, `x`, `p`, `gr` in the monitors |
+| Here | The view's own: `j` / `k`, `RET`, `TAB`, `t`, `gr` in the issues; `n` / `p`, `l` / `r`, `RET`, `TAB`, `c`, `t`, `#`, `e`, `d`, `gr`, `o`, `q` in the issue; `j` / `k`, `RET`, `o`, `d` in the minimap; `TAB`, `gr` in the pulse; `TAB`, `RET`, `gr` in the flow; `TAB`, `RET`, `x`, `p`, `gr` in the monitors |
 | The agent | `i`, `r`, `Z`, `K`, `X`, `e`, `d`, `M`, `I`, `L`, `*`, `v`, `V`, `#` |
 | Hands | `a`, `A` |
 | The app | `c`, `b`, `s`, `1` / `2`, `R`, `m`, `M-]` / `M-[`, `` M-` ``, `M-*`, `f`, `P`, `E`, `T`, `gr`, `gR`, `q`, `Q` |

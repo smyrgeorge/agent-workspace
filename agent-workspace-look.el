@@ -101,6 +101,7 @@
     (bottleneck   "nf-md-alert"                     "⚠")
     (held         "nf-md-alert"                     "⚠")
     (stalled      "nf-md-timer_sand_paused"         "⧗")
+    (flow         "nf-md-sitemap_outline"           "⇶")
     (monitor      "nf-md-radar"                     "◎")
     (activity     "nf-md-forum_outline"             "≡"))
   "Each glyph: a nerd icon (GUI) and its terminal glyph.

@@ -1151,9 +1151,8 @@ Open: open on the stage, no agent's pane open; full: full size, the
 stage's place (V); folded, or anything else: as it is.  Laid out as the
 app is next."
   (when (memq how '(open full))
+    (agent-workspace--fold-panels app)
     (puthash app t agent-workspace--activity-pane-opened)
-    (remhash app agent-workspace--pulse-opened)
-    (remhash app agent-workspace--monitors-opened)
     (setf (agent-workspace--app-open app) nil)
     (when (eq how 'full)
       (setf (agent-workspace--app-view app) 'activity))))

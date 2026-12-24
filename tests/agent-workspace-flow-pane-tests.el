@@ -1,0 +1,690 @@
+;;; agent-workspace-flow-pane-tests.el --- Tests for Agent workspace: the flow's bar and pane  -*- lexical-binding: t; -*-
+
+;;; Commentary:
+
+;; agent-workspace-flow-pane.el: the project's flows on its stage.  Its line
+;; (moving, waiting for you, sent back, queued), its figures the pane's
+;; rows, each issue counted once; its graph, six flows from files
+;; (fixtures/flows/) with their arrows, a workflow's jobs from its own
+;; file; what waits for you first, the flow folded or not; the issues in no
+;; flow; the histories read in the background, a few at once, again only
+;; once changed; only the changed parts drawn, the cursor kept; its bar
+;; after the pulse's, only with flows; its keys (RET, a click, TAB, j/k,
+;; gr); the reader opened at its Flow section.
+
+;;; Code:
+
+(require 'agent-workspace-test-helper)
+
+;; ====== HELPERS ======
+
+(defconst agent-workspace-test-flow-pane--fixtures (expand-file-name "fixtures/" agent-workspace-test-dir)
+  "The tests' files.")
+
+(defun agent-workspace-test-flow-pane--ago (minutes)
+  "MINUTES ago, as bd writes a time."
+  (format-time-string "%Y-%m-%dT%H:%M:%SZ" (- (float-time) (* 60 minutes)) t))
+
+(defun agent-workspace-test-flow-pane--issue (id status labels &rest fields)
+  "ID as bd lists it: STATUS and LABELS (words in a string), FIELDS more.
+Created 3 hours ago."
+  (append (cl-loop for (key value) on fields by #'cddr collect (cons key value))
+          `((id . ,id) (title . ,(concat "Title of " id)) (status . ,status) (labels . ,(split-string labels))
+            (issue_type . "task") (priority . 2) (created_at . ,(agent-workspace-test-flow-pane--ago 180))
+            (updated_at . ,(agent-workspace-test-flow-pane--ago 1)))))
+
+(defun agent-workspace-test-flow-pane--history (&rest changes)
+  "CHANGES as bd's history, the newest first: (MINUTES-AGO ACTOR WHAT...) each.
+WHAT: created, claimed, given (open, nobody's), \"+LABEL\" or \"-LABEL\"."
+  (let (events)
+    (pcase-dolist (`(,minutes ,actor . ,whats) changes)
+      (dolist (what whats)
+        (push `((actor . ,actor) (created_at . ,(agent-workspace-test-flow-pane--ago minutes))
+                ,@(pcase what
+                    ('created '((event_type . "created") (new_value . "")))
+                    ('claimed `((event_type . "claimed")
+                                (new_value . ,(format "{\"assignee\":%S,\"status\":\"in_progress\"}" actor))))
+                    ('given '((event_type . "status_changed") (new_value . "{\"assignee\":\"\",\"status\":\"open\"}")))
+                    ((pred (string-prefix-p "+"))
+                     `((event_type . "label_added") (comment . ,(concat "Added label: " (substring what 1)))))
+                    (_ `((event_type . "label_removed") (comment . ,(concat "Removed label: " (substring what 1)))))))
+              events)))
+    events))
+
+(defun agent-workspace-test-flow-pane--issues ()
+  "Seven issues, as bd lists them: five in a flow, two in none.
+p-1 moving at ticket's build, p-2 sent back there, p-3 and p-4 waiting for
+you (ticket's approve, workspace-change's decide), p-5 queued at verify."
+  (list (agent-workspace-test-flow-pane--issue "p-1" "in_progress" "flow:ticket build" 'assignee "ken")
+        (agent-workspace-test-flow-pane--issue "p-2" "open" "flow:ticket build")
+        (agent-workspace-test-flow-pane--issue "p-3" "in_progress" "flow:ticket review step:approve" 'assignee "rex")
+        (agent-workspace-test-flow-pane--issue "p-4" "open" "flow:workspace-change step:decide")
+        (agent-workspace-test-flow-pane--issue "p-5" "open" "flow:verify test")
+        (agent-workspace-test-flow-pane--issue "p-6" "open" "build")
+        (agent-workspace-test-flow-pane--issue "p-7" "open" "flow:nope")))
+
+(defun agent-workspace-test-flow-pane--histories ()
+  "Their histories: an issue's id to bd's events."
+  (list (cons "p-1" (agent-workspace-test-flow-pane--history
+                     '(180 "sam" created "+flow:ticket" "+build") '(40 "ken" claimed)))
+        (cons "p-2" (agent-workspace-test-flow-pane--history
+                     '(180 "sam" created "+flow:ticket" "+build") '(170 "ken" claimed)
+                     '(120 "ken" given "+review" "-build") '(110 "rex" claimed)
+                     '(100 "rex" "+step:approve") '(30 "sam" given "+build" "-review" "-step:approve")))
+        (cons "p-3" (agent-workspace-test-flow-pane--history
+                     '(180 "sam" created "+flow:ticket" "+build") '(170 "ken" claimed)
+                     '(130 "ken" given "+review" "-build") '(120 "rex" claimed) '(60 "rex" "+step:approve")))
+        (cons "p-4" (agent-workspace-test-flow-pane--history
+                     '(180 "sam" created "+flow:workspace-change" "+build") '(170 "ken" claimed)
+                     '(150 "ken" given "+review" "-build") '(120 "rex" given "-review" "+step:decide")))
+        (cons "p-5" (agent-workspace-test-flow-pane--history '(20 "sam" created "+flow:verify" "+test")))))
+
+(defmacro agent-workspace-test-flow-pane (name &rest body)
+  "BODY in a new project NAME (`project'), a frame 160x40, the pulse on.
+Its flows `flows', set to other ones by a test; no app or crew before or
+after; agents' sessions plain buffers (no agent runs).  bd not run: its
+issues given by `agent-workspace-test-flow-pane--fetched', a history's
+command recorded in `asked' ((ID . CALLBACK) each, the latest first), and
+answered from `histories' at once, unless `held'."
+  (declare (indent 1))
+  `(agent-workspace-test-with-reset
+     (let* ((project (file-name-as-directory
+                      (file-truename (agent-workspace-test-tmp-file ,(concat "awfp/" name "/")))))
+            (default-directory project)
+            (flows agent-workspace-test-flows--data)
+            (histories (agent-workspace-test-flow-pane--histories))
+            (asked nil) (held nil)
+            (agent-workspace--crews (make-hash-table :test #'equal))
+            (agent-workspace--apps (make-hash-table :test #'equal))
+            (agent-workspace--pulse-opened (make-hash-table :test #'eq :weakness 'key))
+            (agent-workspace--flow-pane-opened (make-hash-table :test #'eq :weakness 'key))
+            (agent-workspace--flow-pane-unfolded (make-hash-table :test #'equal))
+            (agent-workspace--stalls-progress (make-hash-table :test #'eq :weakness 'key))
+            (agent-workspace--logs (make-hash-table :test #'equal))
+            (agent-workspace-pulse t)
+            (agent-workspace-minimap nil))
+       (ignore held)
+       (agent-workspace-test--call "git" "init" "-q" "-b" "main")
+       (agent-workspace-test-git-user)
+       (agent-workspace-test--call "git" "commit" "-q" "--allow-empty" "-m" "first")
+       (agent-workspace-test-frame-size 160 40)
+       (cl-letf (((symbol-function 'agent-workspace-flows) (lambda (&optional _) flows))
+                 ((symbol-function 'agent-workspace--bd)
+                  (lambda (_project args callback &rest _)
+                    (when (equal (car args) "history")
+                      (push (cons (cadr args) callback) asked)
+                      (unless held
+                        (funcall callback (alist-get (cadr args) histories nil nil #'equal))))
+                    nil))
+                 ((symbol-function 'agent-workspace--start)
+                  (lambda (agent)
+                    (let ((buffer (get-buffer-create (agent-workspace-buffer-name agent))))
+                      (with-current-buffer buffer (setq agent-workspace--agent agent))
+                      (setf (agent-workspace-agent-buffer agent) buffer
+                            (agent-workspace-agent-state agent) 'desk)
+                      (agent-workspace--changed agent 'session)
+                      buffer)))
+                 ((symbol-function 'agent-workspace--stop)
+                  (lambda (agent state &rest _)
+                    (when (buffer-live-p (agent-workspace-agent-buffer agent))
+                      (kill-buffer (agent-workspace-agent-buffer agent)))
+                    (setf (agent-workspace-agent-buffer agent) nil
+                          (agent-workspace-agent-state agent) state)
+                    nil))
+                 ;; The pulse reads histories too: not in `asked'.
+                 ((symbol-function 'agent-workspace--pulse-read) #'ignore)
+                 ((symbol-function 'agent-workspace--issues-refresh) #'ignore))
+         (unwind-protect (progn ,@body)
+           (dolist (project (hash-table-keys agent-workspace--apps))
+             (agent-workspace--close-app project))
+           (agent-workspace-close-all)
+           (set-frame-parameter nil 'agent-workspace nil))))))
+
+(defun agent-workspace-test-flow-pane--crew ()
+  "The crew: ken, a builder, and rex, a reviewer."
+  (list (agent-workspace-create :role "builder" :name "ken")
+        (agent-workspace-create :role "reviewer" :name "rex")))
+
+(defun agent-workspace-test-flow-pane--fetched (project issues)
+  "PROJECT's ISSUES (as bd lists them) fetched, the app told."
+  (with-current-buffer (agent-workspace--issues-buffer project)
+    (setq agent-workspace--issues-prefix "p-"
+          agent-workspace--issues-data (agent-workspace--issues-parse project (list :all issues :ready nil :done nil)))
+    (agent-workspace--flow-pane-fetched-h project agent-workspace--issues-data)))
+
+(defun agent-workspace-test-flow-pane--open (project &rest unfolded)
+  "PROJECT's app shown, its issues fetched, its flow's pane open: its buffer.
+UNFOLDED, what's unfolded in it."
+  (let ((app (agent-workspace-open t)))
+    (puthash project unfolded agent-workspace--flow-pane-unfolded)
+    (agent-workspace-test-flow-pane--fetched project (agent-workspace-test-flow-pane--issues))
+    (agent-workspace--flow-pane-open app t)
+    (agent-workspace--flow-pane-buffer project)))
+
+(defun agent-workspace-test-flow-pane--stage ()
+  "The stage's windows, top down: their buffers' names."
+  (mapcar (lambda (window) (buffer-name (window-buffer window)))
+          (seq-remove (lambda (window) (window-parameter window 'window-side))
+                      (window-list nil 'nomini (frame-first-window)))))
+
+(defun agent-workspace-test-flow-pane--part (pane key)
+  "PANE's part KEY's text, or nil if it shows none."
+  (with-current-buffer pane
+    (when-let* ((start (text-property-any (point-min) (point-max) 'agent-workspace-flow-part key)))
+      (buffer-substring-no-properties
+       start (next-single-property-change start 'agent-workspace-flow-part nil (point-max))))))
+
+(defun agent-workspace-test-flow-pane--rows (pane key)
+  "The issues in PANE's part KEY's table, their short ids, in order."
+  (let ((ids nil))
+    (dolist (line (split-string (or (agent-workspace-test-flow-pane--part pane key) "") "\n"))
+      (when (string-match "│ *\\([0-9]+\\) " line)
+        (push (match-string 1 line) ids)))
+    (nreverse ids)))
+
+(defun agent-workspace-test-flow-pane--goto (pane key spot)
+  "The cursor on SPOT in PANE's part KEY, its window selected."
+  (select-window (get-buffer-window pane))
+  (goto-char (text-property-any (point-min) (point-max) 'agent-workspace-flow-part key))
+  (while (not (equal (get-text-property (point) 'agent-workspace-flow-spot) spot))
+    (goto-char (next-single-property-change (point) 'agent-workspace-flow-spot))))
+
+(defun agent-workspace-test-flow-pane--on (buffer key)
+  "KEY typed in BUFFER, its window selected: its command run."
+  (select-window (get-buffer-window buffer))
+  (with-current-buffer buffer
+    (call-interactively (key-binding (kbd key)))))
+
+;; ====== ITS LINE ======
+
+(ert-deftest agent-workspace-flow-pane/its-line ()
+  "Folded, ▸, its icon and name, how many issues move, wait for you, are
+sent back, are queued, none of them left out; on its right the longest
+wait for you, if it fits."
+  (let* ((row (list :id "p-3" :title "Lexer" :job "approve" :since 0.0))
+         (line (lambda (width &rest figures)
+                 (string-trim-right
+                  (substring-no-properties
+                   (agent-workspace--flow-pane-line
+                    (append figures '(:moving 0 :yours 0 :back 0 :queued 0 :known t :now 7200.0)) width "p-" nil t))))))
+    (should (string-match-p
+             "\\`▸ ⇶  flow · 4 moving · 2 waiting · 1 sent back +◆ 3 waits for you at approve, 2h\\'"
+             (funcall line 120 :moving 4 :yours 2 :back 1 :waiting (list row))))
+    (should (string-suffix-p "flow · 4 moving · 2 waiting · 1 sent back"
+                             (funcall line 60 :moving 4 :yours 2 :back 1 :waiting (list row))))
+    (should (string-suffix-p "flow · 3 queued" (funcall line 120 :queued 3)))
+    (should (string-suffix-p "flow · nothing moving" (funcall line 120)))
+    ;; Not fetched yet.
+    (should (string-suffix-p "flow · …" (funcall line 120 :known nil)))))
+
+;; ====== ITS FIGURES ======
+
+(ert-deftest agent-workspace-flow-pane/its-figures-are-its-rows ()
+  "Each open issue counted once: in its flow's box, or in no flow.
+The bar's figures those of the pane's rows; a closed issue in neither."
+  (agent-workspace-test-flow-pane "figures"
+    (agent-workspace-test-flow-pane--crew)
+    (let* ((pane (agent-workspace-test-flow-pane--open project 'outside))
+           (figures (agent-workspace--flow-pane-figures-of project))
+           (rows (plist-get figures :rows)))
+      (should (equal (mapcar (lambda (row) (list (plist-get row :id) (plist-get row :flow) (plist-get row :job)
+                                                 (plist-get row :kind) (plist-get row :agent)))
+                             rows)
+                     '(("p-1" "ticket" "build" moving "ken") ("p-2" "ticket" "build" back nil)
+                       ("p-3" "ticket" "approve" yours "rex") ("p-5" "verify" "reproduce" queued nil)
+                       ("p-4" "workspace-change" "decide" yours nil))))
+      (should (equal (mapcar (lambda (key) (plist-get figures key)) '(:moving :yours :back :queued)) '(1 2 1 1)))
+      (should (= (length rows) (+ 1 2 1 1)))
+      (should (equal (mapcar (lambda (outside) (plist-get (car outside) :id)) (plist-get figures :outside))
+                     '("p-6" "p-7")))
+      ;; The line, and the pane.
+      (should (string-search "flow · 1 moving · 2 waiting · 1 sent back · 1 queued"
+                             (with-current-buffer pane (agent-workspace--flow-pane-header-line))))
+      (should (equal (agent-workspace-test-flow-pane--rows pane 'issues) '("1" "2" "3" "5" "4")))
+      (should (equal (agent-workspace-test-flow-pane--rows pane 'outside-list) '("6" "7")))
+      ;; Its label names a flow there isn't: said.
+      (should (string-match-p "7 .*nope" (agent-workspace-test-flow-pane--part pane 'outside-list)))
+      (let ((graph (agent-workspace-test-flow-pane--part pane 'graph)))
+        (dolist (box '("▸ ticket  3" "▸ verify  1" "▸ workspace-change  1"))
+          (should (string-search box graph))))
+      ;; Closed: in none.
+      (agent-workspace-test-flow-pane--fetched
+       project (seq-remove (lambda (issue) (member (alist-get 'id issue) '("p-1" "p-6")))
+                           (agent-workspace-test-flow-pane--issues)))
+      (should (equal (agent-workspace-test-flow-pane--rows pane 'issues) '("2" "3" "5" "4")))
+      (should (string-search "1 open issue in no flow" (agent-workspace-test-flow-pane--part pane 'outside))))))
+
+;; ====== WAITING FOR YOU ======
+
+(ert-deftest agent-workspace-flow-pane/what-waits-for-you-first ()
+  "At the top, the longest first, with its flow, step and time, its flow's
+box folded; gone from it once you act; nothing waiting, no list."
+  (agent-workspace-test-flow-pane "waiting"
+    (agent-workspace-test-flow-pane--crew)
+    (let* ((pane (agent-workspace-test-flow-pane--open project))
+           (issues (agent-workspace-test-flow-pane--issues))
+           (waiting (agent-workspace-test-flow-pane--part pane 'waiting)))
+      (should (eq (with-current-buffer pane (get-text-property (point-min) 'agent-workspace-flow-part)) 'waiting))
+      (should (equal (agent-workspace-test-flow-pane--rows pane 'waiting) '("4" "3")))
+      (should (string-match-p "4 .*workspace-change .*◆ decide .*2h .*Title of p-4" waiting))
+      (should (string-match-p "3 .*ticket .*◆ approve .*1h .*Title of p-3" waiting))
+      (should (string-search "▸ ticket  3" (agent-workspace-test-flow-pane--part pane 'graph)))
+      ;; p-4 approved: the reviewer's now.
+      (setf (alist-get "p-4" histories nil nil #'equal)
+            (append (agent-workspace-test-flow-pane--history '(1 "sam" given "-step:decide" "+review" "+step:merge"))
+                    (alist-get "p-4" histories nil nil #'equal)))
+      (setf (nth 3 issues) (agent-workspace-test-flow-pane--issue
+                            "p-4" "open" "flow:workspace-change review step:merge"
+                            'updated_at (agent-workspace-test-flow-pane--ago 0)))
+      (agent-workspace-test-flow-pane--fetched project issues)
+      (should (equal (agent-workspace-test-flow-pane--rows pane 'waiting) '("3")))
+      (should (equal (plist-get (car (last (plist-get (agent-workspace--flow-pane-figures-of project) :rows))) :job)
+                     "merge"))
+      ;; None: no list.
+      (agent-workspace-test-flow-pane--fetched project (list (car issues)))
+      (should-not (agent-workspace-test-flow-pane--part pane 'waiting)))))
+
+(ert-deftest agent-workspace-flow-pane/at-its-top-it-stays-there ()
+  "Opened before the issues are in, then drawn with them: the list of what
+waits for you, come above the rest, is in view, the cursor at the top;
+scrolled down, the cursor's row stays where it was."
+  (agent-workspace-test-flow-pane "top"
+    (agent-workspace-test-flow-pane--crew)
+    (agent-workspace--flow-pane-open (agent-workspace-open t) t)
+    (let* ((pane (agent-workspace--flow-pane-buffer project))
+           (window (get-buffer-window pane))
+           (issues (agent-workspace-test-flow-pane--issues)))
+      (should-not (agent-workspace-test-flow-pane--part pane 'waiting))
+      (agent-workspace-test-flow-pane--fetched project issues)
+      (should (agent-workspace-test-flow-pane--part pane 'waiting))
+      (should (equal (list (window-start window) (window-point window)) '(1 1)))
+      (agent-workspace-test-flow-pane--goto pane 'issues '(issue "p-5"))
+      (set-window-start window (save-excursion (forward-line -3) (point)) t)
+      (agent-workspace-test-flow-pane--fetched project (seq-remove (lambda (issue) (equal (alist-get 'id issue) "p-4")) issues))
+      (should (equal (get-text-property (window-point window) 'agent-workspace-flow-spot) '(issue "p-5")))
+      (should (= (count-lines (window-start window) (pos-bol)) 3)))))
+
+;; ====== ITS GRAPH ======
+
+(ert-deftest agent-workspace-flow-pane/six-flows-from-their-files ()
+  "Six flows read from files: a box each, their steps with who does them,
+yours marked, their arrows with their outcomes, those to another flow's
+step; a workflow's jobs and arrows from its own file."
+  (skip-unless (and (locate-library "agent-workflow") (locate-library "yaml")))
+  (agent-workspace-test-with-reset
+    (let* ((project (file-name-as-directory (file-truename (agent-workspace-test-tmp-file "awfp/six/"))))
+           (agent-workspace--flows-cache (make-hash-table :test #'equal)))
+      (pcase-dolist (`(,from ,to) '(("flows/" ".agent-workspace/flows/") ("workflows/" ".agent-workflow/workflows/")))
+        (make-directory (expand-file-name to project) t)
+        (dolist (file (directory-files (expand-file-name from agent-workspace-test-flow-pane--fixtures) t "\\.yml\\'"))
+          (copy-file file (expand-file-name to project) t)))
+      (cl-letf (((symbol-function 'agent-workspace-roles) (lambda (&optional _) agent-workspace-test-flows--roles)))
+        (let* ((flows (agent-workspace-flows project))
+               (names (mapcar #'car flows))
+               (graph (agent-workspace--flow-pane-graph (list :flows flows :now 0.0) names "p-"))
+               (groups (plist-get graph :groups))
+               (labels (lambda (group)
+                         (mapcar (lambda (node) (substring-no-properties (plist-get node :label)))
+                                 (append (plist-get group :nodes) (plist-get group :groups)))))
+               (steps (lambda (name)
+                        (funcall labels (nth (seq-position names name) groups))))
+               (arrows (mapcar (lambda (edge) (list (plist-get edge :from) (plist-get edge :to) (plist-get edge :label)))
+                               (plist-get graph :edges))))
+          (should (equal names '("alert" "renovate" "review" "ticket" "verify" "workspace-change")))
+          (should (equal (funcall steps "alert") '("investigate · investigator")))
+          (should (equal (funcall steps "verify") '("reproduce · tester")))
+          (should (equal (funcall steps "ticket")
+                         '("◆ open · you" "build · builder" "review · reviewer" "◆ approve · you"
+                           "publish · reviewer" "◆ check · you" "ready · reviewer")))
+          (should (equal (funcall steps "workspace-change")
+                         '("build · builder" "review · reviewer" "◆ decide · you" "merge · reviewer")))
+          (should (equal (funcall steps "renovate") '("renovate · workflow renovate")))
+          (dolist (arrow '(("alert/investigate" "ticket/open" "fix") ("alert/investigate" "verify/reproduce" "verify")
+                           ("ticket/open" "ticket/build" nil) ("ticket/build" "ticket/review" nil)
+                           ("ticket/review" "ticket/approve" nil) ("ticket/approve" "ticket/publish" "approved")
+                           ("ticket/approve" "ticket/build" "changes") ("ticket/publish" "ticket/check" "published")
+                           ("ticket/publish" "ticket/build" "conflict, red") ("ticket/check" "ticket/ready" "checked")
+                           ("workspace-change/review" "workspace-change/merge" "ok")
+                           ("workspace-change/review" "workspace-change/decide" "ask")
+                           ("workspace-change/decide" "workspace-change/build" "changes")
+                           ("workspace-change/decide" "workspace-change/merge" "approved")))
+            (should (member arrow arrows)))
+          ;; The workflows' own jobs, the ones that wait for you marked.
+          (let ((jobs (lambda (name) (funcall labels (car (plist-get (nth (seq-position names name) groups) :groups))))))
+            (should (equal (funcall jobs "renovate") '("combine" "check" "◆ approve" "publish")))
+            (should (equal (funcall jobs "review") '("gather" "lenses" "report" "◆ discuss" "publish"))))
+          (should (seq-find (lambda (arrow) (equal (take 2 arrow) '("renovate/renovate/combine" "renovate/renovate/check")))
+                            arrows))
+          (should (seq-find (lambda (arrow) (equal (take 2 arrow) '("review/review/discuss" "review/review/gather")))
+                            arrows))
+          ;; Agent UI draws it, folded and unfolded.
+          (dolist (unfolded (list nil names))
+            (let ((text (agent-workspace--flow-pane-text
+                         'graph (agent-workspace--flow-pane-graph (list :flows flows :now 0.0) unfolded "p-")
+                         (agent-ui-context :width 120))))
+              (dolist (name names)
+                (should (string-search (concat (if unfolded "▾ " "▸ ") name) text))))))))))
+
+(ert-deftest agent-workspace-flow-pane/issues-on-their-steps ()
+  "Unfolded, each issue under its step, with its agent and how long it's
+been there; its agent's work stalled, for how long; more than a step
+shows, how many more."
+  (agent-workspace-test-flow-pane "steps"
+    (let* ((ken (car (agent-workspace-test-flow-pane--crew)))
+           (pane (agent-workspace-test-flow-pane--open project "ticket"))
+           (graph (lambda () (agent-workspace-test-flow-pane--part pane 'graph))))
+      (should (string-search "▾ ticket" (funcall graph)))
+      (should (string-match-p "● 1 · ken · [0-9]+h" (funcall graph)))
+      (should (string-match-p "↩ 2 · 30m" (funcall graph)))
+      (should (string-match-p "◆ 3 · rex · 1h" (funcall graph)))
+      ;; Folded: its issues aren't on the graph.
+      (should-not (string-search "◆ 4" (funcall graph)))
+      (should-not (string-search "stalled" (funcall graph)))
+      ;; Stalled, as on the pulse.
+      (setf (agent-workspace-agent-issue ken) "p-1"
+            (agent-workspace-agent-state ken) 'working)
+      (puthash ken (list :heard (- (float-time) (* 60 25))) agent-workspace--stalls-progress)
+      (cl-letf ((agent-workspace-stall-minutes 20)
+                ;; Its worktree's just made.
+                ((symbol-function 'agent-workspace--stalls-committed) #'ignore))
+        (agent-workspace--flow-pane-redraw (agent-workspace--app project))
+        (should (string-match-p "● 1 · ken · [0-9]+h · ⧗ stalled 25m" (funcall graph)))
+        (should (string-match-p "1 .*moving · .*stalled 25m" (agent-workspace-test-flow-pane--part pane 'issues))))
+      (let ((rows (mapcar (lambda (n) (list :id (format "p-%d" n) :title "" :kind 'queued)) (number-sequence 1 10))))
+        (should (equal (plist-get (car (last (agent-workspace--flow-pane-nodes rows "ticket/build" 0.0 "p-"))) :label)
+                       "2 more"))))))
+
+;; ====== THE HISTORIES ======
+
+(ert-deftest agent-workspace-flow-pane/histories-read-in-the-background ()
+  "Those of the issues in a flow, three at once; read again only once the
+issue changed, where it was meanwhile; bd failing, where its labels say,
+read again with the next fetch."
+  (agent-workspace-test-flow-pane "histories"
+    (agent-workspace-test-flow-pane--crew)
+    (setq held t)
+    (let* ((pane (agent-workspace-test-flow-pane--open project))
+           (issues (agent-workspace-test-flow-pane--issues))
+           (answer (lambda (id &optional json)
+                     (let ((ask (assoc id asked)))
+                       (setq asked (delq ask asked))
+                       (funcall (cdr ask) (or json (alist-get id histories nil nil #'equal))))))
+           (row (lambda (id)
+                  (agent-workspace--flow-pane-figures-of project t)
+                  (seq-find (lambda (row) (equal (plist-get row :id) id))
+                            (plist-get (agent-workspace--flow-pane-figures-of project) :rows)))))
+      (should (equal (sort (mapcar #'car asked) #'string<) '("p-1" "p-2" "p-3")))
+      ;; Not read yet: on its step by its labels, since when not known.
+      (should (equal (plist-get (funcall row "p-2") :job) "build"))
+      (should (eq (plist-get (funcall row "p-2") :kind) 'queued))
+      ;; Nor how it came there: at approve with nothing before it, not said
+      ;; to be off its flow's path.
+      (should-not (plist-get (funcall row "p-3") :off))
+      (funcall answer "p-2")
+      (should (eq (plist-get (funcall row "p-2") :kind) 'back))
+      (should (assoc "p-4" asked))
+      ;; bd failing.
+      (funcall answer "p-1" 'error)
+      (should (equal (plist-get (funcall row "p-1") :job) "build"))
+      (dolist (id '("p-3" "p-4" "p-5"))
+        (funcall answer id))
+      (should-not asked)
+      (agent-workspace-test-flow-pane--fetched project issues)
+      (should (equal (mapcar #'car asked) '("p-1")))
+      (funcall answer "p-1")
+      ;; Nothing changed: nothing read.
+      (agent-workspace-test-flow-pane--fetched project issues)
+      (should-not asked)
+      ;; p-1 handed on: at build till its history's in, then at review.
+      (setf (car issues) (agent-workspace-test-flow-pane--issue "p-1" "open" "flow:ticket review"
+                                                                'updated_at (agent-workspace-test-flow-pane--ago 0)))
+      (agent-workspace-test-flow-pane--fetched project issues)
+      (should (equal (mapcar #'car asked) '("p-1")))
+      (should (equal (plist-get (funcall row "p-1") :job) "build"))
+      (funcall answer "p-1" (append (agent-workspace-test-flow-pane--history '(0 "ken" given "+review" "-build"))
+                                    (alist-get "p-1" histories nil nil #'equal)))
+      (should (equal (plist-get (funcall row "p-1") :job) "review"))
+      ;; Handed back in that same second (bd's times have no less): read again.
+      (setf (car issues) (agent-workspace-test-flow-pane--issue
+                          "p-1" "open" "flow:ticket build" 'updated_at (alist-get 'updated_at (car issues))))
+      (agent-workspace-test-flow-pane--fetched project issues)
+      (should (equal (mapcar #'car asked) '("p-1")))
+      ;; Closed: its history forgotten.
+      (agent-workspace-test-flow-pane--fetched project (cdr issues))
+      (should-not (gethash "p-1" (buffer-local-value 'agent-workspace--flow-pane-history pane))))))
+
+(ert-deftest agent-workspace-flow-pane/an-issue-moves-as-it-is-handed-on ()
+  "With bd (the stand-in): claimed, then handed on with its labels, it's at
+the next step, in the pane and the bar."
+  (agent-workspace-test-with-stand-in-bd
+    (let ((bd (symbol-function 'agent-workspace--bd)) (refresh (symbol-function 'agent-workspace--issues-refresh)))
+      (agent-workspace-test-flow-pane "moves"
+        (cl-letf (((symbol-function 'agent-workspace--bd) bd)
+                  ((symbol-function 'agent-workspace--issues-refresh) refresh))
+          (agent-workspace-test-stand-in-bd-init)
+          (agent-workspace-test-flow-pane--crew)
+          (agent-workspace-test--call "bd" "create" "--title" "Lexer" "--labels" "flow:ticket,build")
+          (let* ((app (agent-workspace-open t))
+                 (at (lambda (job kind)
+                       (agent-workspace--issues-refresh project)
+                       (agent-workspace-test-wait-for
+                        (lambda ()
+                          (when-let* ((row (car (plist-get (agent-workspace--flow-pane-figures-of project) :rows))))
+                            (and (equal (plist-get row :job) job) (eq (plist-get row :kind) kind)
+                                 (numberp (plist-get row :since)))))))))
+            (agent-workspace--flow-pane-open app t)
+            (should (funcall at "build" 'queued))
+            (let ((process-environment (cons "BEADS_ACTOR=ken" process-environment)))
+              (agent-workspace-test--call "bd" "update" "demo-1" "--claim"))
+            (should (funcall at "build" 'moving))
+            (let ((process-environment (cons "BEADS_ACTOR=ken" process-environment)))
+              (agent-workspace-test--call "bd" "update" "demo-1" "--status" "open" "--assignee" ""
+                                          "--add-label" "review" "--remove-label" "build"))
+            (should (funcall at "review" 'queued))))))))
+
+;; ====== DRAWN ======
+
+(ert-deftest agent-workspace-flow-pane/only-what-changed-drawn ()
+  "Fetched again, nothing changed: nothing drawn.  An issue added to no
+flow: only its line.  The cursor stays on its issue as rows come above."
+  (agent-workspace-test-flow-pane "drawn"
+    (agent-workspace-test-flow-pane--crew)
+    (let* ((pane (agent-workspace-test-flow-pane--open project))
+           (issues (agent-workspace-test-flow-pane--issues))
+           (drawn nil)
+           (text (symbol-function 'agent-workspace--flow-pane-text)))
+      (cl-letf (((symbol-function 'agent-workspace--flow-pane-text)
+                 (lambda (key &rest args) (push key drawn) (apply text key args))))
+        (agent-workspace-test-flow-pane--fetched project issues)
+        (should-not drawn)
+        (agent-workspace-test-flow-pane--fetched
+         project (append issues (list (agent-workspace-test-flow-pane--issue "p-8" "open" "docs"))))
+        (should (equal drawn '(outside)))
+        (should (string-search "3 open issues in no flow" (agent-workspace-test-flow-pane--part pane 'outside)))
+        ;; On p-5's row; p-3 and p-4 gone from above it.
+        (agent-workspace-test-flow-pane--goto pane 'issues '(issue "p-5"))
+        (setq drawn nil)
+        (agent-workspace-test-flow-pane--fetched
+         project (seq-remove (lambda (issue) (member (alist-get 'id issue) '("p-3" "p-4"))) issues))
+        (should (equal (sort drawn #'string<) '(graph issues outside)))
+        (should-not (agent-workspace-test-flow-pane--part pane 'waiting))
+        (with-current-buffer pane
+          (should (equal (get-text-property (window-point (get-buffer-window pane)) 'agent-workspace-flow-spot)
+                         '(issue "p-5")))
+          ;; What it shows is what it would draw anew.
+          (let ((shown (buffer-string)))
+            (setq agent-workspace--flow-pane-drawn nil)
+            (let ((inhibit-read-only t)) (erase-buffer))
+            (agent-workspace--flow-pane-draw pane)
+            (should (equal shown (buffer-string)))))))))
+
+(ert-deftest agent-workspace-flow-pane/drawn-again-as-its-times-change ()
+  "As the next minute of an issue's time shows; no issue, no timer."
+  (should (= (agent-workspace--flow-pane-next (list :now 1000.0 :rows '((:since 980.0) (:since 900.0) (:since nil))) nil)
+             10))
+  (should-not (agent-workspace--flow-pane-next (list :now 1000.0 :rows nil) nil))
+  (agent-workspace-test-flow-pane "times"
+    (agent-workspace-test-flow-pane--crew)
+    (let ((pane (agent-workspace-test-flow-pane--open project)))
+      (should (timerp (buffer-local-value 'agent-workspace--flow-pane-timer pane)))
+      ;; Folded: none.
+      (agent-workspace--flow-pane-toggle (agent-workspace--app project))
+      (agent-workspace--flow-pane-redraw (agent-workspace--app project))
+      (should-not (buffer-local-value 'agent-workspace--flow-pane-timer pane)))))
+
+;; ====== ON THE STAGE ======
+
+(ert-deftest agent-workspace-flow-pane/its-bar-on-the-stage ()
+  "After the pulse's, before the monitors'; TAB opens its pane, the others
+folded, and folds it; killed, folded; no flows, no bar, put up as the
+first flow's file comes."
+  (cl-letf (((symbol-function 'agent-workspace--pulse-on-p) #'always)
+            ((symbol-function 'agent-workspace--flow-pane-on-p) #'always)
+            ((symbol-function 'agent-workspace--monitors-on-p) #'always))
+    (let ((agents (list (agent-workspace--make-agent :name "a" :role "builder" :state 'desk :project "/nowhere/"))))
+      (should (equal (cdr (agent-workspace--stack-entries agents 9)) '(:pulse :flow :monitors)))))
+  (agent-workspace-test-flow-pane "stage"
+    (agent-workspace-test-flow-pane--crew)
+    (setq flows nil)
+    (let ((app (agent-workspace-open t))
+          (bar " *bar · flow · stage*")
+          (folded '(" *bar · ken · stage*" " *bar · rex · stage*" " *bar · pulse · stage*")))
+      (should-not (member bar (agent-workspace-test-flow-pane--stage)))
+      (should-error (agent-workspace--flow-pane-open app) :type 'user-error)
+      (setq flows agent-workspace-test-flows--data)
+      (agent-workspace-test-flow-pane--fetched project (agent-workspace-test-flow-pane--issues))
+      (should (equal (last (agent-workspace-test-flow-pane--stage) 2) (list " *bar · pulse · stage*" bar)))
+      (should (string-prefix-p "▸ ⇶  flow · 1 moving · 2 waiting · 1 sent back"
+                               (with-current-buffer bar (buffer-string))))
+      (agent-workspace-test-flow-pane--on bar "TAB")
+      (should (equal (agent-workspace-test-flow-pane--stage) (append folded '("*flow · stage*"))))
+      (should (equal (buffer-name (window-buffer)) "*flow · stage*"))
+      (agent-workspace-test-flow-pane--on "*flow · stage*" "TAB")
+      (should (equal (agent-workspace-test-flow-pane--stage) (append folded (list bar "*stage · stage*"))))
+      (should (equal (buffer-name (window-buffer)) bar))
+      ;; The pulse opened folds it.
+      (agent-workspace--flow-pane-open app t)
+      (agent-workspace--pulse-open app t)
+      (should-not (agent-workspace--flow-pane-open-p app))
+      (should (member bar (agent-workspace-test-flow-pane--stage)))
+      ;; Killed: folded.
+      (agent-workspace--flow-pane-open app t)
+      (kill-buffer "*flow · stage*")
+      (agent-workspace-test-due-timers)
+      (should-not (agent-workspace--flow-pane-open-p app))
+      (should (member bar (agent-workspace-test-flow-pane--stage)))
+      ;; The last flow gone.
+      (setq flows nil)
+      (agent-workspace-test-flow-pane--fetched project nil)
+      (should-not (member bar (agent-workspace-test-flow-pane--stage))))))
+
+(ert-deftest agent-workspace-flow-pane/among-the-bars ()
+  "j and k reach it between the pulse and the agents; the keys acting on an
+agent say it isn't one."
+  (agent-workspace-test-flow-pane "bars"
+    (agent-workspace-test-flow-pane--crew)
+    (let ((app (agent-workspace-open t)))
+      (agent-workspace-test-flow-pane--fetched project (agent-workspace-test-flow-pane--issues))
+      (agent-workspace--pulse-open app t)
+      (agent-workspace-test-flow-pane--on " *bar · flow · bars*" "RET")
+      (should (agent-workspace--flow-pane-open-p app))
+      (agent-workspace--flow-pane-toggle app)
+      (agent-workspace-test-flow-pane--on " *bar · flow · bars*" "k")
+      (should (agent-workspace--pulse-open-p app))
+      (agent-workspace--pulse-toggle app)
+      (agent-workspace-test-flow-pane--on " *bar · pulse · bars*" "j")
+      (should (agent-workspace--flow-pane-open-p app))
+      (with-current-buffer "*flow · bars*"
+        (should (string-search "The flow isn"
+                               (cadr (should-error (agent-workspace--current) :type 'user-error))))))))
+
+;; ====== ITS KEYS ======
+
+(ert-deftest agent-workspace-flow-pane/ret-unfolds-a-box-kept-so ()
+  "RET on a flow's box unfolds it, the cursor kept on it; again, folds it.
+On the line of the issues in no flow, they're listed.  Kept so once the
+app is closed and opened again.  A click does the same."
+  (agent-workspace-test-flow-pane "folds"
+    (agent-workspace-test-flow-pane--crew)
+    (let ((pane (agent-workspace-test-flow-pane--open project)))
+      (agent-workspace-test-flow-pane--goto pane 'graph '(fold "ticket"))
+      (agent-workspace-test-flow-pane--on pane "RET")
+      (should (string-search "▾ ticket" (agent-workspace-test-flow-pane--part pane 'graph)))
+      (should (equal (get-text-property (point) 'agent-workspace-flow-spot) '(fold "ticket")))
+      (agent-workspace-test-flow-pane--goto pane 'outside '(fold outside))
+      (agent-workspace-test-flow-pane--on pane "RET")
+      (should (equal (agent-workspace-test-flow-pane--rows pane 'outside-list) '("6" "7")))
+      (agent-workspace--close-app project)
+      (should-not (buffer-live-p pane))
+      (setq pane (progn (agent-workspace--flow-pane-open (agent-workspace-open t) t)
+                        (agent-workspace-test-flow-pane--fetched project (agent-workspace-test-flow-pane--issues))
+                        (agent-workspace--flow-pane-buffer project)))
+      (should (string-search "▾ ticket" (agent-workspace-test-flow-pane--part pane 'graph)))
+      (should (agent-workspace-test-flow-pane--part pane 'outside-list))
+      (agent-workspace-test-flow-pane--goto pane 'graph '(fold "ticket"))
+      (agent-workspace-flow-click (list 'mouse-1 (list (selected-window) (point) '(0 . 0) 0)))
+      (should (string-search "▸ ticket  3" (agent-workspace-test-flow-pane--part pane 'graph)))
+      ;; Nothing there.
+      (goto-char (point-max))
+      (should-error (agent-workspace-flow-visit) :type 'user-error))))
+
+(ert-deftest agent-workspace-flow-pane/buttons-under-the-picture ()
+  "In a graphical frame the graph is a picture, one character: a row of
+buttons under it folds and unfolds its boxes; as text, none."
+  (let* ((figures (list :flows agent-workspace-test-flows--data :known t :now 0.0
+                        :moving 1 :yours 0 :back 0 :queued 0
+                        :rows '((:id "p-1" :title "Lexer" :flow "ticket" :job "build" :kind moving))))
+         (keys (lambda (graphic) (mapcar #'car (agent-workspace--flow-pane-parts figures '("ticket") nil "p-" graphic))))
+         (buttons (agent-workspace--flow-pane-buttons figures '("ticket"))))
+    (should (equal (funcall keys nil) '(graph issues)))
+    (should (equal (funcall keys t) '(graph buttons issues)))
+    (should (equal (mapcar #'substring-no-properties buttons)
+                   '("▸ alert" "▾ ticket  1" "▸ verify" "▸ workspace-change" "▸ audit")))
+    (should (equal (get-text-property 0 'agent-workspace-flow-spot (nth 1 buttons)) '(fold "ticket")))))
+
+(ert-deftest agent-workspace-flow-pane/ret-reads-an-issue-at-its-flow ()
+  "RET on an issue: the reader, its cursor on the Flow section, unfolded,
+once its fetch is in."
+  (agent-workspace-test-flow-pane "reads"
+    (agent-workspace-test-flow-pane--crew)
+    (let ((pane (agent-workspace-test-flow-pane--open project)) (shown nil))
+      (cl-letf (((symbol-function 'agent-workspace--reader-show) (lambda (_project id &optional go) (setq shown (list id go)))))
+        (agent-workspace-test-flow-pane--goto pane 'waiting '(issue "p-3"))
+        (agent-workspace-test-flow-pane--on pane "RET"))
+      (should (equal shown '("p-3" t)))
+      (with-current-buffer (agent-workspace--reader-buffer project)
+        (should (equal agent-workspace--reader-seek '("p-3" . flow)))
+        ;; Drawn before its Flow section is there: still sought.
+        (let ((inhibit-read-only t)) (insert "Title\n"))
+        (setq agent-workspace--reader-id "p-3")
+        (agent-workspace--reader-sought nil)
+        (should agent-workspace--reader-seek)
+        (let ((inhibit-read-only t))
+          (goto-char (point-max))
+          (insert (propertize "Flow · ticket\n" 'agent-workspace-reader-section 'flow) "More\n")
+          (goto-char (point-min)))
+        (agent-workspace--reader-sought nil)
+        (should (looking-at-p "Flow · ticket"))
+        (should-not agent-workspace--reader-seek)
+        ;; Another issue read meanwhile: given up.
+        (goto-char (point-min))
+        (setq agent-workspace--reader-seek '("p-9" . flow))
+        (agent-workspace--reader-sought nil)
+        (should-not agent-workspace--reader-seek)
+        (should (bobp))))))
+
+(ert-deftest agent-workspace-flow-pane/gr-reads-it-again ()
+  "gr: the issues fetched, and every history read again."
+  (agent-workspace-test-flow-pane "again"
+    (agent-workspace-test-flow-pane--crew)
+    (let ((pane (agent-workspace-test-flow-pane--open project)) (fetched nil))
+      (setq asked nil)
+      (cl-letf (((symbol-function 'agent-workspace--issues-refresh) (lambda (project) (setq fetched project))))
+        (agent-workspace-test-flow-pane--on pane "g r"))
+      (should (equal fetched project))
+      (agent-workspace-test-flow-pane--fetched project (agent-workspace-test-flow-pane--issues))
+      (should (= (length asked) 5)))))
+
+(provide 'agent-workspace-flow-pane-tests)
+
+;;; agent-workspace-flow-pane-tests.el ends here

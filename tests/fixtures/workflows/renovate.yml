@@ -1,0 +1,20 @@
+name: renovate
+description: The week's updates combined, checked, and published.
+ticket: true
+jobs:
+  combine:
+    steps:
+      - run: echo combine
+  check:
+    needs: combine
+    steps:
+      - run: echo check
+  approve:
+    needs: check
+    approve: true
+    steps:
+      - run: echo approve
+  publish:
+    needs: approve
+    steps:
+      - run: echo publish
