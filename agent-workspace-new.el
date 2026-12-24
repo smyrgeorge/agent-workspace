@@ -72,6 +72,7 @@
 (declare-function agent-workspace--fit "agent-workspace-look")
 (declare-function agent-workspace-issues-ready "agent-workspace-issues")
 (declare-function agent-workspace-crew-members "agent-workspace-saved")
+(declare-function agent-workspace--once-lasting-members "agent-workspace-once")
 (declare-function agent-workspace-crew-save-project "agent-workspace-saved")
 (defvar agent-workspace-project-crew-file)
 (declare-function agent-ui-even-glyphs "agent-ui-core")
@@ -218,7 +219,7 @@ local, project, starter, crew, save, or out (left out)."
 the project's, then the starters, MISSING what the crew lacks of it
 \(`agent-workspace-crew-missing'), its agents running or not read once."
   (let ((specs (agent-workspace-crew-specs project))
-        (members (agent-workspace-crew-members project)))
+        (members (agent-workspace--once-lasting-members project)))
     (seq-mapcat (lambda (origin)
                   (seq-keep (lambda (spec)
                               (and (eq (plist-get (cdr spec) :origin) origin)

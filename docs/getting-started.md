@@ -216,6 +216,7 @@ A crew's agent is told, in its system prompt, after agent-shell's (`agent-shell-
 - how it hands an issue on, if its role does ([Work handed on through issues](working-together.md#work-handed-on-through-issues));
 - its crew, and how to message another agent, while agents may talk
   ([Agents asking each other](working-together.md#agents-asking-each-other));
+- if it's [made for one job](agents.md#made-for-one-job): that, who made it, and how to end it with its result;
 - then its role's instructions.
 
 A lead is told instead that it runs the crew on your word, and never starts work by itself

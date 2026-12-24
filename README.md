@@ -232,6 +232,7 @@ alias agent-workspace="$(emacsclient --eval 'agent-workspace-command' | tr -d '"
 
 agent-workspace crew full                       # the agents the crew file full has, made: ada, grace, linus
 agent-workspace new --role tester --name ken    # one more agent
+agent-workspace new --role tester --once --prompt "Reproduce demo-a1b"   # for one job, then gone
 agent-workspace status                          # the crew as it is
 agent-workspace give demo-a1b --to grace        # an issue given to grace, as t does
 agent-workspace send --to grace --from ci "The build broke on main"   # an event, delivered when she's free

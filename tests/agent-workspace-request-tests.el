@@ -939,7 +939,7 @@ too (your terminal there isn't her session) (doom-pbk.148)."
                     (("monitor" "add" "--when" "stuck" "--soon") "monitor add: unknown argument \\\"--soon\\\"")
                     (("monitor" "remove") "monitor remove: which one? agent-workspace monitor remove NAME")
                     (("monitor" "remove" "a" "b") "monitor remove: unknown argument \\\"b\\\"")
-                    (("fly") "operations: new, crew, crew-save, send, status, monitors, monitor, give, wake, sleep, loop")))
+                    (("fly") "operations: new, done, crew, crew-save, send, status, monitors, monitor, give, wake, sleep, loop")))
       (let ((run (apply #'agent-workspace-test-request--run (car case))))
         (should (= (car run) 2))
         (should (string-search (cadr case) (cdr run)))))

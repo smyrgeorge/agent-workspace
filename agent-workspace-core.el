@@ -72,6 +72,9 @@
 (declare-function agent-workspace--background-turn-end "agent-workspace-background")
 (declare-function agent-workspace--background-seen "agent-workspace-background")
 (declare-function agent-workspace--background-prompted "agent-workspace-background")
+(declare-function agent-workspace--once-recover "agent-workspace-once")
+(declare-function agent-workspace--once-register "agent-workspace-once")
+(declare-function agent-workspace--once-turn-over "agent-workspace-once")
 
 ;; ====== VARIABLES ======
 
@@ -221,7 +224,8 @@ for each request, a second one while the first still waits too.")
     agent-workspace--room-changed-h agent-workspace--issues-changed-h
     agent-workspace--reader-changed-h agent-workspace--log-changed-h
     agent-workspace--changed-h agent-workspace--loop-created-h
-    agent-workspace--repositories-changed-h agent-workspace--monitors-changed-h)
+    agent-workspace--repositories-changed-h agent-workspace--monitors-changed-h
+    agent-workspace--once-changed-h)
   "Its parts' own handlers:
 called first where `agent-workspace-change-functions' runs.")
 
@@ -244,7 +248,8 @@ called first where `agent-workspace-moving-functions' runs.")
     agent-workspace--branches-turn-end-h agent-workspace--inbox-state-h
     agent-workspace--room-state-h agent-workspace--log-state-h
     agent-workspace--stalls-state-h agent-workspace--pulse-state-h
-    agent-workspace--repositories-state-h agent-workspace--monitors-state-h)
+    agent-workspace--repositories-state-h agent-workspace--monitors-state-h
+    agent-workspace--once-state-h)
   "Its parts' own handlers:
 called first where `agent-workspace-state-change-functions' runs.")
 
@@ -271,7 +276,7 @@ called first where `agent-workspace-open-functions' runs.")
 called first where `agent-workspace-layout-functions' runs.")
 
 (defconst agent-workspace--offer-skip-handlers
-  '(agent-workspace-agent-loop)
+  '(agent-workspace-agent-loop agent-workspace-once-p)
   "Its parts' own handlers:
 called first where `agent-workspace-offer-skip-functions' runs.")
 
@@ -293,7 +298,7 @@ called first where `agent-workspace-monitor-functions' runs.")
 called first where `agent-workspace-event-given-functions' runs.")
 
 (defconst agent-workspace--event-text-handlers
-  '(agent-workspace--message-text)
+  '(agent-workspace--message-text agent-workspace--once-event-text)
   "Its parts' own handlers:
 called first where `agent-workspace-event-text-functions' runs.")
 
@@ -311,7 +316,7 @@ called first where `agent-workspace-session-functions' runs.")
 
 (defconst agent-workspace--context-handlers
   '(agent-workspace--roles-context agent-workspace--handover-context
-    agent-workspace--message-context)
+    agent-workspace--message-context agent-workspace--once-context)
   "Its parts' own handlers:
 called first where `agent-workspace-context-functions' runs.")
 
@@ -1080,6 +1085,7 @@ Its hand raised for a question on its canvas (a turn it started by
 itself, as it asked): kept."
   ;; Its branch as its worktree is: renamed by it, once (worktree.el).
   (agent-workspace--branch-sync agent)
+  (agent-workspace--once-turn-over agent cancelled)
   (if (and (not cancelled) (agent-workspace--canvas-hand-p agent))
       (agent-workspace--turn-ended agent)
     (agent-workspace--set-state
@@ -1153,7 +1159,7 @@ first of `agent-workspace-colours'; all in use, the one fewest have."
                           #'< agent-workspace-colours)))))
 
 (cl-defun agent-workspace-create (&key role name colour model mode prompt issue issue-title
-                                       issue-type project kind)
+                                       issue-type project kind once maker)
   "Make an agent in PROJECT's crew (default: the current project's)
 and start it: ROLE (its name, required), NAME (required), COLOUR
 \(default: its role's while free, else a free one), MODEL and MODE
@@ -1164,7 +1170,9 @@ is its first message, sent once it's ready; ISSUE (an id, and
 ISSUE-TITLE, ISSUE-TYPE), the issue it's for (its branch for it opened
 in its worktree: `agent-workspace-give'): its first message unless
 PROMPT, \"Work on ID: TITLE\", claimed in bd as it first (as t does: no
-looping agent takes it meanwhile). Return the agent.
+looping agent takes it meanwhile).  ONCE: it's made for one job, PROMPT
+\(required), by MAKER (an agent of the crew; nil: you), and leaves once
+it's done (once.el).  Return the agent.
 
 A step failing says which: the issue claimed by another, or its worktree
 \(or its issue's branch) not made, nothing is (the claim given back); its
@@ -1173,6 +1181,11 @@ session not started, it's stuck saying why, in the crew."
                      (user-error "Not in a git repository: a crew needs one"))))
     (unless (and (stringp role) (not (string-empty-p role)))
       (user-error "An agent needs a role"))
+    (when once
+      (unless (and (stringp prompt) (not (string-empty-p (string-trim prompt))))
+        (user-error "An agent for one job needs its prompt: the job"))
+      ;; Those a crew closed left: before one takes a name of theirs.
+      (agent-workspace--once-recover project))
     (agent-workspace--check-role project role)
     (agent-workspace--check-name name project)
     ;; Its first agent here: not if the crew runs in another Emacs.
@@ -1205,6 +1218,8 @@ session not started, it's stuck saying why, in the crew."
         (puthash key (append (gethash key agent-workspace--crews) (list agent))
                  agent-workspace--crews)
         (agent-workspace--crew-lock-take key))
+      (when once
+        (agent-workspace--once-register agent maker))
       (when issue
         (agent-workspace-give agent issue issue-title issue-type))
       (agent-workspace--changed agent 'created)

@@ -128,6 +128,8 @@
 (declare-function agent-workspace--talk-set "agent-workspace-messages")
 (declare-function agent-workspace-agent-panel-names "agent-workspace-panels")
 (declare-function agent-workspace-loop-set "agent-workspace-loops")
+(declare-function agent-workspace--once-recover "agent-workspace-once")
+(declare-function agent-workspace-once-p "agent-workspace-once")
 (declare-function agent-workspace-open-panels "agent-workspace-panels")
 (declare-function agent-workspace-role-count "agent-workspace-roles")
 (declare-function agent-workspace-roles "agent-workspace-roles")
@@ -665,6 +667,7 @@ crew.json has it again, for `agent-workspace--crew-json'."
   "PROJECT's layout as crew.json has it: its APP's;
 with no app, KEPT's (a kept crew's layout, as read) where it says."
   (let* ((selected (and app (agent-workspace--app-selected app)))
+         (selected (and selected (not (agent-workspace-once-p selected)) selected))
          (layout (list :view "stage"
                        ;; Its Activity panel full size (V), open on the
                        ;; stage, or folded there.  An older file's room
@@ -705,7 +708,8 @@ with no app, KEPT's (a kept crew's layout, as read) where it says."
 
 (defun agent-workspace--crew-entries (project kept)
   "PROJECT's agents as crew.json has them, KEPT's not running beside them:
-in role order, then by name.  KEPT a kept crew
+in role order, then by name; never one made for one job (once.el).  KEPT
+a kept crew
 \(`agent-workspace--crew-kept'), or nil."
   (let ((roles (mapcar #'car (agent-workspace-roles project))))
     (seq-sort (lambda (a b)
@@ -714,7 +718,8 @@ in role order, then by name.  KEPT a kept crew
                   (if (= ra rb)
                       (string< (plist-get a :name) (plist-get b :name))
                     (< ra rb))))
-              (append (mapcar #'agent-workspace--crew-entry (agent-workspace-agents project))
+              (append (mapcar #'agent-workspace--crew-entry
+                              (seq-remove #'agent-workspace-once-p (agent-workspace-agents project)))
                       (mapcar #'agent-workspace--crew-kept-entry
                               (seq-remove (lambda (entry) (agent-workspace-agent (plist-get entry :name) project))
                                           (plist-get kept :agents)))))))
@@ -847,8 +852,10 @@ In `agent-workspace-change-functions'."
       (remhash (agent-workspace--root project) agent-workspace--crew-closed)
       (unless agent-workspace--crew-loading
         (agent-workspace--crew-keep project agent))
-      ;; Its name's: none of the project's forgotten any more.
-      (agent-workspace--crew-removed-set project (agent-workspace-agent-name agent) nil)))
+      ;; Its name's: none of the project's forgotten any more (but one
+      ;; made for one job: that one stays forgotten).
+      (unless (agent-workspace-once-p agent)
+        (agent-workspace--crew-removed-set project (agent-workspace-agent-name agent) nil))))
   ;; One of the project's crew file's forgotten: not started again here.
   (when (eq what 'forgotten)
     (let ((project (agent-workspace-agent-project agent)))
@@ -1096,11 +1103,13 @@ stuck.  In `agent-workspace-change-functions'."
   "PROJECT's crew started again from its crew.json, if it has one: non-nil.
 With agents running already, only if its saved crew was kept as they were
 made (`agent-workspace--crew-kept'): its agents not running started beside
-them.  In `agent-workspace-open-functions'."
-  (when (or (not (agent-workspace-agents project))
-            (gethash (agent-workspace--root project) agent-workspace--crew-kept))
-    (remhash (agent-workspace--root project) agent-workspace--crew-kept)
-    (agent-workspace--crew-start-from project)))
+them.  Then the one-job agents it closed on told (once.el).  In
+`agent-workspace-open-functions'."
+  (prog1 (when (or (not (agent-workspace-agents project))
+                   (gethash (agent-workspace--root project) agent-workspace--crew-kept))
+           (remhash (agent-workspace--root project) agent-workspace--crew-kept)
+           (agent-workspace--crew-start-from project))
+    (agent-workspace--once-recover project)))
 
 (defun agent-workspace--crew-start-from (project)
   "PROJECT's crew.json's agents not running started: non-nil if it had any;
@@ -1220,7 +1229,8 @@ monitors paused, and other packages' settings (each changed told to
                       (puthash agent panels agent-workspace--crew-panels)
                     (remhash agent agent-workspace--crew-panels))))))))
         (dolist (agent (agent-workspace-agents project))
-          (unless (seq-find (lambda (entry) (equal (plist-get entry :name) (agent-workspace-agent-name agent))) entries)
+          (unless (or (agent-workspace-once-p agent)
+                      (seq-find (lambda (entry) (equal (plist-get entry :name) (agent-workspace-agent-name agent))) entries))
             (when (y-or-n-p (format "Forget %s, gone from %s (its worktree kept)? " (agent-workspace-agent-name agent)
                                     (agent-workspace--crew-file-name)))
               (agent-workspace-forget agent 'keep)))))

@@ -25,6 +25,8 @@ and starts with the others when the app opens.
 ```sh
 agent-workspace new --role builder                  # a new agent, a name made for it
 agent-workspace new --role investigator --name sam --prompt "Look into demo-a1b"
+agent-workspace new --role investigator --once --prompt "Why is the lexer slow?"   # for one job, then gone
+agent-workspace done "It copies the buffer"         # from that agent's session: its result
 agent-workspace crew full                           # the agents of the crew file full the crew lacks
 agent-workspace crew-save                           # the crew as it is, saved as the project's, to commit
 agent-workspace send --to ada --from ci "The build broke on main"
@@ -43,7 +45,8 @@ agent-workspace loop linus on                       # as L; off turns it off
 
 | Operation | Arguments | What it does |
 |---|---|---|
-| `new` | `--role ROLE [--name NAME] [--prompt TEXT]` | Makes an agent: its worktree, its session; NAME left out, one is made for it; TEXT its first message |
+| `new` | `--role ROLE [--name NAME] [--prompt TEXT] [--once]` | Makes an agent: its worktree, its session; NAME left out, one is made for it; TEXT its first message; `--once`: made for that [one job](agents.md#made-for-one-job) |
+| `done` | `RESULT\|-` | From the session of an agent made for one job: gives its result, and it leaves |
 | `crew` | `NAME` | Makes the agents the crew file NAME has that the crew lacks |
 | `crew-save` | | Saves the crew as it is in `.agent-workspace/crew.json`, the project's crew, for you to commit |
 | `send` | `--to NAME\|#ROLE\|#all [--from SOURCE] [--steer] TEXT\|-` | An event for an agent, a role's first free agent or every agent; from an agent's session, its message; `--steer`: into the turn it works on |
@@ -57,7 +60,7 @@ agent-workspace loop linus on                       # as L; off turns it off
 | `loop` | `NAME on\|off` | Turns its loop on or off, as `L` does |
 
 A TEXT of `-` is read from stdin; after `--`, the rest is the text. `--to #builder` needs quoting in a shell, where `#`
-starts a comment: `--to '#builder'`. Options also take `--option=VALUE`. Every operation takes `--project DIR` too.
+starts a comment: `--to '#builder'`. Options also take `--option=VALUE`. Every operation but `done` takes `--project DIR` too.
 `agent-workspace --help` prints the command's own summary.
 
 ## Replies and exit statuses
@@ -81,7 +84,7 @@ repository: every agent works in a git worktree of its own`.
 
 ## From another folder
 
-Every operation takes `--project DIR`: the crew of DIR's project, not of the folder it's run in. For a script, a cron
+Every operation but `done` takes `--project DIR`: the crew of DIR's project, not of the folder it's run in. For a script, a cron
 job or a CI relay that doesn't run in the project:
 
 ```sh
@@ -100,7 +103,7 @@ agent-workspace status --project ~/src/demo/.agent-shell/worktrees/builder-ada  
 ## new
 
 ```sh
-agent-workspace new --role ROLE [--name NAME] [--prompt TEXT]
+agent-workspace new --role ROLE [--name NAME] [--prompt TEXT] [--once]
 ```
 
 Makes an agent of ROLE, as `c` does ([Making one](agents.md#making-one)): its worktree, then its session. NAME left
@@ -114,6 +117,31 @@ out, one is made for it from `agent-workspace-names`. TEXT, if given, is its fir
 It's refused for a role that isn't one of the project's, or that's at its `max`, and for a name the crew has. If its
 worktree can't be made, nothing is made. If its session doesn't start, it's made, and stuck: `"state": "stuck"`.
 `branch` is null when none is checked out.
+
+With `--once`, it's made for one job, TEXT, whatever its role: it doesn't loop, it returns its result with
+[`done`](#done), and leaves the crew ([Made for one job](agents.md#made-for-one-job)). `--once` without `--prompt` is
+refused.
+
+## done
+
+```sh
+agent-workspace done RESULT
+agent-workspace done - < result.md
+```
+
+From the session of an agent made with [`new --once`](#new): its job is done, with RESULT. It leaves the crew once its
+turn is over.
+
+```json
+{"ok": true, "name": "sam", "to": "max"}
+```
+
+- `to` is the agent that made it, which gets RESULT as data, once it's free. It's null when RESULT goes to the Activity
+  panel instead: you or a script made it, its maker has left the crew, or agents may not talk
+  (`agent-workspace-agents-talk`).
+- It's refused from your shell, from an agent not made for one job, while the agent's hand is raised (or a question
+  waits on its canvas), and the second time.
+- A RESULT may start with `-`, as a list does. One that starts as an option does (`--odd`) goes after `--`.
 
 ## crew
 
@@ -366,6 +394,7 @@ agent's worktree), that variable's word is taken. Such an agent:
 
 - may run `status` and `monitors`, `send` (its own message), and `monitor add` and `monitor remove` (its own temporary
   monitors; one with a check, or another's, only if its role leads);
+- may run `done` if it was made for one job, and only then. Its processes alone say so, never `AGENT_WORKSPACE_AGENT`;
 - is refused `give`, `wake`, `sleep`, `loop`, `new`, `crew` and `crew-save` unless its role leads (`leads: true`):
   `only a lead runs the crew: ada's role, builder, doesn't lead` ([The lead](working-together.md#the-lead)).
 

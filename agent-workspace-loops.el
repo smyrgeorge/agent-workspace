@@ -97,6 +97,7 @@
 (declare-function agent-workspace--current "agent-workspace-app")
 (declare-function agent-workspace--issues-refresh-soon "agent-workspace-issues")
 (declare-function agent-workspace--start "agent-workspace-session")
+(declare-function agent-workspace-once-p "agent-workspace-once")
 (declare-function agent-workspace-issue-branch-busy "agent-workspace-worktree")
 (declare-function agent-workspace-room-post "agent-workspace-room")
 (declare-function agent-workspace-send "agent-workspace-session")
@@ -811,12 +812,14 @@ In `agent-workspace-closing-functions'."
   "AGENT just made (c, a crew, bin/agent-workspace new, Lisp; WHAT: `created'):
 its loop on, said in the room after it joined, with
 `agent-workspace-loop', if its role has labels and its project's issues
-are Beads'.  Not one started again from crew.json: its loop as crew.json
-says.  In `agent-workspace-change-functions'."
+are Beads'.  Not one made for one job (once.el), nor one started again
+from crew.json: its loop as crew.json says.  In
+`agent-workspace-change-functions'."
   (when (and (eq what 'created)
              agent-workspace-loop
              (not (bound-and-true-p agent-workspace--crew-loading))
              (not (agent-workspace-agent-loop agent))
+             (not (agent-workspace-once-p agent))
              (agent-workspace--loop-labels agent)
              (agent-workspace--loop-beads-p (agent-workspace-agent-project agent)))
     (agent-workspace-loop-set agent t)))
@@ -833,6 +836,8 @@ Return ON."
   (let ((on (and on t))
         (project (agent-workspace-agent-project agent)))
     (when (and on (not (agent-workspace-agent-loop agent)))
+      (when (agent-workspace-once-p agent)
+        (user-error "%s was made for one job: it doesn't loop" (agent-workspace-agent-name agent)))
       (unless (agent-workspace--loop-labels agent)
         (user-error "%s's role, %s, has no labels: no issue is its to take"
                     (agent-workspace-agent-name agent) (agent-workspace-agent-role agent)))

@@ -82,7 +82,7 @@
 ;; Their own parts', loaded after.
 (declare-function agent-workspace-pool-name "agent-workspace-new")
 (declare-function agent-workspace-room-post "agent-workspace-room")
-(declare-function agent-workspace-crew-members "agent-workspace-saved")
+(declare-function agent-workspace--once-lasting-members "agent-workspace-once")
 
 ;; ====== VARIABLES ======
 
@@ -280,12 +280,12 @@ project's), as `agent-workspace-roles-left-out' gives role files."
 ;; ====== MAKING WHAT THE CREW LACKS ======
 
 (cl-defun agent-workspace-crew-missing
-    (project crew &optional (members (agent-workspace-crew-members project)))
+    (project crew &optional (members (agent-workspace--once-lasting-members project)))
   "What PROJECT's crew lacks of CREW (a crew file's):
 \((ROLE . COUNT)...), in its file's order, each COUNT above 0: its count
 less the crew's agents of that role, running or not (asleep, gone home,
 kept in crew.json while the crew doesn't run): MEMBERS, as
-`agent-workspace-crew-members' gives them (default: read now)."
+`agent-workspace--once-lasting-members' gives them (default: read now)."
   (let ((roles (mapcar #'cdr members)))
     (seq-keep (lambda (agent)
                 (let ((count (- (cdr agent) (seq-count (lambda (role) (equal role (car agent))) roles))))

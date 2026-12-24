@@ -9,6 +9,20 @@
 #                                left out, one is made for it; TEXT its
 #                                first message -> {"ok": true, "name",
 #                                "role", "worktree", "branch", "state"}
+#   agent-workspace new --role ROLE --once --prompt TEXT [--name NAME]
+#                                the same, made for one job, TEXT: whatever
+#                                its role it doesn't loop, it returns its
+#                                result to the agent that made it (made from
+#                                your shell: in the Activity panel), and
+#                                leaves the crew. Its worktree goes with it
+#                                if it holds no work, else it's kept
+#   agent-workspace done RESULT|-
+#                                from the session of an agent made for one
+#                                job (--once): its result (- for stdin), its
+#                                job done; its turn over, it leaves. Refused
+#                                while its hand is raised -> {"ok": true,
+#                                "name", "to"}; "to" its maker, null: the
+#                                Activity panel
 #   agent-workspace crew NAME    the agents the crew file NAME has that this
 #                                folder's project's crew lacks, made at once
 #                                (none if it lacks nothing) -> {"ok": true,
@@ -94,7 +108,7 @@
 #                                its loop turned on or off, as L does
 #                                -> {"ok": true, "name", ..., "loop"}
 #
-# Each takes --project DIR too (send before its TEXT): the crew of DIR's
+# Each but done takes --project DIR too (send before its TEXT): the crew of DIR's
 # project (DIR any folder in it, an agent's worktree too; relative, from
 # this folder) instead of this folder's, for a script, a cron job or a CI
 # relay run elsewhere. Its reply then says the project it used: {"ok":
@@ -184,7 +198,8 @@ case "$op" in
 esac
 case "$op" in
   new)
-    role="" name="" prompt=""
+    new_usage='agent-workspace new --role ROLE [--name NAME] [--prompt TEXT] [--once]'
+    role="" name="" prompt="" once=false
     while [ $# -gt 0 ]; do
       case "$1" in
         --role|--name|--prompt|--project)
@@ -193,17 +208,31 @@ case "$op" in
             --role) role=$2 ;; --name) name=$2 ;; --prompt) prompt=$2 ;; --project) project_is "$2" ;;
           esac
           shift 2 ;;
+        --once) once=true; shift ;;
         --role=*) role=${1#--role=}; shift ;;
         --name=*) name=${1#--name=}; shift ;;
         --prompt=*) prompt=${1#--prompt=}; shift ;;
         --project=*) project_is "${1#--project=}"; shift ;;
-        *) fail 2 "new: unknown argument \"$1\"; agent-workspace new --role ROLE [--name NAME] [--prompt TEXT]" ;;
+        *) fail 2 "new: unknown argument \"$1\"; $new_usage" ;;
       esac
     done
     [ -z "$role" ] && fail 2 "new: which role? agent-workspace new --role ROLE"
-    payload=$(printf '{"role":%s,"name":%s,"prompt":%s,"agent":%s}' \
-                     "$(json_string "$role")" "$(json_string "$name")" "$(json_string "$prompt")" \
+    [ "$once" = true ] && [[ "$prompt" != *[![:space:]]* ]] && fail 2 "new: --once needs --prompt TEXT: the one job it's made for"
+    payload=$(printf '{"role":%s,"name":%s,"prompt":%s,"once":%s,"agent":%s}' \
+                     "$(json_string "$role")" "$(json_string "$name")" "$(json_string "$prompt")" "$once" \
                      "$(json_string "${AGENT_WORKSPACE_AGENT:-}")") ;;
+  done)
+    [ $# -eq 0 ] && fail 2 "done: what's the result? agent-workspace done RESULT (or - to read it)"
+    case "$1" in
+      -) [ $# -gt 1 ] && fail 2 "done: unknown argument \"$2\"; agent-workspace done RESULT|-"
+         result=$(cat) ;;
+      --) shift; result="$*" ;;
+      # A result may start with a dash (a list): only what looks like an
+      # option isn't one.
+      -h|--[a-z]*) fail 2 "done: unknown argument \"$1\"; agent-workspace done RESULT|- (after --, a RESULT starting so)" ;;
+      *) result="$*" ;;
+    esac
+    payload=$(printf '{"result":%s}' "$(json_string "$result")") ;;
   crew)
     [ $# -eq 0 ] && fail 2 "crew: which one? agent-workspace crew NAME"
     case "$1" in -*) fail 2 "crew: unknown argument \"$1\"; agent-workspace crew NAME" ;; esac
@@ -335,7 +364,7 @@ case "$op" in
     payload=$(printf '{"name":%s,"on":%s,"agent":%s}' \
                      "$(json_string "$1")" "$on" "$(json_string "${AGENT_WORKSPACE_AGENT:-}")") ;;
   *)
-    fail 2 "unknown operation \"$op\"; operations: new, crew, crew-save, send, status, monitors, monitor, give, wake, sleep, loop" ;;
+    fail 2 "unknown operation \"$op\"; operations: new, done, crew, crew-save, send, status, monitors, monitor, give, wake, sleep, loop" ;;
 esac
 # --project's folder as is: Emacs reads it from this folder, ~ too.
 if [ -n "$project" ]; then

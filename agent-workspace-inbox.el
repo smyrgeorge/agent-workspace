@@ -74,6 +74,8 @@
 (declare-function agent-workspace--activity-pane-bring "agent-workspace-activity-pane")
 (declare-function agent-workspace-mode-of "agent-workspace-session")
 (declare-function agent-workspace-roles "agent-workspace-roles")
+(declare-function agent-workspace--once-lasting-members "agent-workspace-once")
+(declare-function agent-workspace-once-p "agent-workspace-once")
 (declare-function agent-workspace-room-id-floor "agent-workspace-room")
 (declare-function agent-workspace-room-post "agent-workspace-room")
 (declare-function agent-workspace-send "agent-workspace-session")
@@ -208,12 +210,18 @@ and inbox view drawn again."
   (when-let* ((app (agent-workspace--app project)))
     (agent-workspace--redraw app)))
 
+(defconst agent-workspace--inbox-agents-kinds '("message" "answer" "result" "job-ended")
+  "The kinds of events that come from an agent of the crew.
+Its message, its answer (messages.el); its job's result, or its end
+without one (once.el).")
+
 (defun agent-workspace--inbox-held-p (event)
   "Non-nil if EVENT is held:
 kept queued, neither delivered nor shown, while its kind is off (a
-message or an answer between agents: `agent-workspace-agents-talk'; any
+message, an answer or a job's result between agents:
+`agent-workspace-agents-talk'; any
 other, from outside: `agent-workspace-outside-events')."
-  (not (if (member (plist-get event :kind) '("message" "answer"))
+  (not (if (member (plist-get event :kind) agent-workspace--inbox-agents-kinds)
            agent-workspace-agents-talk
          agent-workspace-outside-events)))
 
@@ -238,9 +246,10 @@ events from outside, or messages between agents."
   (seq-find (lambda (event) (eql (plist-get event :id) id)) (agent-workspace--inbox-waiting project)))
 
 (defun agent-workspace--inbox-crew-roles (project)
-  "The roles PROJECT's crew has, its agents' running or saved, in order."
-  (delete-dups (mapcar #'cdr (if (fboundp 'agent-workspace-crew-members)
-                                 (agent-workspace-crew-members project)
+  "The roles PROJECT's crew has, its agents' running or saved, in order.
+Not its one-job agents': they take nothing sent to their role."
+  (delete-dups (mapcar #'cdr (if (fboundp 'agent-workspace--once-lasting-members)
+                                 (agent-workspace--once-lasting-members project)
                                (mapcar (lambda (agent) (cons nil (agent-workspace-agent-role agent)))
                                        (agent-workspace-agents project))))))
 
@@ -369,10 +378,13 @@ going."
        (not (gethash agent agent-workspace--event-turns))))
 
 (defun agent-workspace--inbox-for (agent events)
-  "The first of EVENTS for AGENT: its own, or its role's."
+  "The first of EVENTS for AGENT: its own, or its role's.
+Its own only, made for one job."
   (seq-find (lambda (event)
               (member (plist-get event :to)
-                      (list (agent-workspace-agent-name agent) (concat "#" (agent-workspace-agent-role agent)))))
+                      (cons (agent-workspace-agent-name agent)
+                            (unless (agent-workspace-once-p agent)
+                              (list (concat "#" (agent-workspace-agent-role agent)))))))
             events))
 
 (defun agent-workspace--inbox-giving-p (event)
@@ -519,7 +531,8 @@ can be steered into now (`agent-workspace-steerable-p'): it, or the
 role's first one; nil if none."
   (seq-find (lambda (agent)
               (and (if (string-prefix-p "#" to)
-                       (equal (agent-workspace-agent-role agent) (substring to 1))
+                       (and (equal (agent-workspace-agent-role agent) (substring to 1))
+                            (not (agent-workspace-once-p agent)))
                      (equal (agent-workspace-agent-name agent) to))
                    (agent-workspace-steerable-p agent)))
             (agent-workspace--ordered project)))
@@ -576,7 +589,7 @@ buttons and an event being given hold them.  In
       (when (equal (plist-get event :to) was)
         (plist-put event :to name)
         (setq changed t))
-      (when (and (member (plist-get event :kind) '("message" "answer"))
+      (when (and (member (plist-get event :kind) agent-workspace--inbox-agents-kinds)
                  (equal (plist-get event :from) was))
         (plist-put event :from name)
         (setq changed t)))

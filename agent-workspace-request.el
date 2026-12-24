@@ -32,7 +32,11 @@
 ;;
 ;;   new  {"role": "builder", "name": "ada", "prompt": "..."}  (name, prompt:
 ;;        optional) -> {"ok": true, "name", "role", "worktree", "branch",
-;;        "state"}
+;;        "state"}; "once": true too: made for one job, its prompt
+;;        (required), its maker the agent that asked (once.el)
+;;   done {"result": "..."} -> {"ok": true, "name", "to" (its maker, or
+;;        null: the Activity panel)}: the job of the one-job agent whose
+;;        session sent it, done; from anywhere else, refused
 ;;   crew {"name": "full"} -> {"ok": true, "made": [{"name", "role",
 ;;        "worktree", "branch", "state"}...]}: what the crew lacks of the
 ;;        crew file full made (crews.el), none if it lacks nothing; those not
@@ -130,6 +134,7 @@
 (declare-function agent-workspace--held "agent-workspace-worktree")
 (declare-function agent-workspace-agent-repositories "agent-workspace-repositories")
 (declare-function agent-workspace-pool-name "agent-workspace-new")
+(declare-function agent-workspace-once-done "agent-workspace-once")
 
 (declare-function agent-workspace-inbox-add "agent-workspace-inbox")
 (declare-function agent-workspace-inbox-count "agent-workspace-inbox")
@@ -197,17 +202,34 @@ the reply, a plist."
                       (user-error "No crew here: %s" (agent-workspace-no-crew-reason))))
          (role (plist-get payload :role))
          (name (plist-get payload :name))
-         (prompt (plist-get payload :prompt)))
+         (prompt (plist-get payload :prompt))
+         (once (eq (plist-get payload :once) t)))
     (agent-workspace--request-actor project payload)
     (unless (stringp role)
       (user-error "new: Which role? --role ROLE"))
+    (when (and once (not (and (stringp prompt) (not (string-empty-p (string-trim prompt))))))
+      (user-error "%s" "new: --once needs --prompt TEXT: the one job it's made for"))
     (let ((agent (agent-workspace-create
                   :project project :role role
                   :name (if (and (stringp name) (not (string-empty-p name)))
                             name
                           (agent-workspace-pool-name project role))
-                  :prompt (and (stringp prompt) (not (string-empty-p prompt)) prompt))))
+                  :prompt (and (stringp prompt) (not (string-empty-p prompt)) prompt)
+                  :once once
+                  :maker (and once (agent-workspace--request-maker project payload)))))
       (cons :ok (cons t (agent-workspace--request-agent agent))))))
+
+(defun agent-workspace--request-done (payload)
+  "The job of the agent whose session asks, done, as PAYLOAD (a plist) says.
+Its :result given (`agent-workspace-once-done').  The agent is told by
+where the request comes from alone, never by its shell's word.  The
+reply, a plist."
+  (let ((agent (or agent-workspace--request-from
+                   (user-error "%s" "done: only from the session of an agent made for one job (new --once)"))))
+    (list :ok t
+          :name (agent-workspace-agent-name agent)
+          :to (agent-workspace--request-or-null
+               (agent-workspace-once-done agent (plist-get payload :result))))))
 
 (defun agent-workspace--request-agent (agent)
   "AGENT as a reply says it: a plist."
@@ -432,7 +454,8 @@ Its words as the room says them; its times in seconds since the epoch."
 ;; ====== A TEMPORARY MONITOR ======
 
 (defun agent-workspace--request-maker (project payload)
-  "Who makes or removes a temporary monitor of PROJECT: an agent, or nil.
+  "Who asks, of PROJECT: an agent, or nil.
+Who makes or removes a temporary monitor, or makes a one-job agent.
 The agent whose session sent the request, else the one PAYLOAD's :agent
 names (its shell's word); nil: your shell, a script.  A user error if it
 names no agent of the crew."
@@ -726,6 +749,7 @@ its reply written to DIR/reply.  Return t."
                      (directory (or project directory))
                      (reply (pcase op
                               ("new" (agent-workspace--request-new directory payload))
+                              ("done" (agent-workspace--request-done payload))
                               ("crew" (agent-workspace--request-crew directory payload))
                               ("crew-save" (agent-workspace--request-crew-save directory payload))
                               ("send" (agent-workspace--request-send directory payload))
@@ -741,7 +765,7 @@ its reply written to DIR/reply.  Return t."
                               ("loop" (agent-workspace--request-loop directory payload))
                               (_ (list :ok :false
                                        :error (format "unknown operation %S; operations: %s" op
-                                                      "new, crew, crew-save, send, status, monitors, monitor, give, wake, sleep, loop"))))))
+                                                      "new, done, crew, crew-save, send, status, monitors, monitor, give, wake, sleep, loop"))))))
                 ;; Named: the reply says the project it used (status's and
                 ;; monitors' say it already).
                 (if (and project (eq (plist-get reply :ok) t) (not (plist-member reply :project)))

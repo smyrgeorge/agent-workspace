@@ -16,6 +16,7 @@ issue of its role.
 | `c` (on a ready issue) | An agent for that issue |
 | `M-x agent-workspace-new` | A new agent, from the project (the app needn't be open) |
 | `bin/agent-workspace new --role builder [--name ada] [--prompt TEXT]` | A new agent, from the shell ([The command line](command-line.md#new)) |
+| `bin/agent-workspace new --role builder --once --prompt TEXT` | An agent [made for one job](#made-for-one-job) |
 
 1. **Its role, or a crew** (`Role or crew:`). Each role is a row, its columns lined up: its icon in its colour, its
    name, what it does, how many of it run against its maximum, its model (`your default` if it has none), its permission
@@ -69,6 +70,28 @@ its first message ("Work on demo-a1b: ..."):
 ```elisp
 (agent-workspace-create :role "builder" :name "ada" :issue "demo-a1b" :issue-title "Lexer: string escapes")
 ```
+
+### Made for one job
+
+`agent-workspace new --role investigator --once --prompt "Why is the lexer slow?"` makes an agent for that job alone,
+whatever its role: it does it, returns its result, and leaves the crew. A lead makes one from its session, you from your
+shell. It counts towards its role's `max`.
+
+- It's told it has one job, who made it, and to end it with [`agent-workspace done RESULT`](command-line.md#done). The
+  end of a turn doesn't end its job: it can wait on its background work, or ask you.
+- Its result goes to the agent that made it, as data, as an answer to a message does. If you or a script made it, or its
+  maker has left the crew, the result goes to the Activity panel.
+- Then, its turn over, it leaves as forgetting it does, with nothing asked. Its worktree and branches go when they hold
+  nothing your checkout hasn't. Otherwise they're kept, and the Activity panel says what they hold: `its worktree is
+  kept, .agent-shell/worktrees/builder-bob: 1 file not committed`. Text typed at its prompt or a message queued for it
+  holds it back.
+- At rest without its result, and nothing of it in the background, it's reminded once (not after a turn you
+  interrupted). At rest again without it, it stays, done, for you to look at.
+- Killed, forgotten or stuck before its result, its maker is told that the job ended without one, and why.
+- It never [loops](working-together.md#loops). It isn't offered issues, nor given what's sent to its role
+  (`#investigator`).
+- It's not in the [saved crew](#the-saved-crew). If the crew closes or Emacs stops before its result, it isn't started
+  again: as the crew opens, its maker and the Activity panel are told, and its worktree goes or is kept as above.
 
 ## An agent
 
@@ -368,7 +391,8 @@ It keeps:
   hand or by the package ([Lisp](lisp.md#the-saved-crew)), read with the rest and written back as they are, never
   run.
 
-It doesn't keep an agent's session, state, issue or branch. Started again, its worktree is on the branch it was on.
+It doesn't keep an agent's session, state, issue or branch, nor an agent [made for one job](#made-for-one-job). Started
+again, its worktree is on the branch it was on.
 
 ```json
 {
