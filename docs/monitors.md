@@ -32,7 +32,8 @@ happens, and ends.
 
 Each monitor is a file, `.agent-workspace/monitors/NAME.el` in the project, committed with it, or one of the
 [starters](#the-starters). It holds one `(agent-workspace-monitor ...)` form. The files are read as the crew opens (its
-first agent in this Emacs), and again when the folder changes. They run while the crew is open.
+first agent in this Emacs), and again when one is added, changed or removed, in the project's folder, in your local one
+or among the starters: every open crew picks up a starter's change by itself. They run while the crew is open.
 
 | Key | What it is |
 |---|---|

@@ -106,7 +106,9 @@
 ;; files whose code it runs (the last that replaced it whole, those after
 ;; that changed it) are each trusted, a starter's always.  Its status
 ;; says where it comes from: :origin, :layers, :origin-text ("starter,
-;; :when changed by project").
+;; :when changed by project").  Each open crew watches the project's
+;; folder, your local one and the starters', and their files: one added,
+;; changed or removed, its monitors are read again.
 ;;
 ;; Temporary monitors: PROJECT/.agent-shell/agent-workspace/monitors/NAME.el
 ;; with how it ends (:once, :until) or who made it (:made-by, :made): any
@@ -278,9 +280,16 @@ PROPS as they are, data, not evaluated: but its :do when it's a function,
 
 (defun agent-workspace--monitor-folder-files (folder &optional extension)
   "FOLDER's monitors' files, by their names: NAME.el, or NAME.EXTENSION.
-FOLDER nil or not there: none."
+FOLDER nil or not there: none.  A link to a file gone is left out: a
+package manager's, to a starter removed from the package's checkout."
   (and folder (file-directory-p folder)
-       (sort (directory-files folder t (format "\\`[^.#].*\\.%s\\'" (or extension "el"))) #'string<)))
+       (sort (seq-filter #'file-exists-p
+                         (directory-files folder t (format "\\`[^.#].*\\.%s\\'" (or extension "el"))))
+             #'string<)))
+
+(defun agent-workspace--monitor-starter-files ()
+  "The starter monitors' files, by their names; none without their folder."
+  (agent-workspace--monitor-folder-files agent-workspace-starter-monitors-directory "eld"))
 
 (defun agent-workspace--monitor-files (project)
   "PROJECT's monitors' files in its folders, by their names.
@@ -784,7 +793,7 @@ unique.  Those not temporary by their names, then the temporary ones."
                   (if cell
                       (setcdr cell (append (cdr cell) (list layer)))
                     (push (list (file-name-base (plist-get layer :file)) layer) names)))))
-      (dolist (file (agent-workspace--monitor-folder-files agent-workspace-starter-monitors-directory "eld"))
+      (dolist (file (agent-workspace--monitor-starter-files))
         (add (agent-workspace--monitor-layer file 'starter)))
       (dolist (file (agent-workspace--monitor-folder-files (agent-workspace--monitors-folder root)))
         (add (agent-workspace--monitor-layer file 'project)))
@@ -1892,7 +1901,8 @@ keeps its own: its firing is in the log too, no newer."
           (agent-workspace--monitor-changed root monitor))))))
 
 (defun agent-workspace--monitors-changed (project)
-  "PROJECT's monitors' folder changed: read again in a moment (a burst: once)."
+  "PROJECT's monitors' files changed, its own or the starters: read again.
+In a moment (a burst: once)."
   (when-let* ((state (agent-workspace--monitors-state project))
               ((not (timerp (plist-get state :reread)))))
     (let ((root (agent-workspace--root project)))
@@ -1914,11 +1924,13 @@ another crew's maybe.  One ended by us, forgotten already: nothing."
         (agent-workspace--monitors-changed project)))))
 
 (defun agent-workspace--monitors-watch (project)
-  "PROJECT's monitors' folders watched, each of their files too.
+  "PROJECT's monitors' folders and the starters' watched, each file too.
 Without its own folder, the one it would be in, for it to be made.  Its
 temporary monitors' folder only once it's there: the one above it holds
 the crew's logs, written all the time; `agent-workspace-monitor-add'
-reads them again as it makes it."
+reads them again as it makes it.  The starters' where they really are:
+a package manager may install links to them, and an edit is then seen
+only at the link's target."
   (when-let* ((state (agent-workspace--monitors-state project)))
     (let* ((root (agent-workspace--root project))
            (folder (directory-file-name (agent-workspace--monitors-folder root)))
@@ -1927,7 +1939,12 @@ reads them again as it makes it."
            (wanted (append (cond ((file-directory-p folder) (list folder))
                                  ((file-directory-p above) (list above)))
                            (and (file-directory-p local) (list local))
-                           (agent-workspace--monitor-files root)))
+                           (agent-workspace--monitor-files root)
+                           (when-let* ((starters agent-workspace-starter-monitors-directory)
+                                       ((file-directory-p starters)))
+                             (mapcar #'file-truename
+                                     (cons (directory-file-name starters)
+                                           (agent-workspace--monitor-starter-files))))))
            (watches nil))
       (dolist (watch (plist-get state :watches))
         (if (and (member (cdr watch) wanted) (file-notify-valid-p (car watch)))

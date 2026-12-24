@@ -1947,6 +1947,91 @@ other's old descriptor, the other still watches its own file."
         (agent-workspace--monitors-stop project)
         (should-not live)))))
 
+(ert-deftest agent-workspace-monitors/starters-watched ()
+  "Two crews open: a starter added, edited, removed is in both without a
+reload, seen by their watches; one crew closed, its watches gone, the
+other's kept."
+  (agent-workspace-test-monitors "starters-watched"
+    (agent-workspace-test-monitors--watched
+      (let* ((starters (file-truename (agent-workspace-test-monitors--starters
+                                       "watched" (cons "unstick" agent-workspace-test-monitors--nudge))))
+             (folder (directory-file-name starters))
+             (agent-workspace-starter-monitors-directory starters)
+             (added (expand-file-name "nudge.eld" starters))
+             (other (agent-workspace-test-monitors--project "starters-watched-2"))
+             (crews (list project other))
+             (all (lambda (key value)
+                    (seq-every-p (lambda (crew)
+                                   (equal (plist-get (seq-find (lambda (m) (equal (plist-get m :name) "nudge"))
+                                                               (plist-get (agent-workspace--monitors-state crew)
+                                                                          :monitors))
+                                                     key)
+                                          value))
+                                 crews)))
+             (write (lambda (minutes)
+                      (with-temp-file added
+                        (insert (format "(agent-workspace-monitor :version 1 :when (:stalled %d) :do (:send \"Why?\"))"
+                                        minutes))))))
+        (unwind-protect
+            (progn
+              (mapc #'agent-workspace-test-monitors--start crews)
+              (should (funcall all :name nil))
+              (funcall write 30)
+              (should (= (agent-workspace-test-monitors--tell
+                          (agent-workspace-test-monitors--watches live folder) 'changed)
+                         2))
+              (should (agent-workspace-test-wait-for (lambda () (funcall all :when '(:stalled 30))) 3))
+              ;; Edited: seen by the watch on the file, made as it came in.
+              (funcall write 40)
+              (should (= (agent-workspace-test-monitors--tell
+                          (agent-workspace-test-monitors--watches live added) 'changed)
+                         2))
+              (should (agent-workspace-test-wait-for (lambda () (funcall all :when '(:stalled 40))) 3))
+              (delete-file added)
+              (should (= (agent-workspace-test-monitors--tell
+                          (agent-workspace-test-monitors--watches live folder) 'changed)
+                         2))
+              (should (agent-workspace-test-wait-for (lambda () (funcall all :name nil)) 3))
+              (should-not (agent-workspace-test-monitors--watches live added))
+              (agent-workspace--monitors-closing-h other)
+              (should (= (length (agent-workspace-test-monitors--watches live folder)) 1))
+              (agent-workspace--monitors-closing-h project)
+              (should-not live))
+          (agent-workspace--monitors-stop other))))))
+
+(ert-deftest agent-workspace-monitors/starters-links-watched ()
+  "Starters installed as links: each watched at its target, where an edit is
+seen; its target gone, the starter gone, nothing failing."
+  (agent-workspace-test-monitors "starters-links"
+    (agent-workspace-test-monitors--watched
+      (let* ((real (file-truename (agent-workspace-test-monitors--starters
+                                   "links-real" (cons "unstick" agent-workspace-test-monitors--nudge))))
+             (target (expand-file-name "unstick.eld" real))
+             (agent-workspace-starter-monitors-directory (agent-workspace-test-monitors--starters "links")))
+        (make-symbolic-link target (expand-file-name "unstick.eld" agent-workspace-starter-monitors-directory))
+        (agent-workspace-test-monitors--start project)
+        (should (agent-workspace-test-monitors--status project "unstick"))
+        (delete-file target)
+        (should (= (agent-workspace-test-monitors--tell
+                    (agent-workspace-test-monitors--watches live target) 'changed)
+                   1))
+        (should (agent-workspace-test-wait-for
+                 (lambda () (not (agent-workspace-test-monitors--status project "unstick"))) 3))
+        (should-not (agent-workspace-test-monitors--watches live target))))))
+
+(ert-deftest agent-workspace-monitors/no-starters-watched ()
+  "No starters' folder set, or not there: the project's still watched."
+  (agent-workspace-test-monitors "no-starters-watched"
+    (let ((file (agent-workspace-test-monitors--write project "unstick" agent-workspace-test-monitors--unstick)))
+      (dolist (starters (list nil (agent-workspace-test-tmp-file "awm-starters/not-there")))
+        (agent-workspace-test-monitors--watched
+          (let ((agent-workspace-starter-monitors-directory starters))
+            (agent-workspace-test-monitors--start project)
+            (should (equal (sort (mapcar #'cadr live) #'string<)
+                           (list (directory-file-name (file-name-directory file)) file)))
+            (agent-workspace--monitors-stop project)
+            (should-not live)))))))
+
 ;; ====== ITS COMMANDS ======
 
 (ert-deftest agent-workspace-monitors/run-a-command ()
