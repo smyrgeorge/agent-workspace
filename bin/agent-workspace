@@ -15,7 +15,11 @@
 #                                result to the agent that made it (made from
 #                                your shell: in the Activity panel), and
 #                                leaves the crew. Its worktree goes with it
-#                                if it holds no work, else it's kept
+#                                if it holds no work, else it's kept. From
+#                                an agent's session: a lead, or an agent
+#                                whose role names ROLE (spawns: ROLE), each
+#                                with 2 running at once at most
+#                                (agent-workspace-spawn-limit)
 #   agent-workspace done RESULT|-
 #                                from the session of an agent made for one
 #                                job (--once): its result (- for stdin), its
@@ -116,9 +120,10 @@
 #
 # give, wake, sleep and loop are said in the Activity panel, with who did
 # them (the agent, or shell). From an agent's session they're refused unless
-# its role leads (leads: true), new, crew and crew-save too; status, monitors and monitor work
-# from any (monitor add's check, and removing another's monitor, from a
-# lead's). Emacs tells
+# its role leads (leads: true), new, crew and crew-save too, but new --once
+# of a role its own names (spawns); an agent made for one job makes none.
+# status, monitors and monitor work from any (monitor add's check, and
+# removing another's monitor, from a lead's). Emacs tells
 # an agent's session by this script's process (one of its descendants),
 # whatever AGENT_WORKSPACE_AGENT says; elsewhere (yours, a script's) that
 # variable's word is taken.

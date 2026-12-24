@@ -109,7 +109,9 @@
 ;; (AGENT_WORKSPACE_AGENT), its name, and they're refused unless its role
 ;; leads (leads: true, roles.el); from yours or a script's, none, and they
 ;; all work.  Each said in the room, by who did it: "linus woke ken", "shell
-;; gave proj-a1b to grace".  new, crew and crew-save alike.
+;; gave proj-a1b to grace".  new, crew and crew-save alike, but new with
+;; "once": an agent whose role names that role (spawns: roles.el) may, within
+;; its limits (once.el, WHO MAKES ONE).  An agent made for one job makes none.
 ;;
 ;; WHO ASKS
 ;; Not what its shell says (AGENT_WORKSPACE_AGENT can be unset or changed)
@@ -135,6 +137,8 @@
 (declare-function agent-workspace-agent-repositories "agent-workspace-repositories")
 (declare-function agent-workspace-pool-name "agent-workspace-new")
 (declare-function agent-workspace-once-done "agent-workspace-once")
+(declare-function agent-workspace--once-check-maker "agent-workspace-once")
+(declare-function agent-workspace--once-refuse-maker "agent-workspace-once")
 
 (declare-function agent-workspace-inbox-add "agent-workspace-inbox")
 (declare-function agent-workspace-inbox-count "agent-workspace-inbox")
@@ -203,8 +207,10 @@ the reply, a plist."
          (role (plist-get payload :role))
          (name (plist-get payload :name))
          (prompt (plist-get payload :prompt))
-         (once (eq (plist-get payload :once) t)))
-    (agent-workspace--request-actor project payload)
+         (once (eq (plist-get payload :once) t))
+         (maker (agent-workspace--request-asker project payload)))
+    (when maker
+      (agent-workspace--once-check-maker maker role once))
     (unless (stringp role)
       (user-error "new: Which role? --role ROLE"))
     (when (and once (not (and (stringp prompt) (not (string-empty-p (string-trim prompt))))))
@@ -216,7 +222,7 @@ the reply, a plist."
                           (agent-workspace-pool-name project role))
                   :prompt (and (stringp prompt) (not (string-empty-p prompt)) prompt)
                   :once once
-                  :maker (and once (agent-workspace--request-maker project payload)))))
+                  :maker (and once maker))))
       (cons :ok (cons t (agent-workspace--request-agent agent))))))
 
 (defun agent-workspace--request-done (payload)
@@ -250,6 +256,8 @@ names: the reply, a plist."
                       (user-error "No crew here: %s" (agent-workspace-no-crew-reason))))
          (name (plist-get payload :name)))
     (agent-workspace--request-actor project payload)
+    (when-let* ((asker (agent-workspace--request-asker project payload)))
+      (agent-workspace--once-refuse-maker asker))
     (unless (and (stringp name) (not (string-empty-p name)))
       (user-error "crew: Which one? crew NAME"))
     (pcase-let ((`(,made ,failed ,_) (agent-workspace-crew-make project name)))
@@ -455,7 +463,7 @@ Its words as the room says them; its times in seconds since the epoch."
 
 (defun agent-workspace--request-maker (project payload)
   "Who asks, of PROJECT: an agent, or nil.
-Who makes or removes a temporary monitor, or makes a one-job agent.
+Who makes or removes a temporary monitor.
 The agent whose session sent the request, else the one PAYLOAD's :agent
 names (its shell's word); nil: your shell, a script.  A user error if it
 names no agent of the crew."
@@ -576,31 +584,35 @@ reply, a plist."
 
 ;; ====== THE CREW RUN ======
 
-(defun agent-workspace--request-actor (project payload)
-  "Who runs PROJECT's crew:
-the agent whose session sent the request
-\(`agent-workspace--request-from'), else the one PAYLOAD's :agent names
-\(its shell's word), its name, a user error unless its role leads; else
-\"shell\"."
+(defun agent-workspace--request-asker (project payload)
+  "The agent of PROJECT's crew that asks, or nil: your shell, a script.
+The one whose session sent the request (`agent-workspace--request-from'),
+else the one PAYLOAD's :agent names (its shell's word).  A user error if
+it isn't in the crew."
   (let ((name (if agent-workspace--request-from
                   (agent-workspace-agent-name agent-workspace--request-from)
                 (plist-get payload :agent))))
-    (if (not (and (stringp name) (not (string-empty-p name))))
-        "shell"
+    (when (and (stringp name) (not (string-empty-p name)))
       ;; The agent that sent it, itself: one of this crew (another
       ;; project's of the same name isn't its lead).
-      (let ((agent (if agent-workspace--request-from
-                       (and (equal (agent-workspace-agent-project agent-workspace--request-from)
-                                   (agent-workspace--root project))
-                            agent-workspace--request-from)
-                     (agent-workspace-agent name project))))
-        (cond
-         ;; "%s": its apostrophes kept straight, for scripts.
-         ((not agent) (user-error "%s" (format "only a lead runs the crew: %s isn't in it" name)))
-         ((not (plist-get (agent-workspace-role agent) :leads))
-          (user-error "%s" (format "only a lead runs the crew: %s's role, %s, doesn't lead"
-                                   name (agent-workspace-agent-role agent))))
-         (t name))))))
+      (or (if agent-workspace--request-from
+              (and (equal (agent-workspace-agent-project agent-workspace--request-from)
+                          (agent-workspace--root project))
+                   agent-workspace--request-from)
+            (agent-workspace-agent name project))
+          ;; "%s": its apostrophes kept straight, for scripts.
+          (user-error "%s" (format "only a lead runs the crew: %s isn't in it" name))))))
+
+(defun agent-workspace--request-actor (project payload)
+  "Who runs PROJECT's crew: the agent that asks, its name, else \"shell\".
+The agent as PAYLOAD and its session say (`agent-workspace--request-asker'):
+a user error unless its role leads."
+  (if-let* ((agent (agent-workspace--request-asker project payload)))
+      (if (plist-get (agent-workspace-role agent) :leads)
+          (agent-workspace-agent-name agent)
+        (user-error "%s" (format "only a lead runs the crew: %s's role, %s, doesn't lead"
+                                 (agent-workspace-agent-name agent) (agent-workspace-agent-role agent))))
+    "shell"))
 
 (defun agent-workspace--request-target (project payload key what)
   "The agent of PROJECT's crew PAYLOAD's KEY names:

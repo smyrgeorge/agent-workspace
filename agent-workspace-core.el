@@ -316,7 +316,8 @@ called first where `agent-workspace-session-functions' runs.")
 
 (defconst agent-workspace--context-handlers
   '(agent-workspace--roles-context agent-workspace--handover-context
-    agent-workspace--message-context agent-workspace--once-context)
+    agent-workspace--message-context agent-workspace--once-spawns-context
+    agent-workspace--once-context)
   "Its parts' own handlers:
 called first where `agent-workspace-context-functions' runs.")
 

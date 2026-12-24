@@ -395,7 +395,9 @@ reopening never starts work by itself, waking one does."
 ;; refused unless its role leads (leads: true in its file: the starter
 ;; lead, which answers about the crew and runs it on your word, never
 ;; starting work by itself, its context saying so: session.el); status
-;; answers anyone.
+;; answers anyone. new too, but an agent whose role names the roles it may
+;; make (spawns: tester) makes one of them for one job (new --once), at most
+;; `agent-workspace-spawn-limit' at once.
 
 ;; WORK HANDED ON THROUGH ISSUES
 ;; (agent-workspace-handover.el) A role's hands-to: names where its

@@ -160,6 +160,140 @@ without --once is told nothing of it."
       (should-not (agent-workspace--inbox-for bob '((:to "#builder"))))
       (should (agent-workspace--inbox-for bob '((:to "bob")))))))
 
+;; ====== WHO MAKES ONE ======
+
+(defun agent-workspace-test-once--roles (project &rest roles)
+  "PROJECT's local ROLES, each (NAME . KEYS), KEYS lines of its front matter."
+  (let ((dir (expand-file-name agent-workspace-local-roles-directory project)))
+    (make-directory dir t)
+    (pcase-dolist (`(,name . ,keys) roles)
+      (write-region (format "---\ndescription: %s\n%s---\nDo.\n" name keys) nil
+                    (expand-file-name (concat name ".md") dir)))))
+
+(defun agent-workspace-test-once--make (caller role &rest payload)
+  "The reply to new --once of ROLE from CALLER's session, PAYLOAD added."
+  (apply #'agent-workspace-test-once--request caller "new"
+         (append payload (list :role role :prompt "hold" :once t))))
+
+(defun agent-workspace-test-once--context (agent)
+  "What AGENT is told as its session starts."
+  (let ((agent-workspace--starting agent)) (agent-workspace-agent-context)))
+
+(ert-deftest agent-workspace-once/a-role-s-spawns ()
+  "An agent whose role has spawns: tester makes a tester for one job, its
+maker; another role, one to stay, and a crew are refused, saying why,
+nothing made.  Without the key: only a lead."
+  (agent-workspace-test-once "spawns"
+    (agent-workspace-test-once--roles project '("builder" . "spawns: tester\n") '("tester" . ""))
+    (let ((ada (agent-workspace-create :role "builder" :name "ada"))
+          (kim (agent-workspace-create :role "tester" :name "kim"))
+          (failed (lambda (reply)
+                    (should-not (plist-get reply :ok))
+                    (plist-get reply :error))))
+      (should (equal (funcall failed (agent-workspace-test-once--make ada "reviewer"))
+                     "ada can't make an agent of the role reviewer: its role, builder, makes only tester (spawns)"))
+      (should (equal (funcall failed (agent-workspace-test-once--request ada "new" :role "tester" :prompt "hold"))
+                     "ada makes agents for one job only (new --once --prompt TEXT): its role, builder, doesn't lead"))
+      (should (equal (funcall failed (agent-workspace-test-once--make kim "tester"))
+                     "only a lead runs the crew: kim's role, tester, doesn't lead"))
+      (dolist (op '("give" "wake" "sleep" "loop" "crew"))
+        (should (equal (funcall failed (agent-workspace-test-once--request
+                                        ada op :name "kim" :issue "demo-1" :to "kim" :on t))
+                       "only a lead runs the crew: ada's role, builder, doesn't lead")))
+      (should (equal (agent-workspace-agents project) (list max ada kim)))
+      (let* ((reply (agent-workspace-test-once--make ada "tester" :name "tom"))
+             (tom (agent-workspace-agent "tom" project)))
+        (should (plist-get reply :ok))
+        (should (agent-workspace-once-p tom))
+        (should (equal (agent-workspace-agent-role tom) "tester"))
+        (should (eq (agent-workspace--once-get tom :maker) ada))))))
+
+(ert-deftest agent-workspace-once/one-made-for-one-job-makes-none ()
+  "An agent made for one job makes no agent, for one job, to stay or a
+crew's: a lead's role, or one with spawns, all the same.  It isn't told
+of its role's spawns."
+  (agent-workspace-test-once "none"
+    (agent-workspace-test-once--roles project '("builder" . "spawns: tester\n") '("tester" . "")
+                                      '("chief" . "leads: true\n"))
+    (let ((bob (agent-workspace-test-once--new nil "hold"))
+          (zoe (agent-workspace-create :role "chief" :name "zoe" :prompt "hold" :once t)))
+      (dolist (agent (list bob zoe))
+        (let ((why (format "%s was made for one job: it can't make an agent" (agent-workspace-agent-name agent))))
+          (should (equal (plist-get (agent-workspace-test-once--make agent "tester") :error) why))
+          (should (equal (plist-get (agent-workspace-test-once--request agent "new" :role "tester") :error) why))))
+      (should (equal (plist-get (agent-workspace-test-once--request zoe "crew" :name "small") :error)
+                     "zoe was made for one job: it can't make an agent"))
+      (should-not (string-search "Your role lets you make" (agent-workspace-test-once--context bob)))
+      (should (string-search "You can't make another agent" (agent-workspace-test-once--context bob)))
+      (should (equal (agent-workspace-agents project) (list max bob zoe))))))
+
+(ert-deftest agent-workspace-once/the-limits ()
+  "At most `agent-workspace-spawn-limit' of an agent's run at once, a
+lead's too, each agent's its own; one gone home isn't counted, nor yours.
+The role's max counts too.  A refusal says which."
+  (agent-workspace-test-once "limits"
+    (agent-workspace-test-once--roles project '("builder" . "spawns: tester, checker\n") '("tester" . "")
+                                      '("checker" . "max: 1\n"))
+    (should (= (default-value 'agent-workspace-spawn-limit) 2))
+    (let ((ada (agent-workspace-create :role "builder" :name "ada"))
+          (over "%s has 2 agents made for one job running, and may have 2 at once (agent-workspace-spawn-limit)")
+          (made (lambda (caller role name)
+                  (let ((reply (agent-workspace-test-once--make caller role :name name)))
+                    (or (plist-get reply :error) (plist-get reply :ok))))))
+      (should (eq (funcall made ada "checker" "cam") t))
+      (should (equal (funcall made ada "checker" "cat") "1 checker run already, as many as the role allows"))
+      (should (eq (funcall made ada "tester" "tom") t))
+      (should (equal (funcall made ada "tester" "tim") (format over "ada")))
+      ;; The lead's own, and yours.
+      (should (eq (funcall made max "tester" "lee") t))
+      (should (eq (funcall made max "tester" "lou") t))
+      (should (equal (funcall made max "tester" "liz") (format over "max")))
+      (should (eq (funcall made nil "tester" "una") t))
+      ;; One of hers gone: another.
+      (agent-workspace-forget (agent-workspace-agent "tom" project))
+      (should (eq (funcall made ada "tester" "tim") t))
+      (let ((agent-workspace-spawn-limit 0))
+        (should (string-search "may have 0 at once" (funcall made ada "tester" "tia")))))))
+
+(ert-deftest agent-workspace-once/spawns-while-agents-may-talk ()
+  "`agent-workspace-agents-talk' nil, or T off: an agent that isn't a lead
+makes none, and is told so; a lead does.  T ask: spawns is enough."
+  (agent-workspace-test-once "talk"
+    (agent-workspace-test-once--roles project '("builder" . "spawns: tester\n") '("tester" . ""))
+    (let ((ada (agent-workspace-create :role "builder" :name "ada"))
+          (agent-workspace--talk (make-hash-table :test #'equal)))
+      (agent-workspace--talk-set project 'off)
+      (should (equal (plist-get (agent-workspace-test-once--make ada "tester") :error)
+                     "ada can't make an agent: agents may not talk in this crew (T in the app lets them)"))
+      (should (plist-get (agent-workspace-test-once--make max "tester") :ok))
+      (agent-workspace--talk-set project 'ask)
+      (let ((agent-workspace-agents-talk nil))
+        (should (equal (plist-get (agent-workspace-test-once--make ada "tester") :error)
+                       "ada can't make an agent: agents never talk to each other here (agent-workspace-agents-talk)"))
+        (should (plist-get (agent-workspace-test-once--make max "tester") :ok)))
+      (should (plist-get (agent-workspace-test-once--make ada "tester") :ok)))))
+
+(ert-deftest agent-workspace-once/told-what-it-may-make ()
+  "An agent whose role has spawns is told the roles, the command, that the
+result comes later and never to wait for it; not without the key, for a
+lead, nor while agents never talk."
+  (agent-workspace-test-once "may"
+    (agent-workspace-test-once--roles project '("builder" . "spawns: tester, reviewer\n") '("tester" . "")
+                                      '("chief" . "leads: true\nspawns: tester\n"))
+    (let* ((ada (agent-workspace-create :role "builder" :name "ada"))
+           (told (agent-workspace-test-once--context ada)))
+      (dolist (text (list "of the role tester or reviewer, no other"
+                          (concat agent-workspace-command " new --once --role ROLE --prompt \"TEXT\"")
+                          "Its result comes later, as a message: never wait for it"
+                          "At most 2 of yours run at once"))
+        (should (string-search text told)))
+      (let ((agent-workspace-agents-talk nil))
+        (should-not (string-search "Your role lets you make" (agent-workspace-test-once--context ada))))
+      (dolist (role '("tester" "chief"))
+        (should-not (string-search "Your role lets you make"
+                                   (agent-workspace-test-once--context
+                                    (agent-workspace-create :role role :name (concat "z" role)))))))))
+
 ;; ====== ITS RESULT ======
 
 (ert-deftest agent-workspace-once/result-to-its-maker-then-it-leaves ()

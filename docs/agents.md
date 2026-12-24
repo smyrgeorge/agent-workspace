@@ -74,8 +74,9 @@ its first message ("Work on demo-a1b: ..."):
 ### Made for one job
 
 `agent-workspace new --role investigator --once --prompt "Why is the lexer slow?"` makes an agent for that job alone,
-whatever its role: it does it, returns its result, and leaves the crew. A lead makes one from its session, you from your
-shell. It counts towards its role's `max`.
+whatever its role: it does it, returns its result, and leaves the crew. A lead makes one from its session, and so
+does an agent whose role [allows it](working-together.md#an-agent-for-one-job). You make one from your shell. It counts
+towards its role's `max`.
 
 - It's told it has one job, who made it, and to end it with [`agent-workspace done RESULT`](command-line.md#done). The
   end of a turn doesn't end its job: it can wait on its background work, or ask you.

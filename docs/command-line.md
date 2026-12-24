@@ -122,6 +122,11 @@ With `--once`, it's made for one job, TEXT, whatever its role: it doesn't loop, 
 [`done`](#done), and leaves the crew ([Made for one job](agents.md#made-for-one-job)). `--once` without `--prompt` is
 refused.
 
+From an agent's session, `new` is a lead's. With `--once`, it's also for an agent whose role's `spawns` names ROLE
+([An agent for one job](working-together.md#an-agent-for-one-job)), while agents may talk. An agent has at most
+`agent-workspace-spawn-limit` (2) of them running at once, a lead too. A refusal says why: `ada has 2 agents made for
+one job running, and may have 2 at once (agent-workspace-spawn-limit)`.
+
 ## done
 
 ```sh
@@ -395,8 +400,11 @@ agent's worktree), that variable's word is taken. Such an agent:
 - may run `status` and `monitors`, `send` (its own message), and `monitor add` and `monitor remove` (its own temporary
   monitors; one with a check, or another's, only if its role leads);
 - may run `done` if it was made for one job, and only then. Its processes alone say so, never `AGENT_WORKSPACE_AGENT`;
-- is refused `give`, `wake`, `sleep`, `loop`, `new`, `crew` and `crew-save` unless its role leads (`leads: true`):
-  `only a lead runs the crew: ada's role, builder, doesn't lead` ([The lead](working-together.md#the-lead)).
+- may run `new --once` for a role its own names (`spawns: tester`), within its limits ([new](#new));
+- is refused `new` and `crew` if it was made for one job, whatever its role: `sam was made for one job: it can't make an
+  agent`;
+- is refused `give`, `wake`, `sleep`, `loop`, any other `new`, `crew` and `crew-save` unless its role leads
+  (`leads: true`): `only a lead runs the crew: ada's role, builder, doesn't lead` ([The lead](working-together.md#the-lead)).
 
 ## Environment
 

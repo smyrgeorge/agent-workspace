@@ -50,6 +50,9 @@
 ;;                                   bypassPermissions (or accept-edits...)
 ;;   labels: build                   the issues it's for
 ;;   talks-to: reviewer              the roles it may message without your OK
+;;   spawns: investigator, tester    the roles it may make agents of, each
+;;                                   for one job (bin/agent-workspace new
+;;                                   --once, once.el); none: it makes none
 ;;   hands-to: tester, reviewer      where its finished issues go: the first
 ;;                                   role the crew has; any: every role
 ;;                                   with labels, the agent choosing
@@ -91,8 +94,8 @@
 ;; unknown key, a key given twice, a model not one there is, an icon no nerd
 ;; icon, a tools or deny {word} not a placeholder, or {worktree:NAME} naming
 ;; none of its repositories, a tool both allowed and denied, no
-;; instructions, a talks-to, hands-to or returns-to naming no role of the
-;; project's (or its own).  M-x agent-workspace-check-roles lists them all.
+;; instructions, a talks-to, spawns, hands-to or returns-to naming no role
+;; of the project's (or its own).  M-x agent-workspace-check-roles lists them all.
 
 ;;; Code:
 
@@ -127,8 +130,8 @@ They replace the project's and the starters of the same name."
   "The starter roles, shipped with the package.")
 
 (defconst agent-workspace--role-keys
-  '("name" "description" "kind" "tools" "deny" "model" "mode" "labels" "talks-to" "hands-to" "returns-to"
-    "max" "leads" "repositories" "icon" "colour" "color")
+  '("name" "description" "kind" "tools" "deny" "model" "mode" "labels" "talks-to" "spawns" "hands-to"
+    "returns-to" "max" "leads" "repositories" "icon" "colour" "color")
   "A role file's keys (color as Claude Code's agents spell it).")
 
 (defvar agent-workspace--roles-quiet nil
@@ -221,7 +224,7 @@ VALUE, a permission mode as Claude Code names it or in kebab-case
     (car (member id agent-workspace-modes))))
 
 (defconst agent-workspace--role-list-keys
-  '("tools" "deny" "labels" "talks-to" "hands-to" "returns-to" "repositories")
+  '("tools" "deny" "labels" "talks-to" "spawns" "hands-to" "returns-to" "repositories")
   "A role file's keys holding a list.")
 
 (defun agent-workspace--tool-p (entry)
@@ -363,7 +366,7 @@ last first), what's after it, trimmed."
 ROLE is a plist (see the top of this file), nil if FILE has errors;
 PROBLEMS, each (error|warning \"FILE:LINE: what\" FILE LINE
 \"what\"). ROLE's :lines has the line of each item of its talks-to,
-hands-to and returns-to: ((KEY (ITEM . LINE)...)...)."
+spawns, hands-to and returns-to: ((KEY (ITEM . LINE)...)...)."
   (let* ((name (file-name-sans-extension (file-name-nondirectory file)))
          (shown (abbreviate-file-name file))
          (case-fold-search nil)
@@ -392,7 +395,7 @@ hands-to and returns-to: ((KEY (ITEM . LINE)...)...)."
              (lambda (key value n)
                ;; VALUE: a string, or a list's items, each (ITEM . ITS LINE).
                (pcase key
-                 ((or "tools" "deny" "labels" "talks-to" "hands-to" "returns-to")
+                 ((or "tools" "deny" "labels" "talks-to" "spawns" "hands-to" "returns-to")
                   (when (member key '("tools" "deny"))
                     (setf (alist-get key worktrees nil nil #'equal) nil)
                     (dolist (item value)
@@ -404,7 +407,7 @@ hands-to and returns-to: ((KEY (ITEM . LINE)...)...)."
                                    key (car item) word (agent-workspace--placeholders-shown)))
                         (dolist (repository (agent-workspace--worktree-names (car item)))
                           (push (cons repository item) (alist-get key worktrees nil nil #'equal))))))
-                  (when (member key '("talks-to" "hands-to" "returns-to"))
+                  (when (member key '("talks-to" "spawns" "hands-to" "returns-to"))
                     (push (cons key value) lines))
                   (setq role (plist-put role (intern (concat ":" key)) (mapcar #'car value))))
                  ("repositories"
@@ -538,9 +541,9 @@ hands-to and returns-to: ((KEY (ITEM . LINE)...)...)."
     (cons (unless (assq 'error problems) role) problems)))
 
 (defun agent-workspace--role-names-problems (roles)
-  "What's wrong with the talks-to, hands-to and returns-to of ROLES.
+  "What's wrong with the roles ROLES' keys name.
 
-What's wrong with the talks-to, hands-to and returns-to of ROLES (an
+What's wrong with the talks-to, spawns, hands-to and returns-to of ROLES (an
 alist of a name and its role, a project's all): each naming a role not
 among them, or its own (hands-to's any is every role); warnings as
 `agent-workspace-role-read' gives them."

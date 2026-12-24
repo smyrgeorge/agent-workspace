@@ -49,6 +49,12 @@
 ;; aren't started again; as the crew opens (or one more is made), their maker
 ;; and the Activity panel are told, and their worktrees go or stay by the same
 ;; rule.
+;;
+;; WHO MAKES ONE
+;; You, a lead (any role, on your word), and an agent whose role names the
+;; roles it may make (spawns: investigator, tester), while agents may talk.
+;; None made for one job itself.  Each agent has at most
+;; `agent-workspace-spawn-limit' at once, its role's max counting too.
 
 ;;; Code:
 
@@ -68,11 +74,18 @@
 (declare-function agent-workspace-inbox-add "agent-workspace-inbox")
 (declare-function agent-workspace-main-branch "agent-workspace-worktree")
 (declare-function agent-workspace-room-post "agent-workspace-room")
+(declare-function agent-workspace-talk-mode "agent-workspace-messages")
 (declare-function agent-workspace-send "agent-workspace-session")
 (declare-function agent-workspace-worktree-remove "agent-workspace-worktree")
 (declare-function agent-workspace-worktree-work "agent-workspace-worktree")
 
 ;; ====== VARIABLES ======
+
+(defcustom agent-workspace-spawn-limit 2
+  "At most this many agents one agent made for one job run at once.
+An agent whose role has spawns, or a lead.  Those you make aren't counted."
+  :type 'natnum
+  :group 'agent-workspace)
 
 (defconst agent-workspace--once-file ".agent-shell/agent-workspace/once.json"
   "Where a project's one-job agents at work are kept, relative to its folder.")
@@ -113,6 +126,54 @@ As `agent-workspace-crew-members' gives them: those a role can count on."
                 (when-let* ((agent (agent-workspace-agent (car member) project)))
                   (agent-workspace-once-p agent)))
               (agent-workspace-crew-members project)))
+
+;; ====== WHO MAKES ONE ======
+
+(defun agent-workspace--once-refuse-maker (agent)
+  "A user error if AGENT was made for one job: it makes no agent.
+Whatever its role says, a lead's too."
+  (when (agent-workspace-once-p agent)
+    (user-error "%s" (format "%s was made for one job: it can't make an agent" (agent-workspace-agent-name agent)))))
+
+(defun agent-workspace--once-running (maker)
+  "How many agents MAKER made for one job run (not asleep, nor gone home)."
+  (seq-count (lambda (agent)
+               (and (agent-workspace-once-p agent)
+                    (eq (agent-workspace--once-get agent :maker) maker)
+                    (not (memq (agent-workspace-agent-state agent) '(asleep home)))))
+             (agent-workspace-agents (agent-workspace-agent-project maker))))
+
+(defun agent-workspace--once-check-maker (maker role once)
+  "A user error, saying why, unless the agent MAKER may make one of ROLE.
+ONCE: for one job.  A lead makes any; another agent, one for one job of a
+role its own role's spawns names, while agents may talk.  The max of ROLE
+is checked as it's made (`agent-workspace--check-role')."
+  (agent-workspace--once-refuse-maker maker)
+  (let* ((name (agent-workspace-agent-name maker))
+         (own (agent-workspace-agent-role maker))
+         (spec (agent-workspace-role maker))
+         (spawns (plist-get spec :spawns)))
+    (unless (plist-get spec :leads)
+      (cond
+       ((not spawns)
+        (user-error "%s" (format "only a lead runs the crew: %s's role, %s, doesn't lead" name own)))
+       ((not agent-workspace-agents-talk)
+        (user-error "%s" (format "%s can't make an agent: agents never talk to each other here (agent-workspace-agents-talk)"
+                                 name)))
+       ((eq (agent-workspace-talk-mode (agent-workspace-agent-project maker)) 'off)
+        (user-error "%s" (format "%s can't make an agent: agents may not talk in this crew (T in the app lets them)"
+                                 name)))
+       ((not once)
+        (user-error "%s" (format "%s makes agents for one job only (new --once --prompt TEXT): its role, %s, doesn't lead"
+                                 name own)))
+       ((not (member role spawns))
+        (user-error "%s" (format "%s can't make an agent of the role %s: its role, %s, makes only %s (spawns)"
+                                 name role own (string-join spawns ", "))))))
+    (when-let* ((once)
+                (running (agent-workspace--once-running maker))
+                ((>= running agent-workspace-spawn-limit)))
+      (user-error "%s" (format "%s has %d agent%s made for one job running, and may have %d at once (agent-workspace-spawn-limit)"
+                               name running (if (= running 1) "" "s") agent-workspace-spawn-limit)))))
 
 ;; ====== KEPT ======
 
@@ -179,11 +240,29 @@ In `agent-workspace-context-functions'."
 your shell with its result: %s done \"RESULT\" (or done -, the result on stdin: a longer one). Only the \
 result is read, not your replies: say in it what you found or did, and the branch you committed on, if \
 any. It goes to %s. Then end your turn: you leave the crew, your session ends, and work your worktree \
-holds is kept. Until it's done, end a turn only to wait on work you left running in the background, or \
-to ask the user something (done is refused while your hand is raised)."
+holds is kept. You can't make another agent. Until it's done, end a turn only to wait on work you left \
+running in the background, or to ask the user something (done is refused while your hand is raised)."
               (if maker (format "%s (%s), an agent of your crew" name (agent-workspace-agent-role maker)) "the user")
               agent-workspace-command
               (or name "the user, in the crew's Activity panel")))))
+
+(defun agent-workspace--once-spawns-context (agent)
+  "What AGENT is told of the agents its role lets it make (spawns).
+Nothing if it was made for one job itself, its role leads (it makes them
+on your word), or agents never talk.  In
+`agent-workspace-context-functions'."
+  (when-let* ((agent-workspace-agents-talk)
+              ((not (agent-workspace-once-p agent)))
+              (role (agent-workspace-role agent))
+              ((not (plist-get role :leads)))
+              (spawns (plist-get role :spawns)))
+    (format "Your role lets you make an agent for one job, when your work needs help you can't give it \
+yourself: of the role %s, no other. From your shell: %s new --once --role ROLE --prompt \
+\"TEXT\". It knows nothing of your work: say in TEXT the whole job, and what result you need. It has a \
+worktree of its own, without your uncommitted changes. Its result comes later, as a message: never \
+wait for it, go on with your work, or end your turn. At most %d of yours run at once, and an error \
+says why one isn't made: don't try again until that has changed."
+            (string-join spawns " or ") agent-workspace-command agent-workspace-spawn-limit)))
 
 (defconst agent-workspace--once-reminder
   "You ended your turn without your job's result. If the job is done, give it now: %s done \"RESULT\" \

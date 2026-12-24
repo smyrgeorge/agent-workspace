@@ -64,11 +64,12 @@ hands, usage and commands' times, for [the pulse](the-app.md#the-pulse)) in `.ag
 
 | Option | Default | What it does |
 |---|---|---|
-| `agent-workspace-agents-talk` *(always)* | `t` | The crew's agents talk to each other: their messages (as `T` says) and their issues handed on from role to role. nil: each works only with you; a message is refused, `T` is off, a role's `hands-to` is ignored, and messages left queued aren't delivered. |
+| `agent-workspace-agents-talk` *(always)* | `t` | The crew's agents talk to each other: their messages (as `T` says) and their issues handed on from role to role. nil: each works only with you; a message is refused, `T` is off, a role's `hands-to` and `spawns` are ignored, and messages left queued aren't delivered. |
 | `agent-workspace-outside-events` *(always)* | `t` | Events from outside (`bin/agent-workspace send` from a shell or a script) reach the crew, through its inbox. nil: refused, nothing but you prompts an agent, and events left queued aren't delivered. |
 | `agent-workspace-talk` | `on` | Whether a new crew's agents may message each other: `on` (each message sent at once), `ask` (each waits for your OK in the Activity panel) or `off`. `T` changes a crew's; `crew.json` keeps it. |
 | `agent-workspace-thread-pause` | `5` | A thread waits for your OK after this many messages without you. |
 | `agent-workspace-message-limit` | `10` | At most this many messages an hour from one agent. |
+| `agent-workspace-spawn-limit` | `2` | At most this many agents [made for one job](working-together.md#an-agent-for-one-job) by one agent run at once, a lead's too. Yours aren't counted. |
 
 ## Loops
 

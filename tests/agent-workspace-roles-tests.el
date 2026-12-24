@@ -334,7 +334,7 @@ icon, a key given twice (the last used), a tool both allowed and denied
     (should-not problems)))
 
 (ert-deftest agent-workspace-roles/talks-to-and-hands-to-name-roles ()
-  "A talks-to, hands-to or returns-to naming no role of the project's, or
+  "A talks-to, spawns, hands-to or returns-to naming no role of the project's, or
 its own: warned about on its item's line, once all are read; the role
 kept. hands-to any: every role, no warning."
   (agent-workspace-test-with-four-starters
@@ -342,17 +342,21 @@ kept. hands-to any: every role, no warning."
            (dir (expand-file-name ".agent-workspace/roles/" project)))
       (agent-workspace-test-roles--file dir "tester.md"
                        "---\ndescription: tests\nhands-to: tester\ntalks-to:\n  - builder\n  - nobody\n---\nTest.\n")
-      (agent-workspace-test-roles--file dir "helper.md" "---\ndescription: helps\nhands-to: tester, reviewer\nreturns-to: builder\n---\nHelp.\n")
+      (agent-workspace-test-roles--file dir "helper.md" "---\ndescription: helps\nhands-to: tester, reviewer\nreturns-to: builder\nspawns: tester, helper, ghost\n---\nHelp.\n")
       (agent-workspace-test-roles--file dir "router.md" "---\ndescription: routes\nhands-to: any\nreturns-to: nobody\n---\nRoute.\n")
       (agent-workspace-test-roles--quietly
         (should (member "tester" (mapcar #'car (agent-workspace-roles project))))
         (should (equal (plist-get (alist-get "helper" (agent-workspace-roles project) nil nil #'equal) :returns-to)
                        '("builder")))
+        (should (equal (plist-get (alist-get "helper" (agent-workspace-roles project) nil nil #'equal) :spawns)
+                       '("tester" "helper" "ghost")))
         (should (equal (agent-workspace-test-roles--messages (agent-workspace-role-problems project))
-                       '((warning "router.md:4: returns-to nobody: no such role (builder, investigator, reviewer, scribe, helper, router, tester)")
+                       '((warning "helper.md:5: spawns helper: its own role")
+                         (warning "helper.md:5: spawns ghost: no such role (builder, investigator, reviewer, scribe, helper, router, tester)")
+                         (warning "router.md:4: returns-to nobody: no such role (builder, investigator, reviewer, scribe, helper, router, tester)")
                          (warning "tester.md:3: hands-to tester: its own role")
                          (warning "tester.md:6: talks-to nobody: no such role (builder, investigator, reviewer, scribe, helper, router, tester)"))))
-        (should (= (length warnings) 3))))))
+        (should (= (length warnings) 5))))))
 
 (ert-deftest agent-workspace-roles/warnings-keep-the-role ()
   "An unknown key, or a worktree key (every agent has its own): warned
@@ -482,6 +486,8 @@ agent, nudges it, stops its hung command, tells you."
         (should (member "Bash(bd:*)" (plist-get role :tools)))
         (should (string-width (plist-get role :glyph)))
         (should (equal (plist-get role :deny) denied))
+        ;; Which agents a role may make is the project's to say.
+        (should-not (plist-get role :spawns))
         (dolist (tool allowed) (should (member tool (plist-get role :tools))))
         (dolist (tool not-allowed) (should-not (member tool (plist-get role :tools))))
         ;; No * before a git command's subcommand: git's own options (-c,

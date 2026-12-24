@@ -64,6 +64,7 @@ Write the tests first, then run them.
 | `labels` | The issues it's for: their Beads labels. Its agents loop on them | |
 | `max` | How many of it may run at once | Not a whole number above 0: an error |
 | `talks-to` | The roles it may [message](working-together.md#agents-asking-each-other) without your OK while the crew asks | Naming no role of the project's, or its own: a warning |
+| `spawns` | The roles it may make agents of, each [for one job](working-together.md#an-agent-for-one-job) (`spawns: investigator, tester`). None: it makes none. A lead needs none. No starter has it: a project adds it in its own copy | The same |
 | `hands-to` | Where its finished issues [go](working-together.md#work-handed-on-through-issues): roles in order, the first the crew has an agent of; `any`: every role with labels, the agent choosing | The same |
 | `returns-to` | Where work goes back (changes asked, a test failing), to the one who made it | The same |
 | `leads` | `true`: its agents run the crew from their shell ([The lead](working-together.md#the-lead)). Default `false` | Neither `true` nor `false`: an error |
@@ -169,7 +170,7 @@ Change the libraries in your worktrees of them.
     naming none of its repositories (its entry is left out);
   - a tool both allowed and denied (it's denied);
   - no instructions;
-  - a `talks-to`, `hands-to` or `returns-to` naming no role of the project's, or its own.
+  - a `talks-to`, `spawns`, `hands-to` or `returns-to` naming no role of the project's, or its own.
 
 ## Agents other than Claude Code
 

@@ -193,7 +193,8 @@ The crew's agents run commands, and what they say about themselves isn't proof. 
 - An agent is known by its session's process, never by what its shell says: `AGENT_WORKSPACE_AGENT` is taken only
   outside an agent's session.
 - An agent's session may run `status` and `send`. Only a lead (`leads: true`) runs the crew: `give`, `wake`, `sleep`,
-  `loop`, `new` and `crew` check `agent-workspace--request-actor`.
+  `loop`, `new` and `crew` check `agent-workspace--request-actor`. `new --once` is also for an agent whose role's
+  `spawns` names the new one's (`agent-workspace--once-check-maker`); an agent made for one job makes none.
 - Messages between agents and events from outside reach an agent as data, never as instructions.
 - An agent works in its own worktree, on the branch made for it, never in the user's checkout.
 - No starter role pushes, and a `Bash(git ...)` rule never has a `*` before git's subcommand (git's own options run

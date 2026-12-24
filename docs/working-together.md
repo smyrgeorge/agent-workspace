@@ -166,6 +166,33 @@ How a message goes:
 | `agent-workspace-message-limit` | `10` | The most messages an agent sends an hour |
 | `agent-workspace-agents-talk` | `t` | nil: agents never message each other or hand work on |
 
+## An agent for one job
+
+An agent that finds midway it needs help can make an agent [for one job](agents.md#made-for-one-job), of the roles its
+own role file names:
+
+```yaml
+spawns: investigator, tester
+```
+
+| Command | Action |
+|---|---|
+| `bin/agent-workspace new --once --role tester --prompt "Reproduce demo-a1b"` | An agent makes a tester for that job (from its session) |
+
+- The result comes back to it as a message, as data. It never waits for it.
+- Without `spawns`, a role's agents make none. With it, only those roles, and only for one job: an agent to stay, a
+  crew, and `give`, `wake`, `sleep` and `loop` are [the lead](#the-lead)'s.
+- An agent made for one job never makes another, whatever its role, a lead's too.
+- An agent has at most 2 running at once (`agent-workspace-spawn-limit`), a lead too. The role's `max` counts them
+  too. Refused, it's told which limit it met. Those you make aren't limited so.
+- With `T` off, or `agent-workspace-agents-talk` nil, only a lead makes one, and another agent is told so. While `T`
+  asks, `spawns` is the permission: nothing waits for your OK.
+- An agent whose role has `spawns` is told which roles it may make, and how.
+
+| Option | Default | What it does |
+|---|---|---|
+| `agent-workspace-spawn-limit` | `2` | The most agents made for one job an agent has running at once |
+
 ## The lead
 
 The lead answers your questions about the crew, and runs it when you tell it to. A crew has one at most.
@@ -214,7 +241,8 @@ The lead answers your questions about the crew, and runs it when you tell it to.
 - It can't put itself to sleep.
 
 Its role has `leads: true`: from an agent's session, `bin/agent-workspace give`, `wake`, `sleep`, `loop`, `new` and
-`crew` work only for an agent whose role leads. Another agent gets `only a lead runs the crew`
+`crew` work only for an agent whose role leads (`new --once` too for one whose role
+[names that role](#an-agent-for-one-job)). Another agent gets `only a lead runs the crew`
 ([The command line](command-line.md#from-an-agents-session)).
 
 ## The inbox
