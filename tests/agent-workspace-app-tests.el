@@ -932,6 +932,124 @@ empty. In its mouse-3 menu too, after Kill (doom-pbk.111)."
         (should-not (agent-workspace-agents project))
         (should (string-search "No agents yet" (with-current-buffer "*stage · forget*" (buffer-string))))))))
 
+;; ====== MADE FOR ONE JOB ======
+
+(defun agent-workspace-test-app--once (name maker &optional prompt)
+  "The agent NAME, a tester made for one job by MAKER (nil: you)."
+  (cl-letf (((symbol-function 'agent-workspace-send) #'ignore))
+    (agent-workspace-create :role "tester" :name name :once t :maker maker
+                            :prompt (or prompt "\n Reproduce demo-a1b\nthen say how"))))
+
+(ert-deftest agent-workspace-app/made-for-one-job-marked ()
+  "Made for one job: a mark after its name on its bar and its pane's header
+line, wide or narrow, its nerd icon in the GUI, a glyph in a terminal; on
+hover who made it (by its name now) and its job's first line.  In the
+minimap, in the ↻'s place, in its colour, its │ in the others' column.
+One to stay has none."
+  (agent-workspace-test-app "once-mark"
+    (pcase-let* ((`(,ken) (agent-workspace-test-app--crew '("ken" "builder")))
+                 (ivy (agent-workspace-test-app--once "ivy" ken))
+                 (sue (agent-workspace-test-app--once "sue" nil "look"))
+                 (echo (lambda (text) (get-text-property (string-search "➀" text) 'help-echo text))))
+      (dolist (width '(120 70))
+        (dolist (open '(nil t))
+          (let ((line (agent-workspace-line ivy width open (not open))))
+            (should (string-search "ivy ➀ " (substring-no-properties line)))
+            (should (equal (funcall echo line) "Made for one job by ken: Reproduce demo-a1b")))
+          (should-not (string-search "➀" (agent-workspace-line ken width open (not open))))))
+      (should (equal (funcall echo (agent-workspace-line sue 120)) "Made for one job by you: look"))
+      (dolist (width '(80 33))
+        (let ((lane (agent-workspace--minimap-lane ivy width))
+              (other (agent-workspace--minimap-lane ken width)))
+          (should (string-match-p "\\` ▌I . ➀ " (substring-no-properties lane)))
+          (should (equal (funcall echo lane) "Made for one job by ken: Reproduce demo-a1b"))
+          (should (equal (get-text-property (string-search "➀" lane) 'face lane) (agent-workspace--fg ivy)))
+          (should (= (string-width (substring lane 0 (string-search "│" lane)))
+                     (string-width (substring other 0 (string-search "│" other)))))))
+      (cl-letf (((symbol-function 'agent-workspace--graphic-p) #'always)
+                ((symbol-function 'agent-workspace--nerd) (lambda (name) (and name (format "<%s>" name)))))
+        (should (string-search "nf-md-numeric_1_circle_outline" (agent-workspace-once-mark ivy))))
+      (setf (agent-workspace-agent-name ken) "kim")
+      (should (equal (funcall echo (agent-workspace-line ivy 120)) "Made for one job by kim: Reproduce demo-a1b")))))
+
+(defvar agent-workspace-test-app--bd)
+
+(ert-deftest agent-workspace-app/made-for-one-job-the-cursor-stays ()
+  "An agent makes one for one job, and it leaves: what you had selected, its
+pane open and your cursor in it stay, and so in the issue list.  Selected,
+its leaving selects another.  One you made is selected."
+  (agent-workspace-test-app "once-cursor"
+    (pcase-let ((`(,ada ,ken) (agent-workspace-test-app--crew '("ada" "builder") '("ken" "builder")))
+                (forget (lambda (agent) (agent-workspace-forget agent 'keep))))
+      (agent-workspace-open t)
+      (let ((app (agent-workspace--app project))
+            (session (agent-workspace-agent-buffer ken)))
+        (with-current-buffer (agent-workspace--issues-buffer project)
+          (setq agent-workspace--issues-data (agent-workspace--issues-parse project agent-workspace-test-app--bd))
+          (agent-workspace--issues-redraw project))
+        (with-current-buffer session
+          (dotimes (i 200) (insert (format "line %d\n" i))))
+        (agent-workspace-select ken t)
+        (dolist (buffer (list session (agent-workspace--issues-buffer project)))
+          (select-window (get-buffer-window buffer))
+          (goto-char (/ (point-max) 2))
+          (let* ((point (point))
+                 (stays (lambda ()
+                          (should (eq (agent-workspace--app-selected app) ken))
+                          (should (eq (agent-workspace--app-open app) ken))
+                          (should (eq (window-buffer (selected-window)) buffer))
+                          (should (= (window-point (selected-window)) point))))
+                 (ivy (agent-workspace-test-app--once "ivy" ada)))
+            (funcall stays)
+            (funcall forget ivy)
+            (should-not (memq ivy (agent-workspace-agents project)))
+            (funcall stays)))
+        (let ((sue (agent-workspace-test-app--once "sue" nil)))
+          (should (eq (agent-workspace--app-selected app) sue))
+          (funcall forget sue)
+          (should (memq (agent-workspace--app-selected app) (list ada ken))))))))
+
+(ert-deftest agent-workspace-app/made-for-one-job-s-end-in-the-feed ()
+  "Leaving, its result long: its first lines, folded; TAB shows it whole, each
+line under the first, TAB again folds it, the cursor on it, the panel
+open; RET too, its agent gone.  A short one isn't folded.  F offers it
+still, its lines alone."
+  (agent-workspace-test-app "once-feed"
+    (pcase-let ((`(,ken) (agent-workspace-test-app--crew '("ken" "builder")))
+                (agent-workspace--activity-pane-shown t))
+      (agent-workspace-open t)
+      (dolist (case '(("ivy" . "One.\nTwo.\n\nThree.\nFour.\nFive.") ("sue" . "Short.")))
+        (let ((agent (agent-workspace-test-app--once (car case) ken)))
+          (agent-workspace--once-put agent :done t)
+          (agent-workspace--once-put agent :result (cdr case))
+          (agent-workspace-forget agent 'keep)))
+      (agent-workspace-activity-pane-open)
+      (with-current-buffer (agent-workspace--room-buffer project)
+        (let ((feed (lambda () (buffer-substring-no-properties (point-min) (point-max))))
+              (indent (make-string agent-workspace--room-indent ?\s)))
+          (should (string-search "ken made ivy, a tester, for one job: Reproduce demo-a1b\n" (funcall feed)))
+          (should (string-search "left the crew, its job done: One. Two. Three.  ▸ more (TAB)\n" (funcall feed)))
+          (should (string-search "left the crew, its job done: Short.\n" (funcall feed)))
+          (dolist (command (list #'agent-workspace-room-fold #'agent-workspace-room-open))
+            (goto-char (point-min))
+            (search-forward "its job done: One.")
+            (funcall command)
+            (should (string-search (concat "done: One.\n" indent "Two.\n" indent "\n" indent "Three.\n"
+                                           indent "Four.\n" indent "Five.\n")
+                                   (funcall feed)))
+            (should (looking-at-p ".*its job done: One\\.$"))
+            ;; From a line of it further down.
+            (search-forward "Four.")
+            (funcall command)
+            (should (looking-at-p ".*its job done: One\\. Two\\. Three\\.  ▸"))
+            (should-not (string-search "Four." (funcall feed))))
+          (should (agent-workspace--activity-pane-open-p (agent-workspace--app project)))
+          (should (equal (last (agent-workspace--room-filters project) 3)
+                         '(("ken's" . "ken") ("sue's (left)" . "sue") ("ivy's (left)" . "ivy"))))
+          (agent-workspace-room-filter "ivy")
+          (should (string-search "One. Two. Three." (funcall feed)))
+          (should-not (string-search "Short." (funcall feed))))))))
+
 (ert-deftest agent-workspace-app/forget-in-the-mouse-3-menu ()
   (agent-workspace-test-app "forget-menu"
     (pcase-let ((`(,ada) (agent-workspace-test-app--crew '("ada" "builder")))

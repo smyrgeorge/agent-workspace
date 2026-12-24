@@ -50,6 +50,10 @@
 ;; and the Activity panel are told, and their worktrees go or stay by the same
 ;; rule.
 ;;
+;; The app shows which they are: a mark on its bar, its pane's header line and
+;; its lane, who made it and its job on hover; the Activity panel says it's
+;; made, and as it leaves, how its job ended, with its result.
+;;
 ;; WHO MAKES ONE
 ;; You, a lead (any role, on your word), and an agent whose role names the
 ;; roles it may make (spawns: investigator, tester), while agents may talk.
@@ -67,6 +71,7 @@
 ;; Defined in its other parts, loaded with it (agent-workspace-parts.el).
 (declare-function agent-ui-waiting "agent-ui-agent")
 (declare-function agent-workspace--background-p "agent-workspace-background")
+(declare-function agent-workspace-glyph "agent-workspace-look")
 (declare-function agent-workspace--loop-queued-p "agent-workspace-loops")
 (declare-function agent-workspace--loop-typed-p "agent-workspace-loops")
 (declare-function agent-workspace--repositories-changed-h "agent-workspace-repositories")
@@ -98,10 +103,11 @@ While text is typed at its prompt: leaving would lose it.")
 ;; struct they were made with.
 (defvar agent-workspace--once (make-hash-table :test #'eq :weakness 'key)
   "The agents made for one job, each to its job, a plist:
-:maker (the agent that made it, or nil: you, a script), :done (its
-result given), :told (its maker told it ended without one), :reminded,
-:interrupted (you interrupted its last turn: not reminded after it),
-:timer (its next look, at rest).")
+:maker (the agent that made it, or nil: you, a script), :prompt (the
+job, as it was given), :done (its result given), :result (that), :told
+\(its maker told it ended without one), :reminded, :interrupted (you
+interrupted its last turn: not reminded after it), :timer (its next
+look, at rest).")
 
 (defun agent-workspace-once-p (agent)
   "Non-nil if AGENT was made for one job (it leaves once that's done)."
@@ -222,11 +228,52 @@ Emacs that crashed leaves it too."
                  "\n")
          nil file nil 'silent)))))
 
-(defun agent-workspace--once-register (agent maker)
-  "AGENT, in its crew, not started yet, made for one job by MAKER.
+(defun agent-workspace--once-register (agent maker prompt)
+  "AGENT, in its crew, not started yet, made for one job, PROMPT, by MAKER.
 MAKER an agent, or nil (you, a script)."
-  (puthash agent (list :maker maker) agent-workspace--once)
+  (puthash agent (list :maker maker :prompt prompt) agent-workspace--once)
   (agent-workspace--once-save (agent-workspace-agent-project agent)))
+
+;; ====== HOW IT'S SHOWN ======
+
+(defun agent-workspace-once-maker-name (agent)
+  "The name of the agent that made AGENT for one job, or nil.
+Its name now, or as it left the crew.  nil: you or a script made it, or it
+wasn't made for one job."
+  (when-let* ((maker (agent-workspace--once-get agent :maker)))
+    (agent-workspace-agent-name maker)))
+
+(defun agent-workspace--once-job (agent)
+  "AGENT's job's first line, 100 characters at most, or nil."
+  (when-let* ((prompt (agent-workspace--once-get agent :prompt))
+              (line (car (split-string prompt "\n" t "[ \t\r]+"))))
+    (if (> (length line) 100) (concat (substring line 0 99) "…") line)))
+
+(defun agent-workspace-once-mark (agent &optional face)
+  "The mark of AGENT, made for one job, in FACE: two columns, or nil.
+Who made it and its job on hover: \"Made for one job by ken: Why is the
+lexer slow?\".  nil if it's in the crew to stay."
+  (when (agent-workspace-once-p agent)
+    (propertize (agent-workspace-glyph 'once face)
+                'help-echo (concat "Made for one job by " (or (agent-workspace-once-maker-name agent) "you")
+                                   (if-let* ((job (agent-workspace--once-job agent))) (concat ": " job) "")))))
+
+(defun agent-workspace--once-made-text (agent)
+  "What the Activity panel says as AGENT is made for one job.
+\"ken made ivy, a tester, for one job: Reproduce demo-a1b\"."
+  (let ((role (agent-workspace-agent-role agent)))
+    (concat (format "%s made %s, %s %s, for one job" (or (agent-workspace-once-maker-name agent) "you")
+                    (agent-workspace-agent-name agent)
+                    (if (string-match-p "\\`[aeiou]" role) "an" "a") role)
+            (if-let* ((job (agent-workspace--once-job agent))) (concat ": " job) ""))))
+
+(defun agent-workspace--once-left-text (agent)
+  "What the Activity panel says as AGENT, made for one job, leaves the crew.
+Its result with it, whole."
+  (cond ((agent-workspace--once-get agent :result)
+         (concat "left the crew, its job done: " (agent-workspace--once-get agent :result)))
+        ((agent-workspace--once-get agent :done) "left the crew, its job done")
+        (t "left the crew, its job ended without a result")))
 
 ;; ====== WHAT IT'S TOLD ======
 
@@ -292,11 +339,12 @@ Activity panel.  Return MAKER if it goes to it."
            (condition-case nil
                ;; None queued: its source off for its maker.
                (and (agent-workspace-inbox-add project maker text :from name :kind kind :limits nil
-                                               :extra (list :role role))
+                                               :extra (list :role role :fold t))
                     maker)
              (user-error nil)))
       (progn
-        (agent-workspace-room-post project :kind (if (equal kind "result") 'reply 'note) :agent name :text text)
+        (agent-workspace-room-post project :kind (if (equal kind "result") 'reply 'note) :agent name :text text
+                                   :fold t)
         nil)))
 
 (defun agent-workspace--once-maker (agent)
@@ -326,6 +374,7 @@ maker's name, or nil: the Activity panel."
     (prog1 (agent-workspace--once-tell project name (agent-workspace-agent-role agent)
                                        (agent-workspace--once-maker agent) "result" (string-trim result))
       (agent-workspace--once-put agent :done t)
+      (agent-workspace--once-put agent :result (string-trim result))
       (agent-workspace--once-save project)
       ;; Run after its turn (a command left in the background): its turn's
       ;; end won't come.

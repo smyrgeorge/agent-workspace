@@ -38,6 +38,10 @@
 ;; crews, while agents run: Save as the project's crew, the crew as it is
 ;; written to .agent-workspace/crew.json for you to commit
 ;; (`agent-workspace-crew-save-project', saved.el).
+;;
+;; Before the crews, For one job: an agent that does one job, returns its
+;; result and leaves (once.el).  Picked, its role is asked, its name, then its
+;; job, its first message.
 
 ;;; Code:
 
@@ -187,18 +191,22 @@ outside it)."
                                                       ready)))))
             roles)))
 
-(defconst agent-workspace--role-groups '(local project starter crew save out)
+(defconst agent-workspace--role-groups '(local project starter once crew save out)
   "The role picker's groups, in order:
-where roles come from, the crews, saving the crew as the project's, then
-the role and crew files left out.")
+where roles come from, an agent for one job, the crews, saving the crew
+as the project's, then the role and crew files left out.")
+
+(defconst agent-workspace--once-row "For one job"
+  "The role picker's row making an agent for one job.")
 
 (defconst agent-workspace--save-row "Save as the project's crew"
   "The role picker's row saving the crew as the project's.")
 
 (defun agent-workspace--role-group (fact)
   "The group of FACT (one of `agent-workspace--role-picker'):
-local, project, starter, crew, save, or out (left out)."
+local, project, starter, once, crew, save, or out (left out)."
   (cond ((plist-get (cdr fact) :out) 'out)
+        ((plist-get (cdr fact) :once) 'once)
         ((plist-get (cdr fact) :crew) 'crew)
         ((plist-get (cdr fact) :save) 'save)
         (t (or (plist-get (plist-get (cdr fact) :spec) :origin) 'starter))))
@@ -208,6 +216,7 @@ local, project, starter, crew, save, or out (left out)."
   (pcase group
     ('local (concat "local · " agent-workspace-local-roles-directory))
     ('project (concat "project · " agent-workspace-roles-directory))
+    ('once "one job")
     ('crew "crews")
     ('save (concat "the project's crew · " agent-workspace-project-crew-file))
     ('out "left out")
@@ -233,7 +242,8 @@ the project's, then the starters, MISSING what the crew lacks of it
 (defun agent-workspace--role-picker (project &optional crews)
   "What the role picker offers for PROJECT, gathered once, in its order:
 its roles grouped by where they come from (local, project, starters), as
-`agent-workspace--role-facts' gives them; CREWS non-nil, its crews, as
+`agent-workspace--role-facts' gives them; CREWS non-nil, an agent for one
+job, (`agent-workspace--once-row' . (:once t :count 0)), then its crews, as
 `agent-workspace--crew-facts' gives them (NAME is crew/NAME when a role
 has its name), and while agents run, saving the crew as the project's,
 \(NAME . (:save FILE :count N)), NAME `agent-workspace--save-row', N its
@@ -261,6 +271,7 @@ crew files left out the same way."
                                (format "crew/%s/%s" (plist-get (cdr entry) :origin) (car entry)))
                       (list :out (cdr entry) :count 0)))))
     (append (agent-workspace--role-facts project names)
+            (and crews (list (list agent-workspace--once-row :once t :count 0)))
             (and crews
                  (mapcar (lambda (fact) (cons (funcall unique (car fact) (concat "crew/" (car fact))) (cdr fact)))
                          (agent-workspace--crew-facts project)))
@@ -278,18 +289,23 @@ crew files left out the same way."
 FACT's columns (one of `agent-workspace--role-picker'), each its text in
 its face: (:icon :name :description :count :model :mode :labels :hands
 :replaces :full :out); a crew's, :crew and its own (:agents :adds
-:origin); saving the crew's, :save."
+:origin); an agent for one job's, saving the crew's, :wide: what it does
+in the rest of its row."
   (cond
    ((plist-get (cdr fact) :out)
     (list :icon (agent-workspace-glyph '(nil . "✗") 'shadow) :name (car fact)
           :description (plist-get (plist-get (cdr fact) :out) :error) :count "" :model "" :mode "" :labels ""
           :hands "" :replaces "" :out t))
+   ((plist-get (cdr fact) :once)
+    (list :icon (agent-workspace-glyph 'once) :name (car fact)
+          :description "an agent that does one job, returns its result and leaves: its role, then its job"
+          :count "" :model "" :mode "" :labels "" :hands "" :replaces "" :wide t))
    ((plist-get (cdr fact) :save)
     (let ((count (plist-get (cdr fact) :count)))
       (list :icon (agent-workspace-glyph '("nf-md-content_save" . "⇩")) :name (car fact)
             :description (format "the crew as it is (%d agent%s) in %s, for you to commit"
                                  count (if (= count 1) "" "s") (plist-get (cdr fact) :save))
-            :count "" :model "" :mode "" :labels "" :hands "" :replaces "" :save t)))
+            :count "" :model "" :mode "" :labels "" :hands "" :replaces "" :wide t)))
    ((plist-get (cdr fact) :crew) (agent-workspace--crew-cells fact))
    (t (agent-workspace--role-cells-1 fact))))
 
@@ -364,15 +380,15 @@ its max, a crew with nothing to add, or left out (refused)."
   (let* ((cells (mapcar #'agent-workspace--role-cells facts))
          (gap agent-workspace--role-gap)
          (at-max "at its max")
-         (roles (seq-remove (lambda (cell) (or (plist-get cell :out) (plist-get cell :crew) (plist-get cell :save)))
+         (roles (seq-remove (lambda (cell) (or (plist-get cell :out) (plist-get cell :crew) (plist-get cell :wide)))
                             cells))
          (crews (seq-filter (lambda (cell) (plist-get cell :crew)) cells))
          ;; A left-out file's error doesn't widen the description's column:
          ;; it has the rest of its row; a crew's description is in it.
-         ;; Saving the crew's long name doesn't widen the names' column.
+         ;; Nor does a wide row's: saving the crew's long name doesn't widen the names' column.
          (widest (lambda (key) (apply #'max 0 (mapcar (lambda (cell) (string-width (plist-get cell key)))
                                                       (pcase key
-                                                        (:name (seq-remove (lambda (cell) (plist-get cell :save))
+                                                        (:name (seq-remove (lambda (cell) (plist-get cell :wide))
                                                                            cells))
                                                         (:description (append roles crews))
                                                         (_ roles))))))
@@ -414,12 +430,12 @@ its max, a crew with nothing to add, or left out (refused)."
                 (out (plist-get cell :out))
                 (dim (or full out))
                 (pad (lambda (text w) (concat text (make-string (max 0 (- w (string-width text))) ?\s))))
-                ;; A left-out file's error, what saving the crew does:
+                ;; A left-out file's error, what a wide row does:
                 ;; what's left of its row after its name, cut with … to
                 ;; fit; next to nothing, none.
                 (said (- width 2 (max (funcall widest :name) (string-width (car fact))) gap))
                 (parts (cond
-                        ((or out (plist-get cell :save))
+                        ((or out (plist-get cell :wide))
                          (and (>= said 4) (list (agent-workspace--fit (plist-get cell :description) said))))
                         ((plist-get cell :crew)
                          (append
@@ -514,7 +530,7 @@ or a file left out, is refused, and asked again."
               (progn (when-let* ((out (plist-get (cdr fact) :out)))
                        (user-error "Left out: %s (M-x agent-workspace-check-roles lists every problem)"
                                    (plist-get out :message)))
-                     (cond ((plist-get (cdr fact) :save))
+                     (cond ((or (plist-get (cdr fact) :save) (plist-get (cdr fact) :once)))
                            ((plist-get (cdr fact) :crew)
                             (unless (plist-get (cdr fact) :missing)
                               (let ((crew (plist-get (cdr fact) :crew)))
@@ -539,11 +555,12 @@ or a role file left out, is refused, and asked again."
 
 A role of PROJECT's or one of its crews read in the minibuffer (DEFAULT,
 a role, selected), the crews after the roles (see above): the role's name,
-or (crew . NAME); `save' for Save as the project's crew, offered while
-agents run.  A role at its max, a crew with nothing to add, or a file
-left out, is refused, and asked again."
+or (crew . NAME); `once' for an agent for one job; `save' for Save as the
+project's crew, offered while agents run.  A role at its max, a crew with
+nothing to add, or a file left out, is refused, and asked again."
   (let ((fact (agent-workspace--read-pick project "Role or crew: " default t)))
     (cond ((plist-get (cdr fact) :save) 'save)
+          ((plist-get (cdr fact) :once) 'once)
           ((plist-get (cdr fact) :crew) (cons 'crew (plist-get (plist-get (cdr fact) :crew) :name)))
           (t (car fact)))))
 
@@ -587,6 +604,14 @@ asked again."
               (user-error (message "%s" (error-message-string err))
                           (sit-for 1.5)))))))))
 
+(defun agent-workspace--read-job (name)
+  "The one job of NAME, a new agent, read in the minibuffer.
+Left empty: asked again."
+  (let ((job ""))
+    (while (string-empty-p job)
+      (setq job (string-trim (read-string (format "%s's one job: " name)))))
+    job))
+
 (defun agent-workspace--read-more (project role &optional kind)
   "Its model, permission mode and colour, read.
 
@@ -623,9 +648,11 @@ you're asked its role (or a crew), then its name (left empty, one is
 made for it); MORE (a prefix argument): its model, permission mode and
 colour too.  ROLE is offered first.  ISSUE (with its TITLE, TYPE): the
 issue it's for, its first message (no crews offered).  It gets its
-worktree, its session starts, then it waits for you.  Return it.  A crew
-picked: the agents the crew lacks of it made, nothing more asked
-\(`agent-workspace-crew-make'): return them.  Save as the project's crew
+worktree, its session starts, then it waits for you.  Return it.  For one
+job picked: its role is asked, its name, then its job, its first message;
+it leaves once that's done (once.el).  A crew picked: the agents the crew
+lacks of it made, nothing more asked (`agent-workspace-crew-make'):
+return them.  Save as the project's crew
 picked: the crew as it is saved in .agent-workspace/crew.json
 \(`agent-workspace-crew-save-project'): return what it wrote."
   (interactive "P")
@@ -642,11 +669,14 @@ picked: the crew as it is saved in .agent-workspace/crew.json
           (message "%s" text)
           made))
        (t
-        (let* ((role picked)
+        (let* ((once (eq picked 'once))
+               (role (if once (agent-workspace-read-role project role) picked))
                (name (agent-workspace-read-name project role))
-               (more (and more (agent-workspace--read-more project role))))
+               (more (and more (agent-workspace--read-more project role)))
+               (job (and once (agent-workspace--read-job name))))
           (apply #'agent-workspace-create
                  :project project :role role :name name :issue issue :issue-title title :issue-type type
+                 :once once :prompt job
                  more)))))))
 
 (provide 'agent-workspace-new)

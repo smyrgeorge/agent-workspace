@@ -463,6 +463,66 @@ maker is told so, saying why, once."
         (should-not (file-exists-p (agent-workspace--once-path project)))))
     (should (= (length (agent-workspace-test-once--prompts "max")) 4))))
 
+;; ====== HOW IT'S SHOWN ======
+
+(ert-deftest agent-workspace-once/said-made-then-left-with-its-result ()
+  "The Activity panel: who made it, its role and its job; as it leaves, its
+result, kept whole; stopped before one, that it ended without."
+  (agent-workspace-test-once "said"
+    (agent-workspace-test-once--roles project '("investigator" . ""))
+    (let ((bob (agent-workspace-test-once--new max "slow"))
+          (eve (agent-workspace-create :role "investigator" :name "eve" :prompt "hold\nstill" :once t)))
+      (should (member "max made bob, a builder, for one job: slow" (agent-workspace-test-once--room project "joined")))
+      (should (member "you made eve, an investigator, for one job: hold"
+                      (agent-workspace-test-once--room project "joined")))
+      (agent-workspace-test-once--until (eq (agent-workspace-agent-state bob) 'working))
+      (should (plist-get (agent-workspace-test-once--request bob "done" :result "1\n2\n3\n4\n") :ok))
+      (agent-workspace-test-once--until (not (memq bob (agent-workspace-agents project))))
+      (agent-workspace-forget eve 'remove)
+      (should (equal (agent-workspace-test-once--room project "left")
+                     '("left the crew, its job done: 1\n2\n3\n4" "left the crew, its job ended without a result"))))))
+
+(ert-deftest agent-workspace-once/in-status ()
+  "status: once and made_by for each agent, its maker's name; null when you
+made it, or it wasn't made for one job."
+  (agent-workspace-test-once "status"
+    (agent-workspace-test-once--new max "hold")
+    (agent-workspace-test-once--new nil "hold" "sue")
+    (should (equal (sort (mapcar (lambda (agent)
+                                   (should (plist-member agent :made_by))
+                                   (list (plist-get agent :name) (plist-get agent :once) (plist-get agent :made_by)))
+                                 (plist-get (agent-workspace-test-once--request nil "status") :agents))
+                         (lambda (one other) (string< (car one) (car other))))
+                   '(("bob" t "max") ("max" nil nil) ("sue" t nil))))))
+
+(ert-deftest agent-workspace-once/the-pulse-counts-it-once-gone ()
+  "It has left: the pulse's cost for today, its role's and its day's, and the
+issues closed today, have what it cost and closed."
+  (agent-workspace-test-once "pulse"
+    (let ((bob (agent-workspace-test-once--new max "hold")))
+      (agent-workspace-test-once--until (eq (agent-workspace-agent-state bob) 'working))
+      (agent-workspace--log-usage bob (agent-workspace-agent-buffer bob)
+                                  '((:event . usage-update) (:data . ((:usage . ((:cost-amount . 1.5) (:cost-currency . "USD")))))))
+      (agent-workspace--log-usage bob (agent-workspace-agent-buffer bob)
+                                  '((:event . turn-complete) (:data . ((:usage . ((:total-tokens . 900)))))))
+      (agent-workspace-forget bob 'remove)
+      (let* ((now (float-time))
+             (entries (agent-workspace-log-entries project))
+             (figures (agent-workspace--pulse-figures
+                       project
+                       (list :closed (list (list :id "p-1" :title "One" :assignee "bob" :closed now))
+                             :known t :agents (agent-workspace-agents project)
+                             :hands (make-hash-table) :now now
+                             :spent (agent-workspace--log-today entries now)
+                             :log (agent-workspace--log-figures entries now '("max")))))
+             (usage (plist-get (plist-get figures :log) :usage)))
+        (should (equal (mapcar #'agent-workspace-agent-name (plist-get figures :agents)) '("max")))
+        (should (equal (plist-get figures :spent) '(900 1.5 "USD")))
+        (should (= (plist-get figures :today) 1))
+        (should (equal (plist-get usage :today) '(900 . 1.5)))
+        (should (equal (assoc "builder" (plist-get usage :roles)) '("builder" 900 1.5 900 1.5 ("bob"))))
+        (should (string-search "$1.50" (substring-no-properties (agent-workspace--pulse-line figures 200))))))))
+
 ;; ====== NOT SAVED ======
 
 (ert-deftest agent-workspace-once/never-in-crew-json ()

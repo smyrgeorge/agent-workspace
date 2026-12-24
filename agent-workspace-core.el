@@ -1220,7 +1220,7 @@ session not started, it's stuck saying why, in the crew."
                  agent-workspace--crews)
         (agent-workspace--crew-lock-take key))
       (when once
-        (agent-workspace--once-register agent maker))
+        (agent-workspace--once-register agent maker prompt))
       (when issue
         (agent-workspace-give agent issue issue-title issue-type))
       (agent-workspace--changed agent 'created)

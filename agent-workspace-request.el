@@ -139,6 +139,8 @@
 (declare-function agent-workspace-once-done "agent-workspace-once")
 (declare-function agent-workspace--once-check-maker "agent-workspace-once")
 (declare-function agent-workspace--once-refuse-maker "agent-workspace-once")
+(declare-function agent-workspace-once-maker-name "agent-workspace-once")
+(declare-function agent-workspace-once-p "agent-workspace-once")
 
 (declare-function agent-workspace-inbox-add "agent-workspace-inbox")
 (declare-function agent-workspace-inbox-count "agent-workspace-inbox")
@@ -352,6 +354,8 @@ NAMED: DIRECTORY was named with --project, and the error names it:
           :words (substring-no-properties (agent-workspace-state-words agent))
           :time (agent-workspace--request-or-null (agent-workspace-time agent))
           :loop (if (agent-workspace-agent-loop agent) t :false)
+          :once (if (agent-workspace-once-p agent) t :false)
+          :made_by (agent-workspace--request-or-null (agent-workspace-once-maker-name agent))
           :issue (agent-workspace--request-or-null (agent-workspace-agent-issue agent))
           :issue_title (agent-workspace--request-or-null (agent-workspace-agent-issue-title agent))
           :branch (agent-workspace--request-or-null (agent-workspace-agent-branch agent))

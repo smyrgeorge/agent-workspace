@@ -82,6 +82,9 @@
 (declare-function agent-workspace--activity-pane-toggle "agent-workspace-activity-pane")
 
 (declare-function agent-shell-subscribe-to "agent-shell")
+(declare-function agent-workspace--once-left-text "agent-workspace-once")
+(declare-function agent-workspace--once-made-text "agent-workspace-once")
+(declare-function agent-workspace-once-p "agent-workspace-once")
 (defvar flycheck-global-modes)
 
 ;; ====== VARIABLES ======
@@ -115,6 +118,8 @@ past them, it scrolls."
 nil all, `talk', `activity', a group of `agent-workspace-room-kinds'
 \(`hand', `issue', `message', `monitor'...), or an agent's name.")
 (defvar-local agent-workspace--room-folded nil "In the feed: the threads folded (their ids).")
+(defvar-local agent-workspace--room-unfolded nil
+  "In the feed: its entries with a long text (:fold) shown whole.")
 (defvar-local agent-workspace--room-drawn nil "In the feed: its entries when it was last drawn.")
 (defvar-local agent-workspace--room-soon nil
   "In the feed:
@@ -311,7 +316,8 @@ an event's source), :text, :to (who a message of yours, an event or a
 monitor's firing went to), :event (an event's id), :monitor (a monitor's
 name), :level (a monitor's or an issue's: error, warning), :issue-id
 \(the issue an issue's entry is about), :issue (the issue a message's
-sender is on)."
+sender is on), :fold (non-nil: its :text, when long, is folded to its
+first lines, TAB showing it whole: a one-job agent's result)."
   (let ((entry (append (list :time (format-time-string "%H:%M")) entry)))
     (agent-workspace--room-keep project entry)
     (when-let* ((app (agent-workspace--app project))
@@ -435,9 +441,19 @@ agent's name, its lines and those to it."
     ((pred symbolp) (eq (agent-workspace-room-group entry) filter))
     (_ (or (equal (plist-get entry :agent) filter) (equal (plist-get entry :to) filter)))))
 
+(defun agent-workspace--room-foldable-p (entry)
+  "Non-nil if ENTRY's text is folded to its first lines, or can be (TAB).
+One posted with :fold, its text longer than these."
+  (and (plist-get entry :fold)
+       (let ((lines (seq-remove #'string-blank-p (split-string (or (plist-get entry :text) "") "\n"))))
+         (or (> (length lines) 3)
+             (> (length (mapconcat #'string-trim lines " ")) 160)))))
+
 (defun agent-workspace--room-entry-lines (project entry _width &optional more)
   "ENTRY's lines in PROJECT's room (wrapped by Emacs, under its text).  MORE:
-its thread folded, how many lines of it it stands for."
+its thread folded, how many lines of it it stands for.  A long text folded
+\(`agent-workspace--room-foldable-p'): its first lines, or all of them, each
+under the first, once unfolded."
   (let* ((name (plist-get entry :agent))
          (agent (and name (agent-workspace-agent name project)))
          (kind (plist-get entry :kind))
@@ -464,9 +480,16 @@ its thread folded, how many lines of it it stands for."
                  (_ "")))
          ;; Several lines (an event's log, a message): its first, on one, as
          ;; a reply's; kept whole.
+         (foldable (agent-workspace--room-foldable-p entry))
+         (whole (and foldable (memq entry agent-workspace--room-unfolded)
+                     (split-string (string-trim (plist-get entry :text)) "\n")))
          (text (let ((text (or (plist-get entry :text) "")))
-                 (if (string-search "\n" text) (agent-workspace--first-lines text) text)))
+                 (cond (whole (car whole))
+                       ((or foldable (string-search "\n" text)) (agent-workspace--first-lines text))
+                       (t text))))
          (text (pcase kind
+                 ;; A one-job agent's result as it leaves: read, not dimmed.
+                 ((and 'left (guard (plist-get entry :fold))) text)
                  ((or 'joined 'home 'restarted 'renamed 'left 'note 'event-done) (propertize text 'face 'shadow))
                  ('stuck (propertize text 'face 'error))
                  ('hand (propertize text 'face 'warning))
@@ -481,6 +504,9 @@ its thread folded, how many lines of it it stands for."
          (text (if-let* ((issue (plist-get entry :issue)))
                    (concat text (propertize (concat " · " issue) 'face 'shadow))
                  text))
+         (text (if (and foldable (not whole))
+                   (concat text (propertize "  ▸ more (TAB)" 'face 'shadow))
+                 text))
          (text (if more
                    (concat text (propertize (format "  ▸ %d more (TAB)" more) 'face 'shadow))
                  text))
@@ -492,8 +518,12 @@ its thread folded, how many lines of it it stands for."
            line
          (propertize line 'wrap-prefix (make-string agent-workspace--room-indent ?\s))))
      (delq nil
-          (list (propertize first 'agent-workspace-entry entry
-                            'wrap-prefix (make-string agent-workspace--room-indent ?\s))
+          (append
+           (list (propertize first 'agent-workspace-entry entry
+                             'wrap-prefix (make-string agent-workspace--room-indent ?\s)))
+           ;; The rest of a long text unfolded.
+           (mapcar (lambda (line) (concat (make-string agent-workspace--room-indent ?\s) line)) (cdr whole))
+           (list
                 ;; A hand's buttons, while it's raised (hands.el).
                 (and (eq kind 'hand) (fboundp 'agent-workspace--room-hand-line)
                      (agent-workspace--room-hand-line project entry))
@@ -502,7 +532,7 @@ its thread folded, how many lines of it it stands for."
                      (agent-workspace--room-offer-line project entry))
                 ;; A queued event's buttons, while it waits (inbox.el).
                 (and (eq kind 'event) (fboundp 'agent-workspace--room-event-line)
-                     (agent-workspace--room-event-line project entry)))))))
+                     (agent-workspace--room-event-line project entry))))))))
 
 (defun agent-workspace--room-redraw (project)
   "PROJECT's room's feed drawn again.
@@ -652,16 +682,22 @@ Made again once it changes (`agent-workspace--room-header-stale')."
       ('created
        (agent-workspace-room-post project :kind 'joined :agent name
                                   :again (and (bound-and-true-p agent-workspace--crew-loading) t)
-                                  :text (format "%s (%s) %s · %s ⑂ %s" name (agent-workspace-agent-role agent)
-                                                (if (bound-and-true-p agent-workspace--crew-loading)
-                                                    "back, fresh" "joined")
-                                                (directory-file-name
-                                                 (file-relative-name (or (agent-workspace-agent-worktree agent) project)
-                                                                     project))
-                                                (or (agent-workspace-agent-branch agent) "")))
+                                  :text (if (agent-workspace-once-p agent)
+                                            (agent-workspace--once-made-text agent)
+                                          (format "%s (%s) %s · %s ⑂ %s" name (agent-workspace-agent-role agent)
+                                                  (if (bound-and-true-p agent-workspace--crew-loading)
+                                                      "back, fresh" "joined")
+                                                  (directory-file-name
+                                                   (file-relative-name (or (agent-workspace-agent-worktree agent) project)
+                                                                       project))
+                                                  (or (agent-workspace-agent-branch agent) ""))))
        (agent-workspace--compose-prompt-draw project))
       ('renamed (agent-workspace-room-post project :kind 'renamed :agent name :text (format "now %s" name)))
-      ('forgotten (agent-workspace-room-post project :kind 'left :agent name :text "left the crew"))
+      ;; Before once.el forgets its job (its handler comes after).
+      ('forgotten (if (agent-workspace-once-p agent)
+                      (agent-workspace-room-post project :kind 'left :agent name :fold t
+                                                 :text (agent-workspace--once-left-text agent))
+                    (agent-workspace-room-post project :kind 'left :agent name :text "left the crew")))
       ('session
        (when (agent-workspace--room-seen-p agent)
          (agent-workspace-room-post project :kind 'restarted :agent name
@@ -1189,25 +1225,47 @@ proj-7.2: Fix it\" (proj-7.2, not proj-7)."
 An issue's line (what an agent did to it, a ready one offered,
 `agent-workspace-room-kinds'): the issue read, where RET in the issue
 list reads one.  Another's (an answer, a hand), its agent's pane open,
-the stage again if the panel was full size."
+the stage again if the panel was full size; its agent gone from the crew,
+its long text unfolded, or folded, as TAB does."
   (interactive)
   (when-let* ((entry (get-text-property (point) 'agent-workspace-entry)))
     (let ((project agent-workspace--room-project))
       (if-let* (((eq (agent-workspace-room-group entry) 'issue))
                 (id (agent-workspace--room-issue-id project entry)))
           (agent-workspace--reader-show project id t)
-        (when-let* ((agent (agent-workspace-agent (or (plist-get entry :agent) (plist-get entry :to)) project)))
-          (when-let* ((app (agent-workspace--app project))
-                      ((eq (agent-workspace--app-view app) 'activity)))
-            (setf (agent-workspace--app-view app) 'stage))
-          (agent-workspace-select agent t))))))
+        (if-let* ((agent (agent-workspace-agent (or (plist-get entry :agent) (plist-get entry :to)) project)))
+            (progn
+              (when-let* ((app (agent-workspace--app project))
+                          ((eq (agent-workspace--app-view app) 'activity)))
+                (setf (agent-workspace--app-view app) 'stage))
+              (agent-workspace-select agent t))
+          (when (agent-workspace--room-foldable-p entry)
+            (agent-workspace--room-fold-text entry)))))))
+
+(defun agent-workspace--room-fold-text (entry)
+  "ENTRY's long text, here in the feed, shown whole, or folded again.
+The cursor on its first line."
+  (setq agent-workspace--room-unfolded
+        (if (memq entry agent-workspace--room-unfolded)
+            (remq entry agent-workspace--room-unfolded)
+          ;; Those dropped from the feed since, forgotten.
+          (cons entry (seq-filter (lambda (other) (memq other agent-workspace--room-entries))
+                                  agent-workspace--room-unfolded))))
+  (agent-workspace--room-redraw agent-workspace--room-project)
+  (goto-char (point-min))
+  (when-let* ((match (text-property-search-forward 'agent-workspace-entry entry #'eq)))
+    (goto-char (prop-match-beginning match))))
 
 (defun agent-workspace-room-fold ()
   "TAB: the thread of the line here folded to its first line, or unfolded.
-On a line that isn't a thread's, the Activity panel folded (its bar)."
+On a line with a long text folded (a one-job agent's result), that text
+shown whole, or folded again.  On another, the Activity panel folded (its
+bar)."
   (interactive)
-  (if-let* ((thread (plist-get (get-text-property (line-beginning-position) 'agent-workspace-entry) :thread)))
-      (progn
+  (let* ((entry (get-text-property (line-beginning-position) 'agent-workspace-entry))
+         (thread (plist-get entry :thread)))
+    (cond
+     (thread
         (setq agent-workspace--room-folded
               (if (member thread agent-workspace--room-folded)
                   (delete thread agent-workspace--room-folded)
@@ -1218,12 +1276,14 @@ On a line that isn't a thread's, the Activity panel folded (its bar)."
                             'agent-workspace-entry thread
                             (lambda (thread entry) (equal (plist-get entry :thread) thread)))))
           (goto-char (prop-match-beginning match))))
-    (agent-workspace--activity-pane-toggle (agent-workspace--here-or-error))))
+     ((agent-workspace--room-foldable-p entry) (agent-workspace--room-fold-text entry))
+     (t (agent-workspace--activity-pane-toggle (agent-workspace--here-or-error))))))
 
 (defun agent-workspace--room-filters (project)
   "The feed's filters, as F offers them: ((WORDS . FILTER)...).
 All, talk, activity, the groups of the crew's activity, then each agent
-of PROJECT's crew: (\"ada's\" . \"ada\")."
+of PROJECT's crew: (\"ada's\" . \"ada\"); then those that left it, their
+lines still in the feed, the latest first: (\"ivy's (left)\" . \"ivy\")."
   (append '(("all" . nil)
             ("talk: yours and the agents' answers" . talk)
             ("activity: what the crew does" . activity)
@@ -1231,7 +1291,13 @@ of PROJECT's crew: (\"ada's\" . \"ada\")."
           (mapcar (lambda (agent)
                     (let ((name (agent-workspace-agent-name agent)))
                       (cons (concat name "'s") name)))
-                  (agent-workspace--ordered project))))
+                  (agent-workspace--ordered project))
+          (mapcar (lambda (name) (cons (concat name "'s (left)") name))
+                  (seq-uniq (seq-keep (lambda (entry)
+                                        (and (eq (plist-get entry :kind) 'left)
+                                             (not (agent-workspace-agent (plist-get entry :agent) project))
+                                             (plist-get entry :agent)))
+                                      (reverse agent-workspace--room-entries))))))
 
 (defun agent-workspace-room-filter (&optional filter)
   "The feed filtered to FILTER (F: picked from its filters).

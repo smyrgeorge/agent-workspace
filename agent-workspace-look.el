@@ -34,15 +34,15 @@
 ;; foreground; success, warning, error and shadow for states.
 ;;
 ;; An agent's line (its pane's header line, or its bar when its pane is
-;; folded): ▾/▸, avatar, name (↻ while it loops, ⚠ while it's held behind the
-;; main branch at rest, why on hover), role, state glyph and words, time; on
-;; the right its context used (20%, agent-shell's colours for it), its panels
-;; counted (◫2), its permission mode, model and branch, at the edge to the
-;; pixel; its canvas or a panel full size in its pane (V): their tabs there
-;; instead.  Tinted in its colour (30% its open pane's, 14% a bar), the
-;; warning colour for a raised hand, its options then buttons before them
-;; (hands.el).  Under 90 columns: name, state, buttons, context and panels
-;; only.
+;; folded): ▾/▸, avatar, name (↻ while it loops, ➀ made for one job, ⚠
+;; while it's held behind the main branch at rest, why on hover), role,
+;; state glyph and words, time; on the right its context used (20%,
+;; agent-shell's colours for it), its panels counted (◫2), its permission
+;; mode, model and branch, at the edge to the pixel; its canvas or a panel
+;; full size in its pane (V): their tabs there instead.  Tinted in its
+;; colour (30% its open pane's, 14% a bar), the warning colour for a raised
+;; hand, its options then buttons before them (hands.el).  Under 90
+;; columns: name, state, buttons, context and panels only.
 
 ;;; Code:
 
@@ -71,6 +71,7 @@
 (declare-function agent-workspace--background-words "agent-workspace-background")
 (declare-function agent-workspace--favourite-mark "agent-workspace-favourites")
 (declare-function agent-workspace--held "agent-workspace-worktree")
+(declare-function agent-workspace-once-mark "agent-workspace-once")
 ;; agent-shell's own, internal: guarded.
 (declare-function agent-shell-subscribe-to "agent-shell")
 (declare-function agent-shell--context-usage-face "agent-shell-usage")
@@ -89,6 +90,7 @@
     (waiting      "nf-md-timer_sand"                "⧖")
     (nap          "nf-md-weather_night"             "☾")
     (loop         "nf-md-autorenew"                 "↻")
+    (once         "nf-md-numeric_1_circle_outline"  "➀")
     (favourite    "nf-md-star"                      "★")
     (asleep       "nf-md-power_sleep"               "⏻")
     (stuck        "nf-md-alert_outline"             "⚠")
@@ -478,8 +480,9 @@ too, makes the line a cut one to Emacs, its arrow in the right fringe."
   "AGENT's line, WIDTH columns:
 its pane's header line (OPEN: its pane is the open one, tinted brighter)
 or its bar (FOLDED: ▸).  A star before its name if it's a favourite, a
-blank as wide if another is (`agent-workspace--favourite-mark'); a ⚠
-after it while it's held at rest (`agent-workspace-held-mark').  TABS
+blank as wide if another is (`agent-workspace--favourite-mark'); after
+it, a ➀ if it was made for one job (`agent-workspace-once-mark'), a ⚠
+while it's held at rest (`agent-workspace-held-mark').  TABS
 \(its canvas and panels', one shown full size in its pane) at its right,
 for its mode, model and branch."
   (let* ((hand (eq (agent-workspace-agent-state agent) 'hand))
@@ -494,6 +497,8 @@ for its mode, model and branch."
                            (concat " " (propertize (string-trim-right (agent-workspace-glyph 'loop))
                                                    'help-echo agent-workspace--loop-echo))
                          "")
+                       ;; Made for one job, it never loops.
+                       (if-let* ((once (agent-workspace-once-mark agent))) (concat " " (string-trim-right once)) "")
                        (if-let* ((held (agent-workspace-held-mark agent))) (concat " " held) "")
                        (if narrow "" (concat sep (propertize (agent-workspace-agent-role agent) 'face 'agent-workspace-label)))
                        sep

@@ -174,7 +174,8 @@ the others in role order. The selected agent's pane is open, and the others are 
   favourite's name. While it works, its state
   is its role's icon, then its issue: `⚙ demo-1` (the icon alone on no issue). While it
   [waits on its background work](agents.md#waiting-on-its-background-work), what on: `⧖ 2 commands`. It shows `↻`
-  while it loops, `✉2` while two events wait for it, and `◫2` when it has two panels open.
+  while it loops, `➀` if it was [made for one job](agents.md#made-for-one-job) (hover it for who made it and the job's
+  first line), `✉2` while two events wait for it, and `◫2` when it has two panels open.
 - A `⚠` after its name means it rests on `agent/ada` behind your branch, which it can't follow: it holds commits your
   branch hasn't, or uncommitted changes ([Its branches](agents.md#its-branches)). Hover it for why: `stays on
   agent/ada, behind main: it holds commits main hasn't`. It goes once the agent is free to follow again.
@@ -275,6 +276,8 @@ in its colour, a role as its icon and name in its colour, what's secondary muted
 - Its hours, hands and cost come from the crew's log, which `bd` doesn't know (below), and so does an agent's time in
   its state: it survives a restart. The crew opened again, an agent woken back at the desk or napping as it was before
   is still in the same state, since then; one in another state is in it since it took it.
+- An agent that has left the crew still counts: its cost and the issues it closed stay in the totals, in its role's and
+  in each issue's cost.
 - An agent's issues closed today are those closed today with its name as their assignee (its claim's).
 - It's drawn again as the agents' states change and as the issues are fetched, and only what changed; its pane shown,
   as an agent's time in its state changes too. Its glyphs are evened as Agent UI's canvas evens them, so a table's
@@ -427,13 +430,13 @@ every agent's, and it opens like an agent's pane.
 
 | Key | Action |
 |---|---|
-| `RET` | Send (in the compose line). On a line of the feed: an issue's, read the issue; another's, its agent's pane |
+| `RET` | Send (in the compose line). On a line of the feed: an issue's, read the issue; another's, its agent's pane (a long result's, its agent gone: as `TAB`) |
 | `TAB` | Complete a `#` name, role or `all` (in the compose line) |
 | `M-p` / `M-n` | Your previous / next message (in the compose line) |
 | `i`, `a` or `#` (in the feed) | Go to the compose line |
 | `F` (in the feed) | Filter it: all, talk, activity, hands, issues, messages, monitors, or an agent's |
 | `V` (in the feed, on its bar) | Full size, or the stage again |
-| `TAB` (in the feed) | On a [thread](working-together.md#agents-asking-each-other), fold or unfold it; elsewhere, fold the panel |
+| `TAB` (in the feed) | On a [thread](working-together.md#agents-asking-each-other), fold or unfold it; on a long result, show it whole or fold it; elsewhere, fold the panel |
 | `x` (on a thread) | Stop it, or let it go again |
 | `E` (in the feed, anywhere in the app) | The [events waiting](working-together.md#the-inbox), in the feed's place; `q` gives the feed back |
 | `1`, `s`, `gr`, `q` / `Q`, `?` (in the feed) | As anywhere in the app |
@@ -453,12 +456,18 @@ Each line of the feed is talk, yours and the agents' answers, or the crew's acti
 - messages: the agents' messages to each other and the events from outside, while they wait (with their buttons: Send
   now, Steer, Drop) and once delivered ([Working together](working-together.md));
 - monitors: each [monitor](monitors.md) firing, and whether it helped;
-- the crew's changes: an agent joining, going home, started again, renamed, leaving, stuck;
+- the crew's changes: an agent joining, going home, started again, renamed, leaving, stuck. One
+  [made for one job](agents.md#made-for-one-job) says who made it (`ken made ivy, a tester, for one job: Reproduce
+  demo-a1b`), and as it leaves, its result (`left the crew, its job done: ...`);
 - the rest: a merge, a loop paused, the events paused.
 
+A one-job agent's result is folded to its first lines when it's long (`▸ more`): `TAB` on it shows it whole, and folds
+it again.
+
 `F` shows one of these alone: talk, activity (all but talk), hands, issues, messages or monitors; or an agent's lines,
-and those to it. With the cursor on its last line, the feed follows new lines. Anywhere else (scrolled up, a line
-clicked), it stays put, the cursor on the same line.
+and those to it, an agent that left the crew too (`ivy's (left)`). With the cursor on its last
+line, the feed follows new lines. Anywhere else (scrolled up, a line clicked), it stays put, the cursor on the same
+line.
 
 In the compose line:
 
@@ -659,6 +668,8 @@ order.
   issue by itself. The `↻` is in the agent's colour, dimmed with its icon; hover it for what it means. An agent that
   doesn't loop has two blank columns there, so the bars still line up. `L` on a lane turns its loop on or off, and the
   lane shows it at once.
+- A `➀` in the `↻`'s place: the agent was [made for one job](agents.md#made-for-one-job), as on its bar. Hover it for
+  who made it and the job's first line.
 - A cell is a minute. It shows what the agent did most then: a magnifying glass when it read and searched, a pencil
   when it edited, a play when it ran a command, a hand when it asked you. In a terminal they're `≡`, `+`, `>` and `!`
   (as in the examples here). `·` means nothing.

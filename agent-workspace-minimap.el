@@ -27,12 +27,13 @@
 ;; list.
 ;;
 ;; A line an agent, in the crew's order, never moving as it starts or stops
-;; working (activity.el's data): its avatar and its role's icon (its name and
-;; role on hover; a ⚠ in its place while it's held behind the main branch at
-;; rest, why on hover), ↻ while it loops (two blank columns otherwise, what
-;; a loop does on hover), its last `agent-workspace-activity-minutes' minutes
-;; a cell each (read, edit, run, a hand raised: what it did most then), then
-;; its state's glyph and where it is now: the file and line it's in this turn
+;; working (activity.el's data): its avatar and its role's icon (its name
+;; and role on hover; a ⚠ in its place while it's held behind the main
+;; branch at rest, why on hover), ↻ while it loops (what a loop does on
+;; hover), ➀ made for one job (who made it on hover), two blank columns
+;; otherwise, its last `agent-workspace-activity-minutes' minutes a cell
+;; each (read, edit, run, a hand raised: what it did most then), then its
+;; state's glyph and where it is now: the file and line it's in this turn
 ;; while it works, what it asks you while its hand is raised; otherwise
 ;; (before its turn's first file, done, at the desk) its state in words, o
 ;; opening the file it was last in.  One with nothing done in those minutes
@@ -46,12 +47,12 @@
 ;; column; a glyph drawn wider (a font lacking it draws it from another)
 ;; replaced by its fallback, measured once a frame; the │ at its column
 ;; whatever comes before it; every line evened and cut to its window's
-;; pixels, never past its edge.  Faces only.  As tall
-;; as its lines: a lane each, growing as agents come, at most
-;; `agent-workspace-minimap-lines' (then the lanes scroll, j/k or the wheel:
-;; only the lanes shown are drawn, the window never scrolls); half a line of
-;; padding above them and half a line under them (in a terminal, where a
-;; line can't be halved, a blank line under them).
+;; pixels, never past its edge.  Faces only.  As tall as its lines: a lane
+;; each, growing as agents come, at most `agent-workspace-minimap-lines'
+;; (then the lanes scroll, j/k or the wheel: only the lanes shown are
+;; drawn, the window never scrolls); half a line of padding above them and
+;; half a line under them (in a terminal, where a line can't be halved, a
+;; blank line under them).
 ;;
 ;; Drawn again as the agents do things and as a loop turns on or off, a few
 ;; times a second at most, and once a minute (its cells move on) while a lane
@@ -75,6 +76,7 @@
 (declare-function agent-workspace-activity-where "agent-workspace-activity")
 (declare-function agent-workspace-conflicts "agent-workspace-activity")
 (declare-function agent-workspace--stage-ordered "agent-workspace-favourites")
+(declare-function agent-workspace-once-mark "agent-workspace-once")
 (declare-function agent-workspace-main-branch "agent-workspace-worktree")
 (declare-function agent-workspace-review "agent-workspace-worktree")
 (defvar agent-workspace-activity-minutes)
@@ -560,6 +562,7 @@ columns each, two blank ones for an agent that doesn't loop: the icon and
 ↻ in its colour, dimmed while it is, as its avatar (not shadow: hard to
 read on the minimap's background); its name and role on hover, \"ada ·
 scribe\", what a loop does on the ↻ (`agent-workspace--loop-echo').
+Made for one job, a ➀ in the ↻'s place (`agent-workspace-once-mark').
 Held behind the main branch at rest, a ⚠ in the icon's place
 \(`agent-workspace-held-mark'), why on hover."
   (let* ((face (if (and (agent-workspace-dim-p agent) (fboundp 'agent-ui-blend))
@@ -574,9 +577,11 @@ Held behind the main branch at rest, a ⚠ in the icon's place
             (if held
                 (concat held (propertize " " 'help-echo (get-text-property 0 'help-echo held)))
               (propertize (agent-workspace-role-glyph agent face) 'help-echo who))
-            (if (agent-workspace-agent-loop agent)
-                (propertize (agent-workspace-glyph 'loop face) 'help-echo agent-workspace--loop-echo)
-              "  "))))
+            (cond ((agent-workspace-agent-loop agent)
+                   (propertize (agent-workspace-glyph 'loop face) 'help-echo agent-workspace--loop-echo))
+                  ;; Made for one job, it never loops: its mark there.
+                  ((agent-workspace-once-mark agent face))
+                  (t "  ")))))
 
 (defun agent-workspace--minimap-where (agent width)
   "Where AGENT is now, WIDTH columns at most:

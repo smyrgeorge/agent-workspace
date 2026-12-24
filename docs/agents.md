@@ -13,6 +13,7 @@ issue of its role.
 |---|---|
 | `c` | A new agent, or a [crew](roles.md#crews) |
 | `C-u c` | Also ask for its model, permission mode and colour |
+| `c`, then For one job | An agent [made for one job](#made-for-one-job) |
 | `c` (on a ready issue) | An agent for that issue |
 | `M-x agent-workspace-new` | A new agent, from the project (the app needn't be open) |
 | `bin/agent-workspace new --role builder [--name ada] [--prompt TEXT]` | A new agent, from the shell ([The command line](command-line.md#new)) |
@@ -22,7 +23,8 @@ issue of its role.
    name, what it does, how many of it run against its maximum, its model (`your default` if it has none), its permission
    mode (`auto` if it has none), the issues it takes (its labels, then how many the app's issue list has ready for it),
    the role it hands them to, and the one it replaced. The roles are grouped by where they come from, each group under a
-   divider: [yours, the project's, the starters](roles.md#where-roles-live), then the [crews](roles.md#crews), then,
+   divider: [yours, the project's, the starters](roles.md#where-roles-live), then For one job
+   ([Made for one job](#made-for-one-job)), then the [crews](roles.md#crews), then,
    while agents run, Save as the project's crew ([The project's crew](#the-projects-crew)), then the role and crew
    files left out for a mistake.
 
@@ -32,6 +34,8 @@ issue of its role.
    ──── starters ──────────────────────────────────────────────────────────────────────────────────
    ⚙ builder       builds what you give it           1 of 4  your default  auto  build ·3 ready  → tester, documenter, reviewer
    ✎ scribe        writes issues with you            1 of 1  at its max
+   ──── one job ───────────────────────────────────────────────────────────────────────────────────
+   ➀ For one job   an agent that does one job, returns its result and leaves: its role, then its job
    ──── crews ─────────────────────────────────────────────────────────────────────────────────────
    ⁂ small         write and build; you merge        scribe, builder              nothing to add
    ⁂ full          write, build, review and merge    scribe, builder, reviewer    + reviewer
@@ -75,8 +79,8 @@ its first message ("Work on demo-a1b: ..."):
 
 `agent-workspace new --role investigator --once --prompt "Why is the lexer slow?"` makes an agent for that job alone,
 whatever its role: it does it, returns its result, and leaves the crew. A lead makes one from its session, and so
-does an agent whose role [allows it](working-together.md#an-agent-for-one-job). You make one from your shell. It counts
-towards its role's `max`.
+does an agent whose role [allows it](working-together.md#an-agent-for-one-job). You make one from your shell, or with
+`c`, For one job: it asks for its role, its name, then its job. It counts towards its role's `max`.
 
 - It's told it has one job, who made it, and to end it with [`agent-workspace done RESULT`](command-line.md#done). The
   end of a turn doesn't end its job: it can wait on its background work, or ask you.
@@ -88,6 +92,13 @@ towards its role's `max`.
   holds it back.
 - At rest without its result, and nothing of it in the background, it's reminded once (not after a turn you
   interrupted). At rest again without it, it stays, done, for you to look at.
+- A `➀` after its name on its bar and its pane's header line, and on its lane in the
+  [minimap](the-app.md#the-minimap), says it's there for one job. Hover it for who made it and the job's first line.
+- One another agent makes isn't selected as it comes, and its leaving keeps your cursor and the agent you had selected
+  (unless that was it).
+- The [Activity panel](the-app.md#the-activity-panel) says who made it, and its result as it leaves. Its lines stay
+  there after it left, and `F` shows them alone. The [pulse](the-app.md#the-pulse) keeps counting what it cost and the
+  issues it closed.
 - Killed, forgotten or stuck before its result, its maker is told that the job ended without one, and why.
 - It never [loops](working-together.md#loops). It isn't offered issues, nor given what's sent to its role
   (`#investigator`).
