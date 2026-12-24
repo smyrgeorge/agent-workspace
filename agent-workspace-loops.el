@@ -685,6 +685,22 @@ again (a burst of changes: once each)."
                                                          #'agent-workspace--loop-look-all project))
              agent-workspace--loop-watches)))
 
+(defun agent-workspace--loop-notify-event (project entry event)
+  "EVENT of ENTRY, one of PROJECT's .beads watches (DESCRIPTOR . FILE).
+
+EVENT of ENTRY, one of PROJECT's .beads watches (DESCRIPTOR . FILE): its
+.beads changed.  ENTRY ended (its file removed or replaced): forgotten at
+once, as its descriptor, a number with kqueue, is then given to the next
+watch made, another project's maybe; its file watched again once
+file-notify is done with it.  One ended by us, forgotten already:
+nothing."
+  (if (not (eq (nth 1 event) 'stopped))
+      (agent-workspace--loop-changed project)
+    (when-let* ((watch (gethash project agent-workspace--loop-watches))
+                ((memq entry (plist-get watch :notify))))
+      (plist-put watch :notify (delq entry (plist-get watch :notify)))
+      (run-at-time 0 nil #'agent-workspace--loop-changed project))))
+
 (defun agent-workspace--loop-notify (project watch)
   "WATCH's file-notify watches of PROJECT's .beads.
 
@@ -694,11 +710,14 @@ there; its last-touched: what bd changes), added where missing or gone."
          (watches (seq-filter (lambda (entry) (file-notify-valid-p (car entry))) (plist-get watch :notify))))
     (dolist (file (list beads (expand-file-name "last-touched" beads)))
       (when (and (file-exists-p file) (not (rassoc file watches)))
-        (when-let* ((descriptor (condition-case nil
-                                    (file-notify-add-watch file '(change)
-                                                           (lambda (_event) (agent-workspace--loop-changed project)))
-                                  (error nil))))
-          (push (cons descriptor file) watches))))
+        (let ((entry (cons nil file)))
+          (when-let* ((descriptor (condition-case nil
+                                      (file-notify-add-watch
+                                       file '(change)
+                                       (lambda (event) (agent-workspace--loop-notify-event project entry event)))
+                                    (error nil))))
+            (setcar entry descriptor)
+            (push entry watches)))))
     (puthash project (plist-put watch :notify watches) agent-workspace--loop-watches)))
 
 (defun agent-workspace--loop-watch-update (project)

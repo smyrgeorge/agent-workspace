@@ -1893,38 +1893,11 @@ as unknown."
 
 ;; ====== ITS FILES WATCHED ======
 
-(defmacro agent-workspace-test-monitors--watched (&rest body)
-  "BODY with stand-in file watches, `live' those there.
-\(DESCRIPTOR FILE CALLBACK) each, a descriptor the lowest number free, as
-kqueue's."
-  (declare (indent 0))
-  `(let ((live nil))
-     (cl-letf (((symbol-function 'file-notify-add-watch)
-                (lambda (file _flags callback)
-                  (let ((descriptor (seq-find (lambda (n) (not (assq n live))) (number-sequence 1 100))))
-                    (push (list descriptor file callback) live)
-                    descriptor)))
-               ((symbol-function 'file-notify-valid-p) (lambda (descriptor) (and (assq descriptor live) t)))
-               ((symbol-function 'file-notify-rm-watch)
-                (lambda (descriptor) (setq live (assq-delete-all descriptor live)))))
-       ,@body)))
-
-(defun agent-workspace-test-monitors--watches (live file)
-  "LIVE's watches on FILE."
-  (seq-filter (lambda (watch) (equal (nth 1 watch) file)) live))
-
-(defun agent-workspace-test-monitors--tell (watches &rest actions)
-  "The callbacks of WATCHES called with each of ACTIONS: how many watches."
-  (dolist (watch watches)
-    (dolist (action actions)
-      (funcall (nth 2 watch) (list (car watch) action (nth 1 watch)))))
-  (length watches))
-
 (ert-deftest agent-workspace-monitors/a-watch-s-descriptor-reused ()
   "Two crews' files replaced, their watches ended: one's new watch given the
 other's old descriptor, the other still watches its own file."
   (agent-workspace-test-monitors "reused"
-    (agent-workspace-test-monitors--watched
+    (agent-workspace-test-with-watches
       (let* ((other (agent-workspace-test-monitors--project "reused-2"))
              (files (mapcar (lambda (crew)
                               (agent-workspace-test-monitors--write crew "unstick"
@@ -1933,16 +1906,16 @@ other's old descriptor, the other still watches its own file."
         (unwind-protect
             (progn
               (mapc #'agent-workspace-test-monitors--start (list project other))
-              (let ((ended (seq-mapcat (lambda (file) (agent-workspace-test-monitors--watches live file)) files)))
+              (let ((ended (seq-mapcat (lambda (file) (agent-workspace-test-watches live file)) files)))
                 (should (= (length ended) 2))
                 (setq live (seq-difference live ended))
-                (agent-workspace-test-monitors--tell ended 'deleted 'stopped))
+                (agent-workspace-test-watches-tell ended 'deleted 'stopped))
               ;; The other first: it's given the first one's descriptor.
               (dolist (crew (list other project))
                 (agent-workspace-test-monitors--quiet crew)
                 (agent-workspace--monitors-read crew))
               (dolist (file files)
-                (should (= (length (agent-workspace-test-monitors--watches live file)) 1))))
+                (should (= (length (agent-workspace-test-watches live file)) 1))))
           (agent-workspace--monitors-stop other))
         (agent-workspace--monitors-stop project)
         (should-not live)))))
@@ -1952,7 +1925,7 @@ other's old descriptor, the other still watches its own file."
 reload, seen by their watches; one crew closed, its watches gone, the
 other's kept."
   (agent-workspace-test-monitors "starters-watched"
-    (agent-workspace-test-monitors--watched
+    (agent-workspace-test-with-watches
       (let* ((starters (file-truename (agent-workspace-test-monitors--starters
                                        "watched" (cons "unstick" agent-workspace-test-monitors--nudge))))
              (folder (directory-file-name starters))
@@ -1977,24 +1950,24 @@ other's kept."
               (mapc #'agent-workspace-test-monitors--start crews)
               (should (funcall all :name nil))
               (funcall write 30)
-              (should (= (agent-workspace-test-monitors--tell
-                          (agent-workspace-test-monitors--watches live folder) 'changed)
+              (should (= (agent-workspace-test-watches-tell
+                          (agent-workspace-test-watches live folder) 'changed)
                          2))
               (should (agent-workspace-test-wait-for (lambda () (funcall all :when '(:stalled 30))) 3))
               ;; Edited: seen by the watch on the file, made as it came in.
               (funcall write 40)
-              (should (= (agent-workspace-test-monitors--tell
-                          (agent-workspace-test-monitors--watches live added) 'changed)
+              (should (= (agent-workspace-test-watches-tell
+                          (agent-workspace-test-watches live added) 'changed)
                          2))
               (should (agent-workspace-test-wait-for (lambda () (funcall all :when '(:stalled 40))) 3))
               (delete-file added)
-              (should (= (agent-workspace-test-monitors--tell
-                          (agent-workspace-test-monitors--watches live folder) 'changed)
+              (should (= (agent-workspace-test-watches-tell
+                          (agent-workspace-test-watches live folder) 'changed)
                          2))
               (should (agent-workspace-test-wait-for (lambda () (funcall all :name nil)) 3))
-              (should-not (agent-workspace-test-monitors--watches live added))
+              (should-not (agent-workspace-test-watches live added))
               (agent-workspace--monitors-closing-h other)
-              (should (= (length (agent-workspace-test-monitors--watches live folder)) 1))
+              (should (= (length (agent-workspace-test-watches live folder)) 1))
               (agent-workspace--monitors-closing-h project)
               (should-not live))
           (agent-workspace--monitors-stop other))))))
@@ -2003,7 +1976,7 @@ other's kept."
   "Starters installed as links: each watched at its target, where an edit is
 seen; its target gone, the starter gone, nothing failing."
   (agent-workspace-test-monitors "starters-links"
-    (agent-workspace-test-monitors--watched
+    (agent-workspace-test-with-watches
       (let* ((real (file-truename (agent-workspace-test-monitors--starters
                                    "links-real" (cons "unstick" agent-workspace-test-monitors--nudge))))
              (target (expand-file-name "unstick.eld" real))
@@ -2012,19 +1985,19 @@ seen; its target gone, the starter gone, nothing failing."
         (agent-workspace-test-monitors--start project)
         (should (agent-workspace-test-monitors--status project "unstick"))
         (delete-file target)
-        (should (= (agent-workspace-test-monitors--tell
-                    (agent-workspace-test-monitors--watches live target) 'changed)
+        (should (= (agent-workspace-test-watches-tell
+                    (agent-workspace-test-watches live target) 'changed)
                    1))
         (should (agent-workspace-test-wait-for
                  (lambda () (not (agent-workspace-test-monitors--status project "unstick"))) 3))
-        (should-not (agent-workspace-test-monitors--watches live target))))))
+        (should-not (agent-workspace-test-watches live target))))))
 
 (ert-deftest agent-workspace-monitors/no-starters-watched ()
   "No starters' folder set, or not there: the project's still watched."
   (agent-workspace-test-monitors "no-starters-watched"
     (let ((file (agent-workspace-test-monitors--write project "unstick" agent-workspace-test-monitors--unstick)))
       (dolist (starters (list nil (agent-workspace-test-tmp-file "awm-starters/not-there")))
-        (agent-workspace-test-monitors--watched
+        (agent-workspace-test-with-watches
           (let ((agent-workspace-starter-monitors-directory starters))
             (agent-workspace-test-monitors--start project)
             (should (equal (sort (mapcar #'cadr live) #'string<)

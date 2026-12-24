@@ -1360,6 +1360,41 @@ watched once neither, its look cancelled."
         (should-not (funcall watch))
         (should (= notified 1))))))
 
+(ert-deftest agent-workspace-loops/a-watch-s-descriptor-reused ()
+  "Two projects' last-touched replaced, their watches ended: one's new watch
+given the other's old descriptor, each still watches its own file."
+  (agent-workspace-test-with-watches
+    (let* ((agent-workspace--loop-watches (make-hash-table :test #'equal))
+           (open t)
+           (roots (mapcar (lambda (name)
+                            (agent-workspace--root
+                             (file-name-directory (agent-workspace-test-tmp-file (concat name "/project")))))
+                          '("beads-reused" "beads-reused-2")))
+           (files (mapcar (lambda (root) (expand-file-name ".beads/last-touched" root)) roots))
+           (watches (lambda (file) (agent-workspace-test-watches live file))))
+      (dolist (file files)
+        (make-directory (file-name-directory file) t)
+        (write-region "" nil file nil 'silent))
+      (cl-letf (((symbol-function 'agent-workspace--app) (lambda (_project) open))
+                ((symbol-function 'agent-workspace--issues-refresh-soon) #'ignore))
+        (unwind-protect
+            (progn
+              (mapc #'agent-workspace--loop-watch-update roots)
+              ;; The second's first: its new watch is given the first one's
+              ;; descriptor, the lowest.
+              (let ((ended (seq-mapcat watches (reverse files))))
+                (should (= (length ended) 2))
+                (should (> (car (nth 0 ended)) (car (nth 1 ended))))
+                (agent-workspace-test-watches-tell ended 'deleted)
+                (setq live (seq-difference live ended))
+                (agent-workspace-test-watches-tell ended 'stopped))
+              (agent-workspace-test-due-timers)
+              (dolist (file files)
+                (should (= (length (funcall watches file)) 1))))
+          (setq open nil)
+          (mapc #'agent-workspace--loop-watch-update roots))
+        (should-not live)))))
+
 (ert-deftest agent-workspace-loops/the-app-s-list-follows-beads ()
   "The app open, no agent looping: its .beads watched; an issue filed from a
 shell (the watch's callback, called) in its issue list a moment later, no

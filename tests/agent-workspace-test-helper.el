@@ -224,6 +224,37 @@ them, without waiting: a wait gives the batch frame its own size back."
     (while (< (float-time) end)
       (agent-workspace-test--pump (min 0.05 (max 0.001 (- end (float-time))))))))
 
+;; ====== STAND-IN FILE WATCHES ======
+
+(defmacro agent-workspace-test-with-watches (&rest body)
+  "BODY with stand-in file watches, `live' those there.
+\(DESCRIPTOR FILE CALLBACK) each, a descriptor the lowest number free, as
+kqueue's."
+  (declare (indent 0))
+  `(let ((live nil))
+     (cl-letf (((symbol-function 'file-notify-add-watch)
+                (lambda (file _flags callback)
+                  (let ((descriptor (seq-find (lambda (n) (not (assq n live))) (number-sequence 1 100))))
+                    (push (list descriptor file callback) live)
+                    descriptor)))
+               ((symbol-function 'file-notify-valid-p) (lambda (descriptor) (and (assq descriptor live) t)))
+               ((symbol-function 'file-notify-rm-watch)
+                (lambda (descriptor) (setq live (assq-delete-all descriptor live)))))
+       ,@body)))
+
+(defun agent-workspace-test-watches (live file)
+  "LIVE's watches on FILE."
+  (seq-filter (lambda (watch) (equal (nth 1 watch) file)) live))
+
+(defun agent-workspace-test-watches-tell (watches &rest actions)
+  "The callbacks of WATCHES called with each of ACTIONS: how many watches."
+  (dolist (watch watches)
+    (dolist (action actions)
+      (funcall (nth 2 watch) (list (car watch) action (nth 1 watch)))))
+  (length watches))
+
+;; ====== PROCESSES ======
+
 (defun agent-workspace-test-process-sentinel (process _event)
   "A test's PROCESS's sentinel: it ended, all its output read.
 A process is no longer live as soon as it exits, its last output maybe
