@@ -233,8 +233,8 @@ Where an issue is, a plist:
 - `:off`, why it's off its flow's path, in words, or nil.
 - `:steps`, those so far, the oldest first, the one it's at last. Each has `:job`, `:role`, `:workflow`, `:round`,
   `:state` (`done`, `back` if it sent the work back, or the issue's for the last), `:agent`, `:since`, `:started` (taken),
-  `:until`, `:outcomes` (the names of those leading where it went), `:returned`, `:off`, `:tokens`, `:cost` and
-  `:currency`.
+  `:until`, `:outcomes` (the names of those leading where it went), `:reason` (of one that sent the work back: the note
+  added to the issue in the same change), `:returned`, `:off`, `:tokens`, `:cost` and `:currency`.
 - `:to-come`, the steps that may follow, each `:job`, `:role`, `:workflow` and `:round`. In no flow, the role it's handed
   to next.
 - `:ways`, where its step's outcomes lead: `(OUTCOME on|back JOB...)`, `(OUTCOME flow (FLOW JOB)...)` or

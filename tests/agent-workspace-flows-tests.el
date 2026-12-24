@@ -96,6 +96,30 @@ the order bd lists them in isn't theirs."
       (should (equal (plist-get at :to-come)
                      '((:job "approve" :role "user" :round 2) (:job "publish" :role "reviewer" :round 1)))))))
 
+(ert-deftest agent-workspace-flows/sent-back-with-its-reason ()
+  "Why it was sent back: what the same change added to its notes; notes
+another wrote, or written later, aren't it."
+  (agent-workspace-test-flows agent-workspace-test-flows--data
+    (cl-flet ((reason (minutes actor)
+                (let* ((labels '("flow:ticket" "build"))
+                       (events (cons `((event_type . "updated") (actor . ,actor)
+                                       (created_at . ,(agent-workspace-test-flows--time minutes))
+                                       (old_value . "{\"notes\":\"Built.\"}")
+                                       (new_value . "{\"notes\":\"Built.\\nMisses the escapes.\"}"))
+                                     (apply #'agent-workspace-test-flows--events
+                                            (append agent-workspace-test-flows--reviewed
+                                                    '((60 "ada" "+build" "-review" "-step:approve"))))))
+                       (at (agent-workspace-issue-flow
+                            "/p/" (list :id "p-1" :status 'open :labels labels
+                                        :created (agent-workspace-test-flows--time 0))
+                            :events events)))
+                  (should (equal (agent-workspace-test-flows--steps at :state)
+                                 '(("build" done) ("review" done) ("approve" back) ("build" returned))))
+                  (mapcar (lambda (step) (plist-get step :reason)) (plist-get at :steps)))))
+      (should (equal (reason 60 "ada") '(nil nil "Misses the escapes." nil)))
+      (should (equal (reason 60 "sam") '(nil nil nil nil)))
+      (should (equal (reason 62 "ada") '(nil nil nil nil))))))
+
 (ert-deftest agent-workspace-flows/sent-back-not-taken-yet ()
   "Sent back: returned till it's taken again, working then, still said returned."
   (agent-workspace-test-flows agent-workspace-test-flows--data

@@ -150,7 +150,8 @@ An issue's labels say where it is:
   and said to be a guess.
 - A `flow:` or `step:` label naming none there is (or several of one kind) is a problem: the issue counts as in no flow.
 
-What's known of an issue in a flow:
+What's known of an issue in a flow, drawn in [the issue reader](the-app.md#an-issue-below-the-list-or-in-the-stages-place)'s
+Flow section:
 
 - **Its steps so far**, from Beads' history: who had each, when, for how long, and its round, counted each time the
   issue comes back to it. What each cost comes from [the crew's log](the-app.md#the-crews-log), and is left out for a

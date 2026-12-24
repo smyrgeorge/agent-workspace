@@ -2533,6 +2533,78 @@ the list."
             (should (get-buffer-window (agent-workspace-agent-buffer ada)))
             (should (eq (window-buffer (selected-window)) (get-buffer "*issues · reader*")))))))))
 
+(defun agent-workspace-test-app--flow-issue (sent-back)
+  "An issue in the flow ticket, for the stand-in bd: at its review.
+SENT-BACK: sent back from there, being built again."
+  (cl-flet ((event (minute type actor &rest fields)
+              (append (list :id (format "v%d-%s-%s" minute type (or (plist-get fields :comment) ""))
+                            :issue_id "f-1" :event_type type :actor actor
+                            :created_at (format "2026-12-18T10:%02d:00Z" minute))
+                      (append fields (unless (plist-member fields :old_value) '(:old_value ""))
+                              (unless (plist-member fields :new_value) '(:new_value ""))))))
+    (list :id "f-1" :title "Lex it" :status "in_progress" :priority 2 :issue_type "task"
+          :created_at "2026-12-18T10:00:00Z" :description "The lexer."
+          :assignee (if sent-back "ken" "ada")
+          :labels (vector "flow:ticket" (if sent-back "build" "review"))
+          :events
+          (vconcat
+           (list (event 0 "created" "sam")
+                 (event 0 "label_added" "sam" :comment "Added label: build")
+                 (event 0 "label_added" "sam" :comment "Added label: flow:ticket")
+                 (event 5 "claimed" "ken" :new_value "{\"assignee\":\"ken\",\"status\":\"in_progress\"}")
+                 (event 20 "status_changed" "ken" :new_value "{\"assignee\":\"\",\"status\":\"open\"}")
+                 (event 20 "label_added" "ken" :comment "Added label: review")
+                 (event 20 "label_removed" "ken" :comment "Removed label: build")
+                 (event 25 "claimed" "ada" :new_value "{\"assignee\":\"ada\",\"status\":\"in_progress\"}"))
+           (and sent-back
+                (list (event 40 "status_changed" "ada" :old_value "{}"
+                             :new_value "{\"assignee\":\"ken\",\"status\":\"open\",\"notes\":\"Misses the escapes.\"}")
+                      (event 40 "label_added" "ada" :comment "Added label: build")
+                      (event 40 "label_removed" "ada" :comment "Removed label: review")
+                      (event 45 "claimed" "ken"
+                             :new_value "{\"assignee\":\"ken\",\"status\":\"in_progress\"}")))))))
+
+(ert-deftest agent-workspace-app/the-reader-s-flow-in-either-place ()
+  "An issue in a flow, read below the list: its Flow section; the issue sent
+back and fetched again: its new round there, the cursor on the line it was;
+moved to the stage's place (o): there too."
+  (skip-unless (require 'agent-workflow-jobs nil t))
+  (agent-workspace-test-with-stand-in-bd
+    (agent-workspace-test-app "flow"
+      (agent-workspace-test-app--crew '("ada" "builder"))
+      (agent-workspace-test-app--stand-in-issues (list (agent-workspace-test-app--flow-issue nil)))
+      (agent-workspace-test-flows agent-workspace-test-flows--data
+        (let* ((agent-workspace-issue-view-place 'below)
+               (app (agent-workspace-open t))
+               (buffer (agent-workspace--reader-show project "f-1" t))
+               (text (lambda () (with-current-buffer buffer
+                                  (buffer-substring-no-properties (point-min) (point-max)))))
+               (fetched (lambda ()
+                          (agent-workspace-test-wait-for
+                           (lambda () (and (not (buffer-local-value 'agent-workspace--reader-fetch buffer))
+                                           (plist-get (buffer-local-value 'agent-workspace--reader-data buffer) :flow)))))))
+          (should (buffer-local-value 'agent-workspace--reader-below buffer))
+          (should (funcall fetched))
+          (should (string-search "▾ Flow · ticket" (funcall text)))
+          (should (string-search "● review" (funcall text)))
+          (should-not (string-search "build r2" (funcall text)))
+          (with-current-buffer buffer
+            (goto-char (point-min))
+            (search-forward "The lexer")
+            (when-let* ((window (get-buffer-window buffer))) (set-window-point window (point))))
+          (agent-workspace-test-app--stand-in-issues (list (agent-workspace-test-app--flow-issue t)))
+          (with-current-buffer buffer (agent-workspace-reader-refresh))
+          (should (funcall fetched))
+          (should (string-search "● build r2" (funcall text)))
+          (should (string-search "Misses the" (funcall text)))
+          (with-current-buffer buffer
+            (when-let* ((window (get-buffer-window buffer))) (goto-char (window-point window)))
+            (should (looking-back "The lexer" (line-beginning-position)))
+            (agent-workspace-test-frame-size 220 40)
+            (agent-workspace-reader-move))
+          (should (eq (agent-workspace--app-view app) 'reader))
+          (should (string-search "● build r2" (funcall text))))))))
+
 (defun agent-workspace-test-app--reader-header (window)
   "The issue reader's header line in WINDOW, as text (no `format-mode-line'
 in batch)."

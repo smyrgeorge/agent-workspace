@@ -120,12 +120,24 @@ its priority (`P1 high`) and its status (`◐ in progress`). A title too long fo
   when. A closed issue, who closed it and when.
 - The roles it went through, from `bd history`'s record of its labels: `investigator ✓ ─▶ maintainer ● ─▶ tester ○
   ─▶ closed ○`. The role it's for now is `●`, then where that role hands its work on next (the crew's first of its
-  `hands-to`), then closed.
+  `hands-to`), then closed. An issue in a [flow](working-together.md#flows) has its Flow section instead. One whose
+  labels name a flow or a step there isn't keeps this line, with what's wrong under it.
 - Its epic and the epic's progress: `epic pbk  Agent workspace: enhancements  ▰▰▰▱▱▱ 12 of 30`.
 
 **Its sections,** each with its heading, folding to it with `TAB` (`RET` on a heading too). The reader keeps what you
 folded for the issues after it, while the app is open.
 
+- **Flow,** for an issue in a [flow](working-together.md#flows): its steps as a checklist, beside a graph of them (under
+  it where it's narrow, as below the list), drawn by Agent workflow as it draws a run's jobs.
+  - A step done says how long it took, who did it, when they took it and what it cost, when
+    [the crew's log](#the-crews-log) still has it. The step it's at says since when. Those to come are dimmed.
+  - Each round is a step of its own: `build`, then `build r2`. A step that sent the work back is `↩` in the graph, with
+    the reason on its arrow: the note its agent added to the issue in the same command, or the outcome's name without
+    one. The checklist has the note's whole first paragraph.
+  - A step that waits for you is `◆`, in the warning colour, with the agent that asks.
+  - `a guess` means no `step:` label says which of its role's steps it's at. `off its path` says why the flow doesn't
+    allow where it went.
+  - Folded, its line says where the issue is: `◆ approve · waits for you`.
 - **Description**, **Design**, **Acceptance** and **Notes**, those it has. The acceptance criteria are boxes, counted:
   `Acceptance · 2 of 3`. A list item without a box gets one, and `- [x]` is ticked.
 - **Children,** on an epic or any issue with some: each with its status, those open first, then the last ten closed.

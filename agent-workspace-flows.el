@@ -70,6 +70,7 @@
 (declare-function agent-workspace-hands-to "agent-workspace-handover")
 (declare-function agent-workspace-log-entries "agent-workspace-log")
 (declare-function agent-workspace--reader-by-time "agent-workspace-reader")
+(declare-function agent-workspace--reader-notes-diff "agent-workspace-reader")
 (declare-function agent-workspace--reader-time "agent-workspace-reader")
 (declare-function agent-workspace-roles "agent-workspace-roles")
 (defvar agent-workspace--roles-checked)
@@ -330,6 +331,25 @@ second, a claim comes last: it takes what was just handed on."
           (push event changes))))
     (nreverse changes)))
 
+(defun agent-workspace--flow-note (events time actor)
+  "What ACTOR added to an issue's notes at TIME, by EVENTS, or nil.
+In the change made then: \"Misses the escapes.\", the --append-notes of the
+command that sent it back.  bd's event has the issue before it, its notes
+with it."
+  (cl-flet ((notes (event key)
+              (let ((value (alist-get key event)))
+                (and (stringp value) (string-prefix-p "{" value)
+                     (condition-case nil
+                         (alist-get 'notes (json-parse-string value :object-type 'alist
+                                                              :null-object nil :false-object nil))
+                       (json-error nil))))))
+    (cl-loop for event in events
+             for at = (agent-workspace--reader-time (alist-get 'created_at event))
+             for added = (and at (equal (alist-get 'actor event) actor)
+                              (<= (abs (- at time)) agent-workspace--flow-at-once)
+                              (agent-workspace--reader-notes-diff (notes event 'old_value) (notes event 'new_value)))
+             when (stringp added) return added)))
+
 (defun agent-workspace--flow-labels-before (labels changes)
   "The labels an issue had before CHANGES, LABELS those it has after them."
   (dolist (change (reverse changes) labels)
@@ -448,7 +468,12 @@ its labels say it is."
                            ((not (eq before (car steps))))
                            (left (cadr steps))
                            ((not (or (plist-get left :agent) (equal (plist-get left :role) "user")))))
-                 (setcar (cdr steps) (plist-put left :agent (plist-get change :actor)))))
+                 (setcar (cdr steps) (plist-put left :agent (plist-get change :actor))))
+               ;; Sent back: why, the note written with it.
+               (when-let* (((not (eq before (car steps))))
+                           ((eq (plist-get (cadr steps) :state) 'back))
+                           (reason (agent-workspace--flow-note events time (plist-get change :actor))))
+                 (setcar (cdr steps) (plist-put (cadr steps) :reason reason))))
              (take time))))))
     (nreverse steps)))
 
@@ -566,8 +591,9 @@ above; :state, that of the issue, for the one it's at, else done, or back
 if it sent the work back; :agent, who had it (of a step of the user's, the
 agent that asked); :since, when the issue came to it, :started, when it was
 taken, :until, when it was left (`float-time's); :outcomes, the names of
-those that lead where it went; :tokens, :cost and :currency, if LOG has
-them."
+those that lead where it went; :reason, of one that sent the work back, the
+note added to the issue as it did, if any; :tokens, :cost and :currency, if
+LOG has them."
   (pcase-let* ((`(,flow . ,problem) (agent-workspace--flow-of project (plist-get issue :labels)))
                (steps (agent-workspace--flow-steps project issue flow events))
                (steps (if log (agent-workspace--flow-costs (plist-get issue :id) steps log) steps))

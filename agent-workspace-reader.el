@@ -44,12 +44,13 @@
 ;; saying which role it's for coloured and named), who holds it and what
 ;; they're doing now, the roles it went through (from bd's history of its
 ;; labels), its epic's progress.  Then its sections, each folding with TAB:
-;; its description, design, acceptance criteria (as checkboxes, counted) and
-;; notes, as Markdown (Agent UI's), about 80 columns wide; an epic's
-;; children; its story (bd's events, its notes split at each "NAME, DATE:",
-;; its comments, in time order); its branch; its links.  In the text, an
-;; issue's id opens it here, a commit Magit, path:line the file at its line,
-;; a URL the browser.
+;; its steps in its flow, in place of the roles' line, if it's in one
+;; (reader-flow.el); its description, design, acceptance criteria (as
+;; checkboxes, counted) and notes, as Markdown (Agent UI's), about 80
+;; columns wide; an epic's children; its story (bd's events, its notes
+;; split at each "NAME, DATE:", its comments, in time order); its branch;
+;; its links.  In the text, an issue's id opens it here, a commit Magit,
+;; path:line the file at its line, a URL the browser.
 ;;
 ;; c comments on it, t gives it to an agent, # asks the lead about it, e
 ;; edits it (`agent-workspace-issue-edit-function'), d its branch's changes.
@@ -86,6 +87,9 @@
 (declare-function agent-workspace-room-compose "agent-workspace-room")
 (declare-function agent-workspace--minimap-window "agent-workspace-minimap")
 (declare-function agent-workspace--minimap-size "agent-workspace-minimap")
+(declare-function agent-workspace--reader-flow-fetched "agent-workspace-reader-flow")
+(declare-function agent-workspace--reader-flow-named "agent-workspace-reader-flow")
+(declare-function agent-workspace--reader-flow-section "agent-workspace-reader-flow")
 
 (declare-function agent-ui-render "agent-ui-core")
 (declare-function agent-ui-context "agent-ui-core")
@@ -165,7 +169,8 @@ longer issue scrolls."
 events; :dependents, the issues that depend on it (bd dep list --direction
 up); :epic, its epic's progress (:id :title :done :total); :branch, its
 branch (see `agent-workspace--reader-branch').  Each `error' when bd
-didn't answer; nil until it's come.")
+didn't answer; nil until it's come.  :flow, where it is in its flow, once
+all of them have (`agent-workspace--reader-flow-fetched').")
 (defvar-local agent-workspace--reader-fetch nil
   "In the reader: the fetch running, a plist: :id, :processes, :left.")
 (defvar-local agent-workspace--reader-cache nil
@@ -325,7 +330,10 @@ worked out (git) as it starts.  What it had before stays till then."
                             (when (eq key :issue)
                               (got-epic value))
                             (when (= (cl-decf (plist-get fetch :left)) 0)
-                              (setq agent-workspace--reader-fetch nil)
+                              (setq agent-workspace--reader-fetch nil
+                                    agent-workspace--reader-data
+                                    (agent-workspace--reader-flow-fetched buffer project id
+                                                                          agent-workspace--reader-data))
                               (when (> (hash-table-count agent-workspace--reader-cache) 100)
                                 (clrhash agent-workspace--reader-cache))
                               (puthash id agent-workspace--reader-data agent-workspace--reader-cache))
@@ -934,9 +942,9 @@ closed first."
 (defun agent-workspace--reader-text (project id data width window)
   "Issue ID of PROJECT as the reader draws it from DATA, WIDTH wide: a string.
 Its title in full when WINDOW's header line cuts it; its labels, who
-holds it, the roles it went through, its epic; then its sections (see
-`agent-workspace--reader-section'), those folded as
-`agent-workspace--reader-folded' says."
+holds it, the roles it went through (in a flow, its Flow section says it),
+its epic; then its sections (see `agent-workspace--reader-section'), those
+folded as `agent-workspace--reader-folded' says."
   (let ((issue (plist-get data :issue))
         (prefix (agent-workspace--reader-prefix project))
         (folded agent-workspace--reader-folded)
@@ -950,6 +958,7 @@ holds it, the roles it went through, its epic; then its sections (see
               (branch (plist-get data :branch))
               (children (agent-workspace--reader-children dependents))
               (links (agent-workspace--reader-links-of issue dependents))
+              (flow (agent-workspace--reader-flow-section project data width window (memq 'flow folded)))
               (head (delq nil
                           (list (and (agent-workspace--reader-title-cut-p issue id window)
                                      (propertize (string-join (split-string (agent-ui-wrap (alist-get 'title issue) (- width 1))
@@ -959,12 +968,17 @@ holds it, the roles it went through, its epic; then its sections (see
                                 (agent-workspace--reader-labels project issue)
                                 (when-let* ((holder (agent-workspace--reader-holder project issue)))
                                   (propertize holder 'agent-workspace-reader-holder t))
-                                (agent-workspace--reader-trail project issue events)
+                                (unless flow (agent-workspace--reader-trail project issue events))
+                                (when-let* (((not flow))
+                                            (problem (cdr (agent-workspace--reader-flow-named project issue))))
+                                  (propertize (concat "in no flow: " problem) 'face 'warning))
                                 (agent-workspace--reader-epic-line project data prefix))))
               (sections nil))
          (cl-flet ((section (key title summary body)
                      (push (agent-workspace--reader-section key title summary body (memq key folded)) sections))
                    (markdown (text) (agent-workspace--reader-indent (agent-workspace--reader-markdown text inner))))
+           (when flow
+             (apply #'section 'flow flow))
            (when-let* ((text (agent-workspace--reader-field issue 'description)))
              (section 'description "Description" (agent-workspace--reader-first-line text inner) (markdown text)))
            (when-let* ((text (agent-workspace--reader-field issue 'design)))
@@ -1086,16 +1100,45 @@ already."
                                        'keymap agent-workspace-reader-link-map
                                        'help-echo "RET: follow it"))))))))
 
+(defun agent-workspace--reader-spot (pos)
+  "Where POS is in the reader: (SECTION LINE COLUMN).
+SECTION nil above the first; LINE from its heading, both from 0."
+  (save-excursion
+    (goto-char pos)
+    (let* ((column (- (point) (line-beginning-position)))
+           (section (get-text-property (min (point) (max (point-min) (1- (point-max))))
+                                       'agent-workspace-reader-section))
+           (first (and section (text-property-any (point-min) (point-max) 'agent-workspace-reader-section section))))
+      (list section (count-lines (or first (point-min)) (line-beginning-position)) column))))
+
+(defun agent-workspace--reader-spot-position (spot)
+  "The position of SPOT (`agent-workspace--reader-spot') as it's drawn now.
+Past its section's end: its last line.  Its section gone: the start."
+  (pcase-let* ((`(,section ,line ,column) spot)
+               (first (if section
+                          (text-property-any (point-min) (point-max) 'agent-workspace-reader-section section)
+                        (point-min)))
+               (end (and first (next-single-property-change first 'agent-workspace-reader-section nil (point-max)))))
+    (if (not first)
+        (point-min)
+      (save-excursion
+        (goto-char first)
+        (forward-line line)
+        (when (and (>= (point) end) (< end (point-max)))
+          (goto-char (1- end)))
+        (min (+ (line-beginning-position) column) (line-end-position))))))
+
 (defun agent-workspace--reader-draw (buffer)
   "BUFFER's issue drawn (the reader's), from what's fetched of it.
-The cursor and the window's start kept where they were for the same
-issue drawn again; another, at its start."
+The cursor and the window's start kept on the line of the section they
+were on for the same issue drawn again, whatever grew above it (its flow,
+a step more); another, at its start."
   (with-current-buffer buffer
     (agent-workspace--in-drawing-frame
       (let* ((window (get-buffer-window buffer t))
              (same (equal agent-workspace--reader-drawn agent-workspace--reader-id))
-             (point (if window (window-point window) (point)))
-             (start (and window (window-start window)))
+             (point (and same (agent-workspace--reader-spot (if window (window-point window) (point)))))
+             (start (and same window (agent-workspace--reader-spot (window-start window))))
              (inhibit-read-only t))
         (erase-buffer)
         (when agent-workspace--reader-id
@@ -1105,9 +1148,9 @@ issue drawn again; another, at its start."
           (agent-workspace--reader-linkify (agent-workspace--reader-prefix agent-workspace--reader-project
                                                                            agent-workspace--reader-id)))
         (setq agent-workspace--reader-drawn agent-workspace--reader-id)
-        (goto-char (if same (min point (point-max)) (point-min)))
+        (goto-char (if same (agent-workspace--reader-spot-position point) (point-min)))
         (when window
-          (set-window-start window (if same (min start (point-max)) (point-min)) t)
+          (set-window-start window (if same (agent-workspace--reader-spot-position start) (point-min)) t)
           (set-window-point window (point)))))))
 
 (defun agent-workspace--reader-holder-update (project &optional agent)
