@@ -197,7 +197,7 @@ raised), `done`, `waiting` (on its background work), `nap` (napping), `stuck`, `
 | `(agent-workspace-role-count PROJECT ROLE &optional ALL)` | How many agents of ROLE run in its crew; ALL: asleep and gone home too. |
 | `(agent-workspace-crew-specs &optional PROJECT)` | Its crew files: an alist of a name and its crew (a plist, its `:agents` `((ROLE . COUNT)...)`). |
 | `(agent-workspace-crew-make PROJECT NAME)` | Makes what its crew lacks of the crew file NAME. Returns `(MADE FAILED TEXT)`: the agents made, those not made `((ROLE . WHY)...)`, and what the Activity panel was told. |
-| `(agent-workspace-check-roles &optional PROJECT)` | Reads every role and crew file again and lists their problems in a buffer. A command; returns the problems. |
+| `(agent-workspace-check-roles &optional PROJECT)` | Reads every role, crew and flow file again and lists their problems in a buffer. A command; returns the problems. |
 
 What a role may name in braces, filled in as its agent's session starts ([What it may name](roles.md#what-it-may-name)),
 is `agent-workspace-role-placeholders` *(variable)*: an alist of a name and a function of the agent, returning its value
@@ -209,6 +209,47 @@ own, or a package's:
 (with-eval-after-load 'agent-workspace-session
   (add-to-list 'agent-workspace-role-placeholders
                (cons "my-tool" (lambda (_agent) (bound-and-true-p my-tool-command)))))
+```
+
+## Flows
+
+A project's [flows](working-together.md#flows), and where its issues are in them. Without Agent workflow there are none:
+an issue's steps are its roles'.
+
+| Function | What it does |
+|---|---|
+| `(agent-workspace-flows &optional PROJECT)` | PROJECT's flows: an alist of a name and its flow, a plist as [Agent workflow gives it](https://github.com/smyrgeorge/agent-workflow/blob/main/docs/lisp.md#flows). Read again once a file changed. |
+| `(agent-workspace-flow-problems &optional PROJECT)` | What's wrong with its flow files: `(error\|warning MESSAGE)` each. |
+| `(agent-workspace-issue-flow-read PROJECT ID CALLBACK)` | Reads issue ID from `bd`, in the background, then calls CALLBACK with where it is, as below, or with the symbol `error`. |
+| `(agent-workspace-issue-flow PROJECT ISSUE &key events linked log)` | The same from what you have: ISSUE, an issue plist; EVENTS, `bd history ID --events`' JSON (without it, only where it is now); LINKED, the issues it's linked to; LOG, `(agent-workspace-log-entries PROJECT)`, for what its steps cost. |
+
+Where an issue is, a plist:
+
+- `:flow`, its flow's name, nil in none; `:problem`, why not, if its labels name one all the same.
+- `:job`, its step; `:role`, the step's role (`"user"` for yours); `:guess`, non-nil if no label says which of its role's
+  steps; `:round`.
+- `:state`: `waiting`, `working`, `user` (waiting for you), `returned` (sent back, not taken again yet) or `closed`.
+  `:returned` stays non-nil once it's taken again.
+- `:off`, why it's off its flow's path, in words, or nil.
+- `:steps`, those so far, the oldest first, the one it's at last. Each has `:job`, `:role`, `:workflow`, `:round`,
+  `:state` (`done`, `back` if it sent the work back, or the issue's for the last), `:agent`, `:since`, `:started` (taken),
+  `:until`, `:outcomes` (the names of those leading where it went), `:returned`, `:off`, `:tokens`, `:cost` and
+  `:currency`.
+- `:to-come`, the steps that may follow, each `:job`, `:role`, `:workflow` and `:round`. In no flow, the role it's handed
+  to next.
+- `:ways`, where its step's outcomes lead: `(OUTCOME on|back JOB...)`, `(OUTCOME flow (FLOW JOB)...)` or
+  `(OUTCOME end)`.
+- `:leads-to` and `:comes-from`, the issues tied to it by a flow's outcome: each `:id`, `:title`, `:status`, `:flow`,
+  `:job`, `:outcome` and `:from`, the step whose outcome it was.
+
+```elisp
+;; Say where an issue is.
+(agent-workspace-issue-flow-read
+ "~/src/demo/" "demo-a1b"
+ (lambda (at)
+   (unless (eq at 'error)
+     (message "%s: %s, %s" (or (plist-get at :flow) "no flow") (or (plist-get at :job) (plist-get at :role))
+              (plist-get at :state)))))
 ```
 
 ## The Activity panel

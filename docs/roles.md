@@ -148,7 +148,7 @@ Change the libraries in your worktrees of them.
 | Command | Action |
 |---|---|
 | `M-x agent-workspace-copy-role` | Copy a role to change it: a starter into the project's roles, or a starter or a project's role into yours |
-| `M-x agent-workspace-check-roles` | Read every role and crew file again and list its problems, each line taking you to its file and line |
+| `M-x agent-workspace-check-roles` | Read every role, crew and [flow](working-together.md#flows) file again and list its problems, each line taking you to its file and line |
 
 ### What the check refuses
 

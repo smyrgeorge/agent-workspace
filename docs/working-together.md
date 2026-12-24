@@ -112,6 +112,59 @@ With `agent-workspace-agents-talk` set to nil, nothing is handed on. An agent wh
 issue as it is and tell you which role is next ("next: the testers"), for you to give it on with `t`. The Activity panel
 still offers a ready issue, for you to give.
 
+## Flows
+
+A flow says how one kind of issue moves through the project: its steps, whose each is, and where each outcome leads. A
+project has as many as it needs (a ticket, an alert), a file each in its `.agent-workspace/flows/`, committed. Flows are
+read by [Agent workflow](https://github.com/smyrgeorge/agent-workflow), a package of its own, and written in
+[its format](https://github.com/smyrgeorge/agent-workflow/blob/main/docs/workflows.md#flows). Without it, or without
+flow files, a project has no flows, and work is handed on by its roles alone, as above.
+
+```yaml
+# .agent-workspace/flows/change.yml
+name: change
+description: A change to the project, up to its merge.
+jobs:
+  build:
+    role: builder
+  review:
+    needs: build
+    role: reviewer
+  approve:
+    needs: review
+    role: user                 # a step that waits for you
+    outcomes:
+      approved: continue
+      changes: rerun build
+  merge:
+    needs: approve
+    role: reviewer
+```
+
+An issue's labels say where it is:
+
+- `flow:change` puts it in that flow.
+- `step:approve` says its step. It's needed when the step is yours or a workflow's, or when the issue's role has several
+  steps in the flow. Otherwise its role's label says it: `build` is the builder's one step.
+- With several steps for its role and no `step:` label, it's taken to be at the first that follows from its last step,
+  and said to be a guess.
+- A `flow:` or `step:` label naming none there is (or several of one kind) is a problem: the issue counts as in no flow.
+
+What's known of an issue in a flow:
+
+- **Its steps so far**, from Beads' history: who had each, when, for how long, and its round, counted each time the
+  issue comes back to it. What each cost comes from [the crew's log](the-app.md#the-crews-log), and is left out for a
+  step begun before the log's oldest line.
+- **Where it is now:** waiting to be taken, being worked on, waiting for you (at a step of yours, whether an agent holds
+  the issue or it's blocked), or sent back.
+- **What may come next**, and the issues its flow's outcomes led to, or came from, among those it's linked to.
+- **Off its path:** moved, begun or closed where its flow doesn't say (`review doesn't lead to merge`). It's said, never
+  refused.
+
+Nothing runs a flow: agents take their issues as they do without one. `M-x agent-workspace-check-roles` lists the flow
+files' problems, with the roles'; a flow with an error is left out. From Lisp, see
+[Flows](lisp.md#flows).
+
 ## Agents asking each other
 
 Issues carry the work between agents; a message is for a question. An agent sends one from its shell, to another agent

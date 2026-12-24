@@ -5,8 +5,10 @@ AGENT_UI ?= $(DEPS_DIR)/agent-ui
 DEPS ?= $(AGENT_UI) $(DEPS_DIR)/agent-shell $(DEPS_DIR)/acp $(DEPS_DIR)/shell-maker \
         $(DEPS_DIR)/vui
 # Optional: its tests use them when they're there (the role picker with vertico, as in Doom;
-# compat: vertico's, on Emacs 29; persp-mode: the app in a workspace of its own, as in Doom).
-TEST_DEPS ?= $(DEPS_DIR)/compat $(DEPS_DIR)/vertico $(DEPS_DIR)/orderless $(DEPS_DIR)/persp-mode
+# compat: vertico's, on Emacs 29; persp-mode: the app in a workspace of its own, as in Doom;
+# agent-workflow, and yaml, its own: a project's flows, read).
+TEST_DEPS ?= $(DEPS_DIR)/compat $(DEPS_DIR)/vertico $(DEPS_DIR)/orderless $(DEPS_DIR)/persp-mode \
+             $(DEPS_DIR)/agent-workflow $(DEPS_DIR)/yaml
 LOAD_PATH = -L . $(addprefix -L ,$(DEPS))
 
 ELS = $(filter-out agent-workspace-autoloads.el,$(sort $(wildcard agent-workspace*.el)))
@@ -31,6 +33,8 @@ deps:
 	@test -d $(DEPS_DIR)/vertico || git clone --depth 1 https://github.com/minad/vertico $(DEPS_DIR)/vertico
 	@test -d $(DEPS_DIR)/orderless || git clone --depth 1 https://github.com/oantolin/orderless $(DEPS_DIR)/orderless
 	@test -d $(DEPS_DIR)/persp-mode || git clone --depth 1 https://github.com/Bad-ptr/persp-mode.el $(DEPS_DIR)/persp-mode
+	@test -d $(DEPS_DIR)/agent-workflow || git clone --depth 1 https://github.com/smyrgeorge/agent-workflow $(DEPS_DIR)/agent-workflow
+	@test -d $(DEPS_DIR)/yaml || git clone --depth 1 https://github.com/zkry/yaml.el $(DEPS_DIR)/yaml
 
 # The screenshots' theme (scripts/media.sh).
 media-deps: deps

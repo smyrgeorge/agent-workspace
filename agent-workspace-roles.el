@@ -146,6 +146,9 @@ elsewhere).")
 (defvar agent-workspace--crew-specs-cache)
 (declare-function agent-workspace-crew-spec-problems "agent-workspace-crews")
 (declare-function agent-workspace-crew-specs "agent-workspace-crews")
+(defvar agent-workspace--flows-cache)
+(declare-function agent-workspace-flow-problems "agent-workspace-flows")
+(declare-function agent-workspace-flows "agent-workspace-flows")
 
 ;; stage.el's, loaded after.
 (declare-function agent-workspace--headers-stale "agent-workspace-stage")
@@ -683,9 +686,9 @@ project's), in the order they're read: ((NAME :file FILE :origin ORIGIN
   (cdr (agent-workspace--roles-read (or project (agent-workspace-project)))))
 
 (defun agent-workspace-check-roles (&optional project)
-  "Check PROJECT's role and crew files (default: the current project's).
+  "Check PROJECT's role, crew and flow files (default: the current one's).
 
-Check PROJECT's role and crew files (default: the current project's),
+Check PROJECT's role, crew and flow files (default: the current project's),
 all of them read anew (the starters, the project's, your local ones):
 every problem a line FILE:LINE: error|warning: what, in a buffer whose
 lines visit their file and line (RET, a click); none, said.  Return the
@@ -694,18 +697,25 @@ problems."
   (let* ((project (or project (agent-workspace-project)))
          (problems (progn (remhash (or project "") agent-workspace--roles-cache)
                           (remhash (or project "") agent-workspace--crew-specs-cache)
+                          (remhash (or project "") agent-workspace--flows-cache)
                           (let ((agent-workspace--roles-quiet t))
                             (append (agent-workspace-role-problems project)
-                                    (agent-workspace-crew-spec-problems project))))))
+                                    (agent-workspace-crew-spec-problems project)
+                                    (agent-workspace-flow-problems project)))))
+         (flows (length (agent-workspace-flows project))))
     (if (not problems)
-        (message "%d roles, %d crews, no problems" (length (agent-workspace-roles project))
-                 (length (agent-workspace-crew-specs project)))
+        (message "%d roles, %d crews, %sno problems" (length (agent-workspace-roles project))
+                 (length (agent-workspace-crew-specs project))
+                 (if (> flows 0) (format "%d flow%s, " flows (if (= flows 1) "" "s")) ""))
       (let ((buffer (get-buffer-create "*agent-workspace roles*")))
         (with-current-buffer buffer
           (let ((inhibit-read-only t))
             (erase-buffer)
             (setq default-directory (or project default-directory))
-            (insert (format "The roles and crews of %s: %d error%s, %d warning%s\n\n"
+            (insert (format "The roles%s of %s: %d error%s, %d warning%s\n\n"
+                            (if (or (> flows 0) (agent-workspace-flow-problems project))
+                                ", crews and flows"
+                              " and crews")
                             (if project (abbreviate-file-name (directory-file-name project)) "no project")
                             (seq-count (lambda (p) (eq (car p) 'error)) problems)
                             (if (= 1 (seq-count (lambda (p) (eq (car p) 'error)) problems)) "" "s")

@@ -18,7 +18,7 @@ crew talks to you.
   and merging them, what you do to one, its panels, its name on its worktree, the saved crew, and closing a crew.
 - [Roles and crews](roles.md): the starter roles, a role file and its keys, what it may name, where roles live, what
   the check refuses, agents other than Claude Code, and crew files.
-- [Working together](working-together.md): loops on ready issues, work handed on through issues, agents asking each
+- [Working together](working-together.md): loops on ready issues, work handed on through issues, flows, agents asking each
   other, the lead, and the inbox for events from outside.
 - [Monitors](monitors.md): files that act on the crew by themselves, on a schedule or when something happens in it:
   when, what they do, their tries and telling you, what they did, trusting them, pausing them.
