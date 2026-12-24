@@ -213,7 +213,9 @@ A crew's agent is told, in its system prompt, after agent-shell's (`agent-shell-
   so, in its answer or with its hand raised: it finishes the one it holds or hands it back, and the crew gives it the
   next, in a fresh session on a branch of its own. The Activity panel says it when an agent holds two anyway;
 - the project's roles and the labels of the issues each is for;
-- how it hands an issue on, if its role does ([Work handed on through issues](working-together.md#work-handed-on-through-issues));
+- how it hands an issue on, if its role does ([Work handed on through issues](working-together.md#work-handed-on-through-issues)),
+  and, in a project with [flows](working-together.md#flows), that an issue in one follows it instead (its step and what
+  comes next are told with the issue);
 - its crew, and how to message another agent, while agents may talk
   ([Agents asking each other](working-together.md#agents-asking-each-other));
 - the roles it may make agents of for one job, if its role does ([An agent for one

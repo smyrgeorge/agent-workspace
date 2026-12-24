@@ -1,0 +1,293 @@
+;;; agent-workspace-flow-prompt-tests.el --- Tests for Agent workspace: flow prompt  -*- lexical-binding: t; -*-
+
+;;; Commentary:
+
+;; agent-workspace-flow-prompt.el: an agent told, with its issue, its step in
+;; the issue's flow and each outcome's bd command; the steps after it while
+;; it keeps the issue; sent back to the one who did it; another flow's issue;
+;; the same given by the user as taken by a loop; without a flow, nothing.
+;; Issues and histories on the stand-in bd, the commands told run on it.
+
+;;; Code:
+
+(require 'agent-workspace-test-helper)
+
+;; ====== HELPERS ======
+
+(defun agent-workspace-test-flow-prompt--agent (project name role)
+  "An agent NAME of ROLE in PROJECT's crew (a record: no session)."
+  (let ((agent (agent-workspace--make-agent :name name :role role :project project :state 'desk)))
+    (puthash project (append (gethash project agent-workspace--crews) (list agent)) agent-workspace--crews)
+    agent))
+
+(defmacro agent-workspace-test-flow-prompt (flows &rest body)
+  "BODY in a project, `project', with FLOWS, its issues on the stand-in bd.
+Its crew: ken and kim, builders, ada and rex, reviewers."
+  (declare (indent 1))
+  `(agent-workspace-test-with-stand-in-bd
+     (let* ((project (file-name-as-directory
+                      (file-truename (make-temp-file (agent-workspace-test-tmp-file "flow-prompt-") t))))
+            (default-directory project)
+            (agent-workspace--crews (make-hash-table :test #'equal))
+            (agent-workspace--logs (make-hash-table :test #'equal))
+            (agent-workspace-agents-talk t))
+       (agent-workspace-test--call "git" "init" "-q")
+       (agent-workspace-test-stand-in-bd-init)
+       (agent-workspace-test-flows ,flows
+         (let ((ken (agent-workspace-test-flow-prompt--agent project "ken" "builder"))
+               (kim (agent-workspace-test-flow-prompt--agent project "kim" "builder"))
+               (ada (agent-workspace-test-flow-prompt--agent project "ada" "reviewer"))
+               (rex (agent-workspace-test-flow-prompt--agent project "rex" "reviewer")))
+           (ignore ken kim ada rex)
+           ,@body)))))
+
+(defvar agent-workspace-test-flow-prompt--minute 0 "The minutes past 9:00 of the last bd command run.")
+
+(defun agent-workspace-test-flow-prompt--bd (actor &rest args)
+  "Bd run with ARGS as ACTOR, a minute after the one before.
+Its history says the second: in one, what came first isn't told."
+  (let ((process-environment
+         (append (list (concat "BEADS_ACTOR=" actor)
+                       (format-time-string "STAND_IN_BD_NOW=%FT%TZ"
+                                           (+ (float-time (date-to-time "2026-12-24T09:00:00Z"))
+                                              (* 60 (cl-incf agent-workspace-test-flow-prompt--minute)))
+                                           t))
+                 process-environment)))
+    (apply #'agent-workspace-test--call "bd" args)))
+
+(defun agent-workspace-test-flow-prompt--command (told outcome)
+  "The bd update command TOLD gives for OUTCOME, as arguments, or nil."
+  (when (string-match (format "^- %s: .*?: bd \\(update .*\\)$" (regexp-quote outcome)) told)
+    (split-string-and-unquote (match-string 1 told))))
+
+(defun agent-workspace-test-flow-prompt--follow (agent told outcome)
+  "AGENT runs the command TOLD gives for OUTCOME."
+  (let ((command (agent-workspace-test-flow-prompt--command told outcome)))
+    (should command)
+    (apply #'agent-workspace-test-flow-prompt--bd (agent-workspace-agent-name agent) command)))
+
+(defun agent-workspace-test-flow-prompt--issue (id)
+  "Issue ID now: its status, its assignee, its labels sorted."
+  (let ((issue (car (json-parse-string (with-output-to-string
+                                         (with-current-buffer standard-output
+                                           (call-process "bd" nil t nil "show" id "--json")))
+                                       :object-type 'alist :array-type 'list))))
+    (list (alist-get 'status issue) (alist-get 'assignee issue) (sort (copy-sequence (alist-get 'labels issue)) #'string<))))
+
+(defun agent-workspace-test-flow-prompt--built (labels)
+  "Issue demo-1 of LABELS, filed, built by ken, handed to the reviewers.
+Taken by ada."
+  (agent-workspace-test-flow-prompt--bd "sam" "create" "--title" "Lexer" "--labels" labels)
+  (agent-workspace-test-flow-prompt--bd "ken" "update" "demo-1" "--claim")
+  (agent-workspace-test-flow-prompt--bd "ken" "update" "demo-1" "--remove-label" "build" "--add-label" "review"
+                                        "--status" "open" "--assignee" "")
+  (agent-workspace-test-flow-prompt--bd "ada" "update" "demo-1" "--claim"))
+
+;; ====== TESTS ======
+
+(ert-deftest agent-workspace-flow-prompt/a-reviewer-s-steps ()
+  "The ticket's reviewer: review, the user's approve, and publish, told at
+once, each with its own outcomes; the commands followed move the issue."
+  (agent-workspace-test-flow-prompt agent-workspace-test-flows--data
+    (agent-workspace-test-flow-prompt--built "flow:ticket,build")
+    (let ((told (agent-workspace--issue-prompt-to ada "demo-1" "Lexer")))
+      (should (string-prefix-p "Work on demo-1: Lexer\n\nIt's in the flow ticket, at its step review (a guess:" told))
+      (let ((review (string-search "\n\nreview, your step now:\n- done: on to approve, the user's step" told))
+            (approve (string-search "\n\napprove, the user's step: ask them which outcome it is" told))
+            (publish (string-search "\n\npublish, your step then:\n- published: " told)))
+        (should (< review approve (string-search "\n- approved: on to publish, yours too" told)
+                   (string-search "\n- changes: back to build" told) publish
+                   (string-search "\n- red: back to build" told))))
+      ;; Not the steps it doesn't get to.
+      (should-not (string-search "\n\nbuild" told))
+      (should-not (string-search "\n\nready" told))
+      ;; Kept through the user's step.
+      (agent-workspace-test-flow-prompt--follow ada told "done")
+      (should (equal (agent-workspace-test-flow-prompt--issue "demo-1")
+                     '("in_progress" "ada" ("flow:ticket" "review" "step:approve"))))
+      (agent-workspace-test-flow-prompt--follow ada told "approved")
+      (should (equal (agent-workspace-test-flow-prompt--issue "demo-1")
+                     '("in_progress" "ada" ("flow:ticket" "review" "step:publish"))))
+      ;; Given at publish: publish alone, no guess.
+      (let ((then (agent-workspace--issue-prompt-to ada "demo-1" "Lexer")))
+        (should (string-search "at its step publish. " then))
+        (should (string-search "\n\npublish, your step now:\n- published: " then))
+        (should-not (string-search "approve" then)))
+      ;; Its own steps' labels gone with it.
+      (agent-workspace-test-flow-prompt--follow ada told "red")
+      (should (equal (agent-workspace-test-flow-prompt--issue "demo-1")
+                     '("open" "ken" ("build" "flow:ticket")))))))
+
+(ert-deftest agent-workspace-flow-prompt/changes-to-the-one-who-built-it ()
+  "Changes asked: the issue ken's again, by the name he goes by now; he's
+out of the crew: any builder's; bd's history not read: to find out."
+  (agent-workspace-test-flow-prompt agent-workspace-test-flows--data
+    (agent-workspace-test-flow-prompt--built "flow:ticket,build")
+    (let ((told (agent-workspace--issue-prompt-to ada "demo-1")))
+      (should (string-search "- changes: back to build, to ken, who did it: " told))
+      (agent-workspace-test-flow-prompt--follow ada told "done")
+      (agent-workspace-test-flow-prompt--follow ada told "changes")
+      (should (equal (agent-workspace-test-flow-prompt--issue "demo-1") '("open" "ken" ("build" "flow:ticket")))))
+    ;; Built again, by kim: hers.
+    (agent-workspace-test-flow-prompt--bd "kim" "update" "demo-1" "--assignee" "kim" "--status" "in_progress")
+    (agent-workspace-test-flow-prompt--bd "kim" "update" "demo-1" "--remove-label" "build" "--add-label" "review"
+                                          "--status" "open" "--assignee" "")
+    (agent-workspace-test-flow-prompt--bd "ada" "update" "demo-1" "--claim")
+    (should (string-search "to kim, who did it" (agent-workspace--issue-prompt-to ada "demo-1")))
+    ;; Renamed.
+    (setf (agent-workspace-agent-name kim) "liz")
+    (cl-letf (((symbol-function 'agent-workspace-log-entries)
+               (lambda (_project) (list (list :time 1 :kind 'renamed :from "kim" :agent "liz")))))
+      (should (string-search "to liz, who did it" (agent-workspace--issue-prompt-to ada "demo-1"))))
+    ;; Gone home.
+    (setf (agent-workspace-agent-name kim) "kim"
+          (agent-workspace-agent-state kim) 'home)
+    (let ((told (agent-workspace--issue-prompt-to ada "demo-1")))
+      (should (string-search "to the builders (the one who did it isn't in the crew)" told))
+      (should (equal (cadr (member "--assignee" (agent-workspace-test-flow-prompt--command told "changes"))) "")))
+    ;; Its history not read.
+    (cl-letf* ((now (symbol-function 'agent-workspace--bd-now))
+               ((symbol-function 'agent-workspace--bd-now)
+                (lambda (project actor args)
+                  (if (equal (car args) "history") '(1 . "") (funcall now project actor args)))))
+      (should (string-search "to the builder who did it (its notes or bd history demo-1 say who"
+                             (agent-workspace--issue-prompt-to ada "demo-1"))))))
+
+(ert-deftest agent-workspace-flow-prompt/a-choice-forward ()
+  "The workspace change's review: ok to merge, kept, past the user's step;
+ask to it. Its builder hands on to the reviewers, open and nobody's."
+  (agent-workspace-test-flow-prompt agent-workspace-test-flows--data
+    (agent-workspace-test-flow-prompt--bd "sam" "create" "--title" "Change" "--labels" "flow:workspace-change,build")
+    (agent-workspace-test-flow-prompt--bd "ken" "update" "demo-1" "--claim")
+    (let ((told (agent-workspace--issue-prompt-to ken "demo-1")))
+      (should (string-search "at its step build. " told))
+      (should (string-search "\n\nbuild, your step now:\n- done: on to review, to the reviewers: " told))
+      (should-not (string-search "decide" told))
+      (agent-workspace-test-flow-prompt--follow ken told "done")
+      (should (equal (agent-workspace-test-flow-prompt--issue "demo-1")
+                     '("open" nil ("flow:workspace-change" "review" "step:review")))))
+    (agent-workspace-test-flow-prompt--bd "ada" "update" "demo-1" "--claim")
+    (let ((told (agent-workspace--issue-prompt-to ada "demo-1")))
+      (should (string-search "\n- ok: on to merge, yours too" told))
+      (should (string-search "\n- ask: on to decide, the user's step" told))
+      ;; The last: no job needs it.
+      (should (string-search "\n\nmerge, your step then:\n- done: the issue is finished: bd close demo-1" told))
+      (agent-workspace-test-flow-prompt--follow ada told "ok")
+      (should (equal (agent-workspace-test-flow-prompt--issue "demo-1")
+                     '("in_progress" "ada" ("flow:workspace-change" "review" "step:merge")))))))
+
+(ert-deftest agent-workspace-flow-prompt/another-flow-s-issue ()
+  "An outcome leading to other flows: each one's labels, to file or found
+filed, blocked at a step of the user's; linked, and this one closed."
+  (agent-workspace-test-flow-prompt agent-workspace-test-flows--data
+    (agent-workspace-test-flow-prompt--bd "sam" "create" "--title" "Alert" "--labels" "flow:alert,investigation")
+    (let* ((ivy (agent-workspace-test-flow-prompt--agent project "ivy" "investigator"))
+           (told (agent-workspace--issue-prompt-to ivy "demo-1"))
+           (line (lambda (outcome)
+                   (and (string-match (format "^- %s: .*$" outcome) told) (match-string 0 told)))))
+      (let ((fix (funcall line "fix")))
+        (should (string-search "--labels flow:ticket,step:open --status blocked --deps related:demo-1" fix))
+        (should (string-search "bd update OTHER --add-label flow:ticket --add-label step:open --status blocked" fix))
+        (should (string-search "bd dep add OTHER demo-1 --type related" fix))
+        (should (string-suffix-p "then this one is finished: bd close demo-1 --reason \"...\"" fix)))
+      ;; Its tester's one step: the role's label says it.
+      (should (string-search "--labels flow:verify,test --deps" (funcall line "verify")))
+      (should (string-search "flow:ticket,step:open" (funcall line "both")))
+      (should (string-search "flow:verify,test" (funcall line "both")))
+      (should (equal (funcall line "nothing") "- nothing: the issue is finished: bd close demo-1 --reason \"...\"")))))
+
+(ert-deftest agent-workspace-flow-prompt/a-step-of-the-user-s-or-a-workflow-s ()
+  "Given at the user's first step: asked, then built by the same agent, its
+label put on. A workflow's step: no agent's, said."
+  (agent-workspace-test-flow-prompt
+      (cons '("scanned" :name "scanned"
+              :jobs (("build" :name "build" :role "builder" :outcomes (("done" . continue)))
+                     ("scan" :name "scan" :needs ("build") :workflow "scan" :outcomes (("done" . continue)))))
+            agent-workspace-test-flows--data)
+    (agent-workspace-test-flow-prompt--bd "sam" "create" "--title" "Open" "--labels" "flow:ticket,step:open")
+    (agent-workspace-test-flow-prompt--bd "ken" "update" "demo-1" "--claim")
+    (let ((told (agent-workspace--issue-prompt-to ken "demo-1")))
+      (should (string-search "\n\nopen, the user's step: ask them" told))
+      (should (string-search "\n\nbuild, your step then:\n- done: on to review" told))
+      (agent-workspace-test-flow-prompt--follow ken told "done")
+      (should (equal (agent-workspace-test-flow-prompt--issue "demo-1") '("in_progress" "ken" ("build" "flow:ticket")))))
+    (agent-workspace-test-flow-prompt--bd "sam" "create" "--title" "Scan" "--labels" "flow:scanned,build")
+    (agent-workspace-test-flow-prompt--bd "ken" "update" "demo-2" "--claim")
+    (let ((told (agent-workspace--issue-prompt-to ken "demo-2")))
+      (should (string-search "on to scan, to the workflow scan, which no agent takes: bd update demo-2 \
+--remove-label build --add-label step:scan --status open --assignee \"\" --append-notes \"...\". \
+Tell the user that it waits for that workflow" told)))))
+
+(ert-deftest agent-workspace-flow-prompt/given-as-taken ()
+  "Given by the user (t), or taken by a loop: the same words."
+  (agent-workspace-test-flow-prompt agent-workspace-test-flows--data
+    (agent-workspace-test-flow-prompt--bd "sam" "create" "--title" "Lexer" "--labels" "flow:ticket,build")
+    (let ((sent nil))
+      (cl-letf (((symbol-function 'agent-workspace-send) (lambda (_agent text &rest _) (push text sent) 'sent))
+                ((symbol-function 'agent-workspace-give)
+                 (lambda (agent id &optional title _type)
+                   (setf (agent-workspace-agent-issue agent) id
+                         (agent-workspace-agent-issue-title agent) title)))
+                ((symbol-function 'agent-workspace--live-or-error) #'ignore)
+                ((symbol-function 'agent-workspace-live-p) (lambda (_agent) t))
+                ((symbol-function 'agent-workspace--loop-fresh-p) #'ignore)
+                ((symbol-function 'agent-workspace--loop-used-p) #'ignore)
+                ((symbol-function 'agent-workspace--loop-say) #'ignore))
+        (agent-workspace-give-issue ken "demo-1" "Lexer" "task")
+        (agent-workspace--loop-take-1 ken "demo-1" "Lexer" "task"))
+      (should (= (length sent) 2))
+      (should (equal (car sent) (cadr sent)))
+      (should (string-search "\n\nbuild, your step now:" (car sent))))))
+
+(ert-deftest agent-workspace-flow-prompt/in-no-flow ()
+  "In no flow: the prompt as ever, and in a project without flows bd isn't
+even asked. A flow there isn't, or none of its steps: said. bd failing: said."
+  (agent-workspace-test-flow-prompt agent-workspace-test-flows--data
+    (agent-workspace-test-flow-prompt--bd "sam" "create" "--title" "Plain" "--labels" "build")
+    (agent-workspace-test-flow-prompt--bd "sam" "create" "--title" "Odd" "--labels" "flow:nope,build")
+    (agent-workspace-test-flow-prompt--bd "sam" "create" "--title" "Off" "--labels" "flow:ticket,test")
+    (should (equal (agent-workspace--issue-prompt-to ken "demo-1" "Plain") "Work on demo-1: Plain"))
+    (let ((odd (agent-workspace--issue-prompt-to ken "demo-2")))
+      (should (string-search "flow:nope: no such flow" odd))
+      (should (string-search "hand it on as an issue in no flow" odd)))
+    (should (string-search "at none of its steps (ticket has no step of the testers): ask the user which it's at, of open, build"
+                           (agent-workspace--issue-prompt-to ken "demo-3")))
+    (should (string-search "Its labels couldn't be read (bd show demo-9)" (agent-workspace--issue-prompt-to ken "demo-9"))))
+  (agent-workspace-test-flow-prompt nil
+    (cl-letf (((symbol-function 'agent-workspace--bd-now) (lambda (&rest _) (ert-fail "bd asked"))))
+      (should (equal (agent-workspace--issue-prompt-to ken "demo-1" "Plain") "Work on demo-1: Plain")))))
+
+(ert-deftest agent-workspace-flow-prompt/agents-may-not-talk ()
+  "`agent-workspace-agents-talk' nil: nothing handed on, each outcome that
+does the user's; what it keeps, its own still."
+  (agent-workspace-test-flow-prompt agent-workspace-test-flows--data
+    (agent-workspace-test-flow-prompt--built "flow:ticket,build")
+    (let* ((agent-workspace-agents-talk nil)
+           (told (agent-workspace--issue-prompt-to ada "demo-1")))
+      (should (string-search "Hand nothing on to other agents" told))
+      (should-not (string-search "the first free agent" told))
+      (should (string-search "- done: on to approve, the user's step, the issue still yours: bd update" told))
+      (dolist (outcome '("- changes: back to build, " "- red: back to build, " "- published: "))
+        (should (string-search (concat outcome "the user's to hand on, not yours: ") told))))))
+
+(ert-deftest agent-workspace-flow-prompt/its-role-s-words ()
+  "What a role that hands on is told as its session starts: that a flow comes
+first, only in a project with flows; else the same text as without them."
+  (agent-workspace-test-flow-prompt agent-workspace-test-flows--data
+    (cl-letf (((symbol-function 'agent-workspace-role)
+               (lambda (agent) (cdr (assoc (agent-workspace-agent-role agent) agent-workspace-test-flows--roles))))
+              ((symbol-function 'agent-workspace--project-role)
+               (lambda (_project name) (cdr (assoc name agent-workspace-test-flows--roles)))))
+      (dolist (agent-workspace-agents-talk '(t nil))
+        (let ((with (agent-workspace--handover-context ken))
+              (without (cl-letf (((symbol-function 'agent-workspace-flows) #'ignore))
+                         (agent-workspace--handover-context ken))))
+          (should (equal without (agent-workspace--handover-told ken)))
+          (should-not (string-search "flow" without))
+          (should (string-prefix-p (concat without " An issue in a flow (a flow: label) follows its flow instead") with))))
+      ;; One that hands nothing on: nothing.
+      (should-not (agent-workspace--handover-context ada)))))
+
+(provide 'agent-workspace-flow-prompt-tests)
+
+;;; agent-workspace-flow-prompt-tests.el ends here

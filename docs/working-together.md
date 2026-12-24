@@ -161,6 +161,39 @@ What's known of an issue in a flow:
 - **Off its path:** moved, begun or closed where its flow doesn't say (`review doesn't lead to merge`). It's said, never
   refused.
 
+An agent is told where its issue goes next with the issue itself, whether you give it or its loop takes it. For the
+flow above, the reviewer's first message goes on, after `Work on demo-a1b: TITLE`:
+
+```text
+review, your step now:
+- done: on to approve, the user's step, the issue still yours: bd update demo-a1b --remove-label step:review
+  --add-label step:approve
+
+approve, the user's step: ask them which outcome it is, keep the issue in progress and yours meanwhile, then follow
+the one they choose:
+- approved: on to merge, yours too, you keep the issue: bd update demo-a1b --remove-label step:approve --add-label
+  step:merge
+- changes: back to build, to ken, who did it: bd update demo-a1b --remove-label review --remove-label step:approve
+  --add-label build --status open --assignee ken --append-notes "..."
+
+merge, your step then:
+- done: the issue is finished: bd close demo-a1b --reason "..."
+```
+
+- It's told its step, and those that follow as long as it keeps the issue: a step of yours, and the next one of its own
+  role. At a step of yours it asks you, holds the issue meanwhile, and follows the outcome you choose.
+- Handed to another role, the issue is open and unassigned, as [without a flow](#work-handed-on-through-issues), and
+  the first free agent of that role takes it. If the crew has none, it waits there, and you're told.
+- Work sent back (`rerun`) is assigned to the agent that did that step. If it has left the crew, any agent of the role
+  takes it.
+- An outcome that leads to another flow (`flow ticket check`) gives the other issue's labels, to file it or to find it
+  filed already. The two are linked, and this one is closed. An issue at a step of yours waits `blocked`.
+- A step that's a workflow (`workflow: scan`) goes to no agent: the issue waits there, and you're told to run it.
+- The flow comes before the role's `hands-to` and `returns-to`, which still say where an issue in no flow goes. In a
+  project with flows, an agent whose role hands on is told so as its session starts.
+- With `agent-workspace-agents-talk` set to nil, it hands nothing on: it tells you the outcome, who is next and the
+  command that moves the issue there.
+
 Nothing runs a flow: agents take their issues as they do without one. `M-x agent-workspace-check-roles` lists the flow
 files' problems, with the roles'; a flow with an error is left out. From Lisp, see
 [Flows](lisp.md#flows).

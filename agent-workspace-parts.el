@@ -66,6 +66,7 @@
   (require 'agent-workspace-minimap)
   (require 'agent-workspace-log)
   (require 'agent-workspace-flows)
+  (require 'agent-workspace-flow-prompt)
   (require 'agent-workspace-stalls)
   (require 'agent-workspace-pulse)
   (require 'agent-workspace-monitors)

@@ -35,7 +35,8 @@
 # With --json, JSON as bd prints it (create: the issue; config: its key and
 # value, the prefix demo, its ids'; the others: a list),
 # else a line saying what it did. Options as --name VALUE or --name=VALUE;
-# --limit taken, no limit kept. Its actor: BEADS_ACTOR, else USER. Exit
+# --limit taken, no limit kept. Its actor: BEADS_ACTOR, else USER. The time:
+# STAND_IN_BD_NOW (as bd writes it: 2026-12-24T09:00:00Z), else now. Exit
 # status: 0 done, 1 refused (bd's "Error updating ID: ..."), 13 an --if-
 # condition not met, 2 a command or option it doesn't have (a test needing
 # more of bd than it stands in for).
@@ -88,7 +89,7 @@ sub save {
   if (open(my $touched, '>', "$beads/last-touched")) { close $touched; }
 }
 
-sub now { strftime('%Y-%m-%dT%H:%M:%SZ', gmtime) }
+sub now { $ENV{STAND_IN_BD_NOW} || strftime('%Y-%m-%dT%H:%M:%SZ', gmtime) }
 
 # An event in an issue's history, as bd records it.
 sub event {

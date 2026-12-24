@@ -1267,6 +1267,7 @@ Return FUNCTION's value."
   "Your message giving an agent ISSUE (with its TITLE)."
   (if title (format "Work on %s: %s" issue title) (format "Work on %s" issue)))
 
+(declare-function agent-workspace--flow-prompt "agent-workspace-flow-prompt")
 (declare-function agent-workspace--repositories-prompt "agent-workspace-repositories")
 
 (defun agent-workspace--issue-prompt-to (agent issue &optional title)
@@ -1274,8 +1275,11 @@ Return FUNCTION's value."
 `agent-workspace-issue-prompt''s, then where its worktrees of other
 repositories are, if it gets any (repositories.el): \"Work on proj-a1b:
 Lexer\\n\\nIts changes to other repositories go in your worktrees of
-them...\"."
-  (concat (agent-workspace-issue-prompt issue title) (agent-workspace--repositories-prompt agent issue)))
+them...\"; then, if it's in a flow, its step there and where each outcome
+leads (flow-prompt.el)."
+  (concat (agent-workspace-issue-prompt issue title)
+          (agent-workspace--repositories-prompt agent issue)
+          (agent-workspace--flow-prompt agent issue)))
 
 ;; ====== WHAT YOU DO TO ONE ======
 

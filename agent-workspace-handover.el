@@ -46,6 +46,9 @@
 ;; atomic: two agents never get the same issue.  The room says each hand-over
 ;; (room.el, as the issue changed: its label moved, open again).
 ;;
+;; An issue in a flow follows it instead (flows.el): its own prompt says
+;; where it goes next (flow-prompt.el).
+;;
 ;; Only with `agent-workspace-agents-talk' (agent-workspace.el):
 ;; without it, an agent whose role hands on is told to hand nothing on, only to
 ;; tell you (its role's instructions say it hands on "as you're told").  The
@@ -66,6 +69,7 @@
 (declare-function agent-workspace--ordered "agent-workspace-app")
 (declare-function agent-workspace--project-role "agent-workspace-roles")
 (declare-function agent-workspace--room-redraw-soon "agent-workspace-room")
+(declare-function agent-workspace-flows "agent-workspace-flows")
 (declare-function agent-workspace-give-issue "agent-workspace-issues")
 (declare-function agent-workspace-roles "agent-workspace-roles")
 (declare-function agent-workspace-room-post "agent-workspace-room")
@@ -128,13 +132,23 @@ but ROLE.  `agent-workspace-hands-to' picks among them by the crew."
 
 (defun agent-workspace--handover-context (agent)
   "How AGENT hands an issue on, if its role hands to others: in what it's told.
+In a project with flows, that an issue in one follows it instead.  In
+`agent-workspace-context-functions'."
+  (when-let* ((told (agent-workspace--handover-told agent)))
+    (concat told
+            (when (agent-workspace-flows (agent-workspace-agent-project agent))
+              " An issue in a flow (a flow: label) follows its flow instead: the message that gives you \
+the issue says its step there, that step's outcomes, and what to do at each."))))
+
+(defun agent-workspace--handover-told (agent)
+  "How AGENT hands an issue in no flow on, if its role hands to others.
 Not the crew as its session starts (it changes while it runs: an agent
 made, forgotten, gone home): the roles its hands-to names, in order,
 each with its bd command, to hand to the first the crew has an agent of
 then (`bin/agent-workspace status' says), else to tell you; with `any',
 the role it's for of those; its returns-to the same for work going
 back.  While agents may not talk (`agent-workspace-agents-talk'), that it
-hands nothing on.  In `agent-workspace-context-functions'."
+hands nothing on."
   (let* ((project (agent-workspace-agent-project agent))
          (name (agent-workspace-agent-role agent))
          (role (agent-workspace-role agent))

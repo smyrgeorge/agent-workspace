@@ -381,6 +381,50 @@ this one, as the real bd does)."
     (make-directory (file-name-directory exclude) t)
     (write-region ".beads/\n" nil exclude t 'silent)))
 
+;; ====== FLOWS ======
+;; A project's flows, for the tests of what's made of them (flows.el,
+;; flow-prompt.el): Agent workflow, which reads them, stood in for.
+
+(defconst agent-workspace-test-flows--data
+  '(("alert" :name "alert"
+     :jobs (("investigate" :name "investigate" :role "investigator"
+             :outcomes (("fix" flow ("ticket" "open")) ("verify" flow ("verify" "reproduce"))
+                        ("both" flow ("ticket" "open") ("verify" "reproduce")) ("nothing" . end)))))
+    ("ticket" :name "ticket"
+     :jobs (("open" :name "open" :role "user" :outcomes (("done" . continue)))
+            ("build" :name "build" :needs ("open") :role "builder" :outcomes (("done" . continue)))
+            ("review" :name "review" :needs ("build") :role "reviewer" :outcomes (("done" . continue)))
+            ("approve" :name "approve" :needs ("review") :role "user"
+             :outcomes (("approved" . continue) ("changes" rerun "build")))
+            ("publish" :name "publish" :needs ("approve") :role "reviewer"
+             :outcomes (("published" flow ("ticket" "check")) ("conflict" rerun "build") ("red" rerun "build")))
+            ("check" :name "check" :role "user" :outcomes (("checked" flow ("ticket" "ready"))))
+            ("ready" :name "ready" :role "reviewer" :outcomes (("done" . continue)))))
+    ("verify" :name "verify"
+     :jobs (("reproduce" :name "reproduce" :role "tester" :outcomes (("done" . continue)))))
+    ("workspace-change" :name "workspace-change"
+     :jobs (("build" :name "build" :role "builder" :outcomes (("done" . continue)))
+            ("review" :name "review" :needs ("build") :role "reviewer"
+             :outcomes (("ok" goto "merge") ("ask" . continue)))
+            ("decide" :name "decide" :needs ("review") :role "user"
+             :outcomes (("approved" . continue) ("changes" rerun "build")))
+            ("merge" :name "merge" :needs ("decide") :role "reviewer" :outcomes (("done" . continue)))))
+    ("audit" :name "audit" :jobs (("scan" :name "scan" :workflow "scan" :outcomes (("done" . continue))))))
+  "The flows as `agent-workflow-flows' gives them, and one of a workflow.")
+
+(defconst agent-workspace-test-flows--roles
+  '(("builder" :labels ("build") :hands-to ("reviewer")) ("reviewer" :labels ("review"))
+    ("tester" :labels ("test")) ("investigator" :labels ("investigation")))
+  "The project's roles.")
+
+(defmacro agent-workspace-test-flows (flows &rest body)
+  "BODY in a project \"/p/\" with FLOWS, and no crew but a reviewer."
+  (declare (indent 1))
+  `(cl-letf (((symbol-function 'agent-workspace-flows) (lambda (&optional _project) ,flows))
+             ((symbol-function 'agent-workspace-roles) (lambda (&optional _project) agent-workspace-test-flows--roles))
+             ((symbol-function 'agent-workspace--crew-has-p) (lambda (_project role) (equal role "reviewer"))))
+     ,@body))
+
 ;; ====== THE FOUR FIRST STARTERS ======
 ;; The four first starters alone (builder, investigator, reviewer, scribe, as
 ;; they were: copies in fixtures/starters/), for the tests of how roles are
