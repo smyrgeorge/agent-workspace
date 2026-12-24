@@ -196,6 +196,9 @@ In the stage's place, its app's view says so (`reader').")
 Kept across issues.")
 (defvar-local agent-workspace--reader-drawn nil
   "In the reader: the id of the issue last drawn.")
+(defvar-local agent-workspace--reader-seek nil
+  "In the reader: where its cursor goes once it's drawn, (ID . SECTION).
+Issue ID's SECTION (`flow'), not drawn before its fetch is in; nil: none.")
 (defvar-local agent-workspace--reader-soon nil
   "In the reader: its fetch to come (a timer), as the list's cursor moves.")
 
@@ -1151,7 +1154,31 @@ a step more); another, at its start."
         (goto-char (if same (agent-workspace--reader-spot-position point) (point-min)))
         (when window
           (set-window-start window (if same (agent-workspace--reader-spot-position start) (point-min)) t)
-          (set-window-point window (point)))))))
+          (set-window-point window (point)))
+        (agent-workspace--reader-sought window)))))
+
+(defun agent-workspace--reader-sought (window)
+  "The cursor on the section the reader seeks, at WINDOW's top, once drawn.
+Nothing if it seeks none (`agent-workspace--reader-seek'), or while it
+isn't drawn; another issue read meanwhile, given up."
+  (pcase-let ((`(,id . ,section) agent-workspace--reader-seek))
+    (cond ((not id))
+          ((not (equal id agent-workspace--reader-id)) (setq agent-workspace--reader-seek nil))
+          (t (when-let* ((at (text-property-any (point-min) (point-max) 'agent-workspace-reader-section section)))
+               (setq agent-workspace--reader-seek nil)
+               (goto-char at)
+               (when window
+                 (set-window-start window at)
+                 (set-window-point window at)))))))
+
+(defun agent-workspace--reader-show-section (project id section)
+  "Issue ID of PROJECT's read at its SECTION (`flow'), opened, the cursor there.
+As `agent-workspace--reader-show' reads it; without that section, at its
+start."
+  (with-current-buffer (agent-workspace--reader-buffer project)
+    (setq agent-workspace--reader-seek (cons id section)
+          agent-workspace--reader-folded (remq section agent-workspace--reader-folded)))
+  (agent-workspace--reader-show project id t))
 
 (defun agent-workspace--reader-holder-update (project &optional agent)
   "PROJECT's reader's holder line drawn again, if it changed.
