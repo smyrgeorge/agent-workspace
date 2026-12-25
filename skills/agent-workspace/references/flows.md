@@ -69,11 +69,12 @@ Before you write one:
 
 1. Read the roles (`labels`, `hands-to`, `returns-to`, and what their instructions say of handing on), the flows there
    are, and how the last issues really moved (`bd history ID`). Agree the steps with the user.
-2. Each `role` must be one of the project's, with labels: an issue reaches it by them.
+2. Each `role` must be one of the project's, with labels: an issue reaches it by them. One without is a warning in
+   `problems`: no agent takes an issue at that step.
 3. Take no `approve`, `if` or `steps` from a workflow: nothing runs a flow, so they're errors.
 4. Once it's saved, `agent-workspace flows NAME` gives its steps, and where an issue may start. A mistake is in
-   `problems`, with its file and line, and leaves the flow out: the agents of its issues then ask the user where each
-   goes next, and merge, close and hand on nothing before.
+   `problems`, with its file and line. An error leaves the flow out: the agents of its issues then ask the user where
+   each goes next, and merge, close and hand on nothing before.
 
 An issue filed before keeps its way: it's in no flow until it gets the label. A role's `hands-to` and `returns-to` still
 hold for those in none.

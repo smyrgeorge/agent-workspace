@@ -125,13 +125,58 @@ entry file is loaded for that."
        ;; One from before it read flows: no.
        (fboundp 'agent-workflow-flows)))
 
+(defun agent-workspace--flow-role-line (file job)
+  "The line of the flow FILE where JOB's role is.
+JOB's own when its role isn't on a line of its own (build: {role:
+builder}); 1 if not even JOB is found."
+  (with-temp-buffer
+    (let ((coding-system-for-read 'utf-8)
+          (case-fold-search nil)
+          (found 1))
+      (insert-file-contents file)
+      (cl-flet ((enter (key end)
+                  ;; On to KEY's line, among the first keys before END: those
+                  ;; as indented as the first, not a key of theirs.
+                  (when (re-search-forward "^\\( *\\)[^ #\r\n]" end t)
+                    (let ((indent (match-string 1)))
+                      (beginning-of-line)
+                      (when (re-search-forward (format "^%s[\"']?%s[\"']?[ ]*:" indent (regexp-quote key)) end t)
+                        (setq found (line-number-at-pos))
+                        (forward-line)
+                        ;; Where its own keys end.
+                        (save-excursion
+                          (if (re-search-forward (format "^ \\{0,%d\\}[^ #\r\n]" (length indent)) end t)
+                              (line-beginning-position)
+                            (or end (point-max)))))))))
+        (when-let* ((jobs (enter "jobs" nil))
+                    (end (progn (setq found 1) (enter job jobs))))
+          (enter "role" end)))
+      found)))
+
+(defun agent-workspace--flows-unlabelled (flows roles)
+  "The steps of FLOWS whose role, one of ROLES, has no labels: a warning each.
+As `agent-workflow-flows' gives its problems.  Agents take issues by their
+role's labels: one handed on to such a step waits there for good."
+  (cl-loop for (_ . flow) in flows
+           for file = (plist-get flow :file)
+           append (cl-loop for (job . spec) in (plist-get flow :jobs)
+                           for role = (plist-get spec :role)
+                           when (and role (not (equal role "user"))
+                                     (not (plist-get (cdr (assoc role roles)) :labels)))
+                           collect (let ((line (agent-workspace--flow-role-line file job))
+                                         (what (format "step %s: its role, %s, has no labels, so no agent takes an issue there"
+                                                       job role)))
+                                     (list 'warning (format "%s:%d: %s" (abbreviate-file-name file) line what)
+                                           file line what)))))
+
 (defun agent-workspace--flows-read (project)
   "PROJECT's flows and their problems, read again if a file changed.
 \(FLOWS . PROBLEMS), as `agent-workflow-flows' gives them, checked against
-PROJECT's roles; nil without flow files, or without Agent workflow, which
-is loaded only for a project that has some.  New problems are shown as
-warnings.  While lines are drawn, checked once a second at most
-\(`agent-workspace--roles-checked')."
+PROJECT's roles, and a warning for each step whose role has no labels
+\(`agent-workspace--flows-unlabelled'); nil without flow files, or without
+Agent workflow, which is loaded only for a project that has some.  New
+problems are shown as warnings.  While lines are drawn, checked once a
+second at most (`agent-workspace--roles-checked')."
   (let ((cached (gethash (or project "") agent-workspace--flows-cache)))
     (if (and cached agent-workspace--roles-checked
              (< (- (float-time) (nth 2 cached)) agent-workspace--roles-fresh))
@@ -148,7 +193,9 @@ warnings.  While lines are drawn, checked once a second at most
                                     (list agent-workflow-directory agent-workflow-local-directory))))
                (read (if (and cached (eq (caar cached) roles) (equal (cdar cached) stamp))
                          (nth 1 cached)
-                       (agent-workflow-flows directory :roles (mapcar #'car roles) :project project))))
+                       (pcase-let ((`(,flows . ,problems)
+                                    (agent-workflow-flows directory :roles (mapcar #'car roles) :project project)))
+                         (cons flows (append problems (agent-workspace--flows-unlabelled flows roles)))))))
           (unless agent-workspace--roles-quiet
             (dolist (problem (cdr read))
               (unless (member problem (cdr (nth 1 cached)))

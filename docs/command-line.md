@@ -299,7 +299,7 @@ agent-workspace flows ticket
 | `role_labels` | Every label of the step's role. `labels` has the first: another may take its place (`incident` for `investigation`) |
 | `status` | `blocked` at a step of yours, where it waits for you, else `open` |
 | `why` | Why there are none, or null |
-| `problems` | What's wrong with the project's flow files, one with an error being left out of `flows` |
+| `problems` | What's wrong with the project's flow files, one with an error being left out of `flows`. A step whose role has no labels is a warning: its flow stays, but no agent takes an issue there |
 
 So an issue for the builder, in the flow above:
 

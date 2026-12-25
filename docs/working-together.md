@@ -270,6 +270,10 @@ Nothing runs a flow: agents take their issues as they do without one. `M-x agent
 files' problems, with the roles'; a flow with an error is [left out](#a-flow-that-cant-be-followed). From Lisp, see
 [Flows](lisp.md#flows).
 
+A step whose role has no `labels` (the starter scribe or lead, say) is a warning, with its file and line. Agents take
+issues by their role's labels, so none takes one handed on to that step. The flow is still followed. Give the role
+labels, or the step to another role, and the warning goes.
+
 ## Agents asking each other
 
 Issues carry the work between agents; a message is for a question. An agent sends one from its shell, to another agent

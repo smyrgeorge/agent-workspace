@@ -380,6 +380,42 @@ their problems listed with the roles'."
    (with-current-buffer "*agent-workspace roles*"
      (should (string-search ".agent-workspace/flows/broken.yml:4: error: role painter" (buffer-string))))))
 
+(ert-deftest agent-workspace-flows/a-role-without-labels ()
+  "With Agent workflow itself: a step whose role has no labels, a warning
+with its line, its flow kept; none for a step of the user's, a workflow's
+or a role's with labels; gone once the role gets labels."
+  (skip-unless (and (locate-library "agent-workflow") (locate-library "yaml")))
+  (agent-workspace-test-flows--project
+   (let ((workflow (expand-file-name ".agent-workflow/workflows/scan.yml" project))
+         (role (expand-file-name ".agent-workspace/roles/scribe.md" project))
+         (said (concat "change.yml:%d: step %s: its role, scribe, has no labels, "
+                       "so no agent takes an issue there")))
+     (make-directory (file-name-directory workflow) t)
+     (write-region "name: scan\njobs:\n  scan:\n    steps:\n      - run: ls\n" nil workflow nil 'silent)
+     ;; An outcome named as a later step, and one named role, aren't it.
+     (agent-workspace-test-flows--write
+      project "change"
+      (concat "description: A change.\njobs:\n  build:\n    role: builder\n    outcomes:\n      write: goto write\n"
+              "      role: end\n  # Its words.\n  write:\n    needs: build\n    outcomes:\n      role: continue\n"
+              "    role: scribe\n  scan:\n    needs: write\n    workflow: scan\n  approve:\n    needs: scan\n"
+              "    role: user\n  polish: {needs: approve, role: scribe}\n"))
+     (let ((problems (agent-workspace-flow-problems project)))
+       (should (equal (mapcar #'car problems) '(warning warning)))
+       (should (string-suffix-p (format said 13 "write") (cadr (nth 0 problems))))
+       (should (string-suffix-p (format said 20 "polish") (cadr (nth 1 problems)))))
+     (should (assoc "change" (agent-workspace-flows project)))
+     (should (= (length warnings) 2))
+     (should (equal (mapcar #'car (agent-workspace-check-roles project)) '(warning warning)))
+     (with-current-buffer "*agent-workspace roles*"
+       (should (string-search ".agent-workspace/flows/change.yml:13: warning: step write: its role, scribe"
+                              (buffer-string))))
+     (should (seq-some (lambda (problem) (string-suffix-p (format said 13 "write") problem))
+                       (plist-get (agent-workspace--request-flows project nil) :problems)))
+     (make-directory (file-name-directory role) t)
+     (write-region "---\ndescription: Writes.\nlabels: words\n---\nWrite.\n" nil role nil 'silent)
+     (should-not (agent-workspace-flow-problems project))
+     (should-not (agent-workspace-check-roles project)))))
+
 (ert-deftest agent-workspace-flows/its-steps-parts-read ()
   "A step's parts, in order, its commands' regexps; a wrong one, a problem
 with its line, its flow left out."
