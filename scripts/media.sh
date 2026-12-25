@@ -54,6 +54,9 @@ home="$tmp/home"
 mkdir -p "$home/.config/bd"
 printf 'metrics:\n    disabled: true\n    notice_shown: true\n' >"$home/.config/bd/config.yaml"
 
+# load-prefer-newer: a dependency linked to a working copy may hold .elc files
+# older than its source, whose old code the screenshots would show.
+#
 # -ApplePersistenceIgnoreState YES: no window restored, so no macOS dialog
 # asking to reopen them after an Emacs crashed (the scenes would wait for a
 # click). AppKit reads it from the arguments; Emacs doesn't know it, so it
@@ -62,7 +65,7 @@ status=0
 env -i PATH="$PATH" LANG="${LANG:-en_US.UTF-8}" HOME="$home" USER=alex LOGNAME=alex \
   MEDIA_SCENES="$*" MEDIA_OUT="$OUT/" MEDIA_TMP="$tmp" TMPDIR="$tmp/tmp" \
   "$EMACS_GUI" -Q --init-directory="$home/.emacs.d" "${load_path[@]}" \
-  -l "$ROOT/scripts/media/media.el" -f media-run \
+  --eval '(setq load-prefer-newer t)' -l "$ROOT/scripts/media/media.el" -f media-run \
   -ApplePersistenceIgnoreState YES >"$tmp/log" 2>&1 || status=$?
 grep '^media: ' "$tmp/log" | sed 's/^media: /  /' || true
 if [ "$status" -ne 0 ]; then
