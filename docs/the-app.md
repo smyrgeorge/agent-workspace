@@ -55,14 +55,16 @@ is under them.
   has is flagged. Each epic's heading says how many of its issues are there, and its issues are under it. A subtask
   goes under its nearest epic, and issues of no epic come last.
 - **Blocked:** grouped by what blocks them. bd's `blocked` status counts too.
+- **Deferred:** put off with bd's `deferred` status, by priority. Folded when the app opens, and not there with none.
+  No loop takes one: opened again (`bd undefer ID`), it's under Ready.
 - **Done today:** who closed each, and when. Folded when the app opens: its heading alone, with its count
   (`▸ DONE TODAY (10)`).
-- Deferred issues aren't shown, nor bd's pinned and hooked ones.
+- bd's pinned and hooked issues aren't shown.
 - `TAB` on a section's heading folds the section to its heading and count (`▸`), or opens it again (`▾`). `RET` on
   a heading, or a click on its `▾` or `▸`, does the same, and `TAB` on an issue folds its section. `j` and `k` stop on
   a folded section's heading, as on an issue. The list keeps what you folded while the app is open, each time it reads
-  the issues again. The app opened again folds the sections in `agent-workspace-issues-folded` (DONE TODAY), the
-  others open.
+  the issues again. The app opened again folds the sections in `agent-workspace-issues-folded` (DEFERRED and DONE
+  TODAY), the others open.
 - Each issue's type comes before its id: its icon in its colour (`agent-workspace-issue-types`). In a terminal, it's
   the type's first letter.
 - Ids are shown without the project's issue prefix, which every id of it starts with (bd's issue prefix and its `-`):
@@ -91,7 +93,9 @@ lays the app out again.
 
 They're read with `bd`, in the background: when the app opens, on `gr`, after an agent's `bd` command, at the end of
 each turn, and when the project's `.beads` changes, whoever changed it (you in a shell, an agent of another session).
-A burst of changes reads them once, a second after the last. A project whose issues Beads doesn't track says so there.
+A burst of changes reads them once, a second after the last. After `gr`, the echo area says when they're in, changed or
+not: `Issues refreshed: 1 in progress, 2 ready, 3 blocked, 3 deferred`, or why they aren't. A project whose
+issues Beads doesn't track says so there.
 
 ### An issue, below the list or in the stage's place
 
@@ -614,7 +618,7 @@ and an agent's canvas have keys of their own only.
 | `TAB` | the issues | Fold the section, or open it (on its heading); on an issue, fold its section |
 | `t` | the issues | Give the issue to an agent, on a [branch of its own](agents.md#its-branches), in a [fresh session](working-together.md#work-handed-on-through-issues) if its own had a turn: now if it's free, after its turn if it's working |
 | `x` | the issues, the issue, the flow | [Move the issue on](#moving-an-issue-on-from-a-step-of-yours) from a step of yours |
-| `gr` | the issues | Read the issues again |
+| `gr` | the issues | Read the issues again, their counts said in the echo area |
 | `j` / `k` | a bar | The next / previous agent, the cursor in its pane; after the last, [the pulse](#the-pulse), [the flow](#the-flow), [the monitors](#the-monitors), then [the Activity panel](#the-activity-panel) |
 | `RET` / `TAB` | a bar | Its pane / open or fold it |
 | `TAB` / `gr` | the pulse | Fold it / read it again |

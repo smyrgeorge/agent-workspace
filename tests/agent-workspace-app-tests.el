@@ -1998,8 +1998,8 @@ every file's time)."
 (ert-deftest agent-workspace-app/bd-s-blocked-status ()
   "An issue with bd's own blocked status (bd update --status blocked) is
 under BLOCKED, by what blocks it if anything does, as an open one blocked
-by another is; deferred, pinned and hooked ones aren't shown
-\(doom-pbk.154: in no section)."
+by another is; pinned and hooked ones aren't shown (doom-pbk.154: in no
+section)."
   (agent-workspace-test-app "blocked-status"
     (let ((data (agent-workspace--issues-parse
                  project
@@ -2087,7 +2087,7 @@ any section's heading the same (doom-pbk.204)."
       (cl-flet ((text () (buffer-substring-no-properties (point-min) (point-max)))
                 (at () (or (plist-get (get-text-property (point) 'agent-workspace-issue) :id)
                            (get-text-property (point) 'agent-workspace-section))))
-        (should (equal agent-workspace--issues-folded '(done)))
+        (should (equal agent-workspace--issues-folded '(deferred done)))
         (should (eq (key-binding (kbd "TAB")) #'agent-workspace-issue-fold))
         (should (eq (key-binding (kbd "<tab>")) #'agent-workspace-issue-fold))
         (should (equal (mapcar #'agent-workspace-test-app--heading '(doing ready blocked done))
@@ -2126,7 +2126,7 @@ any section's heading the same (doom-pbk.204)."
         (should (equal (agent-workspace-test-app--heading 'ready) "▸ READY (3)"))
         (dolist (gone '("builders" "Build the lexer" "for any role" "Docs"))
           (should-not (string-search gone (text))))
-        (should (equal agent-workspace--issues-folded '(ready done)))
+        (should (equal agent-workspace--issues-folded '(ready done deferred)))
         (agent-workspace--issues-goto-id "p-1")
         (agent-workspace-issue-next)
         (should (eq (at) 'ready))
@@ -3804,6 +3804,53 @@ back to the blocked issue its cursor is on)."
                                          (buffer-local-value 'agent-workspace--reader-soon buffer))))))
             (should (equal (shown) "c-1"))))))))
 
+(ert-deftest agent-workspace-app/the-issues-deferred ()
+  "Deferred issues (bd's status) in a section of their own, by priority,
+between BLOCKED and DONE TODAY, folded as the app opens; an epic left
+out; one opened, under READY; with none, no section."
+  (agent-workspace-test-app "deferred"
+    (agent-workspace-test-app--crew '("ada" "builder"))
+    (agent-workspace-open t)
+    (with-current-buffer "*issues · deferred*"
+      (cl-flet* ((show (first ready)
+                   ;; bd's answers, d-1's status FIRST, READY what bd ready lists.
+                   (setq agent-workspace--issues-data
+                         (agent-workspace--issues-parse
+                          project
+                          `(:all (((id . "d-1") (title . "Later") (status . ,first) (priority . 3))
+                                  ((id . "d-2") (title . "Sooner") (status . "deferred") (priority . 1)
+                                   (defer_until . "2099-01-01T00:00:00Z"))
+                                  ((id . "d-3") (title . "Some epic") (status . "deferred") (issue_type . "epic"))
+                                  ((id . "d-4") (title . "Stuck") (status . "blocked")))
+                            :ready ,ready :done nil)))
+                   (agent-workspace--issues-redraw project))
+                 (ids (section)
+                   (mapcar (lambda (issue) (plist-get issue :id)) (plist-get agent-workspace--issues-data section)))
+                 (text () (buffer-substring-no-properties (point-min) (point-max))))
+        (show "deferred" nil)
+        (should (equal (ids :deferred) '("d-2" "d-1")))
+        (should-not (ids :ready))
+        (should (equal (ids :blocked) '("d-4")))
+        (should (equal (agent-workspace-test-app--heading 'deferred) "▸ DEFERRED (2)"))
+        (should-not (string-search "Later" (text)))
+        (should (string-match-p "BLOCKED (1)\\(?:.\\|\n\\)*DEFERRED (2)\\(?:.\\|\n\\)*DONE TODAY (0)" (text)))
+        ;; TAB opens it.
+        (agent-workspace--issues-goto-section 'deferred)
+        (agent-workspace-issue-fold)
+        (should (equal (agent-workspace-test-app--heading 'deferred) "▾ DEFERRED (2)"))
+        (should (string-match-p "d-2 Sooner +P1\\(?:.\\|\n\\)*d-1 Later" (text)))
+        (should-not (string-search "Some epic" (text)))
+        ;; Opened: under READY.
+        (show "open" '(((id . "d-1"))))
+        (should (equal (ids :ready) '("d-1")))
+        (should (equal (ids :deferred) '("d-2")))
+        (should (equal (agent-workspace-test-app--heading 'deferred) "▾ DEFERRED (1)"))
+        ;; None: no section.
+        (setq agent-workspace--issues-data (agent-workspace--issues-parse project agent-workspace-test-app--bd))
+        (agent-workspace--issues-redraw project)
+        (should-not (agent-workspace-test-app--heading 'deferred))
+        (should-not (string-search "DEFERRED" (text)))))))
+
 (defconst agent-workspace-test-app--refresh (symbol-function 'agent-workspace--issues-refresh)
   "issues.el's fetch, as it is (the tests' app stubs it).")
 
@@ -3993,6 +4040,69 @@ again)."
           (should (= draws 1))
           (should (= fetched 3))
           (should (string-search "Fix the parser, again" (shown))))))))
+
+(ert-deftest agent-workspace-app/the-issues-refresh-said ()
+  "gr's fetch, ended, said in the echo area with the sections' counts,
+nothing changed too, once; bd failing or not answering, that; a fetch by
+itself, one asked for while gr's runs too, says nothing."
+  (agent-workspace-test-app "refresh-said"
+    (agent-workspace-test-app--crew '("ada" "builder"))
+    (make-directory (expand-file-name ".beads" project))
+    (let ((calls nil)
+          (said nil)
+          (all (append (plist-get agent-workspace-test-app--bd :all)
+                       '(((id . "p-7") (title . "Later") (status . "deferred")))))
+          (counts "Issues refreshed: 1 in progress, 3 ready, 1 blocked, 1 deferred"))
+      (cl-letf (((symbol-function 'agent-workspace--issues-refresh) agent-workspace-test-app--refresh)
+                ((symbol-function 'agent-workspace--bd)
+                 (lambda (_dir args callback) (push (cons args callback) calls) nil))
+                ((symbol-function 'message)
+                 (lambda (format &rest args)
+                   (when-let* ((text (and format (apply #'format-message format args)))
+                               ((string-prefix-p "Issues " text)))
+                     (push text said)))))
+        (cl-flet ((answer ()
+                    ;; bd answering the fetch running, its issues ALL.
+                    (should calls)
+                    (dolist (call (prog1 (nreverse calls) (setq calls nil)))
+                      (funcall (cdr call)
+                               (cond ((member "config" (car call)) '((key . "issue_prefix") (value . "")))
+                                     ((member "ready" (car call)) (plist-get agent-workspace-test-app--bd :ready))
+                                     ((member "closed" (car call)) nil)
+                                     (t all)))))
+                  (gr ()
+                    (with-current-buffer (agent-workspace--issues-buffer project) (agent-workspace-issues-refresh)))
+                  (said () (prog1 (nreverse said) (setq said nil))))
+          ;; The app's own fetch, and one by itself: nothing.
+          (agent-workspace-open t)
+          (answer)
+          (agent-workspace--issues-refresh project)
+          (answer)
+          (should-not (said))
+          ;; gr, nothing changed: said once it ended, not before.
+          (gr)
+          (should-not (said))
+          ;; Another asked for meanwhile: gr's said, not it.
+          (agent-workspace--issues-refresh project)
+          (answer)
+          (should (equal (said) (list counts)))
+          (answer)
+          (should-not (said))
+          ;; bd failing.
+          (setq all 'error)
+          (gr)
+          (answer)
+          (should (equal (said) '("Issues not refreshed: bd didn't answer: bd list, in the project, shows why.")))
+          ;; bd hanging: gr's fetch said stopped, one by itself not.
+          (gr)
+          (agent-workspace--issues-timed-out
+           project (buffer-local-value 'agent-workspace--issues-pending (agent-workspace--issues-buffer project)))
+          (should (equal (said) (list (format "Issues not refreshed: bd didn't answer in %ss: gr fetches again."
+                                              agent-workspace-issues-timeout))))
+          (agent-workspace--issues-refresh project)
+          (agent-workspace--issues-timed-out
+           project (buffer-local-value 'agent-workspace--issues-pending (agent-workspace--issues-buffer project)))
+          (should-not (said)))))))
 
 (ert-deftest agent-workspace-app/the-issues-drawn-once-shown ()
   "The issue list to be drawn while no window shows it (its crew's

@@ -441,8 +441,9 @@ reopening never starts work by itself, waking one does."
 ;; CREWS). Two columns: - the issues
 ;; (agent-workspace-issues.el), on the left: in progress (each with its agent),
 ;; ready by the role they're for then by epic (its heading, its issues under
-;; it, those of none last), blocked, done today, each its type before its id
-;; (its icon, `agent-workspace-issue-types'; its first letter in a terminal);
+;; it, those of none last), blocked, deferred, done today, each its type
+;; before its id (its icon, `agent-workspace-issue-types'; its first letter in
+;; a terminal);
 ;; moving onto one in progress selects its agent; RET (or a click) on one
 ;; reads it below the list (agent-workspace-reader.el: its labels, who
 ;; holds it, its sections, its story, links; j and k in the list showing

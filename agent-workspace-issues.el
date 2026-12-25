@@ -31,13 +31,13 @@
 ;; and state of the agent on it), ready (grouped by the role they're for: a
 ;; role whose labels they have; a role nobody in the crew has, flagged; then
 ;; by epic, their nearest open ancestor of that type, under its heading),
-;; blocked (by what), done today (who, when).  A section folds to its
-;; heading and count (TAB on it, RET or a click on its ▾ too; DONE TODAY
-;; folded as the app opens, `agent-workspace-issues-folded'), kept so while
-;; the app is open; j and k stop on a folded one's heading.  A title on
-;; rows of its own when long, `agent-workspace-issues-title-rows' (3) at
-;; most, cut with … past them, without the lead it shares with its epic's
-;; ("Agent workspace: ").
+;; blocked (by what), deferred (when there are any), done today (who,
+;; when).  A section folds to its heading and count (TAB on it, RET or a
+;; click on its ▾ too; DEFERRED and DONE TODAY folded as the app opens,
+;; `agent-workspace-issues-folded'), kept so while the app is open; j and k
+;; stop on a folded one's heading.  A title on rows of its own when long,
+;; `agent-workspace-issues-title-rows' (3) at most, cut with … past them,
+;; without the lead it shares with its epic's ("Agent workspace: ").
 ;; Moving onto an issue in progress selects its agent.  RET on an issue (a
 ;; click on its id too: an id is the only link of its rows) reads it below
 ;; the list, or in the stage's place (reader.el: o moves it); while it's
@@ -46,8 +46,9 @@
 ;; agent noted with what's fetched: the room says what it did, room.el), at
 ;; the end of each of its turns, and when the project's .beads changes, by
 ;; anyone (loops.el's watch, while the app is open); asked while a fetch
-;; runs, once it's done.  Drawn again only when what it shows changed, and
-;; while a window shows it: otherwise once one does.
+;; runs, once it's done.  One gr asked for says in the echo area that it
+;; ended, with the sections' counts.  Drawn again only when what it shows
+;; changed, and while a window shows it: otherwise once one does.
 
 ;;; Code:
 
@@ -86,20 +87,21 @@
   "Called with a project and its issues as just fetched.
 
 Called with a project and its issues as just fetched (a plist: :doing
-:ready :blocked :done, issue plists, for the list; :issues, every one as bd
-has it, the open ones and those done today; :updated, when each open one
-last changed, ((ID . TIME)...), TIME as bd writes it; :actor, the agent
-whose bd command led to the fetch, its name; :started, when the fetch
-began, a `float-time'; :error; :prefix, the project's issue prefix and
-its \"-\").")
+:ready :blocked :deferred :done, issue plists, for the list; :issues,
+every one as bd has it, the open ones and those done today; :updated,
+when each open one last changed, ((ID . TIME)...), TIME as bd writes it;
+:actor, the agent whose bd command led to the fetch, its name; :started,
+when the fetch began, a `float-time'; :error; :prefix, the project's
+issue prefix and its \"-\").")
 
 (defvar-local agent-workspace--issues-project nil "In the issue list: its project.")
 (defvar-local agent-workspace--issues-data nil
   "In the issue list: its issues as last fetched, a plist:
-:doing :ready :blocked :done (issue plists), :error.")
+:doing :ready :blocked :deferred :done (issue plists), :error.")
 (defvar-local agent-workspace--issues-pending nil
   "In the issue list: the fetch running, a plist:
-:processes (its bd commands), :timer (its timeout).")
+:processes (its bd commands), :timer (its timeout), :asked (non-nil: gr
+asked for it, its end said in the echo area).")
 
 (defvar agent-workspace-issues-timeout 30
   "Seconds a fetch of the issues may take:
@@ -132,16 +134,17 @@ id in full."
   :type 'boolean
   :group 'agent-workspace)
 
-(defcustom agent-workspace-issues-folded '(done)
+(defcustom agent-workspace-issues-folded '(deferred done)
   "The issue list's sections folded as the app opens: their heading alone.
 
 The issue list's sections folded as the app opens, each to its heading
 and its count (\"▸ DONE TODAY (10)\"): `doing' (IN PROGRESS), `ready',
-`blocked', `done' (DONE TODAY).  TAB on a section's heading folds it or
-opens it, and the list keeps it so while the app is open, through each
-fetch.  nil: every section open."
+`blocked', `deferred', `done' (DONE TODAY).  TAB on a section's heading
+folds it or opens it, and the list keeps it so while the app is open,
+through each fetch.  nil: every section open."
   :type '(set (const :tag "In progress" doing) (const :tag "Ready" ready)
-              (const :tag "Blocked" blocked) (const :tag "Done today" done))
+              (const :tag "Blocked" blocked) (const :tag "Deferred" deferred)
+              (const :tag "Done today" done))
   :group 'agent-workspace)
 
 (defcustom agent-workspace-issues-title-rows 3
@@ -265,13 +268,16 @@ closing)."
     (when (equal (process-get process 'agent-workspace-project) (agent-workspace--root project))
       (delete-process process))))
 
-(defun agent-workspace--issues-refresh (project)
-  "PROJECT's issues fetched again (bd, in the background), then drawn."
+(defun agent-workspace--issues-refresh (project &optional asked)
+  "PROJECT's issues fetched again (bd, in the background), then drawn.
+ASKED: the user asked for it (gr), so its end is said in the echo area
+\(`agent-workspace--issues-say-refreshed')."
   (when-let* ((buffer (and (agent-workspace--app project) (agent-workspace--issues-buffer project))))
     (if (not (and (executable-find "bd") (file-directory-p (expand-file-name ".beads" project))))
         (with-current-buffer buffer
           (setq agent-workspace--issues-data (list :error "This project doesn't track its issues with Beads."))
-          (agent-workspace--issues-redraw project))
+          (agent-workspace--issues-redraw project)
+          (when asked (agent-workspace--issues-say-refreshed agent-workspace--issues-data)))
       (with-current-buffer buffer
         (if agent-workspace--issues-pending
             ;; What it fetches may be from before: fetched again after it.
@@ -284,7 +290,7 @@ closing)."
                  (today (format-time-string "%Y-%m-%d"))
                  (actor agent-workspace--issues-actor)
                  (started (float-time))
-                 (fetch (list :processes nil :timer nil)))
+                 (fetch (list :processes nil :timer nil :asked asked)))
             (setq agent-workspace--issues-pending fetch
                   agent-workspace--issues-actor nil)
             (cl-flet ((got (key)
@@ -313,6 +319,7 @@ closing)."
                                   (agent-workspace--issues-redraw project)))
                               (agent-workspace--run-hook agent-workspace--issues-fetched-handlers 'agent-workspace-issues-fetched-functions
                                                   project agent-workspace--issues-data)
+                              (when asked (agent-workspace--issues-say-refreshed agent-workspace--issues-data))
                               (when agent-workspace--issues-again
                                 (setq agent-workspace--issues-again nil)
                                 (agent-workspace--issues-refresh project)))))))
@@ -329,11 +336,22 @@ closing)."
                                (list (agent-workspace--bd project '("config" "get" "issue_prefix" "--json")
                                                           (got :prefix)))))))))))))
 
+(defun agent-workspace--issues-say-refreshed (data)
+  "Say in the echo area that the refresh gr asked for ended, as DATA has it.
+\"Issues refreshed: 1 in progress, 2 ready, 3 blocked, 3 deferred\"; with
+an :error, \"Issues not refreshed: \" and it."
+  (message "%s"
+           (if-let* ((error (plist-get data :error)))
+               (concat "Issues not refreshed: " error)
+             (format "Issues refreshed: %d in progress, %d ready, %d blocked, %d deferred"
+                     (length (plist-get data :doing)) (length (plist-get data :ready))
+                     (length (plist-get data :blocked)) (length (plist-get data :deferred))))))
+
 (defun agent-workspace--issues-drawn (data)
   "What of DATA, the issues as fetched, the issue list draws:
 its sections, its error, its issue prefix; not who led to the fetch,
 nor when it began.  nil for DATA nil (none fetched yet)."
-  (and data (mapcar (lambda (key) (plist-get data key)) '(:error :doing :ready :blocked :done :prefix))))
+  (and data (mapcar (lambda (key) (plist-get data key)) '(:error :doing :ready :blocked :deferred :done :prefix))))
 
 (defun agent-workspace--issues-prefix-of (answer)
   "The issue prefix bd's ANSWER says, and its \"-\".
@@ -381,6 +399,7 @@ stopped, the list says so; one asked for meanwhile, started."
       (setq agent-workspace--issues-data
             (list :error (format "bd didn't answer in %ss: gr fetches again." agent-workspace-issues-timeout)))
       (agent-workspace--issues-redraw project)
+      (when (plist-get fetch :asked) (agent-workspace--issues-say-refreshed agent-workspace--issues-data))
       (when agent-workspace--issues-again
         (setq agent-workspace--issues-again nil)
         (agent-workspace--issues-refresh project)))))
@@ -500,13 +519,20 @@ checked once a second at most for them all
                                           :blocked-by (seq-filter (lambda (id) (member id open-ids))
                                                                   (plist-get issue :blocks))))
                              ;; Open but not ready (blocked by another), or
-                             ;; bd's blocked status. Deferred, pinned and
-                             ;; hooked left out: not work to take now.
+                             ;; bd's blocked status. Pinned and hooked left
+                             ;; out: not work to take now.
                              (seq-filter (lambda (issue) (and (funcall work issue)
                                                               (or (eq (plist-get issue :status) 'blocked)
                                                                   (and (eq (plist-get issue :status) 'open)
                                                                        (not (member (plist-get issue :id) ready-ids))))))
                                          all))
+            ;; Its status alone says so: bd gives it to one deferred until a
+            ;; date too.
+            :deferred (funcall by-priority
+                               (mapcar listed
+                                       (seq-filter (lambda (issue) (and (funcall work issue)
+                                                                        (eq (plist-get issue :status) 'deferred)))
+                                                   all)))
             :done (seq-sort-by (lambda (issue) (or (plist-get issue :closed) "")) #'string>
                                (mapcar epic-and-lead done))))))
 
@@ -587,15 +613,16 @@ prefix (\"doom-\"), left out of its id and its blockers'
          (type (agent-workspace-type-glyph (plist-get issue :type) (eq status 'closed)))
          (id (agent-workspace--issues-id-link (plist-get issue :id) prefix
                                               (if (eq status 'closed) 'shadow 'link)))
-         (title-face (if (memq status '(closed blocked)) 'shadow 'default))
+         (title-face (if (memq status '(closed blocked deferred)) 'shadow 'default))
          (right (pcase status
                   ('in_progress (if agent (agent-workspace-state-glyph agent)
                                   (propertize (or (plist-get issue :assignee) "") 'face 'shadow)))
                   ;; Under BLOCKED already: only what blocks it.
                   ('blocked (mapconcat (lambda (id) (agent-workspace--issues-id-link id prefix 'shadow))
                                        (plist-get issue :blocked-by) " "))
-                  ('ready (if (eql (plist-get issue :priority) 1) (propertize "P1" 'face 'warning)
-                            (if (eql (plist-get issue :priority) 0) (propertize "P0" 'face 'error) "")))
+                  ((or 'ready 'deferred)
+                   (if (eql (plist-get issue :priority) 1) (propertize "P1" 'face 'warning)
+                     (if (eql (plist-get issue :priority) 0) (propertize "P0" 'face 'error) "")))
                   (_ (propertize (concat (or (plist-get issue :assignee) "") " "
                                          (if (plist-get issue :closed) (agent-workspace--ago (plist-get issue :closed)) ""))
                                  'face 'shadow))))
@@ -638,7 +665,7 @@ split by epic (`agent-workspace--by-epic'), under their headings (each
 carrying its epic), when it has one.  Ids without DATA's :prefix, the
 project's issue prefix (`agent-workspace--short-id'), each a link
 reading its issue.  Each section's heading carries its section (`doing',
-`ready', `blocked', `done'), ▾ before it, its count after its name:
+`ready', `blocked', `deferred', `done'), ▾ before it, its count after it:
 \"▾ READY (3)\"; one in FOLDED, its heading alone, ▸ before it, its count
 kept: \"▸ DONE TODAY (10)\"; the ▾ or ▸ a link folding or opening it."
   (let ((lines nil)
@@ -717,6 +744,10 @@ kept: \"▸ DONE TODAY (10)\"; the ▾ or ▸ a link folding or opening it."
         (when-let* ((blocked (plist-get data :blocked)))
           (when (head 'blocked "BLOCKED" (length blocked))
             (mapc #'add blocked))
+          (push "" lines))
+        (when-let* ((deferred (plist-get data :deferred)))
+          (when (head 'deferred "DEFERRED" (length deferred))
+            (mapc #'add deferred))
           (push "" lines))
         (let ((done (plist-get data :done)))
           (when (head 'done "DONE TODAY" (length done))
@@ -857,8 +888,8 @@ non-nil if it's there."
     found))
 
 (defun agent-workspace--issues-goto-section (section)
-  "The cursor on SECTION's heading (`doing', `ready', `blocked', `done');
-non-nil if it's there."
+  "The cursor on SECTION's heading; non-nil if it's there.
+SECTION: `doing', `ready', `blocked', `deferred' or `done'."
   (goto-char (point-min))
   (when-let* ((match (text-property-search-forward 'agent-workspace-section section #'eq)))
     (goto-char (prop-match-beginning match))))
@@ -1336,7 +1367,8 @@ or nil."
               (data (buffer-local-value 'agent-workspace--issues-data buffer)))
     (plist-get (seq-find (lambda (issue) (equal (plist-get issue :id) id))
                          (append (plist-get data :doing) (plist-get data :ready)
-                                 (plist-get data :blocked) (plist-get data :done)))
+                                 (plist-get data :blocked) (plist-get data :deferred)
+                                 (plist-get data :done)))
                :type)))
 
 (defun agent-workspace-issues-data (project)
@@ -1344,10 +1376,10 @@ or nil."
 
 PROJECT's issues, as its app's issue list last fetched them: a plist, as
 `agent-workspace-issues-fetched-functions' is given it (:doing, :ready,
-:blocked, :done, :issues, :updated, :actor, :started, :error), and
-:prefix, the project's issue prefix and its \"-\" (\"demo-\").  Its
-:error set if bd failed; nil if its app isn't open, or fetched none
-yet.  Nothing run for it."
+:blocked, :deferred, :done, :issues, :updated, :actor, :started,
+:error), and :prefix, the project's issue prefix and its \"-\"
+\(\"demo-\").  Its :error set if bd failed; nil if its app isn't open,
+or fetched none yet.  Nothing run for it."
   (and (agent-workspace--app project)
        (buffer-local-value 'agent-workspace--issues-data (agent-workspace--issues-buffer project))))
 
@@ -1364,7 +1396,8 @@ failing): nothing run for it."
   "The issues fetched again (a fetch still running stopped first: it may hang).
 
 The issues fetched again (a fetch still running stopped first: it may
-hang), the project's issue prefix too, the app laid out again."
+hang), the project's issue prefix too, the app laid out again.  The echo
+area says when they're in, with each section's count."
   (interactive)
   (let* ((app (agent-workspace--here-or-error))
          (project (agent-workspace--app-project app)))
@@ -1373,7 +1406,7 @@ hang), the project's issue prefix too, the app laid out again."
       ;; Its prefix too: bd rename-prefix changes it.
       (setq agent-workspace--issues-again nil
             agent-workspace--issues-prefix nil))
-    (agent-workspace--issues-refresh project)
+    (agent-workspace--issues-refresh project t)
     (agent-workspace-layout app)))
 
 ;; ====== AN AGENT'S BD COMMANDS ======

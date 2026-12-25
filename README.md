@@ -44,9 +44,9 @@ ready issues by themselves, hand work on to each other through the issues, and w
 
 ### The issues
 
-- **The project's issues beside the agents**: in progress, ready by role and epic, blocked, done today. `t` gives one
-  to an agent; `RET` reads one below the list, or in the stage's place (`o`): who holds it, the roles it went through,
-  its story, its branch and links.
+- **The project's issues beside the agents**: in progress, ready by role and epic, blocked, deferred, done today. `t`
+  gives one to an agent; `RET` reads one below the list, or in the stage's place (`o`): who holds it, the roles it went
+  through, its story, its branch and links.
 
 <p align="center">
   <img src="docs/images/issues.png" width="300" alt="The issues: in progress with their agents, ready by role and epic, blocked, done today, each section with its count; below the list, an issue read: who holds it, the roles it went through, its acceptance criteria and its story">
