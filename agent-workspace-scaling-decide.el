@@ -1,0 +1,491 @@
+;;; agent-workspace-scaling-decide.el --- Which role needs one more agent, or one fewer  -*- lexical-binding: t; -*-
+
+;; Copyright (C) 2026 Yorgos S.
+
+;; Author: Yorgos S.  <https://github.com/smyrgeorge>
+;; Assisted-by: Claude:claude-opus-5-6
+;; URL: https://github.com/smyrgeorge/agent-workspace
+
+;; This file is not part of GNU Emacs.
+
+;; This program is free software; you can redistribute it and/or modify
+;; it under the terms of the GNU General Public License as published by
+;; the Free Software Foundation, either version 3 of the License, or
+;; (at your option) any later version.
+
+;; This program is distributed in the hope that it will be useful,
+;; but WITHOUT ANY WARRANTY; without even the implied warranty of
+;; MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+;; GNU General Public License for more details.
+
+;; You should have received a copy of the GNU General Public License
+;; along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+;;; Commentary:
+
+;; Whether each role of a crew gets an agent, loses one or stays as it is,
+;; and why, by its queues and its options for scaling (scaling.el).  Only
+;; decided here: nobody is started or removed.
+;;
+;; THE RULES, a role at a time (`agent-workspace--scaling-judge')
+;; - Never: a role that leads, one without labels, one of exclude_roles.
+;; - Its first agent: an issue is ready for it, and it has none.
+;; - One more: its oldest ready issue has waited longer than
+;;   add_after_minutes, none of its agents is free to take it or starting,
+;;   no role its work goes on to holds the work up, and one more clears its
+;;   issues clearly sooner (`agent-workspace--scaling-sooner-p').
+;; - One fewer: idle for down_to_one_after_minutes, with several agents, or
+;;   for down_to_zero_after_minutes, with one.
+;;
+;; Then all of them together (`agent-workspace--scaling-decide'): the first
+;; agents before one more of a role, those whose issues have waited longest
+;; first, each within its limits; one more goes to a single role at a time,
+;; the bottleneck.
+;;
+;; WHAT IT KNOWS
+;; `agent-workspace--scaling-facts' reads it, from what Emacs has already:
+;; the issue list as last fetched, the pulse's histories (since when each
+;; issue is ready) and closed issues (a role's pace), the crew's states,
+;; the flows.  No bd command is run or waited for.  What isn't known yet
+;; adds nobody: a wait counts once its issue's history is read.
+;; `agent-workspace--scaling-decide' works on those facts and a time alone.
+
+;;; Code:
+
+(require 'cl-lib)
+(require 'seq)
+(require 'subr-x)
+(require 'agent-workspace)
+(require 'agent-workspace-core)
+(require 'agent-workspace-app)
+(require 'agent-workspace-issues)
+(require 'agent-workspace-pulse)
+(require 'agent-workspace-scaling)
+
+;; Defined in its other parts, loaded with it (agent-workspace-parts.el).
+(declare-function agent-workspace--flow-job "agent-workspace-flows")
+(declare-function agent-workspace--flow-reached "agent-workspace-flows")
+(declare-function agent-workspace--loop-active-p "agent-workspace-loops")
+(declare-function agent-workspace-flows "agent-workspace-flows")
+(declare-function agent-workspace-once-p "agent-workspace-once")
+(declare-function agent-workspace-roles "agent-workspace-roles")
+(defvar agent-workspace--roles-checked)
+
+;; ====== VARIABLES ======
+
+(defconst agent-workspace--scaling-rest '(desk done nap asleep)
+  "An agent's states in which it does nothing: it may be idle.")
+
+(defconst agent-workspace--scaling-sooner-share 0.25
+  "The share of the time a role's issues take that one more agent saves.
+At least this, or `agent-workspace--scaling-sooner-seconds': clearly
+sooner.")
+
+(defconst agent-workspace--scaling-sooner-seconds 3600
+  "The seconds one more agent saves that are clearly sooner, whatever share.")
+
+(defconst agent-workspace--scaling-sooner-least 300
+  "The seconds one more agent saves, at least, whatever share they are.
+The pulse's forecasts are rounded to as much.")
+
+(defvar agent-workspace--scaling-rested (make-hash-table :test #'eq :weakness 'key)
+  "Since when each agent does nothing: an agent to a `float-time'.")
+
+;; ====== IDLE SINCE ======
+
+(defun agent-workspace--scaling-changed-h (agent what)
+  "Keep since when AGENT does nothing, as WHAT (its state, its issue) changes.
+Its session started again at rest doesn't begin it anew: it did nothing
+before.  An issue taken from it does: until then it held one.  In
+`agent-workspace-change-functions'."
+  (let ((state (agent-workspace-agent-state agent)))
+    (pcase what
+      ('state (cond ((memq state agent-workspace--scaling-rest)
+                     (agent-workspace--scaling-rested-since agent (float-time)))
+                    ((not (eq state 'waking))
+                     (remhash agent agent-workspace--scaling-rested))))
+      ('issue (when (memq state agent-workspace--scaling-rest)
+                (puthash agent (float-time) agent-workspace--scaling-rested))))))
+
+(defun agent-workspace--scaling-rested-since (agent now)
+  "Since when AGENT, at rest, does nothing: NOW if it wasn't seen coming to it."
+  (or (gethash agent agent-workspace--scaling-rested)
+      (puthash agent now agent-workspace--scaling-rested)))
+
+(defun agent-workspace--scaling-idle-since (agents data now)
+  "Since when AGENTS, a role's, are all idle by NOW, or nil if one isn't.
+Idle: at rest, holding no issue, none of DATA's (the issues as fetched) in
+progress or ready its own.  The last one's to become so."
+  (and agents
+       (seq-every-p
+        (lambda (agent)
+          (and (memq (agent-workspace-agent-state agent) agent-workspace--scaling-rest)
+               (not (agent-workspace-agent-issue agent))
+               (not (seq-some (lambda (issue) (equal (plist-get issue :assignee) (agent-workspace-agent-name agent)))
+                              (append (plist-get data :doing) (plist-get data :ready))))))
+        agents)
+       (apply #'max (mapcar (lambda (agent) (agent-workspace--scaling-rested-since agent now)) agents))))
+
+;; ====== WHAT IT KNOWS ======
+
+(defun agent-workspace--scaling-onward (project)
+  "The roles each role's work goes on to in PROJECT: ((ROLE . ROLES)...).
+By its flows, if it has some: the roles of the steps after its own, in
+the same flow, not back.  Else by its roles' hands-to (\"any\" says
+nothing), and theirs in turn.  Two roles whose work goes on to each other:
+neither, or each would wait for the other."
+  (let* ((roles (agent-workspace-roles project))
+         (flows (agent-workspace-flows project))
+         (onward
+          (mapcar
+           (lambda (role)
+             (cons role
+                   (delete
+                    role
+                    (if flows
+                        (seq-uniq
+                         (cl-loop for (_ . flow) in flows
+                                  append (cl-loop for (job . spec) in (plist-get flow :jobs)
+                                                  when (equal (plist-get spec :role) role)
+                                                  append (seq-keep (lambda (to)
+                                                                     (plist-get (agent-workspace--flow-job flow to) :role))
+                                                                   (agent-workspace--flow-reached flow job '(on))))))
+                      (let ((queue (list role)) (reached nil))
+                        (while queue
+                          (dolist (to (plist-get (cdr (assoc (pop queue) roles)) :hands-to))
+                            (when (and (assoc to roles) (not (member to reached)))
+                              (push to reached)
+                              (setq queue (append queue (list to))))))
+                        (nreverse reached))))))
+           (mapcar #'car roles))))
+    (mapcar (pcase-lambda (`(,role . ,to))
+              (cons role (seq-remove (lambda (other) (member role (cdr (assoc other onward)))) to)))
+            onward)))
+
+(defun agent-workspace--scaling-unknown (project)
+  "Why what waits in PROJECT isn't known, in words, or nil if it is."
+  (if (not (agent-workspace--app project))
+      "its app isn't open in Emacs"
+    (let ((data (buffer-local-value 'agent-workspace--issues-data (agent-workspace--issues-buffer project))))
+      (cond ((not data) "its issues aren't fetched yet")
+            ((plist-get data :error) "bd didn't give its issues")))))
+
+(defun agent-workspace--scaling-rows (project data agents closed history now)
+  "What's to know of each of PROJECT's roles at NOW: a plist each.
+
+DATA: the issues as fetched; AGENTS: its crew, none gone home; CLOSED:
+the issues closed over the pulse's days, HISTORY: the histories it read,
+nil while either isn't known.
+
+:role, its name; :labels, :leads and :max, as its file has them;
+:onward, the roles its work goes on to; :agents, how many it has, asleep
+too, those made for one job left out: they take no issue of its queue;
+:count, how many with those, what a limit counts; :running, those not
+asleep, :starting and :free, those waking, and at rest with their loop on;
+:ready, the issues ready for it that nobody has (one handed back to an
+agent is that one's alone); :since, when the oldest of them became ready,
+a `float-time', nil while no history says; :left, those ready and in
+progress, an agent running that isn't free on one too, whatever it does (a
+talk with you, its loop off); :pace, the seconds one takes, or nil
+\(`agent-workspace--pulse-roles'); :idle-since, when it became idle, or nil
+\(`agent-workspace--scaling-idle-since')."
+  (let* ((agent-workspace--roles-checked (or agent-workspace--roles-checked t))
+         (lasting (seq-remove #'agent-workspace-once-p agents))
+         (names (mapcar #'agent-workspace-agent-name lasting))
+         (days (agent-workspace--pulse-days-to now agent-workspace--pulse-week))
+         (flow (agent-workspace--pulse-roles
+                project
+                ;; The queue a new agent would take from, and what the crew
+                ;; is on: not what you do yourself.
+                (list :ready (seq-filter (lambda (issue) (member (plist-get issue :assignee) '(nil "")))
+                                         (plist-get data :ready))
+                      :doing (seq-filter (lambda (issue) (member (plist-get issue :assignee) names))
+                                         (plist-get data :doing)))
+                lasting (agent-workspace--pulse-closed-all closed data) history
+                (agent-workspace--pulse-day now) (- (cdr (car days)) (* 12 3600)) now))
+         (onward (agent-workspace--scaling-onward project))
+         ;; Read since it last changed: an older one doesn't know it was
+         ;; handed on, say.
+         (read-p (lambda (id)
+                   (when-let* ((entry (and history (gethash id history))))
+                     (equal (plist-get entry :updated)
+                            (or (alist-get id (plist-get data :updated) nil nil #'equal) ""))))))
+    (mapcar
+     (pcase-lambda (`(,role . ,spec))
+       (let* ((row (seq-find (lambda (row) (equal (plist-get row :role) role)) flow))
+              (mine (plist-get row :members))
+              (ready (or (plist-get row :ready) 0))
+              (running (or (plist-get row :running) 0))
+              (free (seq-count (lambda (agent) (and (memq (agent-workspace-agent-state agent) agent-workspace--pulse-free)
+                                                    (agent-workspace--loop-active-p agent)))
+                               mine))
+              (since (seq-keep (pcase-lambda (`(,id . ,time)) (and (funcall read-p id) time)) (plist-get row :since))))
+         (list :role role :labels (plist-get spec :labels) :leads (plist-get spec :leads) :max (plist-get spec :max)
+               :onward (cdr (assoc role onward))
+               :agents (length mine)
+               :count (seq-count (lambda (agent) (equal (agent-workspace-agent-role agent) role)) agents)
+               :running running
+               :starting (seq-count (lambda (agent) (eq (agent-workspace-agent-state agent) 'waking)) mine)
+               :free free
+               :ready ready
+               :since (and since (apply #'min since))
+               :left (+ ready (max (or (plist-get row :working) 0) (- running free)))
+               :pace (plist-get row :pace)
+               :idle-since (agent-workspace--scaling-idle-since mine data now))))
+     (agent-workspace-roles project))))
+
+(defun agent-workspace--scaling-facts (project now)
+  "What PROJECT's crew is decided on at NOW, a plist.
+:roles, `agent-workspace--scaling-rows'; :agents, how many the crew has,
+all of them but those gone home; :unknown, why its queues aren't known, in
+words, nil if they are.  From what Emacs has already: nothing is run."
+  (let ((unknown (agent-workspace--scaling-unknown project))
+        (agents (seq-remove (lambda (agent) (eq (agent-workspace-agent-state agent) 'home))
+                            (agent-workspace-agents project))))
+    (list :unknown unknown
+          :agents (length agents)
+          :roles (if unknown
+                     (mapcar (pcase-lambda (`(,role . ,_)) (list :role role)) (agent-workspace-roles project))
+                   (let ((pulse (agent-workspace--pulse-buffer project)))
+                     (agent-workspace--scaling-rows
+                      project
+                      (buffer-local-value 'agent-workspace--issues-data (agent-workspace--issues-buffer project))
+                      agents
+                      (buffer-local-value 'agent-workspace--pulse-closed pulse)
+                      ;; Without the closed ones, a blocker closed
+                      ;; yesterday isn't known: no wait is.
+                      (and (buffer-local-value 'agent-workspace--pulse-closed-day pulse)
+                           (buffer-local-value 'agent-workspace--pulse-history pulse))
+                      now))))))
+
+;; ====== IN WORDS ======
+
+(defun agent-workspace--scaling-role-text (role n)
+  "N agents of ROLE, in words: \"1 builder\", \"3 builders\"."
+  (format "%d %s" n (if (= n 1) role (agent-workspace--pulse-plural role))))
+
+(defun agent-workspace--scaling-ready-text (row)
+  "ROW's ready issues, in words: \"1 issue is ready\", \"3 issues are ready\"."
+  (let ((n (plist-get row :ready)))
+    (if (= n 1) "1 issue is ready" (format "%d issues are ready" n))))
+
+;; ====== A ROLE'S RULES ======
+
+(defun agent-workspace--scaling-out (row options)
+  "Why ROW's role never scales by OPTIONS, in words, or nil if it does."
+  (cond ((plist-get row :leads) "it leads the crew, and a lead never scales")
+        ((not (plist-get row :labels)) "it has no labels, so no issue is ever ready for it")
+        ((member (plist-get row :role) (plist-get options :exclude-roles)) "exclude_roles leaves it out")))
+
+(defun agent-workspace--scaling-waited (row now)
+  "The seconds ROW's oldest ready issue has waited by NOW, nil if not known."
+  (when-let* ((since (plist-get row :since)))
+    (max 0 (- now since))))
+
+(defun agent-workspace--scaling-waits-p (row options now)
+  "Non-nil if ROW's ready issues wait at NOW, for longer than OPTIONS allow.
+More than add_after_minutes, none of its agents free to take them."
+  (when-let* (((> (plist-get row :ready) 0))
+              ((= (plist-get row :free) 0))
+              (waited (agent-workspace--scaling-waited row now)))
+    (> waited (* 60 (plist-get options :add-after-minutes)))))
+
+(defun agent-workspace--scaling-times (row)
+  "When ROW's issues clear with its agents and with one more: (NOW . MORE).
+In rounds of an issue each, as `agent-workspace--pulse-clears' counts them,
+NOW nil with none of its agents running.  5 issues, 2 agents: (3 . 2)."
+  (let ((left (plist-get row :left)) (running (plist-get row :running)))
+    (cons (and (> running 0) (agent-workspace--pulse-clears left running 1))
+          (agent-workspace--pulse-clears left (1+ running) 1))))
+
+(defun agent-workspace--scaling-sooner-p (row)
+  "Non-nil if one more agent clears ROW's issues clearly sooner.
+
+Non-nil if one more agent clears ROW's issues clearly sooner: a quarter of
+the time at least, or an hour, and never under 5 minutes.  Its pace not
+known, a quarter alone.  None of its agents running: always.
+
+4 issues of 18 minutes, 1 agent: 36 minutes, not 72: yes.  9 issues, 3
+agents: 3 rounds with 4 too: no.  2 issues of 4 minutes, 1 agent: 4
+minutes sooner: no.  40 issues of 30 minutes, 4 agents: 4 hours, not 5:
+yes, by the hour."
+  (pcase-let ((`(,now . ,more) (agent-workspace--scaling-times row))
+              (pace (plist-get row :pace)))
+    (or (not now)
+        (let ((saved (- now more)))
+          (and (> saved 0)
+               (or (>= saved (* agent-workspace--scaling-sooner-share now))
+                   (and pace (>= (* pace saved) agent-workspace--scaling-sooner-seconds)))
+               (or (not pace) (>= (* pace saved) agent-workspace--scaling-sooner-least)))))))
+
+(defun agent-workspace--scaling-judge (row rows options now)
+  "What ROW's role needs at NOW by OPTIONS alone, its limits apart.
+ROWS: every role's (`agent-workspace--scaling-rows').  (ACTION . WHY):
+first, its first agent; more, one more; remove, one fewer; stay.  WHY in
+words, a sentence without its role."
+  (let* ((role (plist-get row :role))
+         (agents (plist-get row :agents))
+         (ready (plist-get row :ready))
+         (waited (agent-workspace--scaling-waited row now))
+         (add-after (plist-get options :add-after-minutes))
+         (time #'agent-workspace--pulse-duration)
+         (out (agent-workspace--scaling-out row options)))
+    (cond
+     (out (cons 'stay out))
+     ((= ready 0) (agent-workspace--scaling-judge-down row options now))
+     ((= agents 0)
+      (cons 'first (format "%s for it, and the crew has no %s" (agent-workspace--scaling-ready-text row) role)))
+     ((> (plist-get row :free) 0)
+      (cons 'stay (format "%s, and %s free to take the next" (agent-workspace--scaling-ready-text row)
+                          (if (= (plist-get row :free) 1) (format "1 %s is" role)
+                            (format "%s are" (agent-workspace--scaling-role-text role (plist-get row :free)))))))
+     ((> (plist-get row :starting) 0)
+      (cons 'stay (format "%s, and a %s is starting already" (agent-workspace--scaling-ready-text row) role)))
+     ((not waited)
+      (cons 'stay (format "%s, but since when isn't known yet (bd's history of them isn't read)"
+                          (agent-workspace--scaling-ready-text row))))
+     ((<= waited (* 60 add-after))
+      (cons 'stay (format "%s, the oldest for %s: one more comes after add_after_minutes (%s)"
+                          (agent-workspace--scaling-ready-text row) (funcall time waited) add-after)))
+     (t
+      (if-let* ((holding (seq-find (lambda (other)
+                                     (and (member (plist-get other :role) (plist-get row :onward))
+                                          (agent-workspace--scaling-waits-p other options now)))
+                                   rows)))
+          (cons 'stay (format "the work is held up after it: %s for the %s, the oldest for %s"
+                              (agent-workspace--scaling-ready-text holding)
+                              (agent-workspace--pulse-plural (plist-get holding :role))
+                              (funcall time (agent-workspace--scaling-waited holding now))))
+        (pcase-let* ((`(,now-in . ,more-in) (agent-workspace--scaling-times row))
+                     (pace (plist-get row :pace))
+                     (with (1+ (plist-get row :running)))
+                     (estimate (lambda (rounds) (agent-workspace--pulse-estimate (* pace rounds)))))
+          (if (agent-workspace--scaling-sooner-p row)
+              (cons 'more
+                    (format "%s, the oldest for %s, %s"
+                            (agent-workspace--scaling-ready-text row) (funcall time waited)
+                            (cond ((not now-in) "and none of its agents runs")
+                                  (pace (format "and they clear in %s with %d, not %s"
+                                                (funcall estimate more-in) with (funcall estimate now-in)))
+                                  (t "and none of its agents is free"))))
+            (cons 'stay
+                  (format "%s, the oldest for %s, but one more wouldn't clear them clearly sooner%s"
+                          (agent-workspace--scaling-ready-text row) (funcall time waited)
+                          (if pace (format " (%s with %d, %s now)" (funcall estimate more-in) with (funcall estimate now-in))
+                            ""))))))))))
+
+(defun agent-workspace--scaling-judge-down (row options now)
+  "What ROW's role, no issue ready for it, needs at NOW by OPTIONS.
+As `agent-workspace--scaling-judge': remove or stay."
+  (let* ((agents (plist-get row :agents))
+         (idle (and (plist-get row :idle-since) (max 0 (- now (plist-get row :idle-since)))))
+         ;; Several: the shorter of the two, if to 0 comes before to 1.
+         (after (if (and (> agents 1)
+                         (<= (plist-get options :down-to-one-after-minutes)
+                             (plist-get options :down-to-zero-after-minutes)))
+                    (cons "down_to_one_after_minutes" (plist-get options :down-to-one-after-minutes))
+                  (cons "down_to_zero_after_minutes" (plist-get options :down-to-zero-after-minutes))))
+         (limit (format "%s (%s)" (car after) (cdr after))))
+    (cond
+     ((= agents 0) (cons 'stay "no issue is ready for it, and it has no agent"))
+     ((not idle) (cons 'stay "no issue is ready for it, but its agents aren't all idle"))
+     ((>= idle (* 60 (cdr after)))
+      (cons 'remove (format "it has been idle for %s, and one goes after %s"
+                            (agent-workspace--pulse-duration idle) limit)))
+     (t (cons 'stay (format "it has been idle for %s: one goes after %s"
+                            (agent-workspace--pulse-duration idle) limit))))))
+
+;; ====== THE LIMITS ======
+
+(defun agent-workspace--scaling-limit (row options agents)
+  "The limit that stops ROW's role from getting one more, or nil.
+\(LIMIT . WHY): max, its role file's; roles, its own in OPTIONS;
+max-per-role; max-agents, AGENTS being how many the crew has.  Reached or
+passed (by agents you added): (max-per-role . \"the crew has 3 builders,
+and max_per_role is 3\")."
+  (let* ((role (plist-get row :role))
+         (count (plist-get row :count))
+         (own (plist-get (cdr (assoc role (plist-get options :roles))) :max))
+         (has (format "the crew has %s" (agent-workspace--scaling-role-text role count))))
+    (cond
+     ((and (plist-get row :max) (>= count (plist-get row :max)))
+      (cons 'max (format "%s, and its role file's max is %d" has (plist-get row :max))))
+     ((and own (>= count own))
+      (cons 'roles (format "%s, and its max in roles is %d" has own)))
+     ((and (not own) (>= count (plist-get options :max-per-role)))
+      (cons 'max-per-role (format "%s, and max_per_role is %d" has (plist-get options :max-per-role))))
+     ((>= agents (plist-get options :max-agents))
+      (cons 'max-agents (format "the crew has %d agent%s, and max_agents is %d"
+                                agents (if (= agents 1) "" "s") (plist-get options :max-agents)))))))
+
+;; ====== ALL THE ROLES ======
+
+(defun agent-workspace--scaling-decide (facts options now)
+  "What each role of FACTS needs at NOW by OPTIONS, a decision each.
+FACTS as `agent-workspace--scaling-facts' gives them, OPTIONS as
+`agent-workspace-scaling-options'.  The decisions as
+`agent-workspace-scaling-decisions' gives them.  Nothing else is looked
+at."
+  (let* ((rows (plist-get facts :roles))
+         (unknown (plist-get facts :unknown))
+         (agents (plist-get facts :agents))
+         (judged (mapcar (lambda (row)
+                           (cons row (if unknown (cons 'stay unknown)
+                                       (agent-workspace--scaling-judge row rows options now))))
+                         rows))
+         (wanting (lambda (action)
+                    ;; Those that have waited longest first; not known, last.
+                    (seq-sort-by (pcase-lambda (`(,row . ,_)) (or (agent-workspace--scaling-waited row now) -1)) #'>
+                                 (seq-filter (pcase-lambda (`(,_ . (,does . ,_))) (eq does action)) judged))))
+         (bottleneck nil)
+         (decided nil))
+    ;; Each added counts for the next one's limit.
+    (pcase-dolist (`(,row . (,action . ,why)) (append (funcall wanting 'first) (funcall wanting 'more)))
+      (let ((role (plist-get row :role))
+            (limit (agent-workspace--scaling-limit row options agents)))
+        (push (cond
+               (limit
+                (list :role role :action 'stay :why (format "%s, but %s" why (cdr limit)) :limit (car limit)))
+               ((and bottleneck (eq action 'more))
+                (list :role role :action 'stay :limit nil
+                      :why (format "%s, but the %s come first: their issues have waited longer"
+                                   (agent-workspace--scaling-ready-text row) (agent-workspace--pulse-plural bottleneck))))
+               (t
+                (setq agents (1+ agents))
+                (when (eq action 'more) (setq bottleneck role))
+                (list :role role :action 'add :why why :limit nil)))
+              decided)))
+    (mapcar (pcase-lambda (`(,row . (,action . ,why)))
+              (or (seq-find (lambda (decision) (equal (plist-get decision :role) (plist-get row :role))) decided)
+                  (list :role (plist-get row :role) :action action :why why :limit nil)))
+            judged)))
+
+(defun agent-workspace-scaling-decisions (&optional project)
+  "Which of PROJECT's roles need one more agent, or one fewer, and why.
+
+Which of PROJECT's roles (default: the current project's) need one more
+agent, or one fewer, now, by its queues and its options for scaling
+\(`agent-workspace-scaling-options'), scaling on or off.  Nobody is
+started or removed.
+
+A plist for each role, in the roles' order: :role, its name; :action, add,
+remove (one agent) or stay; :why, in words; :limit, the limit that stops
+an agent it needs, or nil: max (its role file's), roles (its own in the
+options), max-per-role or max-agents:
+
+  (:role \"reviewer\" :action stay :limit max-per-role
+   :why \"4 issues are ready, the oldest for 25m, and they clear in ~40m
+with 4, not ~1h, but the crew has 3 reviewers, and max_per_role is 3\")
+
+From what Emacs has already: bd isn't run.  Since when an issue waits is
+known once its history is read, as it is while the app is shown; for one
+that isn't, `agent-workspace-pulse-read' reads it."
+  (let ((project (agent-workspace--root (or project (agent-workspace-project)
+                                            (user-error "No project here: a git repository has one"))))
+        (now (float-time)))
+    (agent-workspace--scaling-decide (agent-workspace--scaling-facts project now)
+                                     (agent-workspace-scaling-options project) now)))
+
+(provide 'agent-workspace-scaling-decide)
+
+;;; agent-workspace-scaling-decide.el ends here

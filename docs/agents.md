@@ -516,7 +516,7 @@ picked with `c` to add agents. The project's `crew.json` is the crew itself, its
 ### Its options for scaling
 
 These options say how a crew is to be scaled by its queues: agents added as issues wait, and gone once a role is idle.
-For now they're only read: no agent is added or removed by them.
+For now they only [decide](#what-scaling-decides): no agent is added or removed by them.
 
 Scaling is off, unless a project's `crew.json` turns it on: yours, or the project's, under it. Yours wins, its `false`
 too. It's kept as the crew is saved, and an edit of it is read as the rest of the file is, with `gR`.
@@ -560,6 +560,45 @@ key optional and over your Emacs setting. That file doesn't turn scaling on.
   instead, or its default if that's wrong too. An unknown key, or a role the project hasn't got, is ignored likewise.
   The warnings come as the crew opens, with `gR`, and once as the options are read after an edit.
 - A role in your Emacs settings that a project hasn't got is no mistake: they're for every project.
+
+### What scaling decides
+
+From the queues, the options and the time, each role gets one more agent, loses one, or stays as it is, with the reason
+in a sentence. For now it's only worked out, for Lisp to ask
+([`agent-workspace-scaling-decisions`](lisp.md#the-saved-crew)): nobody is started or removed.
+
+| A role | When |
+|---|---|
+| Gets its first agent | An issue is ready for it, and it has no agent. No wait |
+| Gets one more | Its oldest ready issue has waited longer than `add_after_minutes`, none of its agents is free (at rest, its loop on) or starting, it's the bottleneck, and one more clears its issues clearly sooner. A short burst adds nobody |
+| Loses one | It has several, and has been idle for `down_to_one_after_minutes`; or it has one, and has been idle for `down_to_zero_after_minutes` |
+| Never changes | It leads the crew, it has no labels, or `exclude_roles` names it |
+
+- **Ready issues** are those a new agent could take: one assigned to somebody (handed back to its agent, or yours)
+  isn't counted.
+- **The bottleneck** is the role whose issues have waited longest, of those that may still get an agent. Only it gets
+  one more at a time.
+- **Work held up further on** comes before that: a role gets no more while a role its work goes on to has issues waiting
+  longer than `add_after_minutes` with none of its agents free, even one at its limit or left out. No more builders
+  while the review is behind. Where work goes on to is the later steps of the project's
+  [flows](working-together.md#flows), or, without flows, its roles' `hands-to` (`any` aside). A first agent isn't held
+  up.
+- **Clearly sooner** is a quarter of the time at least, or an hour, and never under 5 minutes, as
+  [the pulse estimates it](the-app.md#when-a-roles-issues-clear): 4 issues of 18 minutes take 1 builder 72 minutes and 2
+  builders 36, so one more comes. With the role's pace not known, the quarter alone counts. An agent that isn't free
+  counts as on an issue, whatever it does.
+- **Idle** is a role with no issue ready, all its agents at rest (at the desk, done, napping or asleep) and none holding
+  an issue, since the last of them became so. Emacs restarted, it counts from then.
+- **The limits:** the role file's `max:`, the role's `max` in `roles` (in place of `max_per_role`, higher or lower),
+  `max_per_role`, `max_agents`. Agents asleep count, and those made for one job; those gone home don't. A crew above a
+  limit by the agents you added gets no more, and loses none for it. With few places left in `max_agents`, first agents
+  come before one more, the longest wait first.
+- The reason names the limit that stops an agent: `4 issues are ready, the oldest for 25m, and none of its agents is
+  free, but the crew has 3 reviewers, and max_per_role is 3`.
+- It uses what Emacs has already, and runs no command. Since when an issue waits comes from the histories
+  [the pulse](the-app.md#the-pulse) reads while the app is shown: until an issue's is read, its wait adds nobody. So
+  with the pulse off, a role gets its first agent, never one more. With the app not open, or `bd` failing, every role
+  stays.
 
 ## Closing a crew
 

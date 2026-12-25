@@ -225,7 +225,7 @@ for each request, a second one while the first still waits too.")
     agent-workspace--reader-changed-h agent-workspace--log-changed-h
     agent-workspace--changed-h agent-workspace--loop-created-h
     agent-workspace--repositories-changed-h agent-workspace--monitors-changed-h
-    agent-workspace--once-changed-h)
+    agent-workspace--once-changed-h agent-workspace--scaling-changed-h)
   "Its parts' own handlers:
 called first where `agent-workspace-change-functions' runs.")
 
