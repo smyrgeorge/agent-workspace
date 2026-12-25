@@ -28,9 +28,9 @@
 ;; a project with flows.
 ;;
 ;; Folded, how the work moves: the issues moving (an agent on them), those
-;; waiting for you, those sent back, those queued; on its right the one
-;; that has waited for you longest.  Each issue is counted once.  Then its
-;; flows' errors and warnings, how many.
+;; waiting for you, those sent back, those queued, those blocked; on its
+;; right the one that has waited for you longest.  Each issue is counted
+;; once.  Then its flows' errors and warnings, how many.
 ;;
 ;; Its pane: what waits for you, across the flows, the longest first; the
 ;; flows as one graph (Agent UI's), each a box with its issues' count until
@@ -357,11 +357,14 @@ the flow's pane."
 
 ;; ====== ITS FIGURES ======
 
-(defun agent-workspace--flow-pane-kind (at)
+(defun agent-workspace--flow-pane-kind (at &optional blocked)
   "How the issue AT its step (`agent-workspace-issue-flow') is counted.
-yours, waiting for you; back, sent back to this step, taken again or not;
-moving, an agent on it; queued, nobody yet."
+yours, waiting for you; blocked, BLOCKED non-nil (the issue list has it
+among its blocked ones) and no agent on it, sent back or not; back, sent
+back to this step, taken again or not; moving, an agent on it; queued,
+nobody yet."
   (cond ((eq (plist-get at :state) 'user) 'yours)
+        ((and blocked (not (eq (plist-get at :state) 'working))) 'blocked)
         ((plist-get at :returned) 'back)
         ((eq (plist-get at :state) 'working) 'moving)
         (t 'queued)))
@@ -385,17 +388,20 @@ agent is on it.  FLOWS, the project's; RUNS, its parts' runs."
                  (seq-filter (lambda (run) (equal (plist-get run :issue) (plist-get issue :id))) runs)
                  nil))))))
 
-(defun agent-workspace--flow-pane-row (project issue at stalls &optional part)
+(defun agent-workspace--flow-pane-row (project issue at stalls &optional part blocked)
   "ISSUE of PROJECT, AT its step in its flow, as its pane shows it: a plist.
 :id, :title, :flow, :job (nil: at none of its flow's), :kind
-\(`agent-workspace--flow-pane-kind'), :agent, the name of who has it, or
+\(`agent-workspace--flow-pane-kind'), :blocked-by, the ids of the open
+issues it waits for, if it's blocked, :agent, the name of who has it, or
 nil, :part, the part of the step it's in, PART, :since, when it came to the
 step (nil: not known, or not yet), :round, :guess, :off (nil until its
 history is read), and :stalled, for how many seconds its agent's work has,
-among STALLS, or nil."
+among STALLS, or nil.  BLOCKED, ISSUE among the issue list's blocked ones
+\(`agent-workspace--issues-parse'), or nil."
   (list :id (plist-get issue :id) :title (plist-get issue :title)
         :flow (plist-get at :flow) :job (plist-get at :job)
-        :kind (agent-workspace--flow-pane-kind at)
+        :kind (agent-workspace--flow-pane-kind at blocked)
+        :blocked-by (plist-get blocked :blocked-by)
         :agent (if-let* ((agent (agent-workspace--issue-agent project issue)))
                    (agent-workspace-agent-name agent)
                  (and (not (string-empty-p (or (plist-get issue :assignee) ""))) (plist-get issue :assignee)))
@@ -416,8 +422,8 @@ among STALLS, or nil."
 :flows, as `agent-workspace-flows' has them; :rows, its open issues in one
 \(`agent-workspace--flow-pane-row'), by flow, then step, then the longest
 there, each with :from, the ids of those that led to it; :moving, :yours,
-:back and :queued, how many of :rows are each; :waiting, those that wait for
-you, the longest first; :outside, the open issues in no flow,
+:back, :queued and :blocked, how many of :rows are each; :waiting, those
+that wait for you, the longest first; :outside, the open issues in no flow,
 \(ISSUE . PROBLEM) each, PROBLEM why, if its labels name one; :findings,
 what the checks of its flows find, the worst first
 \(`agent-workspace-flow-findings'); :known, non-nil once the issues are
@@ -434,8 +440,11 @@ fetched; :now.  Called in the flow's pane."
             (push (cons issue (cdr of)) outside)
           (let ((at (agent-workspace--flow-pane-place
                      project issue (agent-workspace--flow-pane-stamp data issue) flows)))
-            (push (append (agent-workspace--flow-pane-row project issue at stalls
-                                                          (and runs (agent-workspace--flow-pane-part flows issue at runs)))
+            (push (append (agent-workspace--flow-pane-row
+                           project issue at stalls
+                           (and runs (agent-workspace--flow-pane-part flows issue at runs))
+                           (seq-find (lambda (other) (equal (plist-get other :id) (plist-get issue :id)))
+                                     (plist-get data :blocked)))
                           (list :from (agent-workspace--flow-pane-from project data (plist-get issue :id) at flows)))
                   rows)))))
     (let* ((rows (agent-workspace--flow-pane-longest-first (nreverse rows)))
@@ -448,6 +457,7 @@ fetched; :now.  Called in the flow's pane."
                                                               rows)))
             :moving (funcall count 'moving) :yours (funcall count 'yours)
             :back (funcall count 'back) :queued (funcall count 'queued)
+            :blocked (funcall count 'blocked)
             :waiting (seq-filter (lambda (row) (eq (plist-get row :kind) 'yours)) rows)
             :outside (nreverse outside)
             :findings (agent-workspace-flow-findings project)
@@ -472,7 +482,7 @@ counted."
                                'help-echo "of the flows' files: its pane lists them")))
 
 (defun agent-workspace--flow-pane-counts (figures)
-  "FIGURES' issues moving, waiting for you, sent back and queued, in words.
+  "FIGURES' issues, how many of each kind, in words.
 \"4 moving · 2 waiting · 1 sent back\", none of them left out; \"nothing
 moving\" with no issue in a flow.  After them, its flows' errors and
 warnings: \"4 moving · 1 warning\"."
@@ -480,8 +490,10 @@ warnings: \"4 moving · 1 warning\"."
                         '((:moving "moving" nil "an agent on each")
                           (:yours "waiting" warning "waiting for you: its pane has them first")
                           (:back "sent back" warning "sent back to a step they had been at")
-                          (:queued "queued" shadow "at an agent's step, nobody on them yet"))
-                        for n = (plist-get figures key)
+                          (:queued "queued" shadow "at an agent's step, nobody on them yet")
+                          (:blocked "blocked" shadow "at an agent's step: its pane says what blocks them"))
+                        ;; Figures from before the package was loaded again may lack one.
+                        for n = (or (plist-get figures key) 0)
                         when (> n 0)
                         collect (propertize (format "%d %s" n words) 'face face
                                             'help-echo (format "%d %s, %s" n (if (= n 1) "issue" "issues") help)))))
@@ -563,10 +575,11 @@ hovering it says."
 (defun agent-workspace--flow-pane-node (row now prefix)
   "ROW's issue as a node of the graph, by NOW, PREFIX left out of its id.
 \"● a1b · ada · suite · 2h\" (the part of the step it's in, if any): ● an
-agent on it, ◆ waiting for you, ↩ sent back, ○ nobody on it; its agent's
-work stalled, ⧗ and for how long after it."
+agent on it, ◆ waiting for you, ↩ sent back, ⊘ blocked, ○ nobody on it;
+its agent's work stalled, ⧗ and for how long after it."
   (pcase-let ((`(,mark ,status) (pcase (plist-get row :kind)
                                   ('yours '("◆" "warning")) ('back '("↩" "warning")) ('moving '("●" "active"))
+                                  ('blocked '("⊘" "none"))
                                   (_ '("○" "none"))))
               (id (plist-get row :id)))
     (list :id (concat "issue:" id)
@@ -775,12 +788,18 @@ After its third column; PREFIX, left out of the ids."
               (if (plist-get row :guess) (propertize "?" 'face 'shadow 'help-echo "A guess: no step: label says") ""))
     (propertize "none" 'face 'warning)))
 
-(defun agent-workspace--flow-pane-state (row)
-  "ROW's state in words: \"moving · suite\", \"waits for you\", \"stalled 22m\"..."
+(defun agent-workspace--flow-pane-state (row &optional prefix)
+  "ROW's state in words: \"moving · suite\", \"waits for you\", \"stalled 22m\"...
+\"blocked by a1b\", PREFIX left out of the ids; \"blocked\", by no issue."
   (concat (pcase (plist-get row :kind)
             ('yours (propertize "waits for you" 'face 'warning))
             ('back (propertize "sent back" 'face 'warning))
             ('moving "moving")
+            ('blocked (propertize (if-let* ((by (plist-get row :blocked-by)))
+                                      (concat "blocked by "
+                                              (mapconcat (lambda (id) (agent-workspace--flow-pane-id id prefix)) by ", "))
+                                    "blocked")
+                                  'face 'shadow))
             (_ (propertize "queued" 'face 'shadow)))
           (if (plist-get row :part) (concat " · " (plist-get row :part)) "")
           (if-let* ((stalled (plist-get row :stalled)))
@@ -856,7 +875,7 @@ saying so."
                                            (agent-workspace--pulse-agent-label (plist-get row :agent) agents)
                                          (propertize "–" 'face 'shadow))
                                        (agent-workspace--flow-pane-for row (plist-get figures :now))
-                                       (agent-workspace--flow-pane-state row) (plist-get row :title))))
+                                       (agent-workspace--flow-pane-state row prefix) (plist-get row :title))))
                               rows))
           rows prefix)
        (list :type "text" :id "issues" :face "muted"

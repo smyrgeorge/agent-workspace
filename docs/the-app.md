@@ -403,8 +403,10 @@ moves, and what of it waits for you. It opens like the pulse's pane: the flows, 
 ```
 
 - Folded, it shows how many issues are moving (an agent on them), waiting for you, sent back to a step they had been
-  at, and queued (at an agent's step, nobody on them yet); none, left out. Each issue is counted once. On its right, the
-  one that has waited for you longest, if it fits.
+  at, queued (at an agent's step, nobody on them yet), and blocked (at an agent's step, nobody on them, waiting for
+  another open issue or with bd's `blocked` status, as in [the issue list](#the-issues)); none, left out. Each issue is
+  counted once: one sent back, then blocked, as blocked. On its right, the one that has waited for you longest, if it
+  fits.
 - After them, how many errors and warnings the flows' files have, if any (`· 1 error · 2 warnings`). Its pane lists
   them.
 - It's always in view, after the pulse, before [the monitors](#the-monitors). A project with no flows has no such bar:
@@ -424,13 +426,13 @@ moves, and what of it waits for you. It opens like the pulse's pane: the flows, 
 | Waiting for you | The issues at a step of yours, across all the flows, the longest first: each its flow, its step, the issue it came from, for how long, its title. It's there whether their flows are folded or not, and an issue leaves it once you act (`x` [moves it on](#moving-an-issue-on-from-a-step-of-yours)). Nothing waiting: no list |
 | The flows | One graph: each flow a box with its count of issues, and the arrows from flow to flow, dashed (`╌▷` as text): the issue closes, and new ones linked to it start there. A line under the graph says so, when it has such an arrow. Unfolded, its steps, whose each is, the arrows between them named by their outcomes, and each issue under the step it's at. A step of yours is marked `◆`, in the warning colour. A step that's an Agent workflow workflow shows that workflow's jobs, from its file (not its runs) |
 | Checks | What [the checks of the flows](working-together.md#the-flows-checked) find, the worst first: errors, warnings, then information, quieter. Each its flow, its step, what's wrong, its file and line. They find nothing: no list |
-| Issues in a flow | Each open issue in a flow, a row: its flow, its step and its round there (`review r2`; `?`: a guess), the issue it came from, who has it, how long it's been there, its state (`moving`, with [the part of its step](working-together.md#whats-inside-a-step) it's in, `moving · suite`; `waits for you`, `sent back`, `queued`; stalled, for how long; off its path, why), its title |
+| Issues in a flow | Each open issue in a flow, a row: its flow, its step and its round there (`review r2`; `?`: a guess), the issue it came from, who has it, how long it's been there, its state (`moving`, with [the part of its step](working-together.md#whats-inside-a-step) it's in, `moving · suite`; `waits for you`, `sent back`, `queued`, `blocked by a1b`, or `blocked` when no open issue blocks it; stalled, for how long; off its path, why), its title |
 | In no flow | A line, how many open issues are in none; unfolded, they're listed, with why when their labels name a flow or a step there isn't. None: no line |
 
 On the graph, an issue is its id, who has it, the part of its step it's in (`● a1b · ada · suite · 2h`) and how long
-it's been at its step, after a mark: `●` moving, `◆` waiting for you, `↩` sent back, `○` queued. One whose agent's work
-has [stalled](#stalls) says so, as on the pulse, in the warning colour. A step shows 8 issues at most, then how many
-more.
+it's been at its step, after a mark: `●` moving, `◆` waiting for you, `↩` sent back, `○` queued, `⊘` blocked. One whose
+agent's work has [stalled](#stalls) says so, as on the pulse, in the warning colour. A step shows 8 issues at most, then
+how many more.
 
 The From column says which issue's outcome led to this one (an investigation, for its fix), a closed one too, by the
 same links as [its chain](#an-issue-below-the-list-or-in-the-stages-place). It's there only when some issue came from

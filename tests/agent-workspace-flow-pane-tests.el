@@ -3,8 +3,8 @@
 ;;; Commentary:
 
 ;; agent-workspace-flow-pane.el: the project's flows on its stage.  Its line
-;; (moving, waiting for you, sent back, queued), its figures the pane's
-;; rows, each issue counted once; its graph, six flows from files
+;; (moving, waiting for you, sent back, queued, blocked), its figures the
+;; pane's rows, each issue counted once; its graph, six flows from files
 ;; (fixtures/flows/) with their arrows, a workflow's jobs from its own
 ;; file; what waits for you first, the flow folded or not; the issues in no
 ;; flow; the histories read in the background, a few at once, again only
@@ -146,11 +146,20 @@ answered from `histories' at once, unless `held'."
         (agent-workspace-create :role "reviewer" :name "rex")))
 
 (defun agent-workspace-test-flow-pane--fetched (project issues)
-  "PROJECT's ISSUES (as bd lists them) fetched, the app told."
-  (with-current-buffer (agent-workspace--issues-buffer project)
-    (setq agent-workspace--issues-prefix "p-"
-          agent-workspace--issues-data (agent-workspace--issues-parse project (list :all issues :ready nil :done nil)))
-    (agent-workspace--flow-pane-fetched-h project agent-workspace--issues-data)))
+  "PROJECT's ISSUES (as bd lists them) fetched, the app told.
+Ready, as bd has it: the open ones that wait for none of the others."
+  (let* ((ids (mapcar (lambda (issue) (alist-get 'id issue)) issues))
+         (ready (seq-filter (lambda (issue)
+                              (and (equal (alist-get 'status issue) "open")
+                                   (not (seq-some (lambda (dep) (and (equal (alist-get 'type dep) "blocks")
+                                                                     (member (alist-get 'depends_on_id dep) ids)))
+                                                  (alist-get 'dependencies issue)))))
+                            issues)))
+    (with-current-buffer (agent-workspace--issues-buffer project)
+      (setq agent-workspace--issues-prefix "p-"
+            agent-workspace--issues-data (agent-workspace--issues-parse
+                                          project (list :all issues :ready ready :done nil)))
+      (agent-workspace--flow-pane-fetched-h project agent-workspace--issues-data))))
 
 (defun agent-workspace-test-flow-pane--open (project &rest unfolded)
   "PROJECT's app shown, its issues fetched, its flow's pane open: its buffer.
@@ -215,20 +224,23 @@ UNFOLDED, what's unfolded in it."
 
 (ert-deftest agent-workspace-flow-pane/its-line ()
   "Folded, ▸, its icon and name, how many issues move, wait for you, are
-sent back, are queued, none of them left out; on its right the longest
+sent back, are queued, are blocked, none of them left out; on its right the longest
 wait for you, if it fits."
   (let* ((row (list :id "p-3" :title "Lexer" :job "approve" :since 0.0))
          (line (lambda (width &rest figures)
                  (string-trim-right
                   (substring-no-properties
                    (agent-workspace--flow-pane-line
-                    (append figures '(:moving 0 :yours 0 :back 0 :queued 0 :known t :now 7200.0)) width "p-" nil t))))))
+                    (append figures '(:moving 0 :yours 0 :back 0 :queued 0 :blocked 0 :known t :now 7200.0))
+                    width "p-" nil t))))))
     (should (string-match-p
              "\\`▸ ⇶  flow · 4 moving · 2 waiting · 1 sent back +◆ 3 waits for you at approve, 2h\\'"
              (funcall line 120 :moving 4 :yours 2 :back 1 :waiting (list row))))
     (should (string-suffix-p "flow · 4 moving · 2 waiting · 1 sent back"
                              (funcall line 60 :moving 4 :yours 2 :back 1 :waiting (list row))))
     (should (string-suffix-p "flow · 3 queued" (funcall line 120 :queued 3)))
+    (should (string-suffix-p "flow · 3 queued · 2 blocked" (funcall line 120 :queued 3 :blocked 2)))
+    (should (string-suffix-p "flow · 2 blocked" (funcall line 120 :blocked 2)))
     (should (string-suffix-p "flow · nothing moving" (funcall line 120)))
     ;; Not fetched yet.
     (should (string-suffix-p "flow · …" (funcall line 120 :known nil)))))
@@ -285,6 +297,54 @@ The bar's figures those of the pane's rows; a closed issue in neither."
                            (agent-workspace-test-flow-pane--issues)))
       (should (equal (agent-workspace-test-flow-pane--rows pane 'issues) '("2" "3" "5" "4")))
       (should (string-search "1 open issue in no flow" (agent-workspace-test-flow-pane--part pane 'outside))))))
+
+(ert-deftest agent-workspace-flow-pane/blocked-counted-apart ()
+  "Blocked at an agent's step, by bd's status or by another open issue: not
+queued, nor sent back; the table names what blocks it, the graph has its
+mark.  One of yours still waits for you, one with an agent still moves.
+Unblocked, it's queued, or sent back, with the next fetch."
+  (agent-workspace-test-flow-pane "blocked"
+    (agent-workspace-test-flow-pane--crew)
+    (let* ((pane (agent-workspace-test-flow-pane--open project "ticket" "verify"))
+           (needs (lambda (id) `(((type . "blocks") (depends_on_id . ,id)))))
+           (issue #'agent-workspace-test-flow-pane--issue)
+           (moving (funcall issue "p-1" "in_progress" "flow:ticket build"
+                            'assignee "ken" 'dependencies (funcall needs "p-6")))
+           (kinds (lambda ()
+                    (mapcar (lambda (row) (list (plist-get row :id) (plist-get row :kind)))
+                            (plist-get (agent-workspace--flow-pane-figures-of project) :rows))))
+           (line (lambda () (with-current-buffer pane (agent-workspace--flow-pane-header-line))))
+           (part (lambda (key) (agent-workspace-test-flow-pane--part pane key))))
+      (agent-workspace-test-flow-pane--fetched
+       project (list moving
+                     (funcall issue "p-2" "blocked" "flow:ticket build")
+                     (funcall issue "p-3" "blocked" "flow:ticket review step:approve" 'assignee "rex")
+                     (funcall issue "p-4" "open" "flow:workspace-change step:decide"
+                              'dependencies (funcall needs "p-6"))
+                     (funcall issue "p-5" "open" "flow:verify test" 'dependencies (funcall needs "p-6"))
+                     (funcall issue "p-6" "open" "build")))
+      (should (equal (funcall kinds)
+                     '(("p-1" moving) ("p-2" blocked) ("p-3" yours) ("p-5" blocked) ("p-4" yours))))
+      (should (string-search "flow · 1 moving · 2 waiting · 2 blocked" (funcall line)))
+      (should-not (string-search "queued" (funcall line)))
+      (should (memq 'shadow (ensure-list (get-text-property (string-search "2 blocked" (funcall line))
+                                                            'face (funcall line)))))
+      (should (equal (agent-workspace-test-flow-pane--rows pane 'waiting) '("4" "3")))
+      (should (string-match-p "│ *2 .* blocked  .*Title of p-2" (funcall part 'issues)))
+      (should (string-match-p "│ *5 .* blocked by 6 .*Title of p-5" (funcall part 'issues)))
+      (should (string-match-p "│ *3 .* waits for you .*Title of p-3" (funcall part 'issues)))
+      (should (string-search "⊘ 2 · " (funcall part 'graph)))
+      (should (string-search "⊘ 5 · " (funcall part 'graph)))
+      (should (string-search "● 1 · ken" (funcall part 'graph)))
+      ;; p-2 opened again; p-6, which p-5 waited for, closed.
+      (agent-workspace-test-flow-pane--fetched
+       project (list moving
+                     (funcall issue "p-2" "open" "flow:ticket build")
+                     (funcall issue "p-5" "open" "flow:verify test" 'dependencies (funcall needs "p-6"))))
+      (should (equal (funcall kinds) '(("p-1" moving) ("p-2" back) ("p-5" queued))))
+      (should (string-search "flow · 1 moving · 1 sent back · 1 queued" (funcall line)))
+      (should-not (string-search "blocked" (funcall line)))
+      (should (string-search "○ 5 · " (funcall part 'graph))))))
 
 ;; ====== WAITING FOR YOU ======
 
