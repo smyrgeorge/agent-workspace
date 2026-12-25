@@ -163,6 +163,7 @@
 (declare-function agent-workspace--background-p "agent-workspace-background")
 (declare-function agent-workspace--background-since "agent-workspace-background")
 (declare-function agent-workspace--background-words "agent-workspace-background")
+(declare-function agent-workspace-paused-p "agent-workspace-pause")
 
 ;; agent-workflow's, used when it's there.
 (declare-function agent-workflow-run "ext:agent-workflow")
@@ -1583,21 +1584,25 @@ Ended (:once, fired), it tries no more."
     (`(:daily ,at) (list :kind 'daily :at at))))
 
 (defun agent-workspace--monitor-scheduled (project monitor now)
-  "PROJECT's MONITOR's schedule at NOW: fired if it's due, its next set."
+  "PROJECT's MONITOR's schedule at NOW: fired if it's due, its next set.
+Its crew paused: only its next, that one never fired."
   (when-let* ((due (plist-get monitor :due))
               ((>= now due)))
     (plist-put monitor :due (agent-workspace--monitor-due monitor due now))
-    (agent-workspace--monitor-fire project monitor
-                                   (agent-workspace--monitor-schedule-event (plist-get monitor :when))
-                                   now)))
+    (unless (agent-workspace-paused-p project)
+      (agent-workspace--monitor-fire project monitor
+                                     (agent-workspace--monitor-schedule-event (plist-get monitor :when))
+                                     now))))
 
 (defun agent-workspace--monitor-fire-now (project monitor now)
   "PROJECT's MONITOR fired at NOW by you, as its :when would: how many times.
 A schedule once, its next firing as it was.  A crew event for each agent
 it's on now (not one :held: a leftover's agent at work on the last ask),
 its tries left as they were, its cooldown from NOW: its own next try not
-at once after.  A user error if it isn't on, or no agent is in its
-event."
+at once after.  A user error if it isn't on, no agent is in its event, or
+the crew is paused."
+  (when (agent-workspace-paused-p project)
+    (user-error "The crew is paused, and no monitor fires until Resume"))
   (agent-workspace--monitor-update project monitor now)
   (let ((name (plist-get monitor :name))
         (when (plist-get monitor :when)))
@@ -1647,7 +1652,8 @@ event."
   "PROJECT's monitors looked at, at NOW (a `float-time', default now).
 Their statuses worked out again (a project trusted or forgotten since),
 their outcomes known settled, their schedules due fired, their events
-tried; then their next look set."
+tried; then their next look set.  Their crew paused: none fired, no
+event tried, no check run."
   (let ((now (or now (float-time))))
     (when-let* ((state (agent-workspace--monitors-state project)))
       (dolist (monitor (plist-get state :monitors))
@@ -1660,6 +1666,7 @@ tried; then their next look set."
         (when (and (eq (plist-get monitor :status) 'on) (not (plist-get monitor :ended)))
           (cond ((agent-workspace--monitor-schedule-p (plist-get monitor :when))
                  (agent-workspace--monitor-scheduled project monitor now))
+                ((agent-workspace-paused-p project))
                 (t (when (agent-workspace--monitor-checked-p (plist-get monitor :when))
                      (agent-workspace--monitor-check project monitor now))
                    (agent-workspace--monitor-events project monitor now)))))
@@ -1672,14 +1679,15 @@ Its schedule due, an event's next try or its :then, a firing's cooldown
 over, an agent becoming stalled (a stall a minute longer), a hand raised
 long enough, an agent idle long enough, a looping agent waiting long
 enough on its leftover work (each wait: a try's turn and a wait after
-it)."
+it).  Its crew paused: no event's."
   (let ((cooldown (* 60 (plist-get monitor :cooldown)))
         (times nil))
     (dolist (firing (plist-get monitor :pending))
       (push (+ (plist-get firing :fired) cooldown) times))
     (push (plist-get monitor :until) times)
     (when (eq (plist-get monitor :status) 'on)
-      (push (plist-get monitor :due) times)
+      (push (plist-get monitor :due) times))
+    (when (and (eq (plist-get monitor :status) 'on) (not (agent-workspace-paused-p project)))
       (push (agent-workspace--monitor-next-try monitor) times)
       (when (agent-workspace--monitor-checked-p (plist-get monitor :when))
         (let ((check (plist-get monitor :check)))

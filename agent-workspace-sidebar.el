@@ -69,6 +69,7 @@
 (declare-function agent-workspace--minimap-height "agent-workspace-minimap")
 (declare-function agent-workspace--percent-escaped "agent-workspace-look")
 (declare-function agent-workspace-tally "agent-workspace-look")
+(declare-function agent-workspace--pause-text "agent-workspace-pause")
 (defvar agent-workspace--apps)
 (defvar agent-workspace--roles-checked)
 
@@ -116,12 +117,16 @@ drawn as their window is put back (a workspace's windows restored).")
 ;; ====== ITS HEADER LINE ======
 
 (defun agent-workspace--sidebar-header ()
-  "The header line under treemacs: CREW · PROJECT, its tally at the right."
+  "The header line under treemacs: CREW · PROJECT, its tally at the right.
+Its crew paused: that, in its project's place."
   (when agent-workspace--sidebar-project
     (agent-workspace--percent-escaped
      (agent-workspace--at-right
-      (concat " " (propertize "CREW" 'face 'bold) (propertize " · " 'face 'shadow)
-              (file-name-nondirectory (directory-file-name agent-workspace--sidebar-project)))
+      (concat " " (propertize "CREW" 'face 'bold)
+              (if-let* ((pause (agent-workspace--pause-text agent-workspace--sidebar-project)))
+                  (concat " " pause)
+                (concat (propertize " · " 'face 'shadow)
+                        (file-name-nondirectory (directory-file-name agent-workspace--sidebar-project)))))
       (concat (or (agent-workspace-tally (agent-workspace-agents agent-workspace--sidebar-project)) "") " ")
       (window-total-width)))))
 

@@ -67,6 +67,7 @@
 (declare-function agent-workspace-room-id-floor "agent-workspace-room")
 (declare-function agent-workspace-room-post "agent-workspace-room")
 (declare-function agent-workspace-send "agent-workspace-session")
+(declare-function agent-workspace--pause-slept-p "agent-workspace-pause")
 (defvar agent-workspace--room-indent)
 (defvar agent-workspace--room-project)
 
@@ -509,7 +510,7 @@ while you typed: yours isn't sent (it answers), said."
     (agent-workspace--thread-you project message 0)
     (apply #'agent-workspace-room-post project :kind 'you :to from :text answer
            (agent-workspace--message-room-keys message))
-    (when (agent-workspace-live-p sender)
+    (when (or (agent-workspace-live-p sender) (agent-workspace--pause-slept-p sender))
       (agent-workspace-send sender (format "The user answers your message to %s instead: %s" to answer)
                             :submit t :no-branch t))))
 

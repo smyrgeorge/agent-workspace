@@ -502,7 +502,9 @@ reopening never starts work by itself, waking one does."
 ;;                stage), p pin or unpin it (scaling never removes a pinned
 ;;                one), a the next raised hand, A answer it, f + a
 ;;                letter the agent whose name starts with it, gr lay the app
-;;                out again, gR read crew.json again, q leave, Q close, ? the
+;;                out again, gR read crew.json again, gp pause the crew, gP
+;;                pause it now (turns interrupted), go resume it
+;;                (agent-workspace-pause.el), q leave, Q close, ? the
 ;;                keys of where you are (its own first), then the app's
 ;;   its session  the same after a prefix of yours
 ;;                (`agent-workspace-session-map'), and ] / [

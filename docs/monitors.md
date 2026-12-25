@@ -456,6 +456,9 @@ A paused monitor stays paused after Emacs restarts, those paused all at once too
 all. Resumed, a schedule starts again from then. Pausing or resuming all leaves monitors off, not trusted or refused as
 they are: one paused, then turned off or refused, stays paused.
 
+While [the whole crew is paused](working-together.md#pausing-the-crew), no monitor fires, by hand neither, and no check
+runs. No monitor's own pause changes. At Resume, nothing missed is made up for: a schedule goes on with its next time.
+
 ## From Lisp and the shell
 
 `agent-workspace monitors` prints every monitor's status as JSON ([monitors](command-line.md#monitors)).

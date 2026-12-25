@@ -79,6 +79,7 @@
 (declare-function agent-workspace-loop-set "agent-workspace-loops")
 (declare-function agent-workspace-pool-name "agent-workspace-new")
 (declare-function agent-workspace-room-post "agent-workspace-room")
+(declare-function agent-workspace-paused-p "agent-workspace-pause")
 (defvar agent-workspace-loop)
 
 ;; ====== VARIABLES ======
@@ -268,27 +269,33 @@ SOON: for a change."
 (defun agent-workspace--scaling-look (project)
   "Look at PROJECT's queues: one agent started if they need it; then again.
 None started: one removed if they don't need it.  In a moment if one was,
-else in a minute.  No longer scaled: stopped."
+else in a minute.  No longer scaled: stopped.  Its crew paused: nothing,
+until a look after Resume."
   (if (not (agent-workspace--scaling-active-p project))
       (agent-workspace--scaling-stop project)
     ;; Before anything else: an error doesn't end its looks.
     (agent-workspace--scaling-next project agent-workspace--scaling-every nil)
-    (let* ((now (float-time))
-           (options (agent-workspace-scaling-options project))
-           (_ (agent-workspace--scaling-tries-look project now))
-           (facts (agent-workspace--scaling-facts project now))
-           (decisions (agent-workspace--scaling-decide facts options now)))
-      (unless (plist-get facts :unknown)
-        (agent-workspace--scaling-say-limits project (plist-get facts :roles) decisions)
-        (agent-workspace--scaling-pass-on project now)
-        (if-let* ((decision (seq-find (lambda (decision) (memq (plist-get decision :action) '(add wake))) decisions)))
-            (progn
-              (agent-workspace--scaling-start project decision now)
-              (agent-workspace--scaling-next project agent-workspace--scaling-moment t))
-          (when (agent-workspace--scaling-leave project decisions now)
+    (unless (agent-workspace-paused-p project)
+      (agent-workspace--scaling-look-1 project))))
+
+(defun agent-workspace--scaling-look-1 (project)
+  "`agent-workspace--scaling-look' at PROJECT's queues, its crew scaled."
+  (let* ((now (float-time))
+         (options (agent-workspace-scaling-options project))
+         (_ (agent-workspace--scaling-tries-look project now))
+         (facts (agent-workspace--scaling-facts project now))
+         (decisions (agent-workspace--scaling-decide facts options now)))
+    (unless (plist-get facts :unknown)
+      (agent-workspace--scaling-say-limits project (plist-get facts :roles) decisions)
+      (agent-workspace--scaling-pass-on project now)
+      (if-let* ((decision (seq-find (lambda (decision) (memq (plist-get decision :action) '(add wake))) decisions)))
+          (progn
+            (agent-workspace--scaling-start project decision now)
             (agent-workspace--scaling-next project agent-workspace--scaling-moment t))
-          (when (seq-some (lambda (row) (> (plist-get row :ready) 0)) (plist-get facts :roles))
-            (agent-workspace--pulse-read-ready project)))))))
+        (when (agent-workspace--scaling-leave project decisions now)
+          (agent-workspace--scaling-next project agent-workspace--scaling-moment t))
+        (when (seq-some (lambda (row) (> (plist-get row :ready) 0)) (plist-get facts :roles))
+          (agent-workspace--pulse-read-ready project))))))
 
 ;; ====== ITS HOOKS ======
 

@@ -73,6 +73,8 @@
 (declare-function agent-workspace--loop-give "agent-workspace-loops")
 (declare-function agent-workspace--loop-given-id "agent-workspace-loops")
 (declare-function agent-workspace--loop-typed-p "agent-workspace-loops")
+(declare-function agent-workspace--pause-slept-p "agent-workspace-pause")
+(declare-function agent-workspace--pause-rouse "agent-workspace-pause")
 (defvar agent-workspace-issues-width)
 (defvar agent-workspace--roles-checked)
 
@@ -1303,8 +1305,10 @@ gone, the claim refused (another agent has it) or not made, bd not
 answering in time (`agent-workspace--bd-claim'), its branch not opened
 \(changes not committed: the claim given back); its session to start
 again, but text typed at its prompt, not sent, that it would lose, or
-another issue given it waiting for its turn's end."
-  (agent-workspace--live-or-error agent)
+another issue given it waiting for its turn's end.  Asleep because its
+crew is paused, it's woken for it."
+  (unless (agent-workspace--pause-slept-p agent)
+    (agent-workspace--live-or-error agent))
   (let ((name (agent-workspace-agent-name agent))
         (fresh (agent-workspace--loop-fresh-p agent id)))
     (when-let* ((waiting (agent-workspace--loop-given-id agent)))
@@ -1319,6 +1323,12 @@ send it or clear it first" id name))
       (error
        (agent-workspace--bd-give-back agent id)
        (signal (car err) (cdr err))))
+    (when (agent-workspace--pause-slept-p agent)
+      (condition-case err
+          (progn (agent-workspace--pause-rouse agent t)
+                 (agent-workspace--live-or-error agent))
+        (error (agent-workspace--give-back agent)
+               (signal (car err) (cdr err)))))
     (if fresh
         (agent-workspace--loop-give agent id title)
       (agent-workspace-send agent (agent-workspace--issue-prompt-to agent id title) :submit t))))

@@ -404,7 +404,7 @@ The lead answers your questions about the crew, and runs it when you tell it to.
 - Ask it why linus takes no review, why the agents sleep, or what the minimap's ⚠ means. It reads `bin/agent-workspace
   status`, the issues and the Activity panel, and says why ("linus is asleep, and his loop is off").
 - Tell it what to do and it does it from its shell. It gives an issue to an agent, wakes an agent or puts it to sleep,
-  turns its loop on or off, messages one, or adds agents to the crew: one of a role (`agent-workspace new`), or what a
+  turns its loop on or off, messages one, [pauses the crew](#pausing-the-crew) or resumes it, or adds agents to it: one of a role (`agent-workspace new`), or what a
   crew file has that the crew lacks (`agent-workspace crew`). It doesn't ask your OK for each, since you asked.
 - The Activity panel says each action as the lead's: `max turned linus's loop on`, `max woke linus`.
 - Its messages go as `T` says, as any agent's: at once, or each waiting for your OK while the crew asks.
@@ -439,10 +439,59 @@ The lead answers your questions about the crew, and runs it when you tell it to.
   in), so none of these asks you first.
 - It can't put itself to sleep.
 
-Its role has `leads: true`: from an agent's session, `bin/agent-workspace give`, `wake`, `sleep`, `loop`, `new` and
-`crew` work only for an agent whose role leads (`new --once` too for one whose role
+Its role has `leads: true`: from an agent's session, `bin/agent-workspace give`, `wake`, `sleep`, `loop`, `pause`,
+`resume`, `new` and `crew` work only for an agent whose role leads (`new --once` too for one whose role
 [names that role](#an-agent-for-one-job)). Another agent gets `only a lead runs the crew`
 ([The command line](command-line.md#from-an-agents-session)).
+
+## Pausing the crew
+
+A pause stops the whole crew at once, and Resume sets it going as it was. No agent's loop and no
+[scaling](agents.md#scaling) setting changes.
+
+| Key | Command | From the shell | Action |
+|---|---|---|---|
+| `gp` | `agent-workspace-pause` | `agent-workspace pause` | Pause: nothing new starts. An agent at work finishes its turn, hands its issue on as usual, then sleeps. Those at rest sleep at once |
+| `gP` | `agent-workspace-pause-now` | `agent-workspace pause --now` | Pause now: the turns running are interrupted too, with the commands they run. The key asks first, naming the agents |
+| `go` | `agent-workspace-resume` | `agent-workspace resume` | Resume |
+
+While the crew is paused:
+
+- No loop takes an issue, and scaling adds, wakes and removes nobody.
+- [Monitors](monitors.md#pausing) fire nothing, and don't make up for it at Resume.
+- Messages between agents, and events from outside, wait until Resume ([the inbox](#the-inbox)). Only the result of an
+  [agent made for one job](#an-agent-for-one-job) still reaches its maker, which can't finish without it.
+- The [lead](#the-lead) is neither interrupted nor put to sleep: you can still ask it.
+- The app says so, in the minimap's header line: `⏸ pausing: 2 finishing`, then `⏸ paused 12m`. Hover over it for since
+  when and who still finishes. A click on it resumes, asking first. The
+  [crew under treemacs](the-app.md#the-crew-under-treemacs) says the same, and a mode line has a `⏸` beside the crew's
+  tally. The Activity panel says each pause and resume, and when the last one finishing is done.
+
+After a Pause, an agent with its hand raised, or waiting on its background work, still finishes: it sleeps once you've
+answered it and its turn is over. `gP` interrupts those still finishing.
+
+After a Pause now, each agent keeps its issue, its branch and its uncommitted files. The text typed at its prompt and not
+sent is lost: the question says whose.
+
+At Resume, the agents the pause put to sleep are woken, and one that was interrupted gets its issue again, told that its
+turn was interrupted and that its files are as it left them. If its issue was closed or went to another meanwhile, it's
+only woken. An agent that slept before the pause stays asleep.
+
+### What you do meanwhile
+
+What you do goes through. A message to an agent, or an issue given to it (`t`), wakes it if the pause put it to sleep.
+You can wake one (`Z`) or make one too. It does that work and takes nothing else, then sleeps again: 2 minutes after its
+last turn, later while your cursor is in its session or text is typed at its prompt. One you woke or made waits for your
+first message. A message to `#all` reaches only those awake.
+
+### How long it lasts
+
+Until you resume, after Emacs restarts too: the crew's agents then come back asleep, all but the lead. It's kept in
+`.agent-shell/agent-workspace/pause.json`, on this machine only, never in the project's `crew.json`.
+
+The runs of [agent-workflow](https://github.com/smyrgeorge/agent-workflow) have a pause of their own, `agent-workflow
+pause`. The crew's doesn't touch them: a run goes on to its end, its steps' own agents too, and you can start one.
+Pause both to stop everything. A monitor starts no run while the crew is paused.
 
 ## The inbox
 

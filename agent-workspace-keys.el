@@ -69,7 +69,9 @@
     ("p" . agent-workspace-pin-here)
     ("a" . agent-workspace-next-hand) ("A" . agent-workspace-answer) ("f" . agent-workspace-jump)
     ("gr" . agent-workspace-layout) ("gR" . agent-workspace-crew-reload)
-    ("gf" . agent-workspace-add-flow-here) ("q" . agent-workspace-leave)
+    ("gf" . agent-workspace-add-flow-here)
+    ("gp" . agent-workspace-pause) ("gP" . agent-workspace-pause-now) ("go" . agent-workspace-resume)
+    ("q" . agent-workspace-leave)
     ("Q" . agent-workspace-quit) ("?" . agent-workspace-help)
     ("#" . agent-workspace-talk) ("1" . agent-workspace-view-stage)
     ("m" . agent-workspace-minimap-toggle)
@@ -187,6 +189,7 @@ an agent's session too (M-], M-[, M-\\=`, M-*)."
      ("a" . agent-workspace-room-compose) ("#" . agent-workspace-room-compose)
      ("V" . agent-workspace-activity-pane-full) ("1" . agent-workspace-view-stage)
      ("E" . agent-workspace-inbox-view) ("s" . agent-workspace-pulse-open)
+     ("gp" . agent-workspace-pause) ("gP" . agent-workspace-pause-now) ("go" . agent-workspace-resume)
      ("gr" . agent-workspace-layout) ("q" . agent-workspace-leave)
      ("Q" . agent-workspace-quit) ("?" . agent-workspace-help))
     ;; The crew under treemacs: RET on a lane, the app with its agent selected.

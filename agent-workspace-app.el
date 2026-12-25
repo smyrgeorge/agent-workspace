@@ -50,6 +50,9 @@
 (require 'agent-workspace)
 (require 'agent-workspace-core)
 (declare-function agent-workspace-app-commands "agent-workspace-keys")
+(declare-function agent-workspace--pause-mark "agent-workspace-pause")
+(declare-function agent-workspace-crew-pause-state "agent-workspace-pause")
+(declare-function agent-workspace--pause-hover "agent-workspace-pause")
 
 ;; Defined in its other parts, loaded with it (agent-workspace-parts.el).
 (declare-function agent-ui-canvas-shows-p "agent-ui-canvas")
@@ -1441,7 +1444,8 @@ none while no app is shown with an agent working."
 What a crew's tally says in the mode line of a frame not showing it (the
 app, or its lanes under treemacs: sidebar.el): needs-you, its hands raised,
 done and stuck (nothing when none); all, its working agents too; nil,
-nothing."
+nothing.  A crew paused has a ⏸ before it, with nothing else to say too, and
+in the frame showing it (but with nil)."
   :type '(choice (const :tag "What needs you" needs-you) (const :tag "All" all) (const :tag "Nothing" nil))
   :group 'agent-workspace)
 
@@ -1476,17 +1480,21 @@ Not at each change of an agent: that would make every one again."
 (defun agent-workspace--tally-mode-line ()
   "Each open crew's tally (as `agent-workspace-mode-line-tally' says)
 but the one this frame shows (its app, its lanes under treemacs): a
-click opens it.  Several crews counted: each named.  A % in it (its
-project's name) doubled, as itself: the mode line's text."
+click opens it.  A crew paused, its ⏸ before it, in this frame's too.
+Several crews counted: each named.  A % in it (its project's name)
+doubled, as itself: the mode line's text."
   (when agent-workspace-mode-line-tally
     (let ((shown (list (frame-parameter nil 'agent-workspace) (frame-parameter nil 'agent-workspace-sidebar)))
           (crews nil)
           (several nil))
       (dolist (app (hash-table-values agent-workspace--apps))
-        (let ((project (agent-workspace--app-project app)))
-          (unless (member (agent-workspace--root project) (mapcar (lambda (p) (and p (agent-workspace--root p))) shown))
-            (when-let* ((tally (agent-workspace--mode-line-tally-of project)))
-              (push (cons project tally) crews)))))
+        (let* ((project (agent-workspace--app-project app))
+               (here (member (agent-workspace--root project)
+                             (mapcar (lambda (p) (and p (agent-workspace--root p))) shown)))
+               (says (delq nil (list (agent-workspace--pause-mark project)
+                                     (and (not here) (agent-workspace--mode-line-tally-of project))))))
+          (when says
+            (push (cons project (string-join says " ")) crews))))
       (setq several (cdr crews))
       (agent-workspace--percent-escaped
        (mapconcat (pcase-lambda (`(,project . ,tally))
@@ -1496,7 +1504,11 @@ project's name) doubled, as itself: the mode line's text."
                                         tally " ")
                                 'agent-workspace-project project
                                 'local-map agent-workspace-tally-map 'mouse-face 'mode-line-highlight
-                                'help-echo (format "%s: click to go there" (agent-workspace-workspace-name project))))
+                                'help-echo (concat (agent-workspace-workspace-name project)
+                                                   ": click to go there"
+                                                   (if-let* ((pause (agent-workspace-crew-pause-state project)))
+                                                       (concat ".  " (agent-workspace--pause-hover pause))
+                                                     ""))))
                   (nreverse crews) "")))))
 
 
@@ -2095,6 +2107,9 @@ its agent selected, the cursor on what it asks."
      (agent-workspace-last . "the agent selected before")
      (agent-workspace-favourite-next . "the next favourite")
      (agent-workspace-jump . "+ a letter: the agent with that initial")
+     (agent-workspace-pause . "Pause: nothing new starts")
+     (agent-workspace-pause-now . "Pause now: interrupts them too")
+     (agent-workspace-resume . "Resume")
      (agent-workspace-inbox-pause . "pause events")
      (agent-workspace-inbox-view . "the events waiting")
      (agent-workspace-talk-cycle . "may agents talk")

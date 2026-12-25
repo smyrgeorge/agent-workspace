@@ -229,7 +229,7 @@ for each request, a second one while the first still waits too.")
     agent-workspace--changed-h agent-workspace--loop-created-h
     agent-workspace--repositories-changed-h agent-workspace--monitors-changed-h
     agent-workspace--once-changed-h agent-workspace--scaling-changed-h
-    agent-workspace--scaling-remove-changed-h)
+    agent-workspace--scaling-remove-changed-h agent-workspace--pause-changed-h)
   "Its parts' own handlers:
 called first where `agent-workspace-change-functions' runs.")
 
@@ -237,7 +237,7 @@ called first where `agent-workspace-change-functions' runs.")
   '(agent-workspace--crew-closing-h agent-workspace--monitors-closing-h
     agent-workspace--log-closing-h agent-workspace--loop-closing-h
     agent-workspace--sidebar-closing-h agent-workspace--minimap-cancel
-    agent-workspace--scaling-closing-h)
+    agent-workspace--scaling-closing-h agent-workspace--pause-closing-h)
   "Its parts' own handlers:
 called first where `agent-workspace-closing-functions' runs.")
 
@@ -255,14 +255,15 @@ called first where `agent-workspace-moving-functions' runs.")
     agent-workspace--stalls-state-h agent-workspace--flow-parts-state-h
     agent-workspace--pulse-state-h
     agent-workspace--repositories-state-h agent-workspace--monitors-state-h
-    agent-workspace--once-state-h)
+    agent-workspace--once-state-h agent-workspace--pause-state-h)
   "Its parts' own handlers:
 called first where `agent-workspace-state-change-functions' runs.")
 
 (defconst agent-workspace--renamed-handlers
   '(agent-workspace--messages-renamed-h agent-workspace--inbox-renamed-h
     agent-workspace--bd-renamed-h agent-workspace--log-renamed-h
-    agent-workspace--favourites-renamed-h agent-workspace--crew-renamed-h)
+    agent-workspace--favourites-renamed-h agent-workspace--crew-renamed-h
+    agent-workspace--pause-renamed-h)
   "Its parts' own handlers:
 called first where `agent-workspace-renamed-functions' runs.")
 

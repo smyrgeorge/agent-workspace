@@ -525,6 +525,8 @@ With scaling on, a crew grows and shrinks by its queues, without asking you: wit
 for a builder starts a builder, which takes it. With no more issues for it, the builder goes again, nothing of its work
 lost. [Pin](#pinning-one) an agent to keep it.
 
+While [the crew is paused](working-together.md#pausing-the-crew), it adds, wakes and removes nobody.
+
 ### What it adds
 
 - **When it looks:** a moment after the issues or the crew change, and every minute, while the crew runs here with its

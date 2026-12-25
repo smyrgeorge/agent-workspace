@@ -683,6 +683,8 @@ and an agent's canvas have keys of their own only.
 | `1` | anywhere | The stage, in place of what's in its place (the Activity panel full size, the branches, an issue) |
 | `m` | anywhere | Show or hide the minimap |
 | `P` | anywhere | Pause the crew's events, or let them go again ([The inbox](working-together.md#the-inbox)) |
+| `gp` / `gP` | anywhere | [Pause the whole crew](working-together.md#pausing-the-crew): nothing new starts / Pause now: those at work are interrupted too, asked first |
+| `go` | anywhere | Resume the crew |
 | `T` | anywhere | May its agents message each other: off, ask me, on ([Agents asking each other](working-together.md#agents-asking-each-other)) |
 | `E` | anywhere | The events waiting, in the Activity panel's feed's place: reorder, drop, send now, steer into a turn, turn a source off |
 | `gr` / `gR` | anywhere | Lay the app out again / read `crew.json` again |
@@ -714,7 +716,7 @@ across the bottom of the app's frame, its full width, in columns.
 | Here | The view's own: `j` / `k`, `RET`, `TAB`, `t`, `x`, `gr` in the issues; `n` / `p`, `l` / `r`, `RET`, `TAB`, `c`, `t`, `x`, `#`, `e`, `d`, `gr`, `o`, `q` in the issue; `j` / `k`, `RET`, `o`, `d` in the minimap; `TAB`, `gr` in the pulse; `TAB`, `RET`, `o`, `x`, `gr` in the flow; `TAB`, `RET`, `x`, `p`, `gr` in the monitors |
 | The agent | `i`, `r`, `Z`, `K`, `X`, `e`, `d`, `M`, `I`, `L`, `*`, `p`, `v`, `V`, `#` |
 | Hands | `a`, `A` |
-| The app | `c`, `b`, `s`, `1` / `2`, `R`, `m`, `M-]` / `M-[`, `` M-` ``, `M-*`, `f`, `P`, `E`, `T`, `gr`, `gR`, `gf`, `q`, `Q` |
+| The app | `c`, `b`, `s`, `1` / `2`, `R`, `m`, `M-]` / `M-[`, `` M-` ``, `M-*`, `f`, `P`, `E`, `T`, `gp`, `gP`, `go`, `gr`, `gR`, `gf`, `q`, `Q` |
 
 A key in it does what it does there, on the issue or agent you're on. `q`, `?` or `C-g` close it; `q` again then does
 what `q` does there (leave the app, the stage again in the branches, close the issue). Its keys are read from the view's
@@ -813,6 +815,9 @@ order.
   lane shows it at once.
 - A `➀` in the `↻`'s place: the agent was [made for one job](agents.md#made-for-one-job), as on its bar. Hover it for
   who made it and the job's first line.
+- While [the crew is paused](working-together.md#pausing-the-crew), its header says so in place of `15 minutes` and
+  `where now`: `CREW ⏸ pausing: 2 finishing`, then `CREW ⏸ paused 12m`. Hover it for since when and who still finishes;
+  a click resumes the crew, asking first.
 - A cell is a minute. It shows what the agent did most then: a magnifying glass when it read and searched, a pencil
   when it edited, a play when it ran a command, a hand when it asked you. In a terminal they're `≡`, `+`, `>` and `!`
   (as in the examples here). `·` means nothing.
@@ -879,12 +884,14 @@ and its state's glyph at the edge. Hover over a lane's cells or its glyph for wh
 - It's as tall as the minimap, and padded alike. It shows at most 10 lanes, then they scroll with the wheel.
 - It goes when treemacs closes or shows another project. It isn't shown in the crew's own frame, where the minimap shows
   it all.
+- While [the crew is paused](working-together.md#pausing-the-crew), its header says so in place of the project's name:
+  `CREW ⏸ paused 12m`. A click there still opens the app.
 - Meanwhile, the mode line of the frames not showing the crew says what needs you: hands raised, done, stuck (`!1 ✓1`).
-  It says nothing while agents only work.
+  It says nothing while agents only work. While the crew is paused, a `⏸` comes first, in the crew's own frame too.
 
 | Option | Default | What it does |
 |---|---|---|
-| `agent-workspace-mode-line-tally` | `needs-you` | `all` counts the working agents too; nil shows nothing |
+| `agent-workspace-mode-line-tally` | `needs-you` | `all` counts the working agents too; nil shows nothing, a pause's `⏸` neither |
 | `agent-workspace-sidebar` | `t` | nil keeps the crew from treemacs |
 
 ## Raised hands

@@ -324,6 +324,10 @@ activity elsewhere (a chat, a notification) reads the same entries as they're po
 | `(agent-workspace-scaled-p AGENT)` | Non-nil if [scaling](agents.md#scaling) added it to its crew. |
 | `(agent-workspace-pin AGENT ON)` | [Pins](agents.md#pinning-one) it (ON non-nil) or unpins it. A user error for one made for one job. |
 | `(agent-workspace-pinned-p AGENT)` | Non-nil if it's pinned: scaling never removes it. |
+| `(agent-workspace-crew-pause PROJECT &key NOW BY)` | [Pauses its crew](working-together.md#pausing-the-crew); NOW: those at work interrupted, not asked. BY: who asks, as the Activity panel says it. Returns its state, as `agent-workspace-crew-pause-state`. A user error if no crew runs there. |
+| `(agent-workspace-crew-resume PROJECT &optional BY)` | Resumes it: the names of the agents woken. A user error if it isn't paused. |
+| `(agent-workspace-crew-pause-state PROJECT)` | Its pause, or nil: `(:state STATE :since TIME :finishing NAMES)`, STATE `pausing` or `paused`, TIME a `float-time`. |
+| `(agent-workspace-paused-p PROJECT)` | Non-nil if its crew is paused, or pausing. |
 
 A package keeps its settings for a crew in the crew's `crew.json`, by package, beside what the crew keeps there. Set by
 hand, they're read again with `gR`; each change, yours or by hand, is said to `agent-workspace-crew-setting-functions`:

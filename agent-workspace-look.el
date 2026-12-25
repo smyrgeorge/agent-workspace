@@ -95,6 +95,7 @@
     (favourite    "nf-md-star"                      "★")
     (pin          "nf-md-pin"                       "⚲")
     (asleep       "nf-md-power_sleep"               "⏻")
+    (pause        "nf-md-pause_circle_outline"      "⏸")
     (stuck        "nf-md-alert_outline"             "⚠")
     (home         "nf-md-home_outline"              "×")
     (canvas       "nf-md-view_dashboard_outline"    "◫")

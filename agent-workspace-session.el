@@ -44,6 +44,7 @@
 (declare-function agent-workspace--branch-quiet-p "agent-workspace-worktree")
 (declare-function agent-workspace-worktree-ensure "agent-workspace-worktree")
 (declare-function agent-workspace--rest-follow "agent-workspace-worktree")
+(declare-function agent-workspace--pause-rouse "agent-workspace-pause")
 
 (declare-function agent-shell--start "agent-shell")
 (declare-function agent-shell-subscribe-to "agent-shell")
@@ -754,8 +755,8 @@ notifications carry your name already."
                (if (plist-get role :leads)
                    (format "You run the crew for the user, on their word: you see it from your \
 shell (%s status) and act on it (give an issue to an agent, wake one or \
-put it to sleep, turn its loop on or off, message one, add an agent or a crew's agents: \
-new, crew) only when they ask you to, in your session or from the crew's room, and you \
+put it to sleep, turn its loop on or off, message one, pause the whole crew or resume it, \
+add an agent or a crew's agents: new, crew) only when they ask you to, in your session or from the crew's room, and you \
 answer them. The project's issues are yours to keep as they ask, all of bd (open, \
 change, close, reopen, delete); but never hand work to another agent by yourself (an issue given, a message, a wake, a loop, a new \
 agent's first prompt, an issue for another role): only when they ask. Never start work by \
@@ -874,8 +875,10 @@ function: called with no argument if its agent declines the steer, once
 that turn is interrupted.  NO-BRANCH: it's no work of its
 own (it's told something): the turn it starts makes no branch for it at
 rest \(worktree.el).  Sent, it's the app's
-\(`agent-workspace--not-sent-by-app'), not yours.  Return `sent',
-`queued', `steered' or `inserted'."
+\(`agent-workspace--not-sent-by-app'), not yours.  Asleep because its crew
+is paused, AGENT is woken for it (pause.el).  Return `sent', `queued',
+`steered' or `inserted'."
+  (agent-workspace--pause-rouse agent)
   (let ((buffer (agent-workspace--live-or-error agent))
         (steering (and submit steer (agent-workspace-steerable-p agent)))
         (done nil))

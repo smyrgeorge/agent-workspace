@@ -79,6 +79,7 @@
 (declare-function agent-workspace-once-mark "agent-workspace-once")
 (declare-function agent-workspace-main-branch "agent-workspace-worktree")
 (declare-function agent-workspace-review "agent-workspace-worktree")
+(declare-function agent-workspace--pause-text "agent-workspace-pause")
 (defvar agent-workspace-activity-minutes)
 
 (declare-function agent-ui-even-glyphs "agent-ui-core")
@@ -675,14 +676,16 @@ WIDTH wide."
 (defun agent-workspace--minimap-header ()
   "The minimap's header line: its lanes' minutes, where now over their words.
 Too narrow for their words, the minutes they show instead, no where now
-\(`agent-workspace--minimap-cells')."
+\(`agent-workspace--minimap-cells').  Its crew paused: that, in their
+place; a click on it resumes the crew, asked first."
   (when agent-workspace--minimap-project
-    (let ((cells (agent-workspace--minimap-cells (agent-workspace--lanes-width (selected-window)))))
+    (let ((pause (agent-workspace--pause-text agent-workspace--minimap-project t))
+          (cells (agent-workspace--minimap-cells (agent-workspace--lanes-width (selected-window)))))
       (agent-workspace--percent-escaped
        (agent-workspace--at-right
-        (concat " " (propertize "CREW" 'face 'bold) "  "
-                (propertize (format "%d minutes" (car cells)) 'face 'shadow))
-        (if (cdr cells) (concat (propertize "where now" 'face 'shadow) " ") "")
+        (concat " " (propertize "CREW" 'face 'bold) (if pause " " "  ")
+                (or pause (propertize (format "%d minutes" (car cells)) 'face 'shadow)))
+        (if (and (cdr cells) (not pause)) (concat (propertize "where now" 'face 'shadow) " ") "")
         (window-total-width))))))
 
 (defun agent-workspace--minimap-parts (project width &optional now)

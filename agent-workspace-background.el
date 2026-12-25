@@ -76,6 +76,7 @@
 (declare-function agent-workspace--session-process "agent-workspace-session")
 (declare-function agent-workspace--loop-rested "agent-workspace-loops")
 (declare-function agent-workspace--once-rested "agent-workspace-once")
+(declare-function agent-workspace--pause-rested "agent-workspace-pause")
 (declare-function agent-workspace--flow-parts-none-left "agent-workspace-flow-parts")
 
 ;; ====== VARIABLES ======
@@ -519,7 +520,7 @@ followed, and back at the desk (or done, if you haven't looked since its
 turn's end).  Its look at its turn's end finding none: its loop looks for
 its next issue, and an issue you gave it meanwhile gets its fresh session
 \(both waited for that look: `agent-workspace--loop-rested'); made for
-one job, it's reminded of it, or leaves."
+one job, it's reminded of it, or leaves; its crew paused, it sleeps."
   (when-let* ((entry (gethash agent agent-workspace--background)))
     (plist-put entry :subagents
                (seq-filter (lambda (subagent) (< (- (float-time) (cdr subagent)) agent-workspace-quiet-turn))
@@ -534,7 +535,8 @@ one job, it's reminded of it, or leaves."
         (agent-workspace--background-forget agent)
         (when (memq state '(desk done))
           (agent-workspace--loop-rested agent)
-          (agent-workspace--once-rested agent)))
+          (agent-workspace--once-rested agent)
+          (agent-workspace--pause-rested agent)))
        ((eq state 'waiting)
         (unless (equal words (plist-get entry :said))
           (plist-put entry :said words)

@@ -154,6 +154,7 @@
 (declare-function agent-workspace--pinned-set "agent-workspace-pins")
 (declare-function agent-workspace--scaled-set "agent-workspace-scaling")
 (declare-function agent-workspace-scaled-p "agent-workspace-scaling")
+(declare-function agent-workspace--pause-restored "agent-workspace-pause")
 (defvar agent-workspace-kinds)
 
 ;; ====== VARIABLES ======
@@ -1105,13 +1106,15 @@ of them is in it now.  Return what it wrote: (:file FILE
 fresh, in its worktree, its panels opened again there (looping, it takes
 the next ready issue); asleep if it was, or if it loops and
 `agent-workspace-loop' is nil (none opened; woken, it loops), or if its
-role runs as many as it allows (said); stuck, saying why, if it can't
-start."
+role runs as many as it allows (said), or its crew is paused (but a
+lead); stuck, saying why, if it can't start."
   (let* ((name (plist-get entry :name))
          (role (plist-get entry :role))
          (max (plist-get (agent-workspace--project-role project role) :max))
          ;; Asleep as it was, or looping while loops wait for you.
          (asleep (or (plist-get entry :asleep) (and (plist-get entry :loop) (not agent-workspace-loop))))
+         ;; Its crew paused: asleep until Resume.
+         (asleep (or (agent-workspace--pause-restored project name role asleep) asleep))
          ;; As many of its role run as it allows: it stays asleep.
          (full (and max (not asleep) (>= (agent-workspace-role-count project role) max)))
          (agent (agent-workspace--make-agent

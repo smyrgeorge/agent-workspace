@@ -81,6 +81,8 @@
 (declare-function agent-workspace-room-post "agent-workspace-room")
 (declare-function agent-workspace-send "agent-workspace-session")
 (declare-function agent-workspace-steerable-p "agent-workspace-session")
+(declare-function agent-workspace--pause-holds-p "agent-workspace-pause")
+(declare-function agent-workspace-paused-p "agent-workspace-pause")
 (defvar agent-workspace--room-indent)
 
 (declare-function agent-shell--config-option-set-mode-id "agent-shell")
@@ -306,7 +308,8 @@ messages.el); LIMITS nil: not counted (a message: messages.el's own);
 EXTRA, a plist kept with it too (its :thread, :issue: in the
 room). Delivered when the agent is free; a source off for one: its copy
 dropped.  STEER: one not free but working, steered into its turn now
-\(`agent-workspace-inbox-steer'), unless events are paused or quiet.
+\(`agent-workspace-inbox-steer'), unless events are paused or quiet, or
+the crew paused.
 Return the events, each as it is now (:state queued, delivered or
 steered)."
   (unless (or kind agent-workspace-outside-events)
@@ -342,6 +345,7 @@ steered)."
              :event (plist-get event :id) :text text extra))
     (agent-workspace--inbox-deliver project)
     (let ((steered (and steer (not (agent-workspace--inbox-held-back-p project))
+                        (not (agent-workspace-paused-p project))
                         (seq-filter (lambda (event)
                                       (when-let* ((queued (agent-workspace--inbox-event project (plist-get event :id)))
                                                   (agent (agent-workspace--inbox-steer-agent project (plist-get event :to))))
@@ -406,12 +410,15 @@ queued."
   "PROJECT's queued events given to their agents that are free, one each.
 
 PROJECT's queued events given to their agents that are free, one each,
-in order (unless its events are paused)."
+in order (unless its events are paused).  Its crew paused, only those it
+lets by (`agent-workspace--pause-holds-p')."
   (unless (agent-workspace--inbox-held-back-p project)
     (dolist (agent (agent-workspace--ordered project))
       (when (agent-workspace--inbox-free-p agent)
         (when-let* ((event (agent-workspace--inbox-for
-                            agent (seq-remove #'agent-workspace--inbox-giving-p
+                            agent (seq-remove (lambda (event)
+                                                (or (agent-workspace--inbox-giving-p event)
+                                                    (agent-workspace--pause-holds-p project event)))
                                               (agent-workspace--inbox-waiting project)))))
           (agent-workspace--inbox-give project agent event))))))
 
@@ -562,20 +569,24 @@ or queued)."
        (agent-workspace--inbox-not-given project agent event (error-message-string err))
        nil))))
 
+(defun agent-workspace--inbox-again (project event)
+  "EVENT, taken from PROJECT's queue as it was given, queued again."
+  (let ((key (agent-workspace--root project)))
+    (puthash key (delq event (gethash key agent-workspace--inboxes-taken)) agent-workspace--inboxes-taken)
+    (agent-workspace--inbox-write project (sort (cons event (copy-sequence (agent-workspace-inbox project)))
+                                                (lambda (a b) (< (plist-get a :id) (plist-get b :id)))))))
+
 (defun agent-workspace--inbox-steer-declined (project agent event)
   "EVENT, steered into AGENT's turn, declined by its agent:
 queued again in PROJECT, said, and delivered once AGENT is free (its
 turn interrupted)."
-  (let ((key (agent-workspace--root project)))
-    (puthash key (delq event (gethash key agent-workspace--inboxes-taken)) agent-workspace--inboxes-taken)
-    (agent-workspace--inbox-write project (sort (cons event (copy-sequence (agent-workspace-inbox project)))
-                                                (lambda (a b) (< (plist-get a :id) (plist-get b :id)))))
-    (apply #'agent-workspace-room-post project :kind 'event-done :agent (plist-get event :from)
-           :to (agent-workspace-agent-name agent) :event (plist-get event :id)
-           :text (format "%s's agent declined the steer: queued again, its turn interrupted"
-                         (agent-workspace-agent-name agent))
-           (agent-workspace--event-room-keys event))
-    (agent-workspace--inbox-deliver project)))
+  (agent-workspace--inbox-again project event)
+  (apply #'agent-workspace-room-post project :kind 'event-done :agent (plist-get event :from)
+         :to (agent-workspace-agent-name agent) :event (plist-get event :id)
+         :text (format "%s's agent declined the steer: queued again, its turn interrupted"
+                       (agent-workspace-agent-name agent))
+         (agent-workspace--event-room-keys event))
+  (agent-workspace--inbox-deliver project))
 
 (defun agent-workspace--inbox-renamed-h (agent was)
   "AGENT renamed from WAS: the events queued for it by name, its;
@@ -845,6 +856,7 @@ wait)."
        (concat " " (propertize "INBOX" 'face 'bold) "  "
                (propertize (concat (format "%d waiting" (length (agent-workspace--inbox-waiting project)))
                                    (if (agent-workspace-inbox-paused-p project) ", paused" "")
+                                   (if (agent-workspace-paused-p project) ", the crew paused" "")
                                    (if agent-workspace-outside-events "" ", none from outside")
                                    (if (agent-workspace-inbox-sources-off project)
                                        (format ", off: %s"

@@ -109,6 +109,7 @@
 (declare-function agent-workspace--issues-refresh-soon "agent-workspace-issues")
 (declare-function agent-workspace--start "agent-workspace-session")
 (declare-function agent-workspace-once-p "agent-workspace-once")
+(declare-function agent-workspace-paused-p "agent-workspace-pause")
 (declare-function agent-workspace--issue-held "agent-workspace-worktree")
 (declare-function agent-workspace-room-post "agent-workspace-room")
 (declare-function agent-workspace-send "agent-workspace-session")
@@ -209,8 +210,10 @@ its run goes on (one you start begins it again).")
 
 (defun agent-workspace--loop-active-p (agent)
   "Non-nil if AGENT's loop runs:
-on, AGENT in its crew, its session running, not stopped."
+on, AGENT in its crew, its session running, not stopped, its crew not
+paused."
   (and (agent-workspace-agent-loop agent)
+       (not (agent-workspace-paused-p (agent-workspace-agent-project agent)))
        (memq agent (agent-workspace-agents (agent-workspace-agent-project agent)))
        (agent-workspace-live-p agent)
        (not (agent-workspace--loop-get agent :stopped))))
