@@ -263,7 +263,9 @@ naming none there is, that's said."
      (t
       (concat
        (format "It's in the flow %s, at its step %s%s. The flow says where it goes next, whatever your role's instructions \
-say of that: when a step is done, follow the outcome it had, with its command (its notes: what the next one needs)."
+say of that: when a step is done, follow the outcome it had, with its command (its notes: what the next one needs). \
+Do only the work of the step it's at: what's a later step's (the merge, say) waits until the issue is there, even \
+where your role's instructions do it without asking."
                name job
                (if (plist-get at :guess)
                    " (a guess: your role has several there, and no step: label says which; ask the user if it can't be)"

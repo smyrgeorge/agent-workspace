@@ -186,6 +186,8 @@ merge, your step then:
 
 - It's told its step, and those that follow as long as it keeps the issue: a step of yours, and the next one of its own
   role. At a step of yours it asks you, holds the issue meanwhile, and follows the outcome you choose.
+- It does only the work of the step it's at. The starter reviewer merges what it approves without asking, but where the
+  flow has a step of yours before the merge, as above, it merges nothing until you approve.
 - Handed to another role, the issue is open and unassigned, as [without a flow](#work-handed-on-through-issues), and
   the first free agent of that role takes it. If the crew has none, it waits there, and you're told.
 - Work sent back (`rerun`) is assigned to the agent that did that step. If it has left the crew, any agent of the role
