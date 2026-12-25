@@ -35,11 +35,12 @@
 ;; Its pane: what waits for you, across the flows, the longest first; the
 ;; flows as one graph (Agent UI's), each a box with its issues' count until
 ;; it's unfolded, then its steps, the issues at each under it, and the
-;; arrows its outcomes make; what the checks of the flows find, if anything
-;; (errors, warnings, information); every issue in a flow, a row each; the
-;; open issues in no flow, a line that unfolds to them.  RET reads an issue
-;; at its Flow section, opens a finding's file at its line, or unfolds or
-;; folds a box, kept so while Emacs runs.
+;; arrows its outcomes make, those to another flow dashed, a legend saying
+;; what they mean under the graph; what the checks of the flows find, if
+;; anything (errors, warnings, information); every issue in a flow, a row
+;; each; the open issues in no flow, a line that unfolds to them.  RET reads
+;; an issue at its Flow section, opens a finding's file at its line, or
+;; unfolds or folds a box, kept so while Emacs runs.
 ;; The graph is drawn still: Agent UI's own buttons fold a graph on a canvas
 ;; only, so the pane has its own, a row of them under the picture; as text,
 ;; the graph's lines are.
@@ -592,7 +593,9 @@ the warning colour if one waits for you.  NOW and PREFIX, as
 Each with its outcome's name, if its step has several; two that lead to
 the same step, one arrow (\"conflict, red\").  One that leads to another
 flow goes to its step there.  One that returns work to an earlier step says
-so (:back): the steps are drawn in the flow's order, whichever have issues."
+so (:back): the steps are drawn in the flow's order, whichever have issues.
+One to another flow is dashed: the issue closes, new ones start there
+\(`agent-workspace--flow-pane-legend')."
   (let ((arrows nil))
     (pcase-dolist (`(,name . ,flow) flows)
       (pcase-dolist (`(,job . ,spec) (plist-get flow :jobs))
@@ -607,12 +610,15 @@ so (:back): the steps are drawn in the flow's order, whichever have issues."
                               (_ (concat name "/" target))))
                         (ends (cons (concat name "/" job) to)))
               (unless (assoc ends arrows)
-                (push (list ends (eq does 'back)) arrows))
+                (push (list ends (append (and (eq does 'back) (list :back t))
+                                         ;; One to a step of its own flow isn't.
+                                         (and (eq does 'flow) (not (equal (car target) name)) (list :line "dashed"))))
+                      arrows))
               (when (or (cdr (plist-get spec :outcomes)) (eq does 'flow))
                 (push outcome (cddr (assoc ends arrows)))))))))
-    (mapcar (pcase-lambda (`((,from . ,to) ,back . ,outcomes))
+    (mapcar (pcase-lambda (`((,from . ,to) ,looks . ,outcomes))
               (append (list :from from :to to)
-                      (and back (list :back t))
+                      looks
                       (and outcomes (list :label (string-join (reverse outcomes) ", ")))))
             (nreverse arrows))))
 
@@ -631,6 +637,12 @@ steps; PREFIX left out of the issues' ids."
           :edges (append (agent-workspace--flow-pane-edges flows) (seq-mapcat #'cdr groups))
           :folded (cl-loop for (name . _) in flows
                            unless (member name unfolded) collect (concat "flow:" name)))))
+
+(defun agent-workspace--flow-pane-legend (graph)
+  "What GRAPH's dashed arrows mean, a component; nil if it has none."
+  (when (seq-some (lambda (edge) (plist-get edge :line)) (plist-get graph :edges))
+    (list :type "text" :id "legend" :face "muted"
+          :text "╌▷ to another flow: the issue closes, and new ones linked to it start there")))
 
 (defun agent-workspace--flow-pane-buttons (figures unfolded)
   "A button for each of FIGURES' flows, folding or unfolding its box.
@@ -782,12 +794,15 @@ what's unfolded (`agent-workspace--flow-pane-unfolded'); AGENTS, the crew;
 PREFIX, the project's issue prefix, left out of the ids; GRAPHIC, non-nil
 in a graphical frame, its graph a picture.  Its flows all left out for
 their errors: no graph, nor issues in one."
-  (let ((waiting (agent-workspace--flow-pane-waiting-box figures prefix))
-        (findings (agent-workspace--flow-pane-findings-box figures))
-        (flows (plist-get figures :flows)))
+  (let* ((waiting (agent-workspace--flow-pane-waiting-box figures prefix))
+         (findings (agent-workspace--flow-pane-findings-box figures))
+         (flows (plist-get figures :flows))
+         (graph (and flows (agent-workspace--flow-pane-graph figures unfolded prefix)))
+         (legend (and graph (agent-workspace--flow-pane-legend graph))))
     (append
      (and waiting (list (cons 'waiting waiting)))
-     (and flows (list (cons 'graph (agent-workspace--flow-pane-graph figures unfolded prefix))))
+     (and graph (list (cons 'graph graph)))
+     (and legend (list (cons 'legend legend)))
      ;; As text, the graph's own lines are what RET acts on.
      (and flows graphic (list (cons 'buttons (cons 'row (agent-workspace--flow-pane-buttons figures unfolded)))))
      (and findings (list (cons 'findings findings)))
