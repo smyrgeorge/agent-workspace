@@ -1337,11 +1337,11 @@ didn't start (AGENT stuck, saying why)."
   (agent-workspace--stop agent 'asleep))
 
 (defun agent-workspace-wake (agent)
-  "Wake AGENT (asleep or gone home): a fresh session."
-  (when (agent-workspace-live-p agent)
+  "Wake AGENT (asleep or gone home, or stuck): a fresh session."
+  (when (and (agent-workspace-live-p agent)
+             (not (eq (agent-workspace-agent-state agent) 'stuck)))
     (user-error "%s is awake" (agent-workspace-agent-name agent)))
-  (agent-workspace--check-room (agent-workspace-agent-project agent) (agent-workspace-agent-role agent))
-  (agent-workspace--start agent))
+  (agent-workspace-restart agent))
 
 (defun agent-workspace-forget (agent &optional worktree)
   "Take AGENT out of its crew, its session stopped first.

@@ -519,6 +519,81 @@ waits."
       (should (eq (agent-workspace-agent-state ada) 'desk))
       (should (= (length (agent-workspace-test-loops--prompts "ada")) 3)))))
 
+(defun agent-workspace-test-loops--stuck (project)
+  "Ada, looping, stopped by failures in a row, holding no issue; one of
+PROJECT's ready: (ADA . ID).  bd failed, and answers again."
+  (let* ((ada (agent-workspace-test-loops--create "ada"))
+         (id (agent-workspace-test-loops--issue project "close: one" "build" 1)))
+    (cl-letf (((symbol-function 'agent-workspace--loop-bd)
+               (lambda (_agent _args callback) (funcall callback '(error . "bd is broken")))))
+      (agent-workspace-loop-set ada t)
+      (should (agent-workspace-test-loops--wait (lambda () (agent-workspace--loop-get ada :stopped)) 20)))
+    (should (eq (agent-workspace-agent-state ada) 'stuck))
+    (should-not (agent-workspace-agent-issue ada))
+    (cons ada id)))
+
+(ert-deftest agent-workspace-loops/stuck-its-loop-turned-on-takes-the-next ()
+  "Stopped by failures, holding no issue: its loop turned off and on, or on
+while it's on, and it's no longer stuck, its error gone, and takes the
+next ready issue.  Off alone: still stuck."
+  (dolist (off '(t nil))
+    (agent-workspace-test-loops--with-crew (if off "stuck-off-on" "stuck-on")
+      (pcase-let ((`(,ada . ,id) (agent-workspace-test-loops--stuck project)))
+        (when off
+          (agent-workspace-loop-set ada nil)
+          (agent-workspace-test-loops--sleep 0.3)
+          (should (eq (agent-workspace-agent-state ada) 'stuck)))
+        (should (agent-workspace-loop-set ada t))
+        (should-not (eq (agent-workspace-agent-state ada) 'stuck))
+        (should-not (agent-workspace-agent-error ada))
+        (should (equal (agent-workspace-test-loops--closed project id) "closed"))
+        (agent-workspace-test-loops--all-in (list ada) 'nap 20)
+        (should-not (agent-workspace--loop-get ada :failures))
+        (should (eq (and (member '("note" . "↻ loops again") (agent-workspace-test-loops--room project "ada")) t)
+                    (not off)))))))
+
+(ert-deftest agent-workspace-loops/stuck-woken-takes-the-next ()
+  "Stopped by failures, holding no issue: woken as it is, or restarted
+\(r), or put to sleep and woken (Z twice), it takes the next ready issue."
+  (dolist (how '(wake restart sleep))
+    (agent-workspace-test-loops--with-crew (format "stuck-%s" how)
+      (pcase-let ((`(,ada . ,id) (agent-workspace-test-loops--stuck project)))
+        (pcase how
+          ('wake (agent-workspace-wake ada))
+          ('restart (agent-workspace-restart ada))
+          ('sleep (agent-workspace-sleep ada)
+                  (agent-workspace-wake ada)))
+        (should-not (agent-workspace-agent-error ada))
+        (should (equal (agent-workspace-test-loops--closed project id) "closed"))
+        (agent-workspace-test-loops--all-in (list ada) 'nap 20)
+        (should-error (agent-workspace-wake ada) :type 'user-error)))))
+
+(ert-deftest agent-workspace-loops/stuck-its-loop-turned-on-goes-on-with-its-issue ()
+  "Stopped by its issue's failures: its loop turned off and on, or on while
+it's on, and it goes on with that issue, in its session; its failures
+counted anew.  The issue no longer its meanwhile: the next one."
+  (agent-workspace-test-loops--with-crew "stuck-holding"
+    (let* ((bad (agent-workspace-test-loops--issue project "fail: always" "build" 1))
+           (ada (agent-workspace-test-loops--create "ada"))
+           (stopped (lambda (prompts)
+                      (should (agent-workspace-test-loops--wait (lambda () (agent-workspace--loop-get ada :stopped)) 20))
+                      (should (equal (agent-workspace-test-loops--sessions "ada")
+                                     (list (make-list prompts (format "Work on %s: fail: always" bad))))))))
+      (agent-workspace-loop-set ada t)
+      (funcall stopped 3)
+      (agent-workspace-loop-set ada nil)
+      (agent-workspace-loop-set ada t)
+      (should (equal (agent-workspace-agent-issue ada) bad))
+      (funcall stopped 6)
+      (agent-workspace-loop-set ada t)
+      (funcall stopped 9)
+      ;; Closed by you while it's stuck.
+      (let ((next (agent-workspace-test-loops--issue project "close: next" "build" 1)))
+        (agent-workspace-test-loops--bd "ada" "close" bad)
+        (agent-workspace-loop-set ada t)
+        (should (equal (agent-workspace-test-loops--closed project next) "closed"))
+        (should (= (length (agent-workspace-test-loops--prompts "ada")) 10))))))
+
 (ert-deftest agent-workspace-loops/a-turn-that-ends-breaks-the-row ()
   "A failure, then a turn of yours that ends: its failures forgotten, its
 try again cancelled."

@@ -721,6 +721,36 @@ a role with no labels, on or off not said."
       (should (equal (agent-workspace-test-request--error "loop" (car case)) (cadr case))))
     (should-not (agent-workspace-agent-loop max))))
 
+;; ====== A STUCK ONE ======
+
+(ert-deftest agent-workspace-request/stuck-started-again ()
+  "wake NAME, or loop NAME on with its loop on already, for a stuck agent:
+started again, said in the room.  loop NAME on for one that isn't:
+nothing said."
+  (agent-workspace-test-request "stuck" t (("ada" "builder"))
+    (let ((stuck (lambda ()
+                   (setf (agent-workspace-agent-error ada) "bd is broken")
+                   (agent-workspace--loop-put ada :stopped t)
+                   (agent-workspace--set-state ada 'stuck)))
+          (started (lambda (op payload)
+                     (let ((reply (agent-workspace-test-request--request op payload)))
+                       (should (equal (plist-get reply :ok) t))
+                       (should (equal (plist-get reply :state) "waking")))
+                     (should-not (agent-workspace-agent-error ada))
+                     (should (agent-workspace-test-wait-for
+                              (lambda () (eq (agent-workspace-agent-state ada) 'nap)) 20)))))
+      (agent-workspace-test-request--request "loop" "{\"name\":\"ada\",\"on\":true}")
+      (should (agent-workspace-test-wait-for (lambda () (eq (agent-workspace-agent-state ada) 'nap)) 20))
+      (funcall stuck)
+      (funcall started "loop" "{\"name\":\"ada\",\"on\":true}")
+      (agent-workspace-test-request--request "loop" "{\"name\":\"ada\",\"on\":true}")
+      (funcall stuck)
+      (funcall started "wake" "{\"name\":\"ada\"}")
+      (should (equal (agent-workspace-test-request--said project)
+                     '(("shell" "note" "ada" "turned ada's loop on")
+                       ("shell" "note" "ada" "started ada's loop again")
+                       ("shell" "note" "ada" "woke ada")))))))
+
 ;; ====== ONLY A LEAD ======
 
 (ert-deftest agent-workspace-request/only-a-lead-runs-the-crew ()

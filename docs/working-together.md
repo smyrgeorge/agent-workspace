@@ -42,8 +42,12 @@ loops from the start, in a project whose issues Beads tracks. An agent whose rol
   the Activity panel saying so once: `leaves demo-a1b for later: feat/demo-a1b-… of agent-ui is ken's: it's working on
   it`. It's looked at again as an agent's turn or background work ends, `.beads` changes, and every 5 minutes. With only
   such issues left, the agent doesn't nap.
-- After 3 failures in a row it stops: stuck, saying why. A turn that ends without an error resets the count. `r`, `Z` or
-  `L` start it again.
+- After 3 failures in a row it stops: stuck, saying why. A turn that ends without an error resets the count. To start it
+  again:
+  - `L` twice (its loop off, then on), or `bin/agent-workspace loop NAME on`: it goes on with the issue it holds, or
+    takes the next ready one.
+  - `r`, `Z` twice (asleep, then woken), or `bin/agent-workspace wake NAME`: a fresh session. It takes the next ready
+    issue, or waits for you if it holds one.
 - Its loop is kept in the [saved crew](agents.md#the-saved-crew). A crew started again brings a looping agent back
   awake, and it takes the next ready issue. One you put to sleep (`Z`) stays asleep.
 - A role without `labels` has no issues to take, and a project without Beads has none either: their agents can't loop.

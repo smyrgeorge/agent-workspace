@@ -60,9 +60,9 @@ agent-workspace loop linus on                       # as L; off turns it off
 | `monitor add` | `--name NAME --when EVENT (--send TEXT [--to NAME\|#ROLE] \| --tell-user TEXT) (--once \| --for MINUTES \| --until WHEN)` | Makes a [temporary monitor](monitors.md#temporary-monitors): Emacs waits for EVENT, sends TEXT or tells the user, and it ends |
 | `monitor remove` | `NAME` | Removes a temporary monitor before its end |
 | `give` | `ISSUE --to NAME` | Gives the issue to the agent, as `t` does |
-| `wake` | `NAME` | Wakes the agent (asleep or gone home): a fresh session |
+| `wake` | `NAME` | Wakes the agent (asleep, gone home or stuck): a fresh session |
 | `sleep` | `NAME` | Puts the agent to sleep, as `Z` does |
-| `loop` | `NAME on\|off` | Turns its loop on or off, as `L` does |
+| `loop` | `NAME on\|off` | Turns its loop on or off, as `L` does. `on` starts a stuck agent again |
 
 A TEXT of `-` is read from stdin; after `--`, the rest is the text. `--to #builder` needs quoting in a shell, where `#`
 starts a comment: `--to '#builder'`. Options also take `--option=VALUE`. Every operation but `done` takes `--project DIR` too.
@@ -455,8 +455,8 @@ agent-workspace wake NAME    # -> {"ok": true, "name": "linus", "role": "reviewe
 agent-workspace sleep NAME   # -> {"ok": true, "name": "linus", "role": "reviewer", ..., "state": "asleep"}
 ```
 
-- `wake` wakes an agent asleep or gone home, with a fresh session, as `Z` does. It's refused for an awake agent, and
-  when its role is at its `max`, if it has one.
+- `wake` wakes an agent asleep or gone home, with a fresh session, as `Z` does. It starts a stuck one again the same
+  way, as `r` does. It's refused for any other awake agent, and when its role is at its `max`, if it has one.
 - `sleep` stops an awake agent's session, as `Z` does: it stays in the crew. It's refused for one not running, and for
   the lead asking it of itself (its session would end with its command).
 
@@ -467,7 +467,10 @@ agent-workspace loop NAME on|off   # -> {"ok": true, "name": "linus", ..., "loop
 ```
 
 Turns the agent's loop on or off, as `L` does ([Loops](working-together.md#loops)). It's refused for a role with no
-labels, and in a project whose issues Beads doesn't track. The Activity panel says it only if it changed.
+labels, and in a project whose issues Beads doesn't track. The Activity panel says it only if it did something.
+
+`on` for a stuck agent starts it again, whether its loop was on or off: it goes on with the issue it holds, or takes the
+next ready one. If it can't start, the reply's `state` is `stuck`.
 
 ## In the Activity panel
 

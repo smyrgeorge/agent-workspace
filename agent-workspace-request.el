@@ -763,10 +763,8 @@ says, as t does: the reply, a plist."
               (list :issue id :prompt (if (eq how 'queued) "queued" "sent"))))))
 
 (defun agent-workspace--request-wake (directory payload)
-  "Wake an agent of DIRECTORY's project (asleep or gone home), as PAYLOAD.
-
-Wake an agent of DIRECTORY's project (asleep or gone home), as PAYLOAD
-\(a plist) says, as Z does: the reply, a plist."
+  "Wake an agent of DIRECTORY's project, as PAYLOAD (a plist) says.
+One asleep or gone home, as Z does, or stuck: the reply, a plist."
   (let* ((project (agent-workspace--request-project directory))
          (actor (agent-workspace--request-actor project payload))
          (agent (agent-workspace--request-target project payload :name "wake: whom? wake NAME")))
@@ -794,19 +792,23 @@ lead asking (its own session would end with its command)."
   "Turn the loop of an agent of DIRECTORY's project on or off, as PAYLOAD.
 
 Turn the loop of an agent of DIRECTORY's project on or off, as PAYLOAD
-\(a plist, :on) says, as L does: the reply, a plist.  Said in the room only
-if it changed."
+\(a plist, :on) says, as L does: the reply, a plist.  On for a stuck one,
+its loop on already or not: started again.  Said in the room only if it
+did something."
   (let* ((project (agent-workspace--request-project directory))
          (actor (agent-workspace--request-actor project payload))
          (agent (agent-workspace--request-target project payload :name "loop: whose? loop NAME on|off"))
          (name (agent-workspace-agent-name agent))
-         (on (plist-get payload :on)))
+         (on (plist-get payload :on))
+         (changed (not (eq (and on t) (and (agent-workspace-agent-loop agent) t)))))
     (unless (plist-member payload :on)
       (user-error "loop: On or off? loop NAME on|off"))
-    (unless (eq (and on t) (and (agent-workspace-agent-loop agent) t))
+    (when (or changed (and on (eq (agent-workspace-agent-state agent) 'stuck)))
       (agent-workspace-loop-set agent on)
       (agent-workspace--request-said project actor 'note agent
-                                     (format "turned %s's loop %s" name (if on "on" "off"))))
+                                     (if changed
+                                         (format "turned %s's loop %s" name (if on "on" "off"))
+                                       (format "started %s's loop again" name))))
     (append (list :ok t) (agent-workspace--request-agent agent)
             (list :loop (if (agent-workspace-agent-loop agent) t :false)))))
 

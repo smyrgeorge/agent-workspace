@@ -82,9 +82,11 @@
 ;; failed.  It tries again `agent-workspace-loop-retry' seconds later: the same
 ;; issue again, in its session (a fresh one if it had none, or no issue); bd
 ;; again.  After `agent-workspace-loop-failures' in a row it stops: stuck,
-;; saying why.  A turn that ends without an error breaks the row; r, Z or L
-;; start it again.  (A turn that ends with its issue in progress isn't one: it
-;; waits for you.)
+;; saying why.  A turn that ends without an error breaks the row.  Its loop
+;; turned on again (L twice, or bin/agent-workspace loop NAME on, off first or
+;; not) starts it again: on with the issue it holds, else the next; r, Z twice
+;; or bin/agent-workspace wake too, fresh, waiting for you if it holds one.  (A
+;; turn that ends with its issue in progress isn't one: it waits for you.)
 
 ;;; Code:
 
@@ -103,6 +105,7 @@
 (declare-function agent-workspace--bd-give-back "agent-workspace-issues")
 (declare-function agent-workspace--bd-now "agent-workspace-issues")
 (declare-function agent-workspace--current "agent-workspace-app")
+(declare-function agent-workspace--flow-bd "agent-workspace-flow-prompt")
 (declare-function agent-workspace--issues-refresh-soon "agent-workspace-issues")
 (declare-function agent-workspace--start "agent-workspace-session")
 (declare-function agent-workspace-once-p "agent-workspace-once")
@@ -696,9 +699,24 @@ none); at rest, it looks again."
          (agent-workspace--loop-prompt agent)))
       ((or 'desk 'done 'nap) (agent-workspace--loop-look agent)))))
 
+(defun agent-workspace--loop-start-again (agent)
+  "AGENT, stuck, its loop turned on by you: tried again now, as after a failure.
+The issue it holds gone on with, if it's still in progress and its (bd
+asked, waited for: it may have been stuck for long); else the next one."
+  (when-let* ((id (agent-workspace-agent-issue agent))
+              (name (agent-workspace-agent-name agent))
+              (shown (agent-workspace--flow-bd (agent-workspace-agent-project agent) name "show" id "--json"))
+              ;; bd not saying: still its.
+              ((consp shown)))
+    (unless (and (equal (alist-get 'status (car shown)) "in_progress")
+                 (equal (alist-get 'assignee (car shown)) name))
+      (agent-workspace--note-issue agent nil)))
+  (agent-workspace--loop-retry agent))
+
 (defun agent-workspace--loop-stop (agent n why)
   "AGENT stops looping after N failures in a row, the last WHY:
-stuck, saying so (its loop stays on: r, Z or L start it again)."
+stuck, saying so (its loop stays on; what starts it again: the top of
+this file)."
   (let ((text (format "stopped looping, %d failures in a row: %s" n why)))
     (agent-workspace--loop-cancel agent)
     (agent-workspace--loop-put agent :stopped t)
@@ -883,11 +901,14 @@ from crew.json: its loop as crew.json says.  In
 (defun agent-workspace-loop-set (agent on &optional why)
   "Turn AGENT's loop ON (non-nil) or off (WHY: said in the room).
 On, once free it takes the next ready issue of its role's labels (now,
-if it is); off, it no longer does (a napping one is at the desk).
-Return ON."
-  (let ((on (and on t))
-        (project (agent-workspace-agent-project agent)))
-    (when (and on (not (agent-workspace-agent-loop agent)))
+if it is); off, it no longer does (a napping one is at the desk).  On for
+a stuck one, its loop on already or not: started again
+\(`agent-workspace--loop-start-again').  Return ON."
+  (let* ((on (and on t))
+         (project (agent-workspace-agent-project agent))
+         (changed (not (eq on (agent-workspace-agent-loop agent))))
+         (again (and on (eq (agent-workspace-agent-state agent) 'stuck))))
+    (when (and on changed)
       (when (agent-workspace-once-p agent)
         (user-error "%s was made for one job: it doesn't loop" (agent-workspace-agent-name agent)))
       (unless (agent-workspace--loop-labels agent)
@@ -896,16 +917,18 @@ Return ON."
       (unless (agent-workspace--loop-beads-p project)
         (user-error "%s doesn't track its issues with Beads: a loop takes them"
                     (file-name-nondirectory (directory-file-name project)))))
-    (unless (eq on (agent-workspace-agent-loop agent))
+    (when (or changed again)
       (setf (agent-workspace-agent-loop agent) on)
       (agent-workspace--loop-reset agent)
-      (agent-workspace--changed agent 'loop)
+      (when changed
+        (agent-workspace--changed agent 'loop))
       (agent-workspace--loop-say
-       agent 'note (if on
-                       (format "↻ loops: once free, takes the next ready %s issue"
-                               (string-join (agent-workspace--loop-labels agent) " or "))
-                     (concat "stopped looping" (if why (concat ": " why) ""))))
-      (cond (on (agent-workspace--loop-soon agent))
+       agent 'note (cond ((not on) (concat "stopped looping" (if why (concat ": " why) "")))
+                         (changed (format "↻ loops: once free, takes the next ready %s issue"
+                                          (string-join (agent-workspace--loop-labels agent) " or ")))
+                         (t "↻ loops again")))
+      (cond (again (agent-workspace--loop-start-again agent))
+            (on (agent-workspace--loop-soon agent))
             ((eq (agent-workspace-agent-state agent) 'nap) (agent-workspace--set-state agent 'desk)))
       (agent-workspace--loop-watch-update project))
     on))

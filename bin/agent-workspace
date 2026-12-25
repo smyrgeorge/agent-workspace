@@ -125,11 +125,12 @@
 #                                in a fresh session if its own had a turn
 #                                -> {"ok": true, "name", ..., "issue",
 #                                "prompt": "sent"|"queued"}
-#   agent-workspace wake NAME    the agent NAME woken (asleep or gone home)
+#   agent-workspace wake NAME    the agent NAME woken (asleep, gone home or stuck)
 #   agent-workspace sleep NAME   the agent NAME put to sleep, as Z does
 #                                -> {"ok": true, "name", ..., "state"}
 #   agent-workspace loop NAME on|off
-#                                its loop turned on or off, as L does
+#                                its loop turned on or off, as L does; on,
+#                                a stuck one starts again
 #                                -> {"ok": true, "name", ..., "loop"}
 #
 # Each but done takes --project DIR too (send before its TEXT): the crew of DIR's

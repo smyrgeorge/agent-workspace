@@ -95,7 +95,7 @@ Only a lead may run these, on the user's word (the user runs them from their own
 
 ```sh
 agent-workspace give demo-a1b --to grace   # an issue given
-agent-workspace loop linus off             # a loop turned on or off
+agent-workspace loop linus off             # a loop turned on or off; on starts a stuck agent again
 agent-workspace sleep linus                # put to sleep; wake linus wakes it
 agent-workspace wake linus
 agent-workspace new --role tester          # an agent added
