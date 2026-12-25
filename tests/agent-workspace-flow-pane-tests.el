@@ -411,8 +411,10 @@ read again with the next fetch."
   (agent-workspace-test-flow-pane "histories"
     (agent-workspace-test-flow-pane--crew)
     (setq held t)
-    (let* ((pane (agent-workspace-test-flow-pane--open project))
-           (issues (agent-workspace-test-flow-pane--issues))
+    (let* ((issues (agent-workspace-test-flow-pane--issues))
+           ;; The same ones: made again a second later, they'd have changed.
+           (pane (cl-letf (((symbol-function 'agent-workspace-test-flow-pane--issues) (lambda () issues)))
+                   (agent-workspace-test-flow-pane--open project)))
            (answer (lambda (id &optional json)
                      (let ((ask (assoc id asked)))
                        (setq asked (delq ask asked))
