@@ -42,10 +42,11 @@
 ;; An issue's labels say where it is: flow:NAME its flow, step:JOB its
 ;; step; without a step:, the flow's one step of its role.  Its role has
 ;; several there: the first that follows from its last step, a guess.  A
-;; flow: or step: label naming none there is: a problem, the issue in no
-;; flow.  One whose file has errors, left out of the flows: a problem too,
-;; but its steps, one of yours before a merge say, aren't lost silently
-;; (`agent-workspace--flow-broken'): its agent asks you.
+;; flow: or step: label naming none there is, or several of a kind: a
+;; problem, the issue drawn as in no flow.  One whose file has errors
+;; (`agent-workspace--flow-broken'), left out of the flows: a problem too.
+;; But the flow's steps, one of yours before a merge say, aren't lost
+;; silently: its agent asks you before it does anything with the issue.
 ;;
 ;; Its steps so far come from bd's history of its labels, status and
 ;; assignee: one each time it came to a step, its round counted.  bd lists
@@ -305,17 +306,18 @@ none they name has any, and without Agent workflow."
   "The flow LABELS put an issue of PROJECT in: (FLOW . PROBLEM).
 FLOW nil in none; PROBLEM why, in words, if LABELS name one all the same: a
 flow or a step there isn't, several, or one whose file has errors, the
-project's only one too.  In a project without flows, none."
+project's only one too.  In a project without flow files, none."
   (when-let* ((names (agent-workspace--flow-labelled labels "flow"))
               (known (list (agent-workspace-flows project) (agent-workspace--flow-broken project labels)))
-              ((seq-some #'identity known)))
+              ;; Its files all with errors: it has flows all the same.
+              ((or (car known) (agent-workspace-flow-problems project))))
     (pcase-let* ((`(,flows ,broken) known)
                  (flow (cdr (assoc (car names) flows)))
                  (steps (agent-workspace--flow-labelled labels "step"))
                  (problem (cond (broken)
                                 ((cdr names) (format "several flows: %s" (string-join names ", ")))
                                 ((not flow) (format "flow:%s: no such flow (%s)" (car names)
-                                                    (string-join (mapcar #'car flows) ", ")))
+                                                    (if flows (string-join (mapcar #'car flows) ", ") "none without errors")))
                                 ((cdr steps) (format "several steps: %s" (string-join steps ", ")))
                                 ((and steps (not (agent-workspace--flow-job flow (car steps))))
                                  (format "step:%s: no such step in %s (%s)" (car steps) (car names)

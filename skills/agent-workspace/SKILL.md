@@ -68,6 +68,9 @@ user's to run. A step whose role the crew has no agent of isn't
 skipped: the issue waits there, and the agent tells the user. Nothing runs a flow: the agents move the issues,
 and the flow says where to.
 
+When an issue's labels name a flow or a step there isn't, or several, or its flow's file has errors, the agent asks the
+user where the issue goes next, and merges, closes and hands on nothing before they answer.
+
 ## The command
 
 `agent-workspace` stands for the package's `bin/agent-workspace`, at the path your system prompt gives. Its reply is

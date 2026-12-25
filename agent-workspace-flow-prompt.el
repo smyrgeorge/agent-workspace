@@ -39,9 +39,11 @@
 ;; all of them are told, to pick from.  An outcome that leads to another flow
 ;; gives the other issue's labels, links the two and closes this one.
 ;;
-;; Its flow's file has errors: its steps aren't known, nor whether one is
-;; yours before the merge.  It's told so, and to ask you where the issue goes
-;; next, doing nothing with it before (`agent-workspace--flow-broken-told').
+;; Its flow can't be followed (its file has errors, its labels name a flow or
+;; a step there isn't, or several): where it is isn't known, nor whether a
+;; step of yours comes before the merge.  It's told so, and to ask you where
+;; the issue goes next, doing nothing with it before
+;; (`agent-workspace--flow-problem-told').
 ;;
 ;; An issue in no flow: nothing is said, its role's hands-to and returns-to
 ;; say (handover.el); in a project without flows, bd isn't even asked.  While
@@ -58,7 +60,6 @@
 
 ;; Defined in its other parts, loaded with it (agent-workspace-parts.el).
 (declare-function agent-workspace--bd-now "agent-workspace-issues")
-(declare-function agent-workspace--flow-broken "agent-workspace-flows")
 (declare-function agent-workspace--flow-job "agent-workspace-flows")
 (declare-function agent-workspace--flow-labelled "agent-workspace-flows")
 (declare-function agent-workspace--flow-ways "agent-workspace-flows")
@@ -277,18 +278,25 @@ meanwhile, then follow the one they choose:" job))
                 (setq queue (append queue (list next)))))))))
     told))
 
+(defun agent-workspace--flow-problem-told (problem)
+  "What the agent of an issue whose flow can't be followed is told.
+PROBLEM: why, `agent-workspace--flow-of's: \"step:paint: no such step in
+ticket (build, review)\"."
+  (format "Its flow can't be followed: %s. So where it is in the flow isn't known, nor whether the user approves the \
+work before it's merged. Tell the user of the problem, and ask them where this issue goes next. Until they answer, \
+merge nothing, close nothing and hand nothing on, whatever your role's instructions say."
+          problem))
+
 (defun agent-workspace--flow-told (agent issue events)
   "What AGENT is told of the flow ISSUE (an issue plist) is in, or nil.
-EVENTS: its history, bd's JSON.  nil in no flow; its flow: or step: label
-naming none there is, that's said."
+EVENTS: its history, bd's JSON.  nil in no flow; its flow that can't be
+followed, that's said (`agent-workspace--flow-problem-told')."
   (let* ((project (agent-workspace-agent-project agent))
          (at (agent-workspace-issue-flow project issue :events events))
          (name (plist-get at :flow))
          (job (plist-get at :job)))
     (cond
-     ((plist-get at :problem)
-      (format "Its labels name a flow it can't be followed in (%s): tell the user, and hand it on as an issue in no flow."
-              (plist-get at :problem)))
+     ((plist-get at :problem) (agent-workspace--flow-problem-told (plist-get at :problem)))
      ((not name) nil)
      ((not job)
       (format "It's in the flow %s, at none of its steps (%s): ask the user which it's at, of %s."
@@ -325,14 +333,6 @@ nil without bd or Beads in its project."
        (json-error 'error)))
     (_ 'error)))
 
-(defun agent-workspace--flow-broken-told (broken)
-  "What the agent of an issue is told, its flow's file with errors.
-BROKEN: why, `agent-workspace--flow-broken's."
-  (format "Its flow can't be read: %s. So its steps aren't known, nor whether the user approves the work before it's \
-merged. Tell the user of the error, and ask them where this issue goes next. Until they answer, merge nothing, close \
-nothing and hand nothing on, whatever your role's instructions say."
-          broken))
-
 (defun agent-workspace--flow-prompt (agent id)
   "What issue ID's prompt to AGENT adds: its flow, or \"\".
 Its labels and its history are asked of bd now, only in a project with
@@ -342,9 +342,7 @@ saying: that's said."
          (flows (or (agent-workspace-flows project) (agent-workspace-flow-problems project)))
          (shown (and flows (agent-workspace--flow-bd agent "show" id "--json")))
          (issue (and (consp shown) (agent-workspace--issue (car shown))))
-         (broken (and issue (agent-workspace--flow-broken project (plist-get issue :labels))))
          (told (cond
-                (broken (agent-workspace--flow-broken-told broken))
                 ((eq shown 'error)
                  (format "Its labels couldn't be read (bd show %s): if it has a flow: label, ask the user where it goes next \
 before you hand it on." id))

@@ -241,21 +241,47 @@ Tell the user that it waits for that workflow" told)))))
 
 (ert-deftest agent-workspace-flow-prompt/in-no-flow ()
   "In no flow: the prompt as ever, and in a project without flows bd isn't
-even asked. A flow there isn't, or none of its steps: said. bd failing: said."
+even asked. In a flow, at none of its steps: said. bd failing: said."
   (agent-workspace-test-flow-prompt agent-workspace-test-flows--data
     (agent-workspace-test-flow-prompt--bd "sam" "create" "--title" "Plain" "--labels" "build")
-    (agent-workspace-test-flow-prompt--bd "sam" "create" "--title" "Odd" "--labels" "flow:nope,build")
     (agent-workspace-test-flow-prompt--bd "sam" "create" "--title" "Off" "--labels" "flow:ticket,test")
     (should (equal (agent-workspace--issue-prompt-to ken "demo-1" "Plain") "Work on demo-1: Plain"))
-    (let ((odd (agent-workspace--issue-prompt-to ken "demo-2")))
-      (should (string-search "flow:nope: no such flow" odd))
-      (should (string-search "hand it on as an issue in no flow" odd)))
     (should (string-search "at none of its steps (ticket has no step of the testers): ask the user which it's at, of open, build"
-                           (agent-workspace--issue-prompt-to ken "demo-3")))
+                           (agent-workspace--issue-prompt-to ken "demo-2")))
     (should (string-search "Its labels couldn't be read (bd show demo-9)" (agent-workspace--issue-prompt-to ken "demo-9"))))
   (agent-workspace-test-flow-prompt nil
     (cl-letf (((symbol-function 'agent-workspace--bd-now) (lambda (&rest _) (ert-fail "bd asked"))))
       (should (equal (agent-workspace--issue-prompt-to ken "demo-1" "Plain") "Work on demo-1: Plain")))))
+
+(defun agent-workspace-test-flow-prompt--asks-first (told why)
+  "TOLD, an issue's prompt, says WHY its flow can't be followed, and to ask.
+Nothing done with the issue before the user answers, no way on given."
+  (should (string-search why told))
+  (should (string-search "ask them where this issue goes next" told))
+  (should (string-search "Until they answer, merge nothing, close nothing and hand nothing on" told))
+  (should-not (string-search "in no flow" told))
+  (should-not (string-search "bd update" told)))
+
+(ert-deftest agent-workspace-flow-prompt/labels-that-can-t-be-followed ()
+  "A flow or a step there isn't, or several: the reviewer asks the user, and
+merges, closes and hands on nothing before. So too a flow there isn't in a
+project whose only flow file has errors."
+  (agent-workspace-test-flow-prompt agent-workspace-test-flows--data
+    (cl-loop for (labels why) in '(("review,flow:ticket,step:reviewing" "step:reviewing: no such step in ticket (open, build,")
+                                   ("review,flow:ticket,step:review,step:publish" "several steps: ")
+                                   ("review,flow:ticket,flow:workspace-change" "several flows: ")
+                                   ("review,flow:tikcet" "flow:tikcet: no such flow (alert, "))
+             for n from 1
+             for id = (format "demo-%d" n)
+             do (agent-workspace-test-flow-prompt--bd "sam" "create" "--title" "Lexer" "--labels" labels)
+             (agent-workspace-test-flow-prompt--asks-first (agent-workspace--issue-prompt-to ada id "Lexer") why)))
+  (agent-workspace-test-flow-prompt nil
+    (agent-workspace-test-flow-prompt--bd "sam" "create" "--title" "Lexer" "--labels" "review,flow:tikcet")
+    (agent-workspace-test-flows-broken "ticket"
+      (agent-workspace-test-flow-prompt--asks-first
+       (agent-workspace--issue-prompt-to ada "demo-1" "Lexer") "flow:tikcet: no such flow (none without errors)"))
+    ;; No flow files: a label like any other.
+    (should (equal (agent-workspace--issue-prompt-to ada "demo-1" "Lexer") "Work on demo-1: Lexer"))))
 
 (ert-deftest agent-workspace-flow-prompt/its-file-with-errors ()
   "In a flow whose file has errors, the project's only one or not: its agent
@@ -268,11 +294,8 @@ saying its labels, said. An issue in no flow: the prompt as ever."
       (agent-workspace-test-flows-broken "ticket"
         (let ((told (agent-workspace--issue-prompt-to ada "demo-1" "Lexer")))
           (should (string-prefix-p "Work on demo-1: Lexer\n\n" told))
-          (should (string-search "flow:ticket: its file has errors (.agent-workspace/flows/ticket.yml:7: role bulder: no such role"
-                                 told))
-          (should (string-search "ask them where this issue goes next" told))
-          (should (string-search "Until they answer, merge nothing, close nothing and hand nothing on" told))
-          (should-not (string-search "in no flow" told)))
+          (agent-workspace-test-flow-prompt--asks-first
+           told "flow:ticket: its file has errors (.agent-workspace/flows/ticket.yml:7: role bulder: no such role"))
         (should (equal (agent-workspace--issue-prompt-to ada "demo-2" "Plain") "Work on demo-2: Plain"))
         (should (string-search "Its labels couldn't be read (bd show demo-9)"
                                (agent-workspace--issue-prompt-to ada "demo-9")))))))

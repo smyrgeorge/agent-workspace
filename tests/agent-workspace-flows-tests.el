@@ -441,15 +441,15 @@ in a flow, for no role, an epic or closed, and all without flows: nil."
 
 (ert-deftest agent-workspace-flows/its-file-with-errors ()
   "An issue whose flow's file has errors: why, with the first error's line,
-the project's only flow or not, and named beside another flow; another
-flow's issue, or one of a flow with no file: as ever."
+the project's only flow or not, and named beside another flow; one of a
+flow with no file: said too; another flow's issue: as ever."
   (cl-flet ((why (&rest labels)
               (agent-workspace--flow-missing "/p/" (list :id "p-1" :status 'open :type "task" :labels labels))))
     (let ((broken "flow:ticket: its file has errors (.agent-workspace/flows/ticket.yml:7: role bulder: no such role (builder, user))"))
       (agent-workspace-test-flows-broken "ticket"
         (agent-workspace-test-flows nil
           (should (equal (why "review" "flow:ticket" "step:review") broken))
-          (should-not (why "review" "flow:nope"))
+          (should (equal (why "review" "flow:nope") "flow:nope: no such flow (none without errors)"))
           (should-not (why "review")))
         (agent-workspace-test-flows (assoc-delete-all "ticket" (copy-sequence agent-workspace-test-flows--data))
           (should (equal (why "review" "flow:ticket" "step:review") broken))

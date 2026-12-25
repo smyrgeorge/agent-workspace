@@ -72,11 +72,11 @@ is under them.
   `agent-workspace-issues-short-ids` nil shows every id in full. The prefix is asked of bd when the app opens, and
   again on `gr`.
 - In a project with [flows](working-together.md#flows), an open issue for a role that's in none of them, with no `flow:`
-  label, an unknown one, or one whose [file has errors](working-together.md#a-flow-file-with-errors), has the flow's
+  label or one that [can't be followed](working-together.md#a-flow-that-cant-be-followed), has the flow's
   icon (`⇶` in a terminal) in the warning colour on its right. Hovering over it says why, and so does
   [the reader](#an-issue-below-the-list-or-in-the-stages-place). It's only shown: the issue goes from role to role as
-  [without a flow](working-together.md#work-handed-on-through-issues), except with a file that has errors, where its
-  agent asks you first. Epics aren't marked.
+  [without a flow](working-together.md#work-handed-on-through-issues), except one whose flow can't be followed, where
+  its agent asks you first. Epics aren't marked.
 - A long title wraps at its words onto the rows under it, 3 at most (`agent-workspace-issues-title-rows`), then is
   cut with `…`.
 - A title that starts with its epic's lead (the epic's title up to its first `: `, 30 characters at most) is shown
