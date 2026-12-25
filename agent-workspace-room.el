@@ -125,6 +125,9 @@ nil all, `talk', `activity', a group of `agent-workspace-room-kinds'
   "In the feed:
 a timer drawing it all again in a moment (changes in a burst: once); its
 text until then as it was, a post appended to it.")
+(defvar-local agent-workspace--room-stale nil
+  "In the feed: non-nil, its text is out of date, no window showing it.
+Drawn again as one does (`agent-workspace--room-shown-h').")
 (defvar-local agent-workspace--room-header-kept nil
   "In the feed: its header line as made, (WIDTH . TEXT), until it changes.")
 (defvar-local agent-workspace--compose-history nil "In the compose line: what you sent, the latest first.")
@@ -173,7 +176,8 @@ text until then as it was, a post appended to it.")
 PROJECT's room's feed (made the first time, its kept entries read), drawn
 as it is now (a redraw to come done)."
   (let ((buffer (agent-workspace--room-feed project)))
-    (when (buffer-local-value 'agent-workspace--room-soon buffer)
+    (when (or (buffer-local-value 'agent-workspace--room-soon buffer)
+              (buffer-local-value 'agent-workspace--room-stale buffer))
       (agent-workspace--room-redraw project))
     buffer))
 
@@ -181,8 +185,9 @@ as it is now (a redraw to come done)."
   "PROJECT's room's feed as it is, made the first time.
 Its entries up to date, its text perhaps not yet: a redraw to come
 waits (its Activity panel's bar, drawn as each post comes, reads it
-without drawing it again each time).  `agent-workspace--room-buffer'
-draws it first."
+without drawing it again each time), and so does one no window shows.
+For its entries, its filter or its window; `agent-workspace--room-buffer'
+draws it first, for its text."
   (let ((name (agent-workspace--room-name project "activity")))
     (or (seq-find (lambda (buffer) (and (equal (buffer-local-value 'agent-workspace--room-project buffer)
                                                (agent-workspace--root project))
@@ -194,7 +199,7 @@ draws it first."
                 default-directory (agent-workspace--root project)
                 agent-workspace--room-entries (agent-workspace--room-load project))
           (agent-workspace--app-buffer-add project (current-buffer))
-          (agent-workspace--room-redraw project)
+          (agent-workspace--room-went-stale (current-buffer))
           (current-buffer)))))
 
 (defun agent-workspace--room-killed-h ()
@@ -329,9 +334,11 @@ first lines, TAB showing it whole: a one-job agent's result)."
         (with-current-buffer buffer
           (setq agent-workspace--room-entries after))
         ;; Its lines appended, nothing above them changed; else drawn again
-        ;; in a moment.
-        (unless (agent-workspace--room-append project buffer entry before dropped)
-          (agent-workspace--room-redraw-soon project))
+        ;; in a moment.  Nobody sees it: once a window shows it.
+        (cond ((not (get-buffer-window buffer t))
+               (agent-workspace--room-went-stale buffer))
+              ((agent-workspace--room-append project buffer entry before dropped))
+              (t (agent-workspace--room-redraw-soon project)))
         ;; Its bar's latest line, its header's counts.
         (when (fboundp 'agent-workspace--activity-pane-redraw)
           (agent-workspace--activity-pane-redraw app))))
@@ -364,6 +371,7 @@ ENTRY in a thread folded, a thread among DROPPED."
     (agent-workspace--in-drawing-frame
       (let ((thread (plist-get entry :thread)))
         (when (and (not agent-workspace--room-soon)
+                   (not agent-workspace--room-stale)
                    (eq agent-workspace--room-drawn before)
                    (not (and thread (member thread agent-workspace--room-folded)))
                    (not (seq-some (lambda (old) (plist-get old :thread)) dropped)))
@@ -545,7 +553,8 @@ thread folded, a hand's buttons gone)."
     (with-current-buffer buffer
       (agent-workspace--in-drawing-frame
         (when (timerp agent-workspace--room-soon) (cancel-timer agent-workspace--room-soon))
-        (setq agent-workspace--room-soon nil)
+        (setq agent-workspace--room-soon nil
+              agent-workspace--room-stale nil)
         (let* ((windows (get-buffer-window-list buffer nil t))
                (places (mapcar (lambda (window)
                                  (list window
@@ -597,7 +606,8 @@ thread folded, a hand's buttons gone)."
 
 PROJECT's feed drawn again in a moment (changes in a burst, posts among
 them: once); at once if it's asked for meanwhile
-\(`agent-workspace--room-buffer')."
+\(`agent-workspace--room-buffer').  No window showing it then: drawn once
+one does, only its panel's bar drawn now."
   (when-let* ((buffer (seq-find (lambda (buffer) (eq (buffer-local-value 'major-mode buffer) 'agent-workspace-room-mode))
                                 (agent-workspace--app-buffers project))))
     (with-current-buffer buffer
@@ -605,7 +615,34 @@ them: once); at once if it's asked for meanwhile
         (setq agent-workspace--room-soon
               (run-at-time 0 nil (lambda ()
                                    (when (buffer-live-p buffer)
-                                     (agent-workspace--room-redraw project)))))))))
+                                     (agent-workspace--room-redraw-shown project buffer)))))))))
+
+(defun agent-workspace--room-redraw-shown (project buffer)
+  "PROJECT's feed BUFFER drawn again if a window shows it, else stale."
+  (if (get-buffer-window buffer t)
+      (agent-workspace--room-redraw project)
+    (with-current-buffer buffer
+      (setq agent-workspace--room-soon nil))
+    (agent-workspace--room-went-stale buffer)
+    ;; Its bar is on the stage without it: a hand answered, an event gone.
+    (when-let* ((app (agent-workspace--app project))
+                ((fboundp 'agent-workspace--activity-pane-redraw)))
+      (agent-workspace--activity-pane-redraw app))))
+
+(defun agent-workspace--room-went-stale (buffer)
+  "The feed BUFFER out of date: drawn again as a window shows it."
+  (with-current-buffer buffer
+    (setq agent-workspace--room-stale t)
+    (add-hook 'window-buffer-change-functions #'agent-workspace--room-shown-h nil t)))
+
+(defun agent-workspace--room-shown-h (window)
+  "The feed now shown in WINDOW: drawn, if it's stale.
+Buffer-local in `window-buffer-change-functions', added as it went stale
+\(`agent-workspace--room-went-stale')."
+  (when (and agent-workspace--room-stale
+             ;; Run too for the buffer a window showed before.
+             (eq (window-buffer window) (current-buffer)))
+    (agent-workspace--room-redraw agent-workspace--room-project)))
 
 (defun agent-workspace--room-last-line-p (position)
   "Non-nil if POSITION is on the feed's last line (or after it):
@@ -923,7 +960,7 @@ what its agents did to them since the fetch before, said in its room;
 the first fetch, the baseline, says nothing.  In
 `agent-workspace-issues-fetched-functions'."
   (unless (plist-get data :error)
-    (with-current-buffer (agent-workspace--room-buffer project)
+    (with-current-buffer (agent-workspace--room-feed project)
       (let ((before agent-workspace--room-issues))
         (setq agent-workspace--room-issues (cons (or (car before) (float-time)) (plist-get data :issues)))
         (when before
@@ -1347,7 +1384,8 @@ compose line's hints), no mode line; the feed drawn."
       ;; The frame's fringes and margins, not a bar's none.
       (set-window-fringes each nil nil)
       (set-window-margins each nil nil))
-    (set-window-buffer window (agent-workspace--room-buffer project))
+    ;; Drawn below, once, where its cursor was.
+    (set-window-buffer window (agent-workspace--room-feed project))
     (agent-workspace--compose-prompt-draw project)
     (when compose
       (set-window-buffer compose (agent-workspace--compose-buffer project))

@@ -253,7 +253,7 @@ outside the crew's, and an issue open or closed, not held."
     (with-temp-buffer
       (let ((room (current-buffer))
             (posted nil))
-        (cl-letf (((symbol-function 'agent-workspace--room-buffer) (lambda (_project) room))
+        (cl-letf (((symbol-function 'agent-workspace--room-feed) (lambda (_project) room))
                   ((symbol-function 'agent-workspace-room-post)
                    (lambda (_project &rest entry) (push entry posted))))
           (agent-workspace--room-issues-h project (list :issues one))
@@ -415,6 +415,7 @@ the issue list keeps undo (doom-pbk.48)."
   (agent-workspace-test-room "appends"
     (dolist (spec '(("ada" "builder") ("ken" "builder") ("sam" "investigator") ("liz" "builder")))
       (agent-workspace-create :role (cadr spec) :name (car spec)))
+    (agent-workspace-test-room--open project)
     (let* ((agent-workspace-room-kept 500)
           (redraws 0)
           (count (lambda (&rest _) (setq redraws (1+ redraws))))
@@ -451,6 +452,76 @@ the issue list keeps undo (doom-pbk.48)."
         (advice-remove 'agent-workspace--room-redraw count))
       (should (eq (buffer-local-value 'buffer-undo-list buffer) t))
       (should (eq (buffer-local-value 'buffer-undo-list (agent-workspace--issues-buffer project)) t)))))
+
+;; Redisplay, which runs
+;; `window-buffer-change-functions', doesn't in batch: run by hand.
+(ert-deftest agent-workspace-room/hidden-not-drawn ()
+  "No window showing the feed: posts, issue fetches and an agent's changes
+don't draw it, only its bar.  Shown, it's drawn once, every entry there,
+its filter and its folded threads as they were, following the end."
+  (agent-workspace-test-room "hidden"
+    (agent-workspace-create :role "builder" :name "ada")
+    (agent-workspace-test-room--open project)
+    (dolist (text '("first of it" "second of it"))
+      (agent-workspace-room-post project :kind 'event :agent "ci" :to "ada" :text text :thread "t1"))
+    (agent-workspace-room-post project :kind 'reply :agent "ada" :text "an answer")
+    (let* ((buffer (agent-workspace--room-buffer project))
+           (redraws 0)
+           (count (lambda (&rest _) (setq redraws (1+ redraws)))))
+      (with-current-buffer buffer
+        (setq agent-workspace--room-filter 'activity
+              agent-workspace--room-folded '("t1")))
+      (agent-workspace--room-redraw project)
+      (agent-workspace--activity-pane-toggle (agent-workspace--app project))
+      (should-not (get-buffer-window buffer t))
+      (advice-add 'agent-workspace--room-redraw :before count)
+      (unwind-protect
+          (progn
+            (dotimes (i 3)
+              (agent-workspace-room-post project :kind 'note :agent "ada" :text (format "note %d" i)))
+            (dolist (status '(open closed))
+              (agent-workspace--room-issues-h
+               project (list :issues (list (agent-workspace-test-room--issue "p-1" :status status)))))
+            ;; An agent's name or a hand's buttons changed: in its timer.
+            (agent-workspace--room-redraw-soon project)
+            (let ((bars 0))
+              (cl-letf (((symbol-function 'agent-workspace--activity-pane-redraw)
+                         (lambda (_app) (setq bars (1+ bars)))))
+                (agent-workspace-test-wait-for
+                 (lambda () (not (buffer-local-value 'agent-workspace--room-soon buffer)))))
+              (should (= bars 1)))
+            (should (= redraws 0))
+            (with-current-buffer buffer
+              (should-not (string-search "note 0" (buffer-string))))
+            ;; Shown again by its panel.
+            (agent-workspace-test-room--open project)
+            (should (= redraws 1))
+            (with-current-buffer buffer
+              (let ((text (buffer-string)))
+                (dolist (part '("first of it" "1 more (TAB)" "note 0" "note 1" "note 2"))
+                  (should (string-search part text)))
+                (should-not (string-search "second of it" text))
+                (should-not (string-search "an answer" text)))
+              (should (= (window-point (get-buffer-window buffer)) (point-max))))
+            ;; It follows new posts again, appended.
+            (agent-workspace-room-post project :kind 'note :agent "ada" :text "seen at once")
+            (should (= redraws 1))
+            (with-current-buffer buffer
+              (should (string-suffix-p "seen at once\n" (buffer-string)))
+              (should (= (window-point (get-buffer-window buffer)) (point-max))))
+            ;; Shown otherwise (a window configuration put back).
+            (agent-workspace--activity-pane-toggle (agent-workspace--app project))
+            (agent-workspace-room-post project :kind 'note :agent "ada" :text "while away")
+            (let ((window (selected-window)))
+              (set-window-dedicated-p window nil)
+              (set-window-buffer window buffer)
+              (with-current-buffer buffer
+                (should (memq #'agent-workspace--room-shown-h window-buffer-change-functions))
+                (agent-workspace--room-shown-h window)
+                (agent-workspace--room-shown-h window)
+                (should (string-suffix-p "while away\n" (buffer-string)))))
+            (should (= redraws 2)))
+        (advice-remove 'agent-workspace--room-redraw count)))))
 
 (ert-deftest agent-workspace-room/several-lines-on-one ()
   "An event or a message of several lines shows its first lines on one,

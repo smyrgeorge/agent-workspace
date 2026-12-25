@@ -65,7 +65,7 @@
 (declare-function agent-ui-press-permission "agent-ui-agent")
 (declare-function agent-workspace--app "agent-workspace-app")
 (declare-function agent-workspace--current "agent-workspace-app")
-(declare-function agent-workspace--room-buffer "agent-workspace-room")
+(declare-function agent-workspace--room-feed "agent-workspace-room")
 (declare-function agent-workspace--room-redraw-soon "agent-workspace-room")
 (declare-function agent-workspace--session-shown "agent-workspace-app")
 (declare-function agent-workspace-agent-tabs "agent-workspace-stage")
@@ -669,7 +669,7 @@ its own key (`agent-workspace--raise-hand')."
   "AGENT's hand ASK answered LABEL from here: its room's entry says so."
   (let ((project (agent-workspace-agent-project agent))
         (key (agent-workspace--ask-key ask)))
-    (when-let* ((buffer (and (agent-workspace--app project) (agent-workspace--room-buffer project))))
+    (when-let* ((buffer (and (agent-workspace--app project) (agent-workspace--room-feed project))))
       (with-current-buffer buffer
         (dolist (entry agent-workspace--room-entries)
           (when (and (eq (plist-get entry :kind) 'hand)
