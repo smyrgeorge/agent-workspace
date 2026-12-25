@@ -28,9 +28,9 @@
 ;;
 ;; WHO GOES
 ;; Any agent but a lead's and a pinned one (pins.el), yours too, once its
-;; role is idle for long enough: the one idle the longest first, one a look
-;; (scaling-act.el).  Never the crew's last one: with no agent, a crew isn't
-;; scaled.
+;; role is idle for long enough and has more than its min: the one idle the
+;; longest first, one a look (scaling-act.el).  Never the crew's last one:
+;; with no agent, a crew isn't scaled.
 ;;
 ;; WHO STAYS (`agent-workspace--scaling-stays', then
 ;; `agent-workspace--scaling-work', slower: git and the system's processes)

@@ -49,8 +49,8 @@
 ;;
 ;; WHAT IT SAYS
 ;; In the room: each agent added or woken, and why; a limit that stops it
-;; while issues wait, once, until the role has no issue ready, gets an agent
-;; or meets another limit.
+;; while issues wait, or a role has fewer agents than its min, once, until
+;; the role has no issue ready, gets an agent or meets another limit.
 ;;
 ;; In the header lines of the minimap and of the crew under treemacs
 ;; (`agent-workspace--scaling-text'): ⇅ and the crew's agents of max_agents.
@@ -289,7 +289,7 @@ SOON: for a change."
    project :timer (run-at-time seconds nil #'agent-workspace--scaling-look (agent-workspace--root project))))
 
 (defun agent-workspace--scaling-look (project)
-  "Look at PROJECT's queues: one agent started if they need it; then again.
+  "Look at PROJECT's queues: one agent started if a role needs it; then again.
 None started: one removed if they don't need it.  In a moment if one was,
 else in a minute.  No longer scaled: stopped.  Its crew paused: nothing,
 until a look after Resume."
@@ -385,8 +385,9 @@ Its limits, what they hold back now, the last thing it did."
 (defun agent-workspace--scaling-text (project)
   "PROJECT's scaling as a header line says it, or nil if it's off: \"⇅ 5/8\".
 The crew's agents of max_agents: in the warning colour while a limit
-keeps issues waiting, all of it dimmed while the crew is paused.  Its
-hover worked out only once it's shown.  No file is read."
+keeps issues waiting, or a role below its min, all of it dimmed while the
+crew is paused.  Its hover worked out only once it's shown.  No file is
+read."
   (when (agent-workspace--scaling-on-p project)
     (let ((paused (agent-workspace-paused-p project)))
       (propertize

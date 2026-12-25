@@ -42,16 +42,21 @@
 ;;       "max_agents": 8,
 ;;       "max_test_suites": 2,
 ;;       "exclude_roles": ["designer"],
-;;       "roles": {"reviewer": {"max": 2}}
+;;       "roles": {"builder": {"max": 2, "add_after_minutes": 2},
+;;                 "reviewer": {"min": 1, "down_to_one_after_minutes": 20}}
 ;;     }
 ;;   }
+;;
+;; "roles" has a role's own: max, in place of max_per_role; min, the fewest
+;; agents it's left with, or added up to; the three waiting times, each in
+;; place of the crew's.
 ;;
 ;; Four layers, key by key, the first that says a right value: yours
 ;; (.agent-shell/agent-workspace/crew.json), the project's committed one
 ;; (.agent-workspace/crew.json), your Emacs settings
 ;; (agent-workspace-scaling-...), their defaults.  "roles" is merged role by
-;; role.  "enabled", the switch, is crew.json's alone: off, unless one of the
-;; two says so, yours first, its false too.
+;; role, each role's key by key.  "enabled", the switch, is crew.json's
+;; alone: off, unless one of the two says so, yours first, its false too.
 ;;
 ;; Read as the rest of crew.json is: as the crew opens, and with gR.  Saving
 ;; the crew as the project's leaves the committed ones as they are.
@@ -59,7 +64,8 @@
 ;; Their mistakes are warnings, each naming its file, as the crew opens and
 ;; with gR (each once, until it's mended): "crew.json: its settings' scaling:
 ;; max_agents \"8\" isn't a whole number above 0: ignored".  The next layer's
-;; value applies.  A role the project hasn't got is a mistake in a file, not
+;; value applies.  A role's min above its max, as merged, is one of the file
+;; the min is in.  A role the project hasn't got is a mistake in a file, not
 ;; in your Emacs settings: they're every project's.
 ;;
 ;; `agent-workspace-scaling-options' gives them all, merged.
@@ -123,9 +129,22 @@ Those of the scripts that ask for a place (bin/agent-workspace suite)."
   :group 'agent-workspace)
 
 (defcustom agent-workspace-scaling-roles nil
-  "A limit for a single role: ((\"reviewer\" :max 2))."
+  "What a single role has of its own: ((\"builder\" :max 3 :min 1)).
+
+:max, the most agents of it, in place of
+`agent-workspace-scaling-max-per-role'; :min, the fewest: scaling never
+leaves it with fewer, and adds up to it with no issue waiting, within the
+limits (default: 0).
+
+:add-after-minutes, :down-to-one-after-minutes and
+:down-to-zero-after-minutes, its waiting times, each in place of the
+crew's (`agent-workspace-scaling-add-after-minutes'...)."
   :type '(alist :key-type (string :tag "Role")
-                :value-type (plist :options ((:max natnum))))
+                :value-type (plist :options ((:max natnum)
+                                             (:min natnum)
+                                             (:add-after-minutes number)
+                                             (:down-to-one-after-minutes number)
+                                             (:down-to-zero-after-minutes number))))
   :group 'agent-workspace)
 
 (defconst agent-workspace--scaling-keys
@@ -142,11 +161,21 @@ KEY as `agent-workspace-scaling-options' has it (crew.json's with _ for
 -), VARIABLE its Emacs setting, TYPE what its value is
 \(`agent-workspace--scaling-types').")
 
+(defconst agent-workspace--scaling-role-keys
+  '((:max count)
+    (:min least)
+    (:add-after-minutes minutes)
+    (:down-to-one-after-minutes minutes)
+    (:down-to-zero-after-minutes minutes))
+  "What a role may have of its own, under :roles: (KEY TYPE) each.
+As `agent-workspace--scaling-keys' has them.")
+
 (defconst agent-workspace--scaling-types
   '((minutes . "a number of minutes, 0 or more")
     (count . "a whole number above 0")
+    (least . "a whole number, 0 or more")
     (names . "a list of roles' names")
-    (limits . "a limit for each role, {\"reviewer\": {\"max\": 2}}"))
+    (limits . "each role's own options, {\"reviewer\": {\"max\": 2}}"))
   "What each type of option is, as a problem says it.")
 
 (defvar agent-workspace--scaling-said (make-hash-table :test #'equal)
@@ -172,17 +201,20 @@ One is said again only once it was mended, or as its crew is read.")
 
 (defun agent-workspace--scaling-right-p (type value)
   "Non-nil if VALUE, in Lisp, is of TYPE (`agent-workspace--scaling-types').
-A count: 3; names: (\"designer\"); limits: ((\"reviewer\" :max 2))."
+A count: 3; names: (\"designer\"); limits: ((\"reviewer\" :max 2 :min 1))."
   (pcase type
     ('minutes (and (numberp value) (>= value 0)))
     ('count (and (integerp value) (> value 0)))
+    ('least (natnump value))
     ('names (and (proper-list-p value) (seq-every-p #'stringp value)))
     ('limits (and (proper-list-p value)
                   (seq-every-p (lambda (limit)
-                                 (pcase limit
-                                   (`(,(pred stringp)) t)
-                                   (`(,(pred stringp) :max ,max)
-                                    (agent-workspace--scaling-right-p 'count max))))
+                                 (and (proper-list-p limit)
+                                      (stringp (car limit))
+                                      (cl-evenp (length (cdr limit)))
+                                      (cl-loop for (key own) on (cdr limit) by #'cddr
+                                               for type = (cadr (assq key agent-workspace--scaling-role-keys))
+                                               always (and type (agent-workspace--scaling-right-p type own)))))
                                value)))))
 
 (defun agent-workspace--scaling-settings (problem)
@@ -207,6 +239,13 @@ default instead."
   "KEY, a keyword of a JSON object, as its file has it: \"max_agents\"."
   (substring (symbol-name key) 1))
 
+(defun agent-workspace--scaling-key-find (name keys)
+  "The entry of KEYS, (KEY ...) each, that NAME, a file's key, is of, or nil.
+\"max_agents\" is :max-agents's."
+  (seq-find (lambda (entry)
+              (equal (string-replace "-" "_" (agent-workspace--scaling-key-name (car entry))) name))
+            keys))
+
 (defun agent-workspace--scaling-names-read (value roles problem)
   "VALUE, a file's exclude_roles, a vector of names, as a list.
 Those of ROLES, a project's (an alist by name); another one said with
@@ -219,7 +258,7 @@ PROBLEM and left out."
               value))
 
 (defun agent-workspace--scaling-limits-read (value roles problem)
-  "VALUE, a file's roles, an object, as ((\"reviewer\" :max 2)).
+  "VALUE, a file's roles, an object, as ((\"reviewer\" :max 2 :min 1)).
 ROLES, a project's (an alist by name).  What's wrong said with PROBLEM and
 left out, the others kept."
   (cl-loop
@@ -234,17 +273,19 @@ left out, the others kept."
      (funcall problem "roles' %s %s isn't an object, {\"max\": 2}: ignored"
               name (agent-workspace--scaling-shown limit)))
     (t
-     (cl-loop for unknown in limit by #'cddr
-              unless (eq unknown :max)
-              do (funcall problem "roles' %s: unknown key %s: ignored" name
-                          (agent-workspace--scaling-shown (agent-workspace--scaling-key-name unknown))))
-     (cond
-      ((agent-workspace--scaling-right-p 'count (plist-get limit :max))
-       (list (list name :max (plist-get limit :max))))
-      ((plist-member limit :max)
-       (funcall problem "roles' %s's max %s isn't %s: ignored" name
-                (agent-workspace--scaling-shown (plist-get limit :max))
-                (alist-get 'count agent-workspace--scaling-types))))))))
+     (when-let* ((own (cl-loop
+                       for (json value) on limit by #'cddr
+                       for text = (agent-workspace--scaling-key-name json)
+                       for (key type) = (agent-workspace--scaling-key-find text agent-workspace--scaling-role-keys)
+                       if (not key)
+                       do (funcall problem "roles' %s: unknown key %s: ignored" name
+                                   (agent-workspace--scaling-shown text))
+                       else if (agent-workspace--scaling-right-p type value)
+                       append (list key value)
+                       else do (funcall problem "roles' %s's %s %s isn't %s: ignored" name text
+                                        (agent-workspace--scaling-shown value)
+                                        (alist-get type agent-workspace--scaling-types)))))
+       (list (cons name own)))))))
 
 (defun agent-workspace--scaling-switch (settings)
   "The switch in SETTINGS, a crew file's: t, :false, or nil if it doesn't say.
@@ -260,10 +301,7 @@ what's wrong."
   (cl-loop
    for (json value) on (plist-get settings :scaling) by #'cddr
    for name = (agent-workspace--scaling-key-name json)
-   for (key _ type) = (seq-find (lambda (option)
-                                  (equal (string-replace "-" "_" (agent-workspace--scaling-key-name (car option)))
-                                         name))
-                                agent-workspace--scaling-keys)
+   for (key _ type) = (agent-workspace--scaling-key-find name agent-workspace--scaling-keys)
    if (eq json :enabled)
    append (if-let* ((switch (agent-workspace--scaling-switch settings)))
               (list :enabled switch)
@@ -300,13 +338,32 @@ header line, drawn at each redisplay."
 ;; ====== ALL OF THEM ======
 
 (defun agent-workspace--scaling-merge (key layers)
-  "KEY's value in LAYERS, plists of options, the first that has it winning.
-:roles role by role: ((:roles ((\"reviewer\" :max 2))) (:roles
-\((\"reviewer\" :max 4) (\"builder\" :max 6)))) gives reviewer 2, builder 6."
-  (if (eq key :roles)
-      (seq-uniq (seq-mapcat (lambda (layer) (plist-get layer :roles)) layers)
-                (lambda (a b) (equal (car a) (car b))))
-    (plist-get (seq-find (lambda (layer) (plist-member layer key)) layers) key)))
+  "KEY's value in LAYERS, plists, the first that has it winning."
+  (plist-get (seq-find (lambda (layer) (plist-member layer key)) layers) key))
+
+(defun agent-workspace--scaling-roles-merge (layers problems)
+  "The :roles of LAYERS, plists of options, merged role by role, key by key.
+\((:roles ((\"reviewer\" :max 2))) (:roles ((\"reviewer\" :max 4 :min 1)
+\(\"builder\" :max 6)))) gives reviewer :max 2 :min 1, builder :max 6.
+
+A :min above the role's :max, so merged, is said with its layer's function
+in PROBLEMS, as `format' each, and the next layer's :min holds."
+  (cl-loop
+   for role in (seq-uniq (seq-mapcat (lambda (layer) (mapcar #'car (plist-get layer :roles))) layers))
+   for owns = (mapcar (lambda (layer) (cdr (assoc role (plist-get layer :roles)))) layers)
+   for max = (agent-workspace--scaling-merge :max owns)
+   for fitting = (cl-loop for own in owns
+                          for problem in problems
+                          for min = (plist-get own :min)
+                          if (not (and min max (> min max))) collect own
+                          else do (funcall problem "roles' %s's min %d is above its max, %d: ignored" role min max)
+                          ;; One under it isn't used: not looked at.
+                          until (and min (or (not max) (<= min max))))
+   collect (cons role
+                 (cl-loop for (key) in agent-workspace--scaling-role-keys
+                          for from = (if (eq key :min) fitting owns)
+                          when (seq-some (lambda (own) (plist-member own key)) from)
+                          append (list key (agent-workspace--scaling-merge key from))))))
 
 (defun agent-workspace--scaling-read (project)
   "PROJECT's options for scaling and what's wrong: (OPTIONS . PROBLEMS).
@@ -316,22 +373,26 @@ OPTIONS as `agent-workspace-scaling-options' gives them; PROBLEMS, each
     (cl-flet* ((say (format &rest args)
                  (push (apply #'format format args) problems)
                  nil)
-               (read (settings file)
+               (say-in (where)
+                 (lambda (format &rest args) (say "%s: %s" where (apply #'format format args))))
+               (read (settings problem)
                  (when (plist-get settings :scaling)
-                   (agent-workspace--scaling-file-read
-                    settings (agent-workspace-roles project)
-                    (lambda (format &rest args)
-                      (say "%s: its settings' scaling: %s" file (apply #'format format args)))))))
+                   (agent-workspace--scaling-file-read settings (agent-workspace-roles project) problem))))
       ;; Each layer read, whichever says: each one's mistakes are said.
-      (let ((layers (list (read (agent-workspace--crew-settings project) (agent-workspace--crew-file-name))
-                          (read (agent-workspace--crew-project-settings project) agent-workspace-project-crew-file)
-                          (agent-workspace--scaling-settings #'say))))
+      (let* ((mine (say-in (concat (agent-workspace--crew-file-name) ": its settings' scaling")))
+             (ours (say-in (concat agent-workspace-project-crew-file ": its settings' scaling")))
+             (layers (list (read (agent-workspace--crew-settings project) mine)
+                           (read (agent-workspace--crew-project-settings project) ours)
+                           (agent-workspace--scaling-settings #'say))))
         (when (file-exists-p (expand-file-name agent-workspace--scaling-old-file project))
           (say "%s isn't read any more: move its options to %s, in its settings' scaling, then delete it"
                agent-workspace--scaling-old-file agent-workspace-project-crew-file))
         (cons (append (list :enabled (eq (agent-workspace--scaling-merge :enabled layers) t))
                       (cl-loop for (key) in agent-workspace--scaling-keys
-                               append (list key (agent-workspace--scaling-merge key layers))))
+                               append (list key (if (eq key :roles)
+                                                    (agent-workspace--scaling-roles-merge
+                                                     layers (list mine ours (say-in 'agent-workspace-scaling-roles)))
+                                                  (agent-workspace--scaling-merge key layers)))))
               (nreverse problems))))))
 
 (defun agent-workspace-scaling-options (&optional project)
@@ -343,7 +404,7 @@ crew.json's over the project's committed one, over your Emacs settings:
   (:enabled t :add-after-minutes 10 :down-to-one-after-minutes 15
    :down-to-zero-after-minutes 60 :max-per-role 3 :max-agents 8
    :max-test-suites 2 :exclude-roles (\"designer\")
-   :roles ((\"reviewer\" :max 2)))
+   :roles ((\"reviewer\" :max 2 :min 1 :add-after-minutes 5)))
 
 An edit of a file holds once it's read again, as the crew opens or with
 gR.  What's wrong is shown as warnings, each once until it's mended."

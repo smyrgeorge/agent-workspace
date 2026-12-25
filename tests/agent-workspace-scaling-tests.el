@@ -6,7 +6,8 @@
 ;; the defaults with no file; crew.json's settings, yours over the
 ;; committed one's over the Emacs settings, key by key, the switch too, read
 ;; again with the file; each mistake said with its file, the next layer's
-;; value instead; an older scaling.json said, not read.  The options kept as
+;; value instead; a role's own options merged key by key, a min above its
+;; max said; an older scaling.json said, not read.  The options kept as
 ;; a crew is saved, and the mistakes said as it's read:
 ;; agent-workspace-saved-tests.el.
 
@@ -142,7 +143,8 @@ what's right in the file kept; said once, until mended."
               (wrong "{\"max_agents\": \"8\", \"max_per_role\": 0, \"add_after_minutes\": -1, \"max_test_suites\": 1.5,
  \"down_to_one_after_minutes\": null, \"max_agent\": 4, \"down_to_zero_after_minutes\": 90,
  \"exclude_roles\": [\"designer\", \"builder\"],
- \"roles\": {\"tester\": {\"max\": 2}, \"reviewer\": {\"max\": 0, \"min\": 1}, \"builder\": 3}}"))
+ \"roles\": {\"tester\": {\"max\": 2}, \"reviewer\": {\"max\": 0, \"least\": 1, \"min\": -1,
+ \"add_after_minutes\": \"5\", \"down_to_one_after_minutes\": 20}, \"builder\": 3}}"))
           (cl-flet ((options () (agent-workspace-scaling-options project))
                     (file (text) (agent-workspace-test-scaling--files project (and mine text) (and (not mine) text)))
                     (whats () (prog1 (mapcar (lambda (message)
@@ -154,7 +156,8 @@ what's right in the file kept; said once, until mended."
             (should (equal (options)
                            (agent-workspace-test-scaling--with
                             :max-agents 12 :down-to-zero-after-minutes 90 :exclude-roles '("builder")
-                            :roles '(("reviewer" :max 4)))))
+                            ;; What's right of the reviewer's holds.
+                            :roles '(("reviewer" :max 4 :down-to-one-after-minutes 20)))))
             (should (equal (whats)
                            '("max_agents \"8\" isn't a whole number above 0: ignored"
                              "max_per_role 0 isn't a whole number above 0: ignored"
@@ -164,8 +167,10 @@ what's right in the file kept; said once, until mended."
                              "unknown key \"max_agent\": ignored"
                              "exclude_roles \"designer\": no such role (builder, reviewer): ignored"
                              "roles \"tester\": no such role (builder, reviewer): ignored"
-                             "roles' reviewer: unknown key \"min\": ignored"
                              "roles' reviewer's max 0 isn't a whole number above 0: ignored"
+                             "roles' reviewer: unknown key \"least\": ignored"
+                             "roles' reviewer's min -1 isn't a whole number, 0 or more: ignored"
+                             "roles' reviewer's add_after_minutes \"5\" isn't a number of minutes, 0 or more: ignored"
                              "roles' builder 3 isn't an object, {\"max\": 2}: ignored")))
             ;; Once; mended, then wrong again: again.
             (options)
@@ -175,10 +180,10 @@ what's right in the file kept; said once, until mended."
                            (agent-workspace-test-scaling--with :max-agents 12 :roles '(("reviewer" :max 4)))))
             (should (equal (whats)
                            '("exclude_roles \"builder\" isn't a list of roles' names: ignored"
-                             "roles [\"builder\"] isn't a limit for each role, {\"reviewer\": {\"max\": 2}}: ignored")))
+                             "roles [\"builder\"] isn't each role's own options, {\"reviewer\": {\"max\": 2}}: ignored")))
             (file wrong)
             (options)
-            (should (= (length (whats)) 11))))))
+            (should (= (length (whats)) 13))))))
     ;; Yours wrong: the committed one's, whose own mistake is said too.
     (agent-workspace-test-scaling
       (agent-workspace-test-scaling--files
@@ -190,6 +195,41 @@ what's right in the file kept; said once, until mended."
                      '("crew.json: its settings' scaling: max_agents 0 isn't a whole number above 0: ignored"
                        "crew.json: its settings' scaling: roles' reviewer's max \"1\" isn't a whole number above 0: ignored"
                        ".agent-workspace/crew.json: its settings' scaling: unknown key \"max_agent\": ignored"))))))
+
+(ert-deftest agent-workspace-scaling/a-role-s-own-key-by-key ()
+  "A role's keys merged one by one: yours, the committed one's, your Emacs
+settings'; 0 is a value."
+  (agent-workspace-test-scaling
+    (let ((agent-workspace-scaling-roles '(("builder" :add-after-minutes 9 :max 7 :down-to-zero-after-minutes 0.5)
+                                           ("lead" :min 1))))
+      (agent-workspace-test-scaling--files
+       project "{\"roles\": {\"reviewer\": {\"min\": 0}, \"builder\": {\"add_after_minutes\": 0}}}"
+       "{\"roles\": {\"builder\": {\"add_after_minutes\": 2, \"min\": 1, \"max\": 3},
+ \"reviewer\": {\"min\": 2, \"down_to_one_after_minutes\": 20}}}")
+      (should (equal (plist-get (agent-workspace-scaling-options project) :roles)
+                     '(("reviewer" :min 0 :down-to-one-after-minutes 20)
+                       ("builder" :max 3 :min 1 :add-after-minutes 0 :down-to-zero-after-minutes 0.5)
+                       ("lead" :min 1))))
+      (should-not said))))
+
+(ert-deftest agent-workspace-scaling/a-min-above-its-max ()
+  "A min above the role's max, whichever layer that's from: said with the
+file of the min, the next layer's min instead; one not used isn't said."
+  (pcase-dolist (`(,mine ,ours ,emacs ,own ,problems)
+                 '(("{\"min\": 3, \"max\": 2}" nil nil (:max 2)
+                    ("crew.json: its settings' scaling: roles' builder's min 3 is above its max, 2: ignored"))
+                   ("{\"min\": 2, \"max\": 2}" nil nil (:max 2 :min 2) nil)
+                   ("{\"max\": 2}" "{\"min\": 3, \"max\": 4}" (:min 1) (:max 2 :min 1)
+                    (".agent-workspace/crew.json: its settings' scaling: roles' builder's min 3 is above its max, 2: ignored"))
+                   ("{\"min\": 1, \"max\": 2}" "{\"min\": 3}" nil (:max 2 :min 1) nil)
+                   (nil "{\"max\": 1}" (:min 2) (:max 1)
+                    ("agent-workspace-scaling-roles: roles' builder's min 2 is above its max, 1: ignored"))))
+    (agent-workspace-test-scaling
+      (let ((agent-workspace-scaling-roles (and emacs (list (cons "builder" emacs))))
+            (file (lambda (own) (and own (format "{\"roles\": {\"builder\": %s}}" own)))))
+        (agent-workspace-test-scaling--files project (funcall file mine) (funcall file ours))
+        (should (equal (plist-get (agent-workspace-scaling-options project) :roles) (list (cons "builder" own))))
+        (should (equal (reverse said) problems))))))
 
 (ert-deftest agent-workspace-scaling/an-older-file ()
   "A project's scaling.json, where the options were: not read, said once."
@@ -210,7 +250,17 @@ what's right in the file kept; said once, until mended."
       (should (equal (reverse said)
                      '("agent-workspace-scaling-max-agents: \"8\" isn't a whole number above 0: its default instead"
                        "agent-workspace-scaling-exclude-roles: \"designer\" isn't a list of roles' names: its default instead"
-                       "agent-workspace-scaling-roles: ((\"reviewer\" . 2)) isn't a limit for each role, {\"reviewer\": {\"max\": 2}}: its default instead"))))))
+                       "agent-workspace-scaling-roles: ((\"reviewer\" . 2)) isn't each role's own options, {\"reviewer\": {\"max\": 2}}: its default instead"))))))
+
+(ert-deftest agent-workspace-scaling/a-role-s-own-in-emacs ()
+  "What `agent-workspace-scaling-roles' takes: each key, in any order; not
+an unknown one, one without its value, nor a wrong value."
+  (dolist (right '((("builder" :max 3 :add-after-minutes 2))
+                   (("builder" :down-to-zero-after-minutes 60 :min 0 :down-to-one-after-minutes 1.5) ("reviewer"))))
+    (should (agent-workspace--scaling-right-p 'limits right)))
+  (dolist (wrong '((("builder" :most 3)) (("builder" :max)) (("builder" :min -1)) (("builder" :min 0.5))
+                   (("builder" :max 0)) (("builder" :add-after-minutes "2")) ((:max 3))))
+    (should-not (agent-workspace--scaling-right-p 'limits wrong))))
 
 (ert-deftest agent-workspace-scaling/the-options-types ()
   "Each default is right for its option, and its option documented."

@@ -35,14 +35,19 @@
 ;;   add_after_minutes, none of its agents is free to take it or starting,
 ;;   no role its work goes on to holds the work up, and one more clears its
 ;;   issues clearly sooner (`agent-workspace--scaling-sooner-p').
+;; - Up to its min (the options' roles): it has fewer agents, asleep ones
+;;   counted.  No issue nor wait needed, and nobody woken for it.
 ;; - One fewer: idle for down_to_one_after_minutes, with several agents, or
-;;   for down_to_zero_after_minutes, with one.  Never a pinned one (pins.el);
-;;   the one idle the longest first.
+;;   for down_to_zero_after_minutes, with one.  Never a pinned one (pins.el),
+;;   nor one that leaves it with fewer than its min; the one idle the longest
+;;   first.
+;; The three times are the role's own, where the options' roles has them
+;; (`agent-workspace--scaling-minutes').
 ;;
 ;; Then all of them together (`agent-workspace--scaling-decide'): the first
-;; agents before one more of a role, those whose issues have waited longest
-;; first, each within its limits; one more goes to a single role at a time,
-;; the bottleneck.
+;; agents, then those up to a min, then one more of a role, those whose
+;; issues have waited longest first, each within its limits; one more goes
+;; to a single role at a time, the bottleneck.
 ;;
 ;; WOKEN BEFORE ONE IS ADDED
 ;; An agent that doesn't run clears no issue, so it's no reason to leave them
@@ -350,6 +355,29 @@ words, nil if they are.  From what Emacs has already: nothing is run."
   (let ((n (plist-get row :ready)))
     (if (= n 1) "1 issue is ready" (format "%d issues are ready" n))))
 
+;; ====== A ROLE'S OWN OPTIONS ======
+
+(defun agent-workspace--scaling-own (row options key)
+  "ROW's role's own KEY in OPTIONS's roles, or nil."
+  (plist-get (cdr (assoc (plist-get row :role) (plist-get options :roles))) key))
+
+(defun agent-workspace--scaling-minutes (row options key)
+  "The minutes KEY, a waiting time of OPTIONS, is for ROW's role, and in words.
+\(10 . \"add_after_minutes (10)\"), the crew's; the role's own, if it has
+one: (2 . \"its add_after_minutes in roles (2)\")."
+  (let ((own (agent-workspace--scaling-own row options key))
+        (name (string-replace "-" "_" (agent-workspace--scaling-key-name key))))
+    (if own
+        (cons own (format "its %s in roles (%s)" name own))
+      (cons (plist-get options key) (format "%s (%s)" name (plist-get options key))))))
+
+(defun agent-workspace--scaling-past-text (row options)
+  "What ROW's oldest issue waited past, if its role's own in OPTIONS, or \"\".
+\", past its add_after_minutes in roles (2)\"."
+  (if (agent-workspace--scaling-own row options :add-after-minutes)
+      (concat ", past " (cdr (agent-workspace--scaling-minutes row options :add-after-minutes)))
+    ""))
+
 ;; ====== A ROLE'S RULES ======
 
 (defun agent-workspace--scaling-out (row options)
@@ -365,11 +393,11 @@ words, nil if they are.  From what Emacs has already: nothing is run."
 
 (defun agent-workspace--scaling-waits-p (row options now)
   "Non-nil if ROW's ready issues wait at NOW, for longer than OPTIONS allow.
-More than add_after_minutes, none of its agents free to take them."
+More than its add_after_minutes, none of its agents free to take them."
   (when-let* (((> (plist-get row :ready) 0))
               ((= (plist-get row :free) 0))
               (waited (agent-workspace--scaling-waited row now)))
-    (> waited (* 60 (plist-get options :add-after-minutes)))))
+    (> waited (* 60 (car (agent-workspace--scaling-minutes row options :add-after-minutes))))))
 
 (defun agent-workspace--scaling-times (row)
   "When ROW's issues clear with its agents and with one more: (NOW . MORE).
@@ -402,17 +430,25 @@ yes, by the hour."
 (defun agent-workspace--scaling-judge (row rows options now)
   "What ROW's role needs at NOW by OPTIONS alone, its limits apart.
 ROWS: every role's (`agent-workspace--scaling-rows').  (ACTION . WHY):
-first, one while none of its agents runs; more, one more; remove, one
-fewer; stay.  WHY in words, a sentence without its role."
+first, one while none of its agents runs; min, one up to its min; more,
+one more; remove, one fewer; stay.  WHY in words, a sentence without its role."
   (let* ((role (plist-get row :role))
          (agents (plist-get row :agents))
          (ready (plist-get row :ready))
          (waited (agent-workspace--scaling-waited row now))
-         (add-after (plist-get options :add-after-minutes))
+         (add-after (agent-workspace--scaling-minutes row options :add-after-minutes))
+         (min (or (agent-workspace--scaling-own row options :min) 0))
          (time #'agent-workspace--pulse-duration)
          (out (agent-workspace--scaling-out row options)))
     (cond
      (out (cons 'stay out))
+     ;; Issues waiting with none running: its first agent, below.
+     ((and (< (plist-get row :count) min)
+           (or (= ready 0) (> (plist-get row :running) 0)))
+      (cons 'min (format "the crew has %s, and its min in roles is %d"
+                         (if (= (plist-get row :count) 0) (concat "no " role)
+                           (agent-workspace--scaling-role-text role (plist-get row :count)))
+                         min)))
      ((= ready 0) (agent-workspace--scaling-judge-down row options now))
      ((= (plist-get row :running) 0)
       (cons 'first (concat (agent-workspace--scaling-ready-text row) " for it, and "
@@ -426,26 +462,28 @@ fewer; stay.  WHY in words, a sentence without its role."
      ((not waited)
       (cons 'stay (format "%s, but since when isn't known yet (bd's history of them isn't read)"
                           (agent-workspace--scaling-ready-text row))))
-     ((<= waited (* 60 add-after))
-      (cons 'stay (format "%s, the oldest for %s: one more comes after add_after_minutes (%s)"
-                          (agent-workspace--scaling-ready-text row) (funcall time waited) add-after)))
+     ((<= waited (* 60 (car add-after)))
+      (cons 'stay (format "%s, the oldest for %s: one more comes after %s"
+                          (agent-workspace--scaling-ready-text row) (funcall time waited) (cdr add-after))))
      (t
       (if-let* ((holding (seq-find (lambda (other)
                                      (and (member (plist-get other :role) (plist-get row :onward))
                                           (agent-workspace--scaling-waits-p other options now)))
                                    rows)))
-          (cons 'stay (format "the work is held up after it: %s for the %s, the oldest for %s"
+          (cons 'stay (format "the work is held up after it: %s for the %s, the oldest for %s%s"
                               (agent-workspace--scaling-ready-text holding)
                               (agent-workspace--pulse-plural (plist-get holding :role))
-                              (funcall time (agent-workspace--scaling-waited holding now))))
+                              (funcall time (agent-workspace--scaling-waited holding now))
+                              (agent-workspace--scaling-past-text holding options)))
         (pcase-let* ((`(,now-in . ,more-in) (agent-workspace--scaling-times row))
                      (pace (plist-get row :pace))
                      (with (1+ (plist-get row :running)))
                      (estimate (lambda (rounds) (agent-workspace--pulse-estimate (* pace rounds)))))
           (if (agent-workspace--scaling-sooner-p row)
               (cons 'more
-                    (format "%s, the oldest for %s, %s"
+                    (format "%s, the oldest for %s%s, %s"
                             (agent-workspace--scaling-ready-text row) (funcall time waited)
+                            (agent-workspace--scaling-past-text row options)
                             (if pace
                                 (format "and they clear in %s with %d, not %s"
                                         (funcall estimate more-in) with (funcall estimate now-in))
@@ -461,23 +499,23 @@ fewer; stay.  WHY in words, a sentence without its role."
 As `agent-workspace--scaling-judge': remove or stay."
   (let* ((agents (plist-get row :agents))
          (idle (and (plist-get row :idle-since) (max 0 (- now (plist-get row :idle-since)))))
+         (min (or (agent-workspace--scaling-own row options :min) 0))
+         (to-one (agent-workspace--scaling-minutes row options :down-to-one-after-minutes))
+         (to-zero (agent-workspace--scaling-minutes row options :down-to-zero-after-minutes))
          ;; Several: the shorter of the two, if to 0 comes before to 1.
-         (after (if (and (> agents 1)
-                         (<= (plist-get options :down-to-one-after-minutes)
-                             (plist-get options :down-to-zero-after-minutes)))
-                    (cons "down_to_one_after_minutes" (plist-get options :down-to-one-after-minutes))
-                  (cons "down_to_zero_after_minutes" (plist-get options :down-to-zero-after-minutes))))
-         (limit (format "%s (%s)" (car after) (cdr after))))
+         (after (if (and (> agents 1) (<= (car to-one) (car to-zero))) to-one to-zero)))
     (cond
      ((= agents 0) (cons 'stay "no issue is ready for it, and it has no agent"))
      ((not idle) (cons 'stay "no issue is ready for it, but its agents aren't all idle"))
+     ((<= (plist-get row :count) min)
+      (cons 'stay (format "no issue is ready for it, but its min in roles is %d" min)))
      ((>= (or (plist-get row :pinned) 0) agents)
       (cons 'stay (format "no issue is ready for it, but %s pinned" (if (= agents 1) "its agent is" "its agents are all"))))
-     ((>= idle (* 60 (cdr after)))
+     ((>= idle (* 60 (car after)))
       (cons 'remove (format "it has been idle for %s, and one goes after %s"
-                            (agent-workspace--pulse-duration idle) limit)))
+                            (agent-workspace--pulse-duration idle) (cdr after))))
      (t (cons 'stay (format "it has been idle for %s: one goes after %s"
-                            (agent-workspace--pulse-duration idle) limit))))))
+                            (agent-workspace--pulse-duration idle) (cdr after)))))))
 
 ;; ====== THE LIMITS ======
 
@@ -490,7 +528,7 @@ and max_per_role is 3\").  WAKE: for one of the crew's, started again; it
 has as many agents after, so those that run are counted, AGENTS too."
   (let* ((role (plist-get row :role))
          (count (plist-get row (if wake :up :count)))
-         (own (plist-get (cdr (assoc role (plist-get options :roles))) :max))
+         (own (agent-workspace--scaling-own row options :max))
          (running (if wake " running" ""))
          (has (format "the crew has %s%s" (agent-workspace--scaling-role-text role count) running)))
     (cond
@@ -527,9 +565,10 @@ at."
          (bottleneck nil)
          (decided nil))
     ;; Each added counts for the next one's limit.
-    (pcase-dolist (`(,row . (,action . ,why)) (append (funcall wanting 'first) (funcall wanting 'more)))
+    (pcase-dolist (`(,row . (,action . ,why)) (seq-mapcat wanting '(first min more)))
       (let* ((role (plist-get row :role))
-             (wake (car (plist-get row :startable)))
+             ;; One up to its min may as well sleep: nobody is woken for it.
+             (wake (and (not (eq action 'min)) (car (plist-get row :startable))))
              (limit (agent-workspace--scaling-limit row options (if wake up agents) wake))
              (until (plist-get row :tried-until)))
         (push (cond

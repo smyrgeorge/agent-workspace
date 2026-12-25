@@ -6,9 +6,10 @@
 ;; ask for started, nobody asked.  With the lead alone, a ready issue brings
 ;; one agent, which takes it; one issue never brings two, its crew started
 ;; again too; one more after the wait; an asleep one woken first; what's
-;; said, each once; a start that fails tried again later, the same agent; off,
-;; nothing.  Real crews of stand-in agents (tests/stand-in.el) on throwaway
-;; projects, their issues the stand-in bd's; its looks called, not waited for.
+;; said, each once; a role brought up to its min and kept there; a start
+;; that fails tried again later, the same agent; off, nothing.  Real crews
+;; of stand-in agents (tests/stand-in.el) on throwaway projects, their issues
+;; the stand-in bd's; its looks called, not waited for.
 
 ;;; Code:
 
@@ -636,6 +637,33 @@ unpinned, it goes.  The crew's last agent stays, pinned or not."
       (should (equal (agent-workspace-test-act--fewer project) '("ken")))
       (agent-workspace-test-act--settled (agent-workspace-create :role "lead" :name "max"))
       (should (equal (agent-workspace-test-act--fewer project) '("max"))))))
+
+(ert-deftest agent-workspace-scaling-act/a-min-reached-and-kept ()
+  "A builder's min of 2, no issue: two added, one a look, no third; idle for
+long, they stay, the one above it goes.  A limit that stops it: said once."
+  (agent-workspace-test-act "min"
+    (agent-workspace-crew-setting-set project 'scaling 'roles '(:builder (:min 2)))
+    (agent-workspace-test-act--fetch project)
+    (let ((agent-workspace-scaling-max-agents 2))
+      (dotimes (_ 3) (agent-workspace-test-act--look project))
+      (should (= (length (agent-workspace-test-act--crew project)) 1))
+      (should (equal (agent-workspace-test-act--said project "scaling adds no")
+                     '("scaling adds no builder: the crew has 1 builder, and its min in roles is 2, but the crew has 2 agents, and max_agents is 2"))))
+    (dotimes (_ 3) (agent-workspace-test-act--look project))
+    (should (equal (agent-workspace-test-act--said project "by scaling")
+                   '("added by scaling: the crew has no builder, and its min in roles is 2"
+                     "added by scaling: the crew has 1 builder, and its min in roles is 2")))
+    (let ((names (agent-workspace-test-act--names project)))
+      (should (= (length names) 3))
+      (dolist (agent (agent-workspace-test-act--crew project))
+        (agent-workspace-test-act--settled agent)
+        (agent-workspace-test-act--wait (lambda () (eq (agent-workspace-agent-state agent) 'nap)))
+        (agent-workspace-test-act--wait (lambda () (not (agent-workspace--loop-get agent :busy))))
+        (puthash agent (- (float-time) 7200) agent-workspace--scaling-rested))
+      (agent-workspace-test-act--idle project "zed" 300)
+      (agent-workspace-test-act--fetch project)
+      (should (equal (agent-workspace-test-act--fewer project) names))
+      (should (equal (agent-workspace-test-act--fewer project) names)))))
 
 (ert-deftest agent-workspace-scaling-act/off-nobody-goes ()
   "Scaling off: nobody is removed, however long they're idle."

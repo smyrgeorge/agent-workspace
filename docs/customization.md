@@ -98,7 +98,7 @@ and removed once idle. The options in a project's `crew.json`, yours then the co
 | `agent-workspace-scaling-max-agents` | `8` | The most agents in the whole crew, the lead and pinned agents too. |
 | `agent-workspace-scaling-max-test-suites` | `2` | The most test suites the crew's agents run at once, scaling on or off. |
 | `agent-workspace-scaling-exclude-roles` | nil | Roles that never scale, by name: `("designer")`. |
-| `agent-workspace-scaling-roles` | nil | A limit for a single role: `(("reviewer" :max 2))`. |
+| `agent-workspace-scaling-roles` | nil | What a single role has of its own: `(("builder" :max 3 :min 1 :add-after-minutes 2))`. `:max`, `:min`, `:add-after-minutes`, `:down-to-one-after-minutes`, `:down-to-zero-after-minutes` ([A role's own options](agents.md#a-roles-own-options)). |
 
 ## The inbox
 

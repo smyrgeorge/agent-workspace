@@ -6,7 +6,7 @@
 ;; one or stays, and why.  The rules, from figures and a time: the first
 ;; agent, one more after a wait, not for a short burst, not for a role that
 ;; isn't the bottleneck, whose work is held up after it, or that one more
-;; doesn't help; one fewer once idle; each limit reached and not, named; the
+;; doesn't help; one fewer once idle; a role's own times and its min; each limit reached and not, named; the
 ;; roles left out.  Then what it knows: the queue a new agent would take
 ;; from, a wait only once its history is read, idle since when, where a
 ;; role's work goes on to; nothing run and nobody started or removed.
@@ -207,6 +207,92 @@ bottleneck's place goes to the next role."
                     (agent-workspace-test-decide--row "builder" :agents 0 :ready 1 :tried-until later))
                    '(stay nil "1 issue is ready for it, and the crew has no builder, but the last one didn't start: the next try in 8m")))
     (should (equal (agent-workspace-test-decide--actions (list builder tester)) '(stay add)))))
+
+;; ====== A ROLE'S OWN ======
+
+(ert-deftest agent-workspace-scaling-decide/its-own-times ()
+  "A role's own waiting times, each for it alone, named in the reason; the
+crew's for a key it leaves out, and for the other roles."
+  (let ((options '(:roles (("builder" :add-after-minutes 2 :down-to-one-after-minutes 20)
+                           ("tester" :down-to-zero-after-minutes 0)))))
+    (cl-flet ((one (role &rest keys)
+                (apply #'agent-workspace-test-decide--one (apply #'agent-workspace-test-decide--row role keys) options)))
+      (should (equal (one "builder" :ready 3 :waited 3)
+                     '(add nil "3 issues are ready, the oldest for 3m, past its add_after_minutes in roles (2), and they clear in ~1h with 2, not ~2h")))
+      (should (equal (one "builder" :ready 3 :waited 2)
+                     '(stay nil "3 issues are ready, the oldest for 2m: one more comes after its add_after_minutes in roles (2)")))
+      (should (equal (one "tester" :ready 3 :waited 3)
+                     '(stay nil "3 issues are ready, the oldest for 3m: one more comes after add_after_minutes (10)")))
+      (should (equal (one "builder" :agents 3 :idle 19)
+                     '(stay nil "it has been idle for 19m: one goes after its down_to_one_after_minutes in roles (20)")))
+      (should (equal (one "builder" :agents 3 :idle 20)
+                     '(remove nil "it has been idle for 20m, and one goes after its down_to_one_after_minutes in roles (20)")))
+      (should (equal (one "builder" :idle 59)
+                     '(stay nil "it has been idle for 59m: one goes after down_to_zero_after_minutes (60)")))
+      (should (equal (one "tester" :idle 1)
+                     '(remove nil "it has been idle for 1m, and one goes after its down_to_zero_after_minutes in roles (0)")))
+      (should (equal (one "reviewer" :agents 2 :idle 15)
+                     '(remove nil "it has been idle for 15m, and one goes after down_to_one_after_minutes (15)"))))))
+
+(ert-deftest agent-workspace-scaling-decide/held-up-by-its-own-time ()
+  "Work held up further on: by that role's own add_after_minutes, not by the
+one waiting's."
+  (let ((rows (list (agent-workspace-test-decide--row "builder" :ready 3 :waited 300 :onward '("reviewer"))
+                    (agent-workspace-test-decide--row "reviewer" :ready 2 :waited 5))))
+    (should (equal (agent-workspace-test-decide--actions rows :roles '(("builder" :add-after-minutes 1))) '(add stay)))
+    (should (equal (agent-workspace-test-decide--actions rows :roles '(("reviewer" :add-after-minutes 3))) '(stay add)))
+    (should (equal (plist-get (car (agent-workspace-test-decide--all rows :roles '(("reviewer" :add-after-minutes 3)))) :why)
+                   "the work is held up after it: 2 issues are ready for the reviewers, the oldest for 5m, past its add_after_minutes in roles (3)"))))
+
+(ert-deftest agent-workspace-scaling-decide/never-below-its-min ()
+  "Idle however long, a role keeps its min, those asleep, pinned or made for
+one job counted; one above it goes as any."
+  (cl-flet ((one (min &rest keys)
+              (agent-workspace-test-decide--one
+               (apply #'agent-workspace-test-decide--row "builder" :idle 900 keys) :roles `(("builder" :min ,min)))))
+    (should (equal (one 1) '(stay nil "no issue is ready for it, but its min in roles is 1")))
+    (should (equal (one 2 :agents 2 :up 0 :running 0 :pinned 1)
+                   '(stay nil "no issue is ready for it, but its min in roles is 2")))
+    (should (eq (car (one 2 :agents 3)) 'remove))
+    (should (eq (car (one 1 :agents 1 :count 2)) 'remove))
+    (should (eq (car (one 0)) 'remove))))
+
+(ert-deftest agent-workspace-scaling-decide/up-to-its-min ()
+  "Fewer agents than its min: one more, with no issue ready and no wait, one
+of its asleep left so; within every limit, named; not while its last try
+failed, nor for a role that never scales."
+  (cl-flet ((one (min options &rest keys)
+              (apply #'agent-workspace-test-decide--one (apply #'agent-workspace-test-decide--row "builder" keys)
+                     :roles `(("builder" :min ,min)) options)))
+    (should (equal (one 1 nil :agents 0) '(add nil "the crew has no builder, and its min in roles is 1")))
+    (should (equal (one 2 nil) '(add nil "the crew has 1 builder, and its min in roles is 2")))
+    ;; Asleep: it counts, and isn't woken.
+    (should (eq (car (one 1 nil :up 0 :running 0 :startable '("ken"))) 'stay))
+    (should (eq (car (one 2 nil :up 0 :running 0 :startable '("ken"))) 'add))
+    ;; Issues waiting: its first agent, woken; else no wait.
+    (should (equal (one 2 nil :up 0 :running 0 :startable '("ken") :ready 1)
+                   '(wake nil "1 issue is ready for it, and none of its agents runs")))
+    (should (eq (car (one 2 nil :ready 1 :waited 1)) 'add))
+    (should (equal (one 1 '(:crew 8) :agents 0)
+                   '(stay max-agents "the crew has no builder, and its min in roles is 1, but the crew has 8 agents, and max_agents is 8")))
+    (should (eq (cadr (one 5 nil :agents 3)) 'max-per-role))
+    (should (eq (cadr (one 2 nil :max 1)) 'max))
+    (should (string-search "the last one didn't start"
+                           (nth 2 (one 1 nil :agents 0 :tried-until (+ agent-workspace-test-decide--now 480)))))
+    (dolist (out '((:leads t) (:labels nil)))
+      (should (eq (car (apply #'one 1 nil :agents 0 out)) 'stay)))
+    (should (eq (car (one 1 '(:exclude-roles ("builder")) :agents 0)) 'stay))))
+
+(ert-deftest agent-workspace-scaling-decide/a-min-after-first-agents ()
+  "Few places left in max_agents: the first agents for waiting issues, then
+those up to a min, then one more.  A min isn't held by the bottleneck."
+  (let ((rows (list (agent-workspace-test-decide--row "builder" :ready 3 :waited 300)
+                    (agent-workspace-test-decide--row "reviewer" :agents 0)
+                    (agent-workspace-test-decide--row "tester" :agents 0 :ready 1 :waited 5)))
+        (roles '(("reviewer" :min 1))))
+    (should (equal (agent-workspace-test-decide--actions rows :roles roles :crew 5) '(add add add)))
+    (should (equal (agent-workspace-test-decide--actions rows :roles roles :crew 6) '(stay add add)))
+    (should (equal (agent-workspace-test-decide--actions rows :roles roles :crew 7) '(stay stay add)))))
 
 ;; ====== THE LIMITS ======
 

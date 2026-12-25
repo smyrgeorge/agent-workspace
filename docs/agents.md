@@ -552,10 +552,11 @@ While [the crew is paused](working-together.md#pausing-the-crew), it adds, wakes
 - **Turned off,** it stops at once. The agents it added stay, and nobody is removed.
 
 While scaling is on, the [minimap](the-app.md#the-minimap)'s header line shows `⇅` and the crew's agents of
-`max_agents`: `⇅ 5/8`. The count is in the warning colour while a limit keeps issues waiting.
+`max_agents`: `⇅ 5/8`. The count is in the warning colour while a limit keeps issues waiting, or keeps a role below its
+[`min`](#a-roles-own-options).
 
-The Activity panel says each one, with why, and a limit that stops scaling while issues wait. The limit is said once,
-until the role has no issue ready, gets an agent, or meets another limit:
+The Activity panel says each one, with why, and a limit that stops scaling while issues wait, or below a role's `min`.
+The limit is said once, until the role has no issue ready, gets an agent, or meets another limit:
 
 ```
 ken  added by scaling: 1 issue is ready for it, and the crew has no builder
@@ -570,7 +571,8 @@ in the project's committed crew: Save as the project's crew leaves it out. To ke
 ### What it removes
 
 Every agent but the lead, those you added too, once its role is [idle](#what-scaling-decides) for long enough: down to
-one, then to none. The one idle the longest goes first, one at a time. The crew's last agent stays, whatever its role.
+one, then to none, never below its [`min`](#a-roles-own-options). The one idle the longest goes first, one at a time. The
+crew's last agent stays, whatever its role.
 
 An agent stays while anything of its is unfinished:
 
@@ -619,7 +621,10 @@ optional:
     "enabled": true,
     "add_after_minutes": 5,
     "exclude_roles": ["designer"],
-    "roles": {"reviewer": {"max": 2}}
+    "roles": {
+      "builder": {"max": 2, "add_after_minutes": 2},
+      "reviewer": {"min": 1, "down_to_one_after_minutes": 20}
+    }
   }
 }
 ```
@@ -642,13 +647,14 @@ So your `"enabled": false` wins over the project's `true`.
 | `max_agents` | `agent-workspace-scaling-max-agents` | `8` | The most agents in the whole crew. Everyone counts, the lead and pinned agents too |
 | `max_test_suites` | `agent-workspace-scaling-max-test-suites` | `2` | The most test suites that run at once |
 | `exclude_roles` | `agent-workspace-scaling-exclude-roles` | `[]` | Roles that never scale |
-| `roles` | `agent-workspace-scaling-roles` | `{}` | A limit for a single role. In Emacs: `(("reviewer" :max 2))` |
+| `roles` | `agent-workspace-scaling-roles` | `{}` | [A role's own options](#a-roles-own-options) |
 
 - `max_test_suites` acts with scaling off too: it limits the scripts that ask for a place with
   [`agent-workspace suite`](command-line.md#suite).
-- `roles` is merged role by role: a role your `crew.json` doesn't name keeps the project's limit, or your Emacs
-  setting's. `exclude_roles` is replaced whole: `[]` excludes none.
-- The minutes are numbers, 0 or more; the limits whole numbers above 0.
+- `roles` is merged role by role, and each role's keys one by one: with `"builder": {"max": 1}` in your `crew.json`, the
+  builders keep the project's `min` and waiting times, or your Emacs setting's.
+- `exclude_roles` is replaced whole: `[]` excludes none.
+- The minutes are numbers, 0 or more; the limits whole numbers above 0; a `min` a whole number, 0 or more.
 - An edit is read as the rest of `crew.json` is: as the crew opens, or with `gR`.
 - Saving the crew as the project's leaves the project's `scaling` as it is, and never writes yours there. To change the
   project's, edit its file.
@@ -658,6 +664,29 @@ So your `"enabled": false` wins over the project's `true`.
   opens, and with `gR`.
 - An older `.agent-workspace/scaling.json` isn't read. A warning says to move its options to `crew.json`.
 - A role in your Emacs settings that a project hasn't got is no mistake: they're for every project.
+
+#### A role's own options
+
+Under `roles`, a role takes any of these. A key it leaves out is the crew's:
+
+| Key | In Emacs | What it is |
+|---|---|---|
+| `max` | `:max` | The most agents of it, in place of `max_per_role`, higher or lower |
+| `min` | `:min` | The fewest agents of it. `0` when left out |
+| `add_after_minutes` | `:add-after-minutes` | Its own, in place of the crew's |
+| `down_to_one_after_minutes` | `:down-to-one-after-minutes` | Its own, in place of the crew's |
+| `down_to_zero_after_minutes` | `:down-to-zero-after-minutes` | Its own, in place of the crew's |
+
+In Emacs, for every project: `(setq agent-workspace-scaling-roles '(("builder" :max 2 :add-after-minutes 2)))`.
+
+- **`min`:** scaling never removes an agent that would leave the role with fewer. When it has fewer, scaling adds up to
+  it at once, with no issue waiting.
+- **Who counts:** the same agents as for `max`, those asleep and pinned too. Nobody is woken for a `min`: an agent it
+  keeps may sleep until an issue comes.
+- **The limits win:** the role file's `max:`, the role's `max` or `max_per_role`, and `max_agents`.
+- **A `min` above the role's `max`** is a mistake: a warning names the file the `min` is in, and the next place's `min`
+  applies instead. The `max` is the one that applies, whichever place it's from.
+- **A role that never scales** (the lead, one without labels, one of `exclude_roles`) doesn't for its `min` either.
 
 ### What scaling decides
 
@@ -669,11 +698,14 @@ agent names those that may go. Which one does is up to [what each has unfinished
 | A role | When |
 |---|---|
 | Gets its first agent | An issue is ready for it, and none of its agents runs: it has none, or they're asleep. No wait |
+| Gets one up to its `min` | It has fewer agents than its [`min`](#a-roles-own-options). No issue nor wait needed |
 | Gets one more | Its oldest ready issue has waited longer than `add_after_minutes`, none of its agents is free or starting, it's the bottleneck, and one more clears its issues clearly sooner. A short burst adds nobody |
 | Loses one | It has several, and has been idle for `down_to_one_after_minutes`; or it has one, and has been idle for `down_to_zero_after_minutes` |
-| Loses none | Its agents are all [pinned](#pinning-one) |
+| Loses none | Its agents are all [pinned](#pinning-one), or no more than its `min` |
 | Never changes | It leads the crew, it has no labels, or `exclude_roles` names it |
 
+- **The waiting times** are the role's own, where [`roles`](#a-roles-own-options) has them. The reason then says so: `one
+  goes after its down_to_one_after_minutes in roles (20)`.
 - **Ready issues** are those a new agent could take: one assigned to somebody (handed back to its agent, or yours)
   isn't counted.
 - **A free agent** would take the next issue by itself: its loop on, at rest (nothing typed at its prompt, queued or in
@@ -682,8 +714,8 @@ agent names those that may go. Which one does is up to [what each has unfinished
 - **The bottleneck** is the role whose issues have waited longest, of those that may still get an agent. Only it gets
   one more at a time. One whose last agent didn't start leaves its place to the next until its next try.
 - **Work held up further on** comes before that: a role gets no more while a role its work goes on to has issues waiting
-  longer than `add_after_minutes` with none of its agents free, even one at its limit or left out. No more builders
-  while the review is behind. Where work goes on to is the later steps of the project's
+  longer than that role's `add_after_minutes` with none of its agents free, even one at its limit or left out. No more
+  builders while the review is behind. Where work goes on to is the later steps of the project's
   [flows](working-together.md#flows), or, without flows, its roles' `hands-to` (`any` aside). A first agent isn't held
   up.
 - **Clearly sooner** is a quarter of the time at least, or an hour, and never under 5 minutes, as
@@ -696,7 +728,7 @@ agent names those that may go. Which one does is up to [what each has unfinished
   `max_per_role`, `max_agents`. Agents asleep count, and those made for one job; those gone home don't. To
   wake one, which adds nobody, only those that run are counted. A crew above a
   limit by the agents you added gets no more, and loses none for it. With few places left in `max_agents`, first agents
-  come before one more, the longest wait first.
+  come before those up to a `min`, and those before one more, the longest wait first.
 - The reason names the limit that stops an agent: `4 issues are ready, the oldest for 25m, and none of its agents is
   free, but the crew has 3 reviewers, and max_per_role is 3`.
 - It uses what Emacs has already, and runs no command. Since when an issue waits comes from the histories

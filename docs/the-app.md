@@ -830,8 +830,9 @@ order.
    CREW ⏸ paused 12m  ⇅ 5/8
   ```
 
-  - The count is in the warning colour while a limit keeps issues waiting. While the crew is paused, `⇅` and the count
-    are dimmed: scaling is on, but does nothing until Resume.
+  - The count is in the warning colour while a limit keeps issues waiting, or keeps a role below its
+    [`min`](agents.md#a-roles-own-options). While the crew is paused, `⇅` and the count are dimmed: scaling is on, but
+    does nothing until Resume.
   - Hover it for the limits, what they hold back now, and the last thing scaling did, with why.
   - In a narrow window `where now` goes first, then the minutes. The pause then says only `paused` or `pausing`.
 - A cell is a minute. It shows what the agent did most then: a magnifying glass when it read and searched, a pencil
