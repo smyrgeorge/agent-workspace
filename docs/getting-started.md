@@ -231,8 +231,8 @@ A crew's agent is told, in its system prompt, after agent-shell's (`agent-shell-
 - then its role's instructions.
 
 A lead is told instead that it runs the crew on your word, and never starts work by itself
-([The lead](working-together.md#the-lead)), and nothing of holding one issue: it takes none. Its environment has its name (`BEADS_ACTOR`, `AGENT_WORKSPACE_AGENT`) and
-the project's issues (`BEADS_DIR`: it works in a worktree).
+([The lead](working-together.md#the-lead)), and nothing of holding one issue: it takes none. Its environment has its name (`BEADS_ACTOR`,
+`AGENT_WORKSPACE_AGENT`), the project (`AGENT_WORKSPACE_PROJECT`) and its issues (`BEADS_DIR`: it works in a worktree).
 
 `agent-workspace-system-prompt` (`t`) turns this on. An agent whose kind takes no system prompt from Emacs is told it
 first in its first message, the one the crew sends it or the one you type, as a block of its own. Set it to nil to tell

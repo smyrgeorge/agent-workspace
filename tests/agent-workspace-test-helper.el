@@ -71,6 +71,7 @@
 (setenv "BEADS_DIR")
 (setenv "BEADS_DB")
 (setenv "AGENT_WORKSPACE_AGENT")
+(setenv "AGENT_WORKSPACE_PROJECT")
 
 ;; ====== NO FILE WATCHES ======
 

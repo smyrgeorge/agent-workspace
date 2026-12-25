@@ -976,6 +976,8 @@ it's told as it starts; the maker's own config untouched."
             (should (equal (seq-take (alist-get :environment-variables client) 3)
                            '("BEADS_ACTOR=ada" "AGENT_WORKSPACE_AGENT=ada"
                              "BEADS_DIR=/tmp/project/.beads")))
+            ;; Its project, for a command run in a worktree of another repository.
+            (should (member "AGENT_WORKSPACE_PROJECT=/tmp/project" (alist-get :environment-variables client)))
             ;; The kind's own (the login's) kept.
             (should (member "ANTHROPIC_API_KEY=" (alist-get :environment-variables client)))))))
     ;; The maker's config as it was; another agent's own.

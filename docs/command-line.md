@@ -44,6 +44,7 @@ agent-workspace give demo-a1b --to grace            # as t: claimed as grace, se
 agent-workspace sleep linus                         # as Z on an awake agent
 agent-workspace wake linus                          # as Z on an agent asleep or gone home
 agent-workspace loop linus on                       # as L; off turns it off
+agent-workspace suite --name "make test"            # in a script, before its tests: waits for a place for them
 ```
 
 | Operation | Arguments | What it does |
@@ -63,6 +64,7 @@ agent-workspace loop linus on                       # as L; off turns it off
 | `wake` | `NAME` | Wakes the agent (asleep, gone home or stuck): a fresh session |
 | `sleep` | `NAME` | Puts the agent to sleep, as `Z` does |
 | `loop` | `NAME on\|off` | Turns its loop on or off, as `L` does. `on` starts a stuck agent again |
+| `suite` | `[--name NAME] [--no-wait]` | For a script that runs tests: waits for one of the crew's [places for test suites](#suite), and takes it |
 
 A TEXT of `-` is read from stdin; after `--`, the rest is the text. `--to #builder` needs quoting in a shell, where `#`
 starts a comment: `--to '#builder'`. Options also take `--option=VALUE`. Every operation but `done` takes `--project DIR` too.
@@ -474,6 +476,41 @@ labels, and in a project whose issues Beads doesn't track. The Activity panel sa
 `on` for a stuck agent starts it again, whether its loop was on or off: it goes on with the issue it holds, or takes the
 next ready one. If it can't start, the reply's `state` is `stuck`.
 
+## suite
+
+```sh
+agent-workspace suite [--name NAME] [--no-wait]
+```
+
+A crew's agents run at most 2 test suites at once, so that they don't slow your machine down: `max_test_suites`, in the
+project's `scaling.json` or your Emacs settings ([Its options for scaling](agents.md#its-options-for-scaling)). It
+holds with scaling off too. It counts the scripts that ask for a place, so have yours ask before its tests:
+
+```sh
+#!/bin/sh
+agent-workspace suite --name "make test" >/dev/null
+make test
+```
+
+- The place is the calling script's, for as long as its process lives. It gives nothing back: however it ends, killed
+  too, its place is free.
+- With none free, it waits its turn, and says on stderr who holds them: `Waiting for a place for a test suite (2 at
+  once): ken runs make test (since 15:40:02), linus runs make e2e (since 15:41:10)`. With `--no-wait` it's refused
+  instead, exit status 1.
+- What a suite with a place runs needs no other: asked again there, it returns at once.
+- Outside an agent's shell (no `AGENT_WORKSPACE_AGENT`: yours, CI's) it returns at once, and takes no place.
+- The limit is read from Emacs as a suite asks, and again every 30 seconds while it waits. With no Emacs, it's the last
+  one read, or 2. A lower limit stops no suite that runs.
+- Call it from the script itself, not in `$(...)` or in parentheses: the place would be that subshell's, and free as it
+  ends.
+
+```json
+{"ok": true, "held": true, "waited": 42}
+```
+
+`held` is false when no place was taken: outside an agent's shell, or in a folder that's no git repository. `waited` is
+in seconds. The places are files in `.agent-shell/agent-workspace/suites/`, in the project's main checkout.
+
 ## In the Activity panel
 
 `give`, `wake`, `sleep` and `loop` are said in the Activity panel, with who did them: the agent that ran them, or
@@ -485,7 +522,7 @@ Emacs knows a request from an agent's session by its processes: the agent whose 
 command's, whatever its shell's `AGENT_WORKSPACE_AGENT` says. Elsewhere (your shell, a script, your terminal in an
 agent's worktree), that variable's word is taken. Such an agent:
 
-- may run `status`, `flows` and `monitors`, `send` (its own message), and `monitor add` and `monitor remove` (its own temporary
+- may run `status`, `flows`, `monitors` and `suite`, `send` (its own message), and `monitor add` and `monitor remove` (its own temporary
   monitors; one with a check, or another's, only if its role leads);
 - may run `done` if it was made for one job, and only then. Its processes alone say so, never `AGENT_WORKSPACE_AGENT`;
 - may run `new --once` for a role its own names (`spawns: tester`), within its limits ([new](#new));
@@ -502,11 +539,13 @@ agent's worktree), that variable's word is taken. Such an agent:
 | `EMACS_SOCKET_NAME` | The server `emacsclient` talks to, when it isn't the default one. |
 | `TMPDIR` | Where the command writes its request for Emacs (default `/tmp`). |
 | `AGENT_WORKSPACE_AGENT` | Who asks, outside an agent's session: an agent's name (set in every agent's session). |
+| `AGENT_WORKSPACE_PROJECT` | The project whose places `suite` takes, `--project` over it (set in every agent's session). Without it, the folder's. |
+| `AGENT_WORKSPACE_SUITE_POLL` | Seconds between two looks while `suite` waits (default `3`). |
 
 On Linux, run outside a desktop session (cron: no `XDG_RUNTIME_DIR`, no `EMACS_SOCKET_NAME`), it finds a desktop Emacs's
 server in `/run/user/UID/emacs/server`, where `emacsclient` alone wouldn't look.
 
-Emacs answers each request through its server, so it must run one (`M-x server-start`). Without one, the command fails
-with exit status 3 and says so; it says so too when Emacs runs but the agent workspace isn't loaded. The request is
+Emacs answers each request through its server, so it must run one (`M-x server-start`). Without one, the command (but
+`suite`) fails with exit status 3 and says so; it says so too when Emacs runs but the agent workspace isn't loaded. The request is
 written to a temporary folder that Emacs reads, so nothing of it is quoted into Lisp. The first request loads the agent
 workspace's parts.

@@ -112,7 +112,7 @@ Each agent has its own session, permission mode, worktree, colour and name.
 - **Its session** is an agent-shell session of its role's `kind` (Claude Code by default), in the buffer
   `ada · builder`. It's told who it is, and that it works with you ([What an agent is told](getting-started.md#what-an-agent-is-told)).
   Its role's model, tools, denied tools and MCP servers apply. Its environment has its name (`BEADS_ACTOR`,
-  `AGENT_WORKSPACE_AGENT`) and the project's issues (`BEADS_DIR`).
+  `AGENT_WORKSPACE_AGENT`), the project (`AGENT_WORKSPACE_PROJECT`) and its issues (`BEADS_DIR`).
 - **Its permission mode** is Claude Code's auto mode: Claude decides what needs your OK. A role's `mode` changes it for
   the role's agents, and `e` (or `C-u c`) for one agent. `agent-workspace-permission-mode` sets it for every Claude Code
   agent (nil: Claude Code's own default). Another kind of agent starts in its own default mode, or, if its role has
@@ -585,6 +585,8 @@ key optional and over your Emacs setting. That file doesn't turn scaling on.
 | `exclude_roles` | `agent-workspace-scaling-exclude-roles` | `[]` | Roles that never scale |
 | `roles` | `agent-workspace-scaling-roles` | `{}` | A limit for a single role. In Emacs: `(("reviewer" :max 2))` |
 
+- `max_test_suites` acts with scaling off too: it limits the scripts that ask for a place with
+  [`agent-workspace suite`](command-line.md#suite).
 - `roles` is merged role by role: your limit for a role the file doesn't name stays. `exclude_roles` replaces yours,
   whole: `[]` excludes none.
 - The minutes are numbers, 0 or more; the limits whole numbers above 0.

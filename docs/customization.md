@@ -86,6 +86,7 @@ hands, usage and commands' times, for [the pulse](the-app.md#the-pulse)) in `.ag
 
 How a crew is scaled by its queues, once its `crew.json` turns it on ([Scaling](agents.md#scaling)): agents are added,
 none removed yet. A project's `.agent-workspace/scaling.json` goes over them, key by key.
+`agent-workspace-scaling-max-test-suites` acts with scaling off too ([suite](command-line.md#suite)).
 
 | Option | Default | What it does |
 |---|---|---|
@@ -95,7 +96,7 @@ none removed yet. A project's `.agent-workspace/scaling.json` goes over them, ke
 | `agent-workspace-scaling-down-to-zero-after-minutes` | `60` | Minutes a role is idle before it goes down to 0. |
 | `agent-workspace-scaling-max-per-role` | `3` | The most agents of one role. |
 | `agent-workspace-scaling-max-agents` | `8` | The most agents in the whole crew, the lead and pinned agents too. |
-| `agent-workspace-scaling-max-test-suites` | `2` | The most test suites that run at once. |
+| `agent-workspace-scaling-max-test-suites` | `2` | The most test suites the crew's agents run at once, scaling on or off. |
 | `agent-workspace-scaling-exclude-roles` | nil | Roles that never scale, by name: `("designer")`. |
 | `agent-workspace-scaling-roles` | nil | A limit for a single role: `(("reviewer" :max 2))`. |
 

@@ -81,6 +81,7 @@ Any agent may run:
 
 ```sh
 agent-workspace status              # the crew now: each agent's role, state, loop, issue, branch
+agent-workspace suite --name "make test"   # in a project's test script, before its tests: waits for a place for them
 agent-workspace flows               # the project's flows, and a new issue's labels and status in each
 agent-workspace flows ticket        # one of them
 agent-workspace flows draft         # first flows for a crew that has none, from its roles; writes no file

@@ -132,6 +132,18 @@
 #                                its loop turned on or off, as L does; on,
 #                                a stuck one starts again
 #                                -> {"ok": true, "name", ..., "loop"}
+#   agent-workspace suite [--name NAME] [--no-wait]
+#                                for a project's script that runs its tests,
+#                                before it does: waits for one of the crew's
+#                                places for test suites (max_test_suites,
+#                                scaling.json), saying who holds them on
+#                                stderr, and takes it for the process that
+#                                called it. It's given back as that process
+#                                ends, however it does. NAME says what runs.
+#                                --no-wait: 1 when none is free. Outside an
+#                                agent's shell (no AGENT_WORKSPACE_AGENT) it
+#                                returns at once; no Emacs: the last limit
+#                                read, or 2 -> {"ok": true, "held", "waited"}
 #
 # Each but done takes --project DIR too (send before its TEXT): the crew of DIR's
 # project (DIR any folder in it, an agent's worktree too; relative, from
@@ -153,6 +165,10 @@
 # isn't done. Exit status: 0 done, 1 not done (the reply says why), 2 a wrong
 # use, 3 no Emacs to talk to (it runs as a server: M-x server-start).
 #
+# suite's AGENT_WORKSPACE_PROJECT (set in every agent's shell) is the project
+# whose crew it is, --project over it; AGENT_WORKSPACE_SUITE_POLL (default 3)
+# the seconds between two looks while it waits.
+#
 # EMACSCLIENT (default: emacsclient) is the client, EMACS_SOCKET_NAME its
 # server. Run outside a desktop session (cron: no XDG_RUNTIME_DIR), it finds
 # a desktop Emacs's server in /run/user/UID/emacs/ on Linux, which
@@ -161,6 +177,185 @@
 set -u
 
 usage() { sed -n '2,/^$/{s/^# \{0,1\}//;p;}' "$0"; }
+
+# ====== A PLACE FOR A TEST SUITE ======
+# A ticket (a file) each, in the project's main checkout,
+# .agent-shell/agent-workspace/suites/, named ORDER.PID.RANDOM, each of a
+# fixed width, so that names compare as numbers do in any locale. In it, a
+# line each: when PID's process started, its agent, what it runs, and once
+# it runs, "running TIME". PID is the process that called us: a ticket holds
+# as long as it lives, so no one has to give a place back, and one killed
+# leaves none taken.
+#
+# No lock: a suite may run once fewer than the limit of the tickets before
+# its own are held. That's safe as no ticket is ever added before one already
+# there: one just made that finds a later one goes, and takes a new number.
+
+suites=""   # the tickets' folder
+ticket=""   # ours, a path
+
+started() {  # started PID: when its process started (empty: none runs, or it ended unreaped)
+  local line
+  if [ -r /proc/self/stat ]; then
+    line=$(cat "/proc/$1/stat" 2>/dev/null) || return 0
+    # After its name, in parentheses, which may hold anything.
+    # shellcheck disable=SC2086 # a field a word
+    set -- ${line##*) }
+    [ "${1:-Z}" = Z ] || printf '%s' "${20}"
+  else
+    # shellcheck disable=SC2046 # a field a word
+    set -- $(LC_ALL=C TZ=UTC0 ps -o state=,lstart= -p "$1" 2>/dev/null)
+    case "${1:-Z}" in Z*) return 0 ;; esac
+    shift
+    printf '%s' "$*"
+  fi
+}
+
+ticket_pid() {  # ticket_pid FILE: its process's id
+  local pid=${1##*/}
+  pid=${pid#*.}; pid=${pid%.*}
+  printf '%s' $((10#$pid))
+}
+
+# ticket_read FILE: t_start, t_agent, t_name and t_running from it.
+ticket_read() {
+  t_start="" t_agent="" t_name="" t_running=""
+  { read -r t_start; read -r t_agent; read -r t_name; read -r t_running; } 2>/dev/null <"$1"
+  return 0
+}
+
+ticket_held() {  # ticket_held FILE: its process still runs, the very one (read into t_...)
+  local now
+  now=$(started "$(ticket_pid "$1")")
+  ticket_read "$1"
+  # Its first line not written yet: just made.
+  [ -n "$now" ] && { [ -z "$t_start" ] || [ "$t_start" = "$now" ]; }
+}
+
+ticket_take() {  # ticket_take PID AGENT NAME: a ticket of PID's, the last one
+  local file last start
+  start=$(started "$1")
+  while :; do
+    last=0
+    for file in "$suites"/*.*.*; do
+      [ -e "$file" ] || continue
+      file=${file##*/}
+      last=$((10#${file%%.*}))
+    done
+    ticket=$(printf '%s/%010d.%010d.%05d' "$suites" $((last + 1)) "$1" "$RANDOM")
+    { printf '%s\n%s\n%s\n' "$start" "$2" "$3" >"$ticket"; } 2>/dev/null || { ticket=""; return 1; }
+    for file in "$suites"/*.*.*; do :; done
+    [ "$file" = "$ticket" ] && return 0
+    rm -f "$ticket"
+  done
+}
+
+# The tickets before ours that are held: how many in $before, whose in
+# $whose. Those left by processes that ended are removed.
+tickets_before() {
+  local file
+  before=0 whose=""
+  for file in "$suites"/*.*.*; do
+    [ "$file" = "$ticket" ] && break
+    [ -e "$file" ] || continue
+    if ! ticket_held "$file"; then
+      # Gone since, or its process is: its name is no other ticket's.
+      rm -f "$file"
+      continue
+    fi
+    before=$((before + 1))
+    case "$t_running" in
+      running*) whose="$whose${whose:+, }$t_agent runs ${t_name:-a test suite} (since ${t_running#running })" ;;
+      *) whose="$whose${whose:+, }$t_agent waits with ${t_name:-a test suite}" ;;
+    esac
+  done
+}
+
+holds_one() {  # holds_one PID: PID or an ancestor of it has a place already (a suite run by another)
+  local pids file pid
+  pids=" $(ps -A -o pid=,ppid= 2>/dev/null |
+             awk -v pid="$1" '{ parent[$1] = $2 }
+                              END { while (pid > 1 && !(pid in seen)) { seen[pid] = 1; print pid; pid = parent[pid] } }' |
+             tr '\n' ' ')"
+  for file in "$suites"/*.*.*; do
+    [ -e "$file" ] || continue
+    pid=$(ticket_pid "$file")
+    case "$pids" in *" $pid "*) ticket_held "$file" && return 0 ;; esac
+  done
+  return 1
+}
+
+suite_limit() {  # suite_limit: $limit as Emacs says it now, else as it last did, else 2
+  local reply
+  # No editor of yours started in Emacs's stead.
+  reply=$(unset ALTERNATE_EDITOR; ask_emacs >/dev/null 2>&1; cat "$dir/reply" 2>/dev/null; rm -f "$dir/reply")
+  case "$reply" in
+    '{"ok":true'*'"max":'[1-9]*)
+      limit=${reply##*\"max\":}
+      limit=${limit%%[!0-9]*}
+      printf '%s\n' "$limit" >"$suites/limit" 2>/dev/null ;;
+    *)
+      limit=""
+      read -r limit 2>/dev/null <"$suites/limit"
+      case "$limit" in ''|0*|*[!0-9]*) limit=2 ;; esac ;;
+  esac
+}
+
+# shellcheck disable=SC2329 # run by a trap
+ticket_drop() { [ -z "$ticket" ] || rm -f "$ticket"; }
+
+suite_done() {  # suite_done HELD: the reply, and exit
+  printf '{"ok":true,"held":%s,"waited":%d}\n' "$1" "$SECONDS"
+  exit 0
+}
+
+suite() {  # suite CALLER NAME NO-WAIT: a place for the process CALLER
+  local caller=$1 name=${2//[[:cntrl:]]/ } no_wait=$3 root common said="" asked limit before whose
+  # Its main checkout, from a worktree too.
+  root=$(cd "${project:-.}" 2>/dev/null && pwd -P) || fail 2 "--project: no such folder: $project"
+  common=$(cd "$root" && git rev-parse --git-common-dir 2>/dev/null) || suite_done false
+  common=$(cd "$root" && cd "$common" && pwd -P) || suite_done false
+  if [ "${common##*/}" = .git ]; then
+    root=${common%/.git}
+  else
+    root=$(cd "$root" && git rev-parse --show-toplevel 2>/dev/null) || suite_done false
+  fi
+  suites=$root/.agent-shell/agent-workspace/suites
+  mkdir -p "$suites" 2>/dev/null
+  if holds_one "$caller"; then suite_done true; fi
+  trap 'ticket_drop; rm -rf "$dir"' EXIT
+  trap 'exit 130' INT TERM HUP
+  if ! ticket_take "$caller" "$AGENT_WORKSPACE_AGENT" "$name"; then
+    printf 'agent-workspace: no place taken for the tests: %s cannot be written to\n' "$suites" >&2
+    suite_done false
+  fi
+  suite_limit
+  asked=$SECONDS
+  while :; do
+    tickets_before
+    [ "$before" -lt "$limit" ] && break
+    if [ "$no_wait" = true ]; then
+      printf 'No place for a test suite (%s at once): %s\n' "$limit" "$whose" >&2
+      fail 1 "no place for a test suite ($limit at once): $whose"
+    fi
+    if [ "$said" != "$limit $whose" ]; then
+      printf 'Waiting for a place for a test suite (%s at once): %s\n' "$limit" "$whose" >&2
+      said="$limit $whose"
+    fi
+    sleep "${AGENT_WORKSPACE_SUITE_POLL:-3}"
+    # Whoever asked is gone: nobody to hold it for.
+    ticket_held "$ticket" || fail 1 "the process that asked for a place ended"
+    # The limit may change meanwhile.
+    if [ $((SECONDS - asked)) -ge 30 ]; then
+      suite_limit
+      asked=$SECONDS
+    fi
+  done
+  printf 'running %s\n' "$(date +%H:%M:%S)" >>"$ticket"
+  [ -z "$said" ] || printf 'A place is free: the test suite starts\n' >&2
+  ticket=""  # kept as we end
+  suite_done true
+}
 
 json_or_null() {  # json_or_null SET TEXT: TEXT as a JSON string if SET, else null
   if [ -n "$1" ]; then json_string "$2"; else printf 'null'; fi
@@ -393,8 +588,27 @@ case "$op" in
     [ $# -gt 2 ] && fail 2 "loop: unknown argument \"$3\"; agent-workspace loop NAME on|off"
     payload=$(printf '{"name":%s,"on":%s,"agent":%s}' \
                      "$(json_string "$1")" "$on" "$(json_string "${AGENT_WORKSPACE_AGENT:-}")") ;;
+  suite)
+    name="" no_wait=false
+    while [ $# -gt 0 ]; do
+      case "$1" in
+        --name|--project)
+          [ $# -lt 2 ] && fail 2 "$1: give it a value"
+          case "$1" in --name) name=$2 ;; --project) project_is "$2" ;; esac
+          shift 2 ;;
+        --name=*) name=${1#--name=}; shift ;;
+        --project=*) project_is "${1#--project=}"; shift ;;
+        --no-wait) no_wait=true; shift ;;
+        *) fail 2 "suite: unknown argument \"$1\"; agent-workspace suite [--name NAME] [--no-wait]" ;;
+      esac
+    done
+    [ -n "${AGENT_WORKSPACE_AGENT:-}" ] || suite_done false
+    # An agent's project, wherever its command runs (its worktree of another
+    # repository too).
+    project=${project:-${AGENT_WORKSPACE_PROJECT:-}}
+    payload='{}' ;;
   *)
-    fail 2 "unknown operation \"$op\"; operations: new, done, crew, crew-save, send, status, flows, monitors, monitor, give, wake, sleep, loop" ;;
+    fail 2 "unknown operation \"$op\"; operations: new, done, crew, crew-save, send, status, flows, monitors, monitor, give, wake, sleep, loop, suite" ;;
 esac
 # --project's folder as is: Emacs reads it from this folder, ~ too.
 if [ -n "$project" ]; then
@@ -422,8 +636,15 @@ fi
 # The folder as a Lisp string.
 lisp_dir=${dir//\\/\\\\}
 lisp_dir=${lisp_dir//\"/\\\"}
-out=$("${EMACSCLIENT:-emacsclient}" --timeout=60 --eval \
-        "(if (fboundp 'agent-workspace-request) (agent-workspace-request \"$lisp_dir\") 'agent-workspace-not-loaded)" 2>&1)
+
+ask_emacs() {  # the request answered by Emacs, in $dir/reply; what emacsclient says printed
+  "${EMACSCLIENT:-emacsclient}" --timeout=60 --eval \
+    "(if (fboundp 'agent-workspace-request) (agent-workspace-request \"$lisp_dir\") 'agent-workspace-not-loaded)" 2>&1
+}
+
+[ "$op" = suite ] && suite "$PPID" "$name" "$no_wait"
+
+out=$(ask_emacs)
 status=$?
 
 if [ -f "$dir/reply" ]; then

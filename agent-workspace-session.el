@@ -710,13 +710,17 @@ those of a role that names none, added to them.  Its model goes through
   "AGENT's environment variables (\"NAME=VALUE\"):
 its name for Beads (BEADS_ACTOR: who it is in the issues' history, the
 assignee of an issue it claims) and for us (AGENT_WORKSPACE_AGENT); the
-project's issues (BEADS_DIR: it works in a worktree)."
+project's issues (BEADS_DIR: it works in a worktree); the project itself
+\(AGENT_WORKSPACE_PROJECT), as its commands may run in a worktree of
+another repository."
   (let ((name (agent-workspace-agent-name agent))
         (beads (expand-file-name ".beads" (agent-workspace-agent-project agent))))
     (append (list (concat "BEADS_ACTOR=" name)
                   (concat "AGENT_WORKSPACE_AGENT=" name))
             (when (file-directory-p beads)
-              (list (concat "BEADS_DIR=" beads))))))
+              (list (concat "BEADS_DIR=" beads)))
+            (list (concat "AGENT_WORKSPACE_PROJECT="
+                          (directory-file-name (agent-workspace-agent-project agent)))))))
 
 (defvar agent-workspace-context-functions nil
   "Called with the agent whose session starts:

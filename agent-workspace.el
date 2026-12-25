@@ -314,7 +314,8 @@ reopening never starts work by itself, waking one does."
 ;; buffer "ada · builder". Its role's model, tools and MCP servers, its
 ;; permission mode (see ITS PERMISSION MODE above); in its system prompt, after what every session is told, who it is
 ;; and how it works, then its role's instructions; in its environment its name
-;; (BEADS_ACTOR, AGENT_WORKSPACE_AGENT) and the project's issues (BEADS_DIR).
+;; (BEADS_ACTOR, AGENT_WORKSPACE_AGENT), the project
+;; (AGENT_WORKSPACE_PROJECT) and its issues (BEADS_DIR).
 
 ;; CLOSING A CREW
 ;; `agent-workspace-close' (and quitting Emacs) stops every agent at once,

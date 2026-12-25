@@ -24,8 +24,9 @@
 
 ;; The options a crew is scaled by its queues with: how long its issues
 ;; wait before an agent is added, how long a role is idle before its agents
-;; go, and how many there may be.  Only read here: nothing in the crew
-;; changes by them.
+;; go, and how many there may be.  Only read here: scaling-decide.el and
+;; scaling-act.el use them.  max_test_suites is bin/agent-workspace suite's
+;; (request.el), scaling on or off.
 ;;
 ;; THE SWITCH
 ;; Off, unless crew.json's settings say so, for its project alone:
@@ -114,7 +115,8 @@ Everyone counts, the lead and pinned agents too."
   :group 'agent-workspace)
 
 (defcustom agent-workspace-scaling-max-test-suites 2
-  "The most test suites that run at once."
+  "The most test suites a crew's agents run at once, scaling on or off.
+Those of the scripts that ask for a place (bin/agent-workspace suite)."
   :type 'natnum
   :group 'agent-workspace)
 

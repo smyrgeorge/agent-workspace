@@ -1072,12 +1072,186 @@ too (your terminal there isn't her session) (doom-pbk.148)."
                     (("monitor" "add" "--when" "stuck" "--soon") "monitor add: unknown argument \\\"--soon\\\"")
                     (("monitor" "remove") "monitor remove: which one? agent-workspace monitor remove NAME")
                     (("monitor" "remove" "a" "b") "monitor remove: unknown argument \\\"b\\\"")
-                    (("fly") "operations: new, done, crew, crew-save, send, status, flows, monitors, monitor, give, wake, sleep, loop")))
+                    (("fly") "operations: new, done, crew, crew-save, send, status, flows, monitors, monitor, give, wake, sleep, loop, suite")
+                    (("suite" "make") "suite: unknown argument \\\"make\\\"; agent-workspace suite [--name NAME] [--no-wait]")
+                    (("suite" "--name") "--name: give it a value")))
       (let ((run (apply #'agent-workspace-test-request--run (car case))))
         (should (= (car run) 2))
         (should (string-search (cadr case) (cdr run)))))
     ;; Well used, with no Emacs to ask: 3.
     (should (= (car (agent-workspace-test-request--run "status")) 3))))
+
+;; ====== A PLACE FOR A TEST SUITE ======
+
+(defvar agent-workspace-test-request--suites nil "The stand-in suites' processes, this test's.")
+
+(defun agent-workspace-test-request--client (project max)
+  "A stand-in emacsclient beside PROJECT answering that MAX suites may run."
+  (let ((file (concat (directory-file-name project) "-client")))
+    (with-temp-file file
+      (insert "#!/bin/sh\n"
+              "dir=$(printf '%s' \"$*\" | sed 's/.*(agent-workspace-request \"\\([^\"]*\\)\").*/\\1/')\n"
+              (format "echo '{\"ok\":true,\"max\":%d}' >\"$dir/reply\"\n" max)))
+    (set-file-modes file #o755)
+    file))
+
+(defun agent-workspace-test-request--suite (agent name &optional then)
+  "A stand-in suite of AGENT's, NAME: a shell that asks for a place, says
+\"started\", then does THEN (a minute's sleep).  Its process, all it and
+the script say in its buffer."
+  (let* ((process-environment (cons (concat "AGENT_WORKSPACE_AGENT=" agent) process-environment))
+         (process (make-process :name name :buffer (generate-new-buffer " *suite*") :noquery t
+                                :connection-type 'pipe :sentinel #'ignore
+                                :command (list "bash" "-c"
+                                               (concat "\"$1\" suite --name \"$2\" 2>&1 && echo started; "
+                                                       (or then "exec sleep 60"))
+                                               "suite" agent-workspace-test-awq-script name))))
+    (push process agent-workspace-test-request--suites)
+    process))
+
+(defun agent-workspace-test-request--suite-says (process text)
+  "Wait for the stand-in suite PROCESS to say TEXT: non-nil if it does."
+  (agent-workspace-test-wait-for
+   (lambda ()
+     (accept-process-output nil 0.02)
+     (with-current-buffer (process-buffer process) (string-search text (buffer-string))))
+   20))
+
+(defmacro agent-workspace-test-request--with-suites (name max &rest body)
+  "BODY in a git project NAME (`project') whose Emacs, a stand-in, says that
+MAX suites run at once; its suites killed after."
+  (declare (indent 2))
+  `(let* ((project (agent-workspace-test-request--project ,name))
+          (default-directory project)
+          (agent-workspace-test-request--suites nil)
+          (process-environment (append (list (concat "EMACSCLIENT=" (agent-workspace-test-request--client project ,max))
+                                             "AGENT_WORKSPACE_SUITE_POLL=0.1")
+                                       process-environment)))
+     (unwind-protect
+         (progn ,@body)
+       (dolist (process agent-workspace-test-request--suites)
+         (when (process-live-p process) (signal-process process 'KILL))
+         (kill-buffer (process-buffer process))))))
+
+(ert-deftest agent-workspace-request/a-third-suite-waits ()
+  "Two places taken, a third suite waits, saying who holds them, and starts
+once one is killed (SIGKILL: nothing of it gives the place back); a
+fourth, asking not to wait, is refused."
+  (agent-workspace-test-request--with-suites "suites" 2
+    (let ((ken (agent-workspace-test-request--suite "ken" "make test"))
+          linus ada)
+      (should (agent-workspace-test-request--suite-says ken "started"))
+      (setq linus (agent-workspace-test-request--suite "linus" "make e2e"))
+      (should (agent-workspace-test-request--suite-says linus "started"))
+      (setq ada (agent-workspace-test-request--suite "ada" "make all"))
+      (should (agent-workspace-test-request--suite-says ada "Waiting for a place for a test suite (2 at once): "))
+      (should (agent-workspace-test-request--suite-says ada "ken runs make test (since "))
+      (should (agent-workspace-test-request--suite-says ada "linus runs make e2e (since "))
+      (let* ((process-environment (cons "AGENT_WORKSPACE_AGENT=max" process-environment))
+             (run (agent-workspace-test-request--run "suite" "--no-wait")))
+        (should (= (car run) 1))
+        (should (string-search "no place for a test suite (2 at once): ken runs make test" (cdr run)))
+        (should (string-search "ada waits with make all" (cdr run))))
+      (sleep-for 0.5)
+      (should-not (with-current-buffer (process-buffer ada) (string-search "started" (buffer-string))))
+      (signal-process ken 'KILL)
+      (should (agent-workspace-test-request--suite-says ada "started"))
+      (should (process-live-p linus)))))
+
+(ert-deftest agent-workspace-request/suites-asking-at-once ()
+  "Eight suites asking at the same time, two places: each runs, never more
+than two at once."
+  (agent-workspace-test-request--with-suites "suites-many" 2
+    (let* ((log (concat (directory-file-name project) "-runs"))
+           (then (format "echo + >>%s; sleep 0.3; echo - >>%s" log log))
+           (running 0) (most 0) (ran 0))
+      (ignore-errors (delete-file log))
+      (dotimes (n 8) (agent-workspace-test-request--suite (format "a%d" n) "suite" then))
+      (should (agent-workspace-test-wait-for
+               (lambda ()
+                 (accept-process-output nil 0.02)
+                 (not (seq-some #'process-live-p agent-workspace-test-request--suites)))
+               60))
+      (dolist (line (split-string (with-temp-buffer (insert-file-contents log) (buffer-string)) "\n" t))
+        (if (equal line "+")
+            (setq ran (1+ ran) running (1+ running) most (max most running))
+          (setq running (1- running))))
+      (should (= ran 8))
+      (should (= most 2)))))
+
+(ert-deftest agent-workspace-request/a-suite-s-own-place ()
+  "What a suite runs asks for no second place, one place in all; a worktree
+of the project has its places, and so has a folder elsewhere, by
+AGENT_WORKSPACE_PROJECT or --project; a waiting suite stopped waits no
+more."
+  (agent-workspace-test-request--with-suites "suites-own" 1
+    (let* ((worktree (concat (directory-file-name project) "-tree"))
+           (elsewhere (agent-workspace-test-request--project "suites-elsewhere"))
+           (ken (agent-workspace-test-request--suite
+                 "ken" "outer" (format "bash -c '%s suite --no-wait && echo inner'; exec sleep 60"
+                                       agent-workspace-test-awq-script))))
+      (should (agent-workspace-test-request--suite-says ken "inner"))
+      (when (file-exists-p worktree) (delete-directory worktree t))
+      (call-process "git" nil nil nil "worktree" "add" "-q" "--detach" worktree)
+      (let ((process-environment (cons "AGENT_WORKSPACE_AGENT=ada" process-environment)))
+        (let ((default-directory (file-name-as-directory worktree)))
+          (should (= (car (agent-workspace-test-request--run "suite" "--no-wait")) 1)))
+        (let ((default-directory elsewhere))
+          (should (= (car (agent-workspace-test-request--run "suite" "--no-wait" "--project" project)) 1))
+          (let ((process-environment (cons (concat "AGENT_WORKSPACE_PROJECT=" (directory-file-name project))
+                                           process-environment)))
+            (should (= (car (agent-workspace-test-request--run "suite" "--no-wait")) 1)))
+          (should-not (file-exists-p (expand-file-name ".agent-shell" elsewhere)))))
+      (let ((linus (agent-workspace-test-request--suite "linus" "next")))
+        (should (agent-workspace-test-request--suite-says linus "ken runs outer"))
+        (signal-process linus 'KILL)
+        (should (agent-workspace-test-wait-for (lambda () (not (process-live-p linus))) 10)))
+      (let ((ada (agent-workspace-test-request--suite "ada" "last")))
+        (should (agent-workspace-test-request--suite-says ada "ken runs outer"))
+        (should-not (with-current-buffer (process-buffer ada) (string-search "linus" (buffer-string))))
+        (signal-process ken 'TERM)
+        (should (agent-workspace-test-request--suite-says ada "started"))))))
+
+(ert-deftest agent-workspace-request/a-suite-without-emacs-or-a-crew ()
+  "With no Emacs to ask, the last limit it said holds, 2 before any.
+Outside an agent's shell, a suite takes no place and never waits."
+  (agent-workspace-test-request--with-suites "suites-alone" 1
+    (let ((process-environment (append '("EMACSCLIENT=/no/such/emacsclient") process-environment)))
+      (should (equal (agent-workspace-test-request--run "suite") '(0 . "{\"ok\":true,\"held\":false,\"waited\":0}")))
+      (should-not (file-exists-p (expand-file-name ".agent-shell" project)))
+      (dolist (agent '("ken" "linus"))
+        (should (agent-workspace-test-request--suite-says (agent-workspace-test-request--suite agent "it") "started")))
+      (should (agent-workspace-test-request--suite-says
+               (agent-workspace-test-request--suite "ada" "it") "(2 at once): ")))
+    ;; Emacs back: 1; gone again: still 1.
+    (should (agent-workspace-test-request--suite-says (agent-workspace-test-request--suite "ada" "it") "(1 at once): "))
+    (let ((process-environment (append '("EMACSCLIENT=/no/such/emacsclient") process-environment)))
+      (should (agent-workspace-test-request--suite-says
+               (agent-workspace-test-request--suite "ada" "it") "(1 at once): ")))))
+
+(ert-deftest agent-workspace-request/the-suites-limit ()
+  "The limit is the project's scaling.json's, else the user's setting, with
+scaling off, read as each suite asks, through Emacs's server."
+  (agent-workspace-test-request "suites-limit" nil ()
+    (let ((agent-workspace-scaling-max-test-suites 3)
+          (file (expand-file-name ".agent-workspace/scaling.json" project))
+          (process-environment (cons "AGENT_WORKSPACE_SUITE_POLL=0.1" process-environment))
+          (agent-workspace-test-request--suites nil))
+      (should-not (plist-get (agent-workspace-scaling-options project) :enabled))
+      (should (equal (agent-workspace-test-request--request "suite") '(:ok t :max 3)))
+      (make-directory (file-name-directory file) t)
+      (write-region "{\"max_test_suites\": 1}" nil file)
+      (should (equal (agent-workspace-test-request--request "suite") '(:ok t :max 1)))
+      (unwind-protect
+          (agent-workspace-test-request--with-server
+            (should (agent-workspace-test-request--suite-says (agent-workspace-test-request--suite "ken" "it") "started"))
+            (let ((process-environment (cons "AGENT_WORKSPACE_AGENT=ada" process-environment)))
+              (should (= (car (agent-workspace-test-request--run "suite" "--no-wait")) 1))
+              (write-region "{\"max_test_suites\": 2}" nil file)
+              (should (= (car (agent-workspace-test-request--run "suite" "--no-wait")) 0))))
+        (dolist (process agent-workspace-test-request--suites)
+          (when (process-live-p process) (signal-process process 'KILL))
+          (kill-buffer (process-buffer process)))))))
 
 (provide 'agent-workspace-request-tests)
 

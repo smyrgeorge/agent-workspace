@@ -110,6 +110,10 @@
 ;;        ...}: as Z does
 ;;   loop {"name": "linus", "on": true} -> {"ok": true, "name", ..., "loop"}:
 ;;        as L does (`agent-workspace-loop-set')
+;;   suite {} -> {"ok": true, "max": 2}: the most test suites its agents run
+;;        at once (scaling.el), read as it asks.  The script does the rest,
+;;        the places files of its own: a suite waits, and gives its place
+;;        back, without Emacs too
 ;;
 ;; Each may name its project: "project": "~/src/demo" in its payload
 ;; (--project DIR), a folder in it (an agent's worktree too), relative to
@@ -170,6 +174,7 @@
 (declare-function agent-workspace--bd-why "agent-workspace-issues")
 (declare-function agent-workspace-give-issue "agent-workspace-issues")
 (declare-function agent-workspace-loop-set "agent-workspace-loops")
+(declare-function agent-workspace-scaling-options "agent-workspace-scaling")
 (declare-function agent-workspace-flow-draft "agent-workspace-flow-draft")
 (declare-function agent-workspace-flow-problems "agent-workspace-flows")
 (declare-function agent-workspace-flow-starts "agent-workspace-flows")
@@ -814,6 +819,12 @@ did something."
     (append (list :ok t) (agent-workspace--request-agent agent)
             (list :loop (if (agent-workspace-agent-loop agent) t :false)))))
 
+(defun agent-workspace--request-suite (directory)
+  "How many test suites DIRECTORY's project's crew runs at once: the reply."
+  (list :ok t
+        :max (plist-get (agent-workspace-scaling-options (agent-workspace--request-project directory))
+                        :max-test-suites)))
+
 (defun agent-workspace-request (dir)
   "Answer bin/agent-workspace's request in DIR (see the top of this file):
 its reply written to DIR/reply.  Return t."
@@ -859,9 +870,10 @@ its reply written to DIR/reply.  Return t."
                               ("wake" (agent-workspace--request-wake directory payload))
                               ("sleep" (agent-workspace--request-sleep directory payload))
                               ("loop" (agent-workspace--request-loop directory payload))
+                              ("suite" (agent-workspace--request-suite directory))
                               (_ (list :ok :false
                                        :error (format "unknown operation %S; operations: %s" op
-                                                      "new, done, crew, crew-save, send, status, flows, monitors, monitor, give, wake, sleep, loop"))))))
+                                                      "new, done, crew, crew-save, send, status, flows, monitors, monitor, give, wake, sleep, loop, suite"))))))
                 ;; Named: the reply says the project it used (status's and
                 ;; monitors' say it already).
                 (if (and project (eq (plist-get reply :ok) t) (not (plist-member reply :project)))
