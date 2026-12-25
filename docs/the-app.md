@@ -387,6 +387,10 @@ moves, and what of it waits for you. It opens like the pulse's pane: the flows, 
 - `j` and `k` on the bars reach it: after the pulse, before the monitors. `M-]` and `M-[` skip it.
 - It isn't an agent: on its bar or in its pane, the keys that act on one say so, and do nothing.
 
+<p align="center">
+  <img src="images/flow.png" width="480" alt="The flow's pane on the stage: its bar's figures; the issues waiting for you; the flows as a graph, two unfolded, their steps with the issues at them and the arrows between, one folded to a box with its count; then each issue in a flow, its step, its agent, for how long and its state">
+</p>
+
 | Part | What it shows |
 |---|---|
 | Waiting for you | The issues at a step of yours, across all the flows, the longest first: each its flow, its step, for how long, its title. It's there whether their flows are folded or not, and an issue leaves it once you act (`x` [moves it on](#moving-an-issue-on-from-a-step-of-yours)). Nothing waiting: no list |

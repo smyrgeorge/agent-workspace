@@ -945,7 +945,7 @@ bd's own says all of it happened just now."
     ("monitors" media-scene-monitors :size (1500 . 1100) :crop media--stage-windows)
     ("activity" media-scene-activity :crop media--stage-windows)
     ("branches" media-scene-branches)
-    ("flow" media-scene-flow :size (1500 . 1300) :crop media--stage-windows))
+    ("flow" media-scene-flow :size (1500 . 720) :crop media--stage-windows))
   "The scenes, in order: (NAME SCENE :size SIZE :crop CROP) each.
 SIZE: the frame's, if not `media-size'; CROP, a function of the frame:
 the windows the image is cut to (see `media--capture').")
