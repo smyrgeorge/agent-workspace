@@ -942,14 +942,22 @@ once, only with the pane open; o, or RET on it, reads the whole chain."
                          ;; No outcome leads to its flow.
                          (agent-workspace-test-flow-pane--issue
                           "p-4" "open" "flow:workspace-change step:decide"
-                          'dependencies (list (funcall link "p-22" "related"))))))
+                          'dependencies (list (funcall link "p-22" "related")))
+                         ;; Linked to investigations, but as no outcome links them.
+                         (agent-workspace-test-flow-pane--issue
+                          "p-5" "open" "flow:ticket build"
+                          'dependencies (list (funcall link "p-6" "blocks") (funcall link "p-21" "relates-to")))
+                         ;; About a ticket: that one isn't from it.
+                         (agent-workspace-test-flow-pane--issue
+                          "p-6" "open" "flow:alert investigation"
+                          'dependencies (list (funcall link "p-5" "related"))))))
       (cl-letf (((symbol-function 'agent-workspace--bd)
                  (lambda (project args callback &rest more)
                    (if (not (equal (car args) "show"))
                        (apply bd project args callback more)
                      (push args shows)
                      (funcall callback (list (agent-workspace-test-flow-pane--issue "p-20" "closed" "flow:alert investigation")
-                                             (agent-workspace-test-flow-pane--issue "p-21" "closed" "flow:ticket review")))
+                                             (agent-workspace-test-flow-pane--issue "p-21" "closed" "flow:alert investigation")))
                      nil)))
                 ((symbol-function 'agent-workspace--reader-show-section)
                  (lambda (_project id section) (setq shown (list id section)))))
@@ -959,10 +967,11 @@ once, only with the pane open; o, or RET on it, reads the whole chain."
           (agent-workspace--flow-pane-open app t)
           (setq pane (agent-workspace--flow-pane-buffer project))
           (agent-workspace-test-flow-pane--fetched project issues)
-          (should (equal shows '(("show" "p-20" "p-21" "--json"))))
-          (should (equal (mapcar (lambda (row) (list (plist-get row :id) (plist-get row :from)))
-                                 (plist-get (agent-workspace--flow-pane-figures-of project) :rows))
-                         '(("p-1" ("p-20")) ("p-3" nil) ("p-4" nil))))
+          (should (equal shows '(("show" "p-20" "--json"))))
+          (should (equal (sort (mapcar (lambda (row) (list (plist-get row :id) (plist-get row :from)))
+                                       (plist-get (agent-workspace--flow-pane-figures-of project) :rows))
+                               (lambda (a b) (string< (car a) (car b))))
+                         '(("p-1" ("p-20")) ("p-3" nil) ("p-4" nil) ("p-5" nil) ("p-6" nil))))
           (should (string-match-p "│ *1 .*build .*20 .*ken" (agent-workspace-test-flow-pane--part pane 'issues)))
           (should-not (string-search "From" (agent-workspace-test-flow-pane--part pane 'waiting)))
           (agent-workspace-test-flow-pane--goto pane 'issues '(chain "p-1"))

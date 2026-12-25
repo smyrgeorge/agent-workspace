@@ -26,17 +26,19 @@
 ;; An issue's chain: the issues tied to it by their flows' outcomes, over any
 ;; number of flows.  An investigation, the fixes it led to, what they led to.
 ;;
-;; Two issues are tied when bd links them and an outcome of a step one went
-;; through leads to a step of the other's flow, that it went through or came
-;; before one it did (`agent-workspace--flow-led').  Linked otherwise, they
-;; aren't.  It's worked out from the histories of both, the same way from
-;; whichever issue it's asked for, so each of a chain shows the same tree.
+;; Two issues are tied when one is linked to the other as an outcome links
+;; the issue it leads to (`agent-workspace--chain-sources'), and an outcome
+;; of a step the other went through leads to a step of its flow, that it went
+;; through or came before one it did (`agent-workspace--flow-led').  Linked
+;; otherwise, they aren't.  It's worked out from the histories of both, the
+;; same way from whichever issue it's asked for, so each of a chain shows the
+;; same tree.
 ;;
 ;; It's read from bd in the background, from one issue outwards: the issues
 ;; as bd show has them, their histories, then the issues that depend on those
 ;; found to be of the chain.  Each issue is read once, so a loop of links
-;; ends.  One whose flow no outcome joins to the other's isn't read at all,
-;; and a history is read again only once its issue changed.
+;; ends.  One whose link or flow can't tie it isn't read at all, and a
+;; history is read again only once its issue changed.
 ;;
 ;; The issue reader's Chain section draws it as a tree.  Read only while
 ;; that's shown: not with the section folded, nor the reader in no window.
@@ -119,18 +121,31 @@ As bd show has them, the issues themselves, or bd list, their ids."
                   (cons (or (alist-get 'depends_on_id dep) (alist-get 'id dep)) type))))
             (alist-get 'dependencies alist)))
 
-(defun agent-workspace--chain-near (project flows flow others)
-  "The ids of OTHERS (bd's alists, linked) a chain may go on to from FLOW.
-Those in one of PROJECT's FLOWS that an outcome joins to FLOW (its name), in
-either direction; not a parent nor a child."
-  (seq-keep (lambda (other)
-              (when-let* (((not (equal (alist-get 'dependency_type other) "parent-child")))
-                          (its (car (agent-workspace--flow-of project (alist-get 'labels other))))
-                          (name (plist-get its :name))
-                          ((or (agent-workspace--flows-lead-p flows flow name)
-                               (agent-workspace--flows-lead-p flows name flow))))
-                (alist-get 'id other)))
-            others))
+(defun agent-workspace--chain-sources (deps)
+  "The ids of those of DEPS that may have led to the issue depending on them.
+DEPS, (ID . TYPE) each, as `agent-workspace--chain-deps' has them.  By their
+links: the issue an outcome leads to is `related' to the one it's from, as
+its agent is told (`agent-workspace--flow-other-told'), or `discovered-from'
+it.  Not `blocks', which only waits for it, nor `relates-to', which bd
+writes on either issue."
+  (seq-keep (pcase-lambda (`(,id . ,type)) (and (member type '("related" "discovered-from")) id)) deps))
+
+(defun agent-workspace--chain-near (project flows flow deps dependents)
+  "The ids of the issues a chain may go on to from one in FLOW (its name).
+Of DEPS, those it depends on, the ones that may have led to it; of
+DEPENDENTS, those that depend on it, the ones it may have led to: bd's
+alists.  By their links (`agent-workspace--chain-sources'), and by
+PROJECT's FLOWS: an outcome leads from the one's to the other's."
+  (cl-flet ((near (others lead-p)
+              (seq-mapcat
+               (lambda (other)
+                 (when-let* ((its (car (agent-workspace--flow-of project (alist-get 'labels other))))
+                             ((funcall lead-p (plist-get its :name))))
+                   (agent-workspace--chain-sources
+                    (list (cons (alist-get 'id other) (alist-get 'dependency_type other))))))
+               others)))
+    (append (near deps (lambda (name) (agent-workspace--flows-lead-p flows name flow)))
+            (near dependents (lambda (name) (agent-workspace--flows-lead-p flows flow name))))))
 
 ;; ====== A CHAIN ======
 
@@ -154,9 +169,7 @@ its history, bd's JSON."
 (defun agent-workspace--chain-ties (project nodes)
   "What ties NODES' issues of PROJECT, a table of id to node: (TIES . PLACES).
 TIES, (FROM TO OUTCOME STEP) each: FROM's OUTCOME, of its STEP, led to TO.
-PLACES, a table of each id to where it is (`agent-workspace-issue-flow').
-What was discovered from another never led to it.  Ways both ways: the
-older led to the other."
+PLACES, a table of each id to where it is (`agent-workspace-issue-flow')."
   (let ((flows (agent-workspace-flows project))
         (places (make-hash-table :test #'equal))
         (ties nil))
@@ -166,17 +179,12 @@ older led to the other."
              nodes)
     (maphash
      (lambda (id node)
-       (pcase-dolist (`(,other . ,type) (plist-get node :deps))
-         (when-let* ((there (gethash other nodes)))
-           (let* ((down (agent-workspace--flow-led flows (gethash other places) (gethash id places)))
-                  (up (and (not (equal type "discovered-from"))
-                           (agent-workspace--flow-led flows (gethash id places) (gethash other places)))))
-             (cond ((and down (or (not up) (agent-workspace--chain-older-p (plist-get there :issue) (plist-get node :issue))))
-                    (push (append (list other id) down) ties))
-                   (up (push (append (list id other) up) ties)))))))
+       (dolist (other (agent-workspace--chain-sources (plist-get node :deps)))
+         (when-let* (((gethash other nodes))
+                     (led (agent-workspace--flow-led flows (gethash other places) (gethash id places))))
+           (push (append (list other id) led) ties))))
      nodes)
-    ;; Linked both ways (bd's relates-to): once.
-    (cons (seq-uniq ties) places)))
+    (cons ties places)))
 
 (defun agent-workspace--chain-members (id ties)
   "The ids of the issues TIES tie to issue ID, over any number, ID first."
@@ -304,15 +312,11 @@ symbol `error' if bd failed."
                    (lambda (json)
                      (if (eq json 'error)
                          (funcall callback 'error)
-                       (let* ((near (lambda (member others)
+                       (let* ((near (lambda (member)
                                       (agent-workspace--chain-near
-                                       project flows (plist-get (cdr (gethash member (plist-get chain :issues))) :flow) others)))
-                              (todo (seq-remove
-                                     (lambda (its) (gethash its read))
-                                     (seq-uniq (seq-mapcat (lambda (member)
-                                                             (append (funcall near member (plist-get (gethash member read) :linked))
-                                                                     (funcall near member json)))
-                                                           new)))))
+                                       project flows (plist-get (cdr (gethash member (plist-get chain :issues))) :flow)
+                                       (plist-get (gethash member read) :linked) json)))
+                              (todo (seq-remove (lambda (its) (gethash its read)) (seq-uniq (seq-mapcat near new)))))
                          (if todo (issues todo) (onwards))))))))))
       (issues ids))))
 
@@ -320,13 +324,13 @@ symbol `error' if bd failed."
 
 (defun agent-workspace--chain-near-p (project data)
   "Non-nil if DATA's issue (the reader's), of PROJECT, may be in a chain.
-It's in a flow, and linked to an issue of a flow joined to it."
+It's in a flow, and linked to an issue that may have led to it, or it to."
   (when-let* ((issue (plist-get data :issue))
               (flow (car (agent-workspace--reader-flow-named project issue))))
     (agent-workspace--chain-near project (agent-workspace-flows project) (plist-get flow :name)
-                                 (append (alist-get 'dependencies issue)
-                                         (let ((dependents (plist-get data :dependents)))
-                                           (and (consp dependents) dependents))))))
+                                 (alist-get 'dependencies issue)
+                                 (let ((dependents (plist-get data :dependents)))
+                                   (and (consp dependents) dependents)))))
 
 (defun agent-workspace--chain-row (chain row id prefix width)
   "ROW of CHAIN's tree as the reader draws it, WIDTH columns at most.

@@ -93,6 +93,32 @@ fails; `held' non-nil, its answers wait there, a function each."
     (agent-workspace-test-chain--read "p-1")
     (should-not (member '("history" "p-6" "--events" "--json") asked))))
 
+(ert-deftest agent-workspace-flow-chain/linked-but-not-by-an-outcome ()
+  "Two issues whose flows an outcome joins, linked as no outcome links them:
+each alone in its chain, and the other's history not even read."
+  (agent-workspace-test-chain
+    (dolist (links '(;; An investigation filed later, about a ticket published.
+                     (nil (("p-1" . "related")))
+                     (nil (("p-1" . "discovered-from")))
+                     ;; A ticket that waits for an investigation.
+                     ((("p-2" . "blocks")) nil)
+                     ;; bd writes these on either issue, or on both.
+                     ((("p-2" . "relates-to")) (("p-1" . "relates-to")))
+                     ((("p-2" . "parent-child")) nil)))
+      (setq issues `(("p-1" "closed" "flow:ticket review step:publish" ,(car links))
+                     ("p-2" "open" "flow:alert investigation" ,(cadr links))))
+      (dolist (id '("p-1" "p-2"))
+        (setq asked nil)
+        (should (equal (agent-workspace-test-chain--tree (agent-workspace-test-chain--read id)) (list (list id 0))))
+        (should (= (seq-count (lambda (args) (equal (car args) "history")) asked) 1))))
+    ;; As an outcome links them, whichever was filed first: tied.
+    (dolist (type '("related" "discovered-from"))
+      (setq issues `(("p-1" "open" "flow:ticket build" (("p-2" . ,type)))
+                     ("p-2" "closed" "flow:alert investigation" nil)))
+      (dolist (id '("p-1" "p-2"))
+        (should (equal (agent-workspace-test-chain--tree (agent-workspace-test-chain--read id))
+                       '(("p-2" 0) ("p-1" 1))))))))
+
 (ert-deftest agent-workspace-flow-chain/a-loop-of-links-ends ()
   "Issues that led to each other in a ring, and one two led to: each read once."
   (agent-workspace-test-chain
@@ -111,7 +137,7 @@ fails; `held' non-nil, its answers wait there, a function each."
         (should (= (seq-count (lambda (args) (equal (car args) "history")) asked) 3)))
       ;; Two investigations of one fix.
       (setq issues '(("p-1" "closed" "flow:a build" nil) ("p-2" "closed" "flow:a build" nil)
-                     ("p-3" "open" "flow:b build" (("p-1" . "related") ("p-2" . "relates-to")))))
+                     ("p-3" "open" "flow:b build" (("p-1" . "related") ("p-2" . "discovered-from")))))
       (dolist (id '("p-1" "p-2" "p-3"))
         (should (equal (agent-workspace-test-chain--tree (agent-workspace-test-chain--read id))
                        '(("p-1" 0) ("p-3" 1) ("p-2" 0) ("p-3" 1 again))))))))

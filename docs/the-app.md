@@ -165,8 +165,12 @@ folded for the issues after it, while the app is open.
 
   - Each issue has its status, its id (`RET` reads it, a closed one too), its flow, where it is in it, or that it's done
     and at which step, and its title.
-  - An issue that's only linked, with no outcome of a flow leading from one to the other, isn't in it. An issue that
-    several led to is under each, `shown above` after the first.
+  - An issue is under the one that led to it when both are true: an outcome of that one's flow leads to where it is in
+    its own, and it's linked to that one as `related` (`bd dep add FIX INVESTIGATION --type related`, what an agent is
+    told to do for such an outcome) or `discovered-from`.
+  - Linked any other way, it isn't in the tree: `blocks` (it only waits for the other), `relates-to` (it doesn't say
+    which led to which), a parent, or `related` the other way round. A fix that's missing: look at its link first.
+  - An issue that several led to is under each, `shown above` after the first.
   - It's read in the background, only while it's shown: folded, nothing is read for it. An issue linked to none it could
     be tied to has no such section.
 - **Description**, **Design**, **Acceptance** and **Notes**, those it has. The acceptance criteria are boxes, counted:
@@ -428,8 +432,9 @@ it's been at its step, after a mark: `●` moving, `◆` waiting for you, `↩` 
 has [stalled](#stalls) says so, as on the pulse, in the warning colour. A step shows 8 issues at most, then how many
 more.
 
-The From column says which issue's outcome led to this one (an investigation, for its fix), a closed one too. It's there
-only when some issue came from another.
+The From column says which issue's outcome led to this one (an investigation, for its fix), a closed one too, by the
+same links as [its chain](#an-issue-below-the-list-or-in-the-stages-place). It's there only when some issue came from
+another.
 
 | Key | Action |
 |---|---|

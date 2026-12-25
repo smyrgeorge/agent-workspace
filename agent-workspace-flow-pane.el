@@ -244,12 +244,13 @@ Made the first time: a pane from before the package was loaded again too."
       (setq agent-workspace--flow-pane-sources (make-hash-table :test #'equal))))
 
 (defun agent-workspace--flow-pane-linked (data id)
-  "The ids of the issues that DATA's issue ID depends on, but its parent."
-  (mapcar #'car (cdr (assoc id (plist-get data :links)))))
+  "The ids of the issues that may have led to DATA's issue ID, by its links.
+As its chain has them (`agent-workspace--chain-sources')."
+  (agent-workspace--chain-sources (cdr (assoc id (plist-get data :links)))))
 
 (defun agent-workspace--flow-pane-read-sources (buffer project data)
   "The issues that those of DATA's in a flow may have come from, asked of bd.
-Those the open issues of PROJECT depend on that DATA doesn't have, once
+Those the open issues of PROJECT are linked to that DATA doesn't have, once
 each, in one command; only of a flow another's outcome leads to, and with
 BUFFER's pane open."
   (when-let* ((app (agent-workspace--app project))
@@ -289,8 +290,9 @@ BUFFER's pane open."
 
 (defun agent-workspace--flow-pane-from (project data id at flows)
   "The ids of the issues that led to DATA's issue ID, AT its step.
-Among those it depends on: an outcome of FLOWS (PROJECT's) leads from the
-step their labels say to where it is.  Called in the flow's pane."
+Among those its links say it may be from: an outcome of FLOWS (PROJECT's)
+leads from the step their labels say to where it is.  Called in the flow's
+pane."
   (seq-filter
    (lambda (other)
      (when-let* ((issue (or (seq-find (lambda (issue) (equal (plist-get issue :id) other)) (plist-get data :issues))
