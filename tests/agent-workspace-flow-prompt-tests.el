@@ -153,6 +153,41 @@ out of the crew: any builder's; bd's history not read: to find out."
       (should (string-search "to the builder who did it (its notes or bd history demo-1 say who"
                              (agent-workspace--issue-prompt-to ada "demo-1"))))))
 
+(ert-deftest agent-workspace-flow-prompt/a-step-label-not-needed ()
+  "Filed with a step: label its step doesn't need: gone as it's handed on,
+to a step with one of its own or without, and by the commands of the steps
+after; the rest of what's told is as without it."
+  (let ((jobs '(("build" :name "build" :role "builder" :outcomes (("done" . continue)))
+                ("review" :name "review" :needs ("build") :role "reviewer"
+                 :outcomes (("ok" . continue) ("changes" rerun "build")))
+                ("approve" :name "approve" :needs ("review") :role "user"
+                 :outcomes (("approved" . continue) ("changes" rerun "build"))))))
+    (agent-workspace-test-flow-prompt
+        `(("short" :name "short" :jobs ,jobs)
+          ("long" :name "long"
+           :jobs (,@jobs ("merge" :name "merge" :needs ("approve") :role "reviewer" :outcomes (("merged" . end))))))
+      (cl-flet ((filed (id labels actor)
+                  (agent-workspace-test-flow-prompt--bd "sam" "create" "--title" "Lexer" "--labels" labels)
+                  (agent-workspace-test-flow-prompt--bd actor "update" id "--claim")))
+        ;; The review needs a label of its own: that one alone.
+        (filed "demo-1" "flow:long,build,step:build" "ken")
+        (agent-workspace-test-flow-prompt--follow ken (agent-workspace--issue-prompt-to ken "demo-1") "done")
+        (should (equal (agent-workspace-test-flow-prompt--issue "demo-1") '("open" nil ("flow:long" "review" "step:review"))))
+        ;; It needs none.
+        (filed "demo-2" "flow:short,build,step:build" "ken")
+        (agent-workspace-test-flow-prompt--follow ken (agent-workspace--issue-prompt-to ken "demo-2") "done")
+        (should (equal (agent-workspace-test-flow-prompt--issue "demo-2") '("open" nil ("flow:short" "review"))))
+        ;; Kept through the user's step: that step's commands too.
+        (filed "demo-3" "flow:short,review,step:review" "ada")
+        (filed "demo-4" "flow:short,review" "ada")
+        (let ((told (agent-workspace--issue-prompt-to ada "demo-3")))
+          (should (string-search "\n- ok: on to approve, the user's step, the issue still yours: bd update demo-3 \
+--remove-label step:review --add-label step:approve" told))
+          (should (string-search "bd update demo-3 --remove-label review --remove-label step:approve \
+--remove-label step:review --add-label build" told))
+          (should (equal (string-replace "demo-3" "demo-4" (string-replace " --remove-label step:review" "" told))
+                         (agent-workspace--issue-prompt-to ada "demo-4"))))))))
+
 (ert-deftest agent-workspace-flow-prompt/a-choice-forward ()
   "The workspace change's review: ok to merge, kept, past the user's step;
 ask to it. Its builder hands on to the reviewers, open and nobody's."

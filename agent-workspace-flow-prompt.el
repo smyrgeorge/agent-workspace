@@ -33,11 +33,12 @@
 ;; reviewer is told review, your approve and publish at once.
 ;;
 ;; A command moves the issue's labels: its role's, and step:, when the
-;; role's label alone doesn't say which step.  Handed to another role, it's
-;; open and nobody's; sent back, it's the agent's that did that step, while
-;; the crew has it, with the label it had there.  A role of several labels:
-;; all of them are told, to pick from.  An outcome that leads to another flow
-;; gives the other issue's labels, links the two and closes this one.
+;; role's label alone doesn't say which step; one it has all the same, filed
+;; with it, goes too.  Handed to another role, it's open and nobody's; sent
+;; back, it's the agent's that did that step, while the crew has it, with the
+;; label it had there.  A role of several labels: all of them are told, to
+;; pick from.  An outcome that leads to another flow gives the other issue's
+;; labels, links the two and closes this one.
 ;;
 ;; Its flow can't be followed (its file has errors, its labels name a flow or
 ;; a step there isn't, or several): where it is isn't known, nor whether a
@@ -214,6 +215,7 @@ the user's, or of the role that has it.  AT: as
                (mine (plist-get at :mine))
                ((map :role :left :labels :had :step :doer)
                 (agent-workspace--flow-target project flow from to back (plist-get at :steps)))
+               (left (append left (plist-get at :stray)))
                (pick (if had "" (agent-workspace--flow-pick-told project role))))
     (cond
      ((equal role "user")
@@ -236,8 +238,9 @@ the user's, or of the role that has it.  AT: as
 (defun agent-workspace--flow-outcome-told (agent id flow from way at)
   "How AGENT follows WAY, an outcome of FLOW's step FROM, with issue ID.
 WAY: one of `agent-workspace--flow-ways''.  AT: (:mine LABELS :role ROLE
-:labels LABELS :steps STEPS), the labels of the role that has the issue, its
-name, the issue's own and its steps so far.  (TEXT . KEPT): a line for each
+:labels LABELS :stray LABELS :steps STEPS), the labels of the role that has
+the issue, its name, the issue's own, those of them that are a step: label
+its step doesn't need, and its steps so far.  (TEXT . KEPT): a line for each
 step it leads to, and those of them where AGENT keeps the issue."
   (pcase-let ((`(,outcome ,does . ,targets) way)
               (close (format "bd close %s --reason \"...\"" id)))
@@ -275,6 +278,9 @@ The one it's at first, then those its outcomes lead to and it keeps."
                    (agent-workspace--issue-role project labels)
                    (agent-workspace-agent-role agent)))
          (has (list :role role :mine (agent-workspace--role-labels project role) :labels labels
+                    ;; Left on, it would still say this step at the next.
+                    :stray (remove (cdr (agent-workspace--flow-step-labels project flow now))
+                                   (seq-filter (lambda (label) (string-prefix-p "step:" label)) labels))
                     :steps (plist-get at :steps)))
          (queue (list now))
          (seen (list now))

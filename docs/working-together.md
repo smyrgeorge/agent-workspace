@@ -149,6 +149,8 @@ An issue's labels say where it is:
 - `flow:change` puts it in that flow.
 - `step:approve` says its step. It's needed when the step is yours or a workflow's, or when the issue's role has several
   steps in the flow. Otherwise its role's label says it: `build` is the builder's one step.
+- A `step:` label that isn't needed is followed too: an issue filed as `build,step:build` is at `build`. It's removed
+  when the issue is handed on.
 - With several steps for its role and no `step:` label, it's taken to be at the first that follows from its last step,
   and said to be a guess.
 - A `flow:` or `step:` label naming none there is, several of one kind, or a flow whose file has errors: the issue is
