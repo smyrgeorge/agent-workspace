@@ -1277,24 +1277,22 @@ Outside an agent's shell, a suite takes no place and never waits."
                (agent-workspace-test-request--suite "ada" "it") "(1 at once): ")))))
 
 (ert-deftest agent-workspace-request/the-suites-limit ()
-  "The limit is the project's scaling.json's, else the user's setting, with
-scaling off, read as each suite asks, through Emacs's server."
+  "The limit is the project's crew.json's, else the user's setting, with
+scaling off, asked as each suite starts, through Emacs's server."
   (agent-workspace-test-request "suites-limit" nil ()
     (let ((agent-workspace-scaling-max-test-suites 3)
-          (file (expand-file-name ".agent-workspace/scaling.json" project))
           (process-environment (cons "AGENT_WORKSPACE_SUITE_POLL=0.1" process-environment))
           (agent-workspace-test-request--suites nil))
       (should-not (plist-get (agent-workspace-scaling-options project) :enabled))
       (should (equal (agent-workspace-test-request--request "suite") '(:ok t :max 3)))
-      (make-directory (file-name-directory file) t)
-      (write-region "{\"max_test_suites\": 1}" nil file)
+      (agent-workspace-crew-setting-set project 'scaling 'max_test_suites 1)
       (should (equal (agent-workspace-test-request--request "suite") '(:ok t :max 1)))
       (unwind-protect
           (agent-workspace-test-request--with-server
             (should (agent-workspace-test-request--suite-says (agent-workspace-test-request--suite "ken" "it") "started"))
             (let ((process-environment (cons "AGENT_WORKSPACE_AGENT=ada" process-environment)))
               (should (= (car (agent-workspace-test-request--run "suite" "--no-wait")) 1))
-              (write-region "{\"max_test_suites\": 2}" nil file)
+              (agent-workspace-crew-setting-set project 'scaling 'max_test_suites 2)
               (should (= (car (agent-workspace-test-request--run "suite" "--no-wait")) 0))))
         (dolist (process agent-workspace-test-request--suites)
           (when (process-live-p process) (signal-process process 'KILL))

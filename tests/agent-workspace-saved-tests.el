@@ -1709,47 +1709,91 @@ closed; set by hand, read again with gR.  Each change told to
     (should-error (agent-workspace-crew-setting-set project 'telegram 'threads "on-demand") :type 'user-error)
     (should (equal (agent-workspace-test-saved--file project) "{\"agents\": [\n"))))
 
-(ert-deftest agent-workspace-saved/scaling-switch-kept ()
-  "Scaling's switch, yours false over the project's true: off, and still so
-once the crew is saved, closed and opened again; turned on by hand, on
-with gR, which says the options' mistakes, as opening the crew does."
-  (agent-workspace-test-saved "scaling-switch"
+(ert-deftest agent-workspace-saved/scaling-options-kept ()
+  "Scaling's options, yours (the switch false) over the project's: so, and
+still so once the crew is saved, closed and opened again; an edit of
+either file read with gR, which says its mistakes, as opening does."
+  (agent-workspace-test-saved "scaling-options"
     (let ((agent-workspace--crew-seen (make-hash-table :test #'equal))
           (agent-workspace--scaling-said (make-hash-table :test #'equal))
-          (scaling (expand-file-name ".agent-workspace/scaling.json" project))
+          (mine '(:enabled :false :add_after_minutes 0.5 :exclude_roles [] :roles (:builder (:max 2))))
           (said nil))
       (cl-letf (((symbol-function 'display-warning) (lambda (_ message &rest _) (push message said))))
-        (cl-flet ((on () (plist-get (agent-workspace-scaling-options project) :enabled))
-                  (switch () (plist-get (plist-get (agent-workspace-test-saved--as-is project) :settings) :scaling)))
+        (cl-flet ((option (key) (plist-get (agent-workspace-scaling-options project) key))
+                  (scaling () (plist-get (plist-get (agent-workspace-test-saved--as-is project) :settings) :scaling))
+                  (reload () (with-current-buffer (agent-workspace--issues-buffer project)
+                               (agent-workspace-crew-reload))))
           (agent-workspace-test-saved--write-project
-           project "{\"agents\": [], \"settings\": {\"scaling\": {\"enabled\": true}}}")
+           project "{\"agents\": [], \"settings\": {\"scaling\": {\"enabled\": true, \"max_agents\": 4, \"add_after_minutes\": 3}}}")
           (agent-workspace-test-saved--write
-           project "{\"agents\": [{\"name\": \"ada\", \"role\": \"builder\"}], \"settings\": {\"scaling\": {\"enabled\": false}}}")
-          (should-not (on))
-          (agent-workspace-open t)
-          (agent-workspace-create :role "builder" :name "ken")
-          (should (string-search "\"ken\"" (agent-workspace-test-saved--file project)))
-          (should (equal (switch) '(:enabled :false)))
-          (should-not (on))
-          (should (equal (agent-workspace-test-saved--again project) '("ada" "ken")))
-          (should (equal (switch) '(:enabled :false)))
-          (should-not (on))
+           project "{\"agents\": [{\"name\": \"ada\", \"role\": \"builder\"}], \"settings\": {\"scaling\":
+ {\"enabled\": false, \"add_after_minutes\": 0.5, \"exclude_roles\": [], \"roles\": {\"builder\": {\"max\": 2}}}}}")
+          (cl-flet ((as-set ()
+                      (should-not (option :enabled))
+                      (should (equal (option :add-after-minutes) 0.5))
+                      (should (equal (option :max-agents) 4))
+                      (should (equal (option :roles) '(("builder" :max 2))))
+                      (should (equal (scaling) mine))))
+            (as-set)
+            (agent-workspace-open t)
+            (agent-workspace-create :role "builder" :name "ken")
+            (should (string-search "\"ken\"" (agent-workspace-test-saved--file project)))
+            (as-set)
+            (should (equal (agent-workspace-test-saved--again project) '("ada" "ken")))
+            (as-set))
           (should-not said)
-          ;; By hand, a mistake in scaling.json too.
-          (with-temp-file scaling (insert "{\"max_agent\": 4}"))
+          ;; By hand, a mistake in the project's too.
+          (agent-workspace-test-saved--write-project
+           project "{\"agents\": [], \"settings\": {\"scaling\": {\"max_agents\": 6, \"max_agent\": 4}}}")
           (agent-workspace-test-saved--write
            project (string-replace "\"enabled\": false" "\"enabled\": true"
                                    (with-temp-buffer
                                      (insert-file-contents (agent-workspace-test-saved--path project))
                                      (buffer-string))))
-          (with-current-buffer (agent-workspace--issues-buffer project)
-            (agent-workspace-crew-reload))
-          (should (on))
-          (should (equal said '(".agent-workspace/scaling.json: unknown key \"max_agent\": ignored")))
-          (setq said nil)
-          (agent-workspace-test-saved--again project)
-          (should (on))
-          (should (equal said '(".agent-workspace/scaling.json: unknown key \"max_agent\": ignored"))))))))
+          (reload)
+          (should (option :enabled))
+          (should (equal (option :max-agents) 6))
+          (let ((mistake '(".agent-workspace/crew.json: its settings' scaling: unknown key \"max_agent\": ignored")))
+            (should (equal said mistake))
+            (setq said nil)
+            (agent-workspace-test-saved--again project)
+            (should (option :enabled))
+            (should (equal said mistake))))))))
+
+(ert-deftest agent-workspace-saved/the-project-s-scaling-left-as-it-is ()
+  "Saving the crew as the project's: its file's settings' scaling as it is
+there, an edit not read yet and mistakes too, yours never in it; none
+there, none written.  Not JSON: refused, the file as it was."
+  (agent-workspace-test-saved "save-project-scaling"
+    (cl-flet ((save () (agent-workspace-crew-save-project project))
+              (settings () (plist-get (agent-workspace-test-saved--as-is
+                                       project (agent-workspace-test-saved--project-text project))
+                                      :settings)))
+      (agent-workspace-create :role "builder" :name "ada")
+      (agent-workspace-crew-setting-set project 'scaling 'enabled t)
+      (agent-workspace-crew-setting-set project 'scaling 'max_agents 3)
+      ;; No file; then one without scaling.
+      (should-not (member "settings" (plist-get (save) :keys)))
+      (agent-workspace-crew-setting-set project 'telegram 'threads "on-demand")
+      (save)
+      (should (equal (settings) '(:telegram (:threads "on-demand"))))
+      (pcase-dolist (`(,json . ,scaling)
+                     '(("{\"enabled\": false, \"max_agents\": \"8\", \"x\": null}"
+                        . (:enabled :false :max_agents "8" :x :null))
+                       ("{}" . nil)
+                       ("3" . 3)))
+        (agent-workspace-test-saved--write-project
+         project (format "{\"agents\": [], \"settings\": {\"scaling\": %s, \"telegram\": {\"pin\": true}}}" json))
+        (save)
+        (should (plist-member (settings) :scaling))
+        (should (equal (plist-get (settings) :scaling) scaling))
+        (should (equal (plist-get (plist-get (settings) :telegram) :threads) "on-demand"))
+        (should-not (plist-get (save) :changed)))
+      ;; Yours, still yours.
+      (should (equal (agent-workspace-crew-setting project 'scaling 'max_agents) 3))
+      (agent-workspace-test-saved--write-project project "{\"agents\": [\n")
+      (should-error (save) :type 'user-error)
+      (should (equal (agent-workspace-test-saved--project-text project) "{\"agents\": [\n")))))
 
 (ert-deftest agent-workspace-saved/wrong-settings-said ()
   "Settings that aren't an object, or a package's that isn't: said, left

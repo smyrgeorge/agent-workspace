@@ -306,7 +306,7 @@ In `agent-workspace-issues-fetched-functions'."
   (agent-workspace--scaling-soon project))
 
 (defun agent-workspace--scaling-setting-h (project package _key)
-  "PACKAGE's setting of PROJECT's crew changed: scaling's switch, held at once.
+  "PACKAGE's setting of PROJECT's crew changed: scaling's, held at once.
 In `agent-workspace-crew-setting-functions'."
   (when (eq package 'scaling)
     (if (agent-workspace--scaling-active-p project)

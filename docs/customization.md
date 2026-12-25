@@ -85,12 +85,12 @@ hands, usage and commands' times, for [the pulse](the-app.md#the-pulse)) in `.ag
 ## Scaling
 
 How a crew is scaled by its queues, once its `crew.json` turns it on ([Scaling](agents.md#scaling)): agents are added,
-and removed once idle. A project's `.agent-workspace/scaling.json` goes over them, key by key.
+and removed once idle. The options in a project's `crew.json`, yours then the committed one, go over them, key by key
+([Its options for scaling](agents.md#its-options-for-scaling)).
 `agent-workspace-scaling-max-test-suites` acts with scaling off too ([suite](command-line.md#suite)).
 
 | Option | Default | What it does |
 |---|---|---|
-| `agent-workspace-scaling-file` | `".agent-workspace/scaling.json"` | A project's own options, committed. |
 | `agent-workspace-scaling-add-after-minutes` | `10` | Minutes a role's issues wait, ready, before one more agent is added. |
 | `agent-workspace-scaling-down-to-one-after-minutes` | `15` | Minutes a role is idle before it goes down to 1 agent. |
 | `agent-workspace-scaling-down-to-zero-after-minutes` | `60` | Minutes a role is idle before it goes down to 0. |

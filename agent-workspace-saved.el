@@ -112,8 +112,10 @@
 ;; crew.json's would be.  Every change goes to crew.json; only
 ;; `agent-workspace-crew-save-project' (c's Save as the project's crew,
 ;; cmd crew-save) writes the project's file, the crew as it is, for you to
-;; commit.  Not a crew file of .agent-workspace/crews/ (crews.el): those
-;; list roles and counts, picked to add agents; this is the crew itself.
+;; commit; but the options for scaling there (settings.scaling, scaling.el)
+;; stay as they are, yours never written over them.  Not a crew file of
+;; .agent-workspace/crews/ (crews.el): those list roles and counts, picked to
+;; add agents; this is the crew itself.
 
 ;;; Code:
 
@@ -985,6 +987,21 @@ Kept in variable `agent-workspace--crew-removed', written with crew.json."
 
 ;; ====== THE PROJECT'S CREW ======
 
+(defun agent-workspace--crew-project-scaling (project)
+  "PROJECT's project crew file's settings' scaling, as JSON has it, or :remove.
+As it is on disk now, an edit not read yet and a mistake too; :remove, as
+`agent-workspace--crew-plist-with' takes it, if it has none.  A user error
+if the file isn't JSON: what it says of scaling can't be kept."
+  (let* ((text (agent-workspace--crew-file-text (agent-workspace--project-crew-path project)))
+         (data (condition-case nil
+                   (and text (agent-workspace--crew-json-as-is text))
+                 (json-error (user-error "%s isn't JSON: mend it (or delete it), then save the crew again"
+                                         agent-workspace-project-crew-file))))
+         (settings (and (agent-workspace--crew-json-object-p data) (plist-get data :settings))))
+    (if (and (agent-workspace--crew-json-object-p settings) (plist-member settings :scaling))
+        (plist-get settings :scaling)
+      :remove)))
+
 (defun agent-workspace--crew-project-text (project)
   "PROJECT's crew as its project crew file's text, as jq . prints it.
 
@@ -995,7 +1012,8 @@ those scaling added left out unless they're pinned, without asleep and
 panels, a pin only if they have it; its favourites
 if they're a list (marked here, else the project file's); its layout
 without selected and open; its settings, crew.json's over the project
-file's; no monitors, no removed."
+file's, but scaling's, as the project file has them on disk
+\(`agent-workspace--crew-project-scaling'); no monitors, no removed."
   (let* ((root (agent-workspace--root project))
          (kept (gethash root agent-workspace--crew-kept))
          (entries (mapcar (lambda (entry)
@@ -1011,7 +1029,8 @@ file's; no monitors, no removed."
          (favourites (if (fboundp 'agent-workspace--favourite-list)
                          (agent-workspace--favourite-list project)
                        :lead))
-         (settings (agent-workspace--crew-settings-all project)))
+         (settings (agent-workspace--crew-plist-with (agent-workspace--crew-settings-all project) :scaling
+                                                     (agent-workspace--crew-project-scaling project))))
     (concat (agent-workspace--crew-json-pretty
              (append (list :version 2
                            :agents (vconcat entries))
@@ -1033,7 +1052,8 @@ Save PROJECT's crew as it is now in its project crew file
 you to commit: what a fresh clone's crew starts as, under each machine's
 crew.json.  Only the project's keys: each agent's name, role, colour,
 model, mode, kind, loop and pin; the favourites; the layout's view,
-activity, minimap, talk and sources_off; the settings.  Never its agents'
+activity, minimap, talk and sources_off; the settings, but scaling's, left
+as that file has them (yours are this machine's).  Never its agents'
 asleep or panels, its monitors paused, its layout's selected or open, nor
 the agents scaling added that you didn't pin.  Its crew must run here.
 crew.json's removed, the project's agents forgotten here, emptied: none

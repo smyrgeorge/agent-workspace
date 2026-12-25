@@ -184,7 +184,8 @@ agent-workspace crew-save
 
 Saves the crew as it is in `.agent-workspace/crew.json`, [the project's crew](agents.md#the-projects-crew), as Save as
 the project's crew in `c`'s menu does: the project's keys only, never an agent's `asleep` or `panels`, the monitors
-paused, or the layout's `selected` and `open`. You commit it. Its name can't be a crew file's: `crew NAME` takes those.
+paused, or the layout's `selected` and `open`. The file's [options for scaling](agents.md#its-options-for-scaling) stay
+as they are. You commit it. Its name can't be a crew file's: `crew NAME` takes those.
 
 ```json
 {"ok": true,
@@ -196,7 +197,7 @@ paused, or the layout's `selected` and `open`. You commit it. Its name can't be 
 
 `keys` are those it wrote: `favourites` once there are some, `settings` once there are some. `changed` is false when the
 file held the crew as it is already. With no crew running, it's refused: `No crew runs in ~/src/demo to save: open its
-app (or make an agent), then save it`.
+app (or make an agent), then save it`. So it is when that file isn't JSON.
 
 ## send
 
@@ -493,8 +494,8 @@ job. The Activity panel says it only if it changed.
 agent-workspace suite [--name NAME] [--no-wait]
 ```
 
-A crew's agents run at most 2 test suites at once, so that they don't slow your machine down: `max_test_suites`, in the
-project's `scaling.json` or your Emacs settings ([Its options for scaling](agents.md#its-options-for-scaling)). It
+A crew's agents run at most 2 test suites at once, so that they don't slow your machine down: `max_test_suites`, in
+`crew.json`'s settings or your Emacs settings ([Its options for scaling](agents.md#its-options-for-scaling)). It
 holds with scaling off too. It counts the scripts that ask for a place, so have yours ask before its tests:
 
 ```sh

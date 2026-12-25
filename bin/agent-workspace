@@ -140,7 +140,7 @@
 #                                for a project's script that runs its tests,
 #                                before it does: waits for one of the crew's
 #                                places for test suites (max_test_suites,
-#                                scaling.json), saying who holds them on
+#                                crew.json), saying who holds them on
 #                                stderr, and takes it for the process that
 #                                called it. It's given back as that process
 #                                ends, however it does. NAME says what runs.

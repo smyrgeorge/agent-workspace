@@ -3,11 +3,12 @@
 ;;; Commentary:
 
 ;; agent-workspace-scaling.el: the options a crew is scaled with.  Off and
-;; the defaults with no file; the switch in crew.json, yours over the
-;; committed one; scaling.json over the Emacs settings, key by key, read
-;; again once edited; each mistake said with its file, the next layer's
-;; value instead.  The switch kept as a crew is saved, and the mistakes
-;; said as it's read: agent-workspace-saved-tests.el.
+;; the defaults with no file; crew.json's settings, yours over the
+;; committed one's over the Emacs settings, key by key, the switch too, read
+;; again with the file; each mistake said with its file, the next layer's
+;; value instead; an older scaling.json said, not read.  The options kept as
+;; a crew is saved, and the mistakes said as it's read:
+;; agent-workspace-saved-tests.el.
 
 ;;; Code:
 
@@ -39,6 +40,17 @@ The warnings shown are in `said', the last first."
     (make-directory (file-name-directory file) t)
     (with-temp-file file (insert text))))
 
+(defun agent-workspace-test-scaling--files (project mine ours)
+  "PROJECT's crew.json's scaling now MINE, its committed one's OURS.
+JSON text each, nil: no such file.  Both read again, as gR does."
+  (pcase-dolist (`(,file . ,scaling) `((,agent-workspace-crew-file . ,mine)
+                                       (,agent-workspace-project-crew-file . ,ours)))
+    (if scaling
+        (agent-workspace-test-scaling--write
+         project file (format "{\"agents\": [], \"settings\": {\"scaling\": %s}}" scaling))
+      (delete-file (expand-file-name file project))))
+  (agent-workspace--crew-settings-load project (car (agent-workspace-crew-read project))))
+
 (defun agent-workspace-test-scaling--with (&rest options)
   "The defaults, with OPTIONS (a plist) instead."
   (let ((all (copy-sequence agent-workspace-test-scaling--defaults)))
@@ -51,7 +63,7 @@ The warnings shown are in `said', the last first."
   "No file, no switch: off, the defaults, nothing said."
   (agent-workspace-test-scaling
     (should (equal (agent-workspace-scaling-options project) agent-workspace-test-scaling--defaults))
-    (agent-workspace-test-scaling--write project ".agent-workspace/scaling.json" "{}")
+    (agent-workspace-test-scaling--files project "{}" "{}")
     (should (equal (agent-workspace-scaling-options project) agent-workspace-test-scaling--defaults))
     (should-not said)))
 
@@ -66,111 +78,127 @@ one said with its file, the next one's instead."
                    ("{\"enabled\": true}" "{\"enabled\": false}" t nil)
                    ("{}" "{\"enabled\": true}" t nil)
                    ("{\"enabled\": \"no\"}" "{\"enabled\": true}" t
-                    ("crew.json: its settings' scaling's enabled \"no\" isn't true or false: ignored"))
+                    ("crew.json: its settings' scaling: enabled \"no\" isn't true or false: ignored"))
                    ("{\"enabled\": null}" nil nil
-                    ("crew.json: its settings' scaling's enabled null isn't true or false: ignored"))
-                   ("{\"enabled\": true}" "{\"enabled\": 1, \"max_agents\": 4}" t
-                    (".agent-workspace/crew.json: its settings' scaling: unknown key \"max_agents\": ignored (the options are in .agent-workspace/scaling.json)"
-                     ".agent-workspace/crew.json: its settings' scaling's enabled 1 isn't true or false: ignored"))))
+                    ("crew.json: its settings' scaling: enabled null isn't true or false: ignored"))
+                   ("{\"enabled\": true}" "{\"enabled\": 1}" t
+                    (".agent-workspace/crew.json: its settings' scaling: enabled 1 isn't true or false: ignored"))))
     (agent-workspace-test-scaling
-      (pcase-dolist (`(,file . ,scaling) `((".agent-shell/agent-workspace/crew.json" . ,mine)
-                                           (".agent-workspace/crew.json" . ,ours)))
-        (when scaling
-          (agent-workspace-test-scaling--write
-           project file (format "{\"agents\": [], \"settings\": {\"scaling\": %s}}" scaling))))
+      (agent-workspace-test-scaling--files project mine ours)
       (should (equal (agent-workspace-scaling-options project)
                      (agent-workspace-test-scaling--with :enabled on)))
       (should (equal (reverse said) problems)))))
 
-(ert-deftest agent-workspace-scaling/the-file-over-the-settings ()
-  "scaling.json over the Emacs settings, key by key (roles role by role),
-an edit read at once; it never turns scaling on."
+(ert-deftest agent-workspace-scaling/the-layers ()
+  "Your crew.json's over the committed one's over the Emacs settings, key by
+key: roles role by role, exclude_roles whole.  An edit holds once read."
   (agent-workspace-test-scaling
     (let ((agent-workspace-scaling-max-agents 12)
           (agent-workspace-scaling-max-per-role 5)
           ;; Every project's: a role this one hasn't got is no mistake.
           (agent-workspace-scaling-exclude-roles '("nobody"))
-          (agent-workspace-scaling-roles '(("reviewer" :max 4) ("builder" :max 6))))
+          (agent-workspace-scaling-roles '(("reviewer" :max 4) ("builder" :max 6) ("lead" :max 1))))
       (cl-flet ((options () (agent-workspace-scaling-options project))
-                (file (text) (agent-workspace-test-scaling--write project ".agent-workspace/scaling.json" text)))
+                (files (mine ours) (agent-workspace-test-scaling--files project mine ours)))
         (should (equal (options)
                        (agent-workspace-test-scaling--with
                         :max-agents 12 :max-per-role 5 :exclude-roles '("nobody")
-                        :roles '(("reviewer" :max 4) ("builder" :max 6)))))
-        (file "{\"add_after_minutes\": 0.5, \"max_agents\": 4, \"exclude_roles\": [], \"roles\": {\"reviewer\": {\"max\": 2}}}")
+                        :roles '(("reviewer" :max 4) ("builder" :max 6) ("lead" :max 1)))))
+        (files "{\"max_agents\": 3, \"exclude_roles\": [], \"roles\": {\"reviewer\": {\"max\": 1}}}"
+               "{\"enabled\": true, \"add_after_minutes\": 0.5, \"max_agents\": 4, \"exclude_roles\": [\"builder\"],
+ \"roles\": {\"reviewer\": {\"max\": 2}, \"builder\": {\"max\": 3}}}")
         (should (equal (options)
                        (agent-workspace-test-scaling--with
-                        :add-after-minutes 0.5 :max-agents 4 :max-per-role 5
-                        :roles '(("reviewer" :max 2) ("builder" :max 6)))))
-        (file "{\"add_after_minutes\": 1, \"down_to_one_after_minutes\": 2, \"down_to_zero_after_minutes\": 3,
+                        :enabled t :add-after-minutes 0.5 :max-agents 3 :max-per-role 5
+                        :roles '(("reviewer" :max 1) ("builder" :max 3) ("lead" :max 1)))))
+        ;; Every key, in either file.
+        (let ((all "{\"add_after_minutes\": 1, \"down_to_one_after_minutes\": 2, \"down_to_zero_after_minutes\": 3,
  \"max_per_role\": 4, \"max_agents\": 5, \"max_test_suites\": 6, \"exclude_roles\": [\"builder\"], \"roles\": {}}")
-        (should (equal (options)
-                       '(:enabled nil :add-after-minutes 1 :down-to-one-after-minutes 2
-                         :down-to-zero-after-minutes 3 :max-per-role 4 :max-agents 5 :max-test-suites 6
-                         :exclude-roles ("builder") :roles (("reviewer" :max 4) ("builder" :max 6)))))
-        (should-not said)
-        (file "{\"enabled\": true}")
-        (should-not (plist-get (options) :enabled))
-        (should (equal said '(".agent-workspace/scaling.json: \"enabled\" doesn't turn scaling on here: ignored (crew.json's settings do)")))))))
+              (read '(:enabled nil :add-after-minutes 1 :down-to-one-after-minutes 2
+                      :down-to-zero-after-minutes 3 :max-per-role 4 :max-agents 5 :max-test-suites 6
+                      :exclude-roles ("builder")
+                      :roles (("reviewer" :max 4) ("builder" :max 6) ("lead" :max 1)))))
+          (files all nil)
+          (should (equal (options) read))
+          (files nil all)
+          (should (equal (options) read))
+          ;; Edited, not read yet; then read.
+          (agent-workspace-test-scaling--write project agent-workspace-project-crew-file "{\"agents\": []}")
+          (should (equal (options) read)))
+        (files nil "{\"max_agents\": 7}")
+        (should (equal (plist-get (options) :max-agents) 7))
+        (should-not said)))))
 
 (ert-deftest agent-workspace-scaling/mistakes-said ()
-  "Each mistake in scaling.json said with the file, the next layer's value
-instead, what's right in it kept; said once, until mended."
+  "Each mistake said with the file it's in, the next layer's value instead,
+what's right in the file kept; said once, until mended."
   (cl-letf (((symbol-function 'agent-workspace-roles)
              (lambda (&rest _) '(("builder" :name "builder") ("reviewer" :name "reviewer")))))
-    (agent-workspace-test-scaling
-      (let ((agent-workspace-scaling-max-agents 12)
-            (agent-workspace-scaling-roles '(("reviewer" :max 4)))
-            (wrong "{\"max_agents\": \"8\", \"max_per_role\": 0, \"add_after_minutes\": -1, \"max_test_suites\": 1.5,
+    (dolist (mine '(t nil))
+      (agent-workspace-test-scaling
+        (let ((agent-workspace-scaling-max-agents 12)
+              (agent-workspace-scaling-roles '(("reviewer" :max 4)))
+              (prefix (concat (if mine "crew.json" ".agent-workspace/crew.json") ": its settings' scaling: "))
+              (wrong "{\"max_agents\": \"8\", \"max_per_role\": 0, \"add_after_minutes\": -1, \"max_test_suites\": 1.5,
  \"down_to_one_after_minutes\": null, \"max_agent\": 4, \"down_to_zero_after_minutes\": 90,
  \"exclude_roles\": [\"designer\", \"builder\"],
  \"roles\": {\"tester\": {\"max\": 2}, \"reviewer\": {\"max\": 0, \"min\": 1}, \"builder\": 3}}"))
-        (cl-flet ((options () (agent-workspace-scaling-options project))
-                  (file (text) (agent-workspace-test-scaling--write project ".agent-workspace/scaling.json" text))
-                  (whats () (prog1 (mapcar (lambda (message)
-                                             (should (string-prefix-p ".agent-workspace/scaling.json: " message))
-                                             (substring message (length ".agent-workspace/scaling.json: ")))
-                                           (reverse said))
-                              (setq said nil))))
-          (file wrong)
-          (should (equal (options)
-                         (agent-workspace-test-scaling--with
-                          :max-agents 12 :down-to-zero-after-minutes 90 :exclude-roles '("builder")
-                          :roles '(("reviewer" :max 4)))))
-          (should (equal (whats)
-                         '("its max_agents \"8\" isn't a whole number above 0: ignored"
-                           "its max_per_role 0 isn't a whole number above 0: ignored"
-                           "its add_after_minutes -1 isn't a number of minutes, 0 or more: ignored"
-                           "its max_test_suites 1.5 isn't a whole number above 0: ignored"
-                           "its down_to_one_after_minutes null isn't a number of minutes, 0 or more: ignored"
-                           "unknown key \"max_agent\": ignored"
-                           "its exclude_roles \"designer\": no such role (builder, reviewer): ignored"
-                           "its roles \"tester\": no such role (builder, reviewer): ignored"
-                           "its roles' reviewer: unknown key \"min\": ignored"
-                           "its roles' reviewer's max 0 isn't a whole number above 0: ignored"
-                           "its roles' builder 3 isn't an object, {\"max\": 2}: ignored")))
-          ;; Once; mended, then wrong again: again.
-          (options)
-          (should-not (whats))
-          (file "{\"exclude_roles\": \"builder\", \"roles\": [\"builder\"]}")
-          (should (equal (options)
-                         (agent-workspace-test-scaling--with :max-agents 12 :roles '(("reviewer" :max 4)))))
-          (should (equal (whats)
-                         '("its exclude_roles \"builder\" isn't a list of roles' names: ignored"
-                           "its roles [\"builder\"] isn't a limit for each role, {\"reviewer\": {\"max\": 2}}: ignored")))
-          (file wrong)
-          (options)
-          (should (= (length (whats)) 11))
-          ;; Not JSON, not an object: the settings alone.
-          (pcase-dolist (`(,text ,what) '(("{\n\"max_agents\": 4,\n" "not JSON")
-                                          ("" "not JSON")
-                                          ("[4]" "not a JSON object: ignored")))
-            (file text)
+          (cl-flet ((options () (agent-workspace-scaling-options project))
+                    (file (text) (agent-workspace-test-scaling--files project (and mine text) (and (not mine) text)))
+                    (whats () (prog1 (mapcar (lambda (message)
+                                               (should (string-prefix-p prefix message))
+                                               (substring message (length prefix)))
+                                             (reverse said))
+                                (setq said nil))))
+            (file wrong)
+            (should (equal (options)
+                           (agent-workspace-test-scaling--with
+                            :max-agents 12 :down-to-zero-after-minutes 90 :exclude-roles '("builder")
+                            :roles '(("reviewer" :max 4)))))
+            (should (equal (whats)
+                           '("max_agents \"8\" isn't a whole number above 0: ignored"
+                             "max_per_role 0 isn't a whole number above 0: ignored"
+                             "add_after_minutes -1 isn't a number of minutes, 0 or more: ignored"
+                             "max_test_suites 1.5 isn't a whole number above 0: ignored"
+                             "down_to_one_after_minutes null isn't a number of minutes, 0 or more: ignored"
+                             "unknown key \"max_agent\": ignored"
+                             "exclude_roles \"designer\": no such role (builder, reviewer): ignored"
+                             "roles \"tester\": no such role (builder, reviewer): ignored"
+                             "roles' reviewer: unknown key \"min\": ignored"
+                             "roles' reviewer's max 0 isn't a whole number above 0: ignored"
+                             "roles' builder 3 isn't an object, {\"max\": 2}: ignored")))
+            ;; Once; mended, then wrong again: again.
+            (options)
+            (should-not (whats))
+            (file "{\"exclude_roles\": \"builder\", \"roles\": [\"builder\"]}")
             (should (equal (options)
                            (agent-workspace-test-scaling--with :max-agents 12 :roles '(("reviewer" :max 4)))))
-            (let ((whats (whats)))
-              (should (= (length whats) 1))
-              (should (string-prefix-p what (car whats))))))))))
+            (should (equal (whats)
+                           '("exclude_roles \"builder\" isn't a list of roles' names: ignored"
+                             "roles [\"builder\"] isn't a limit for each role, {\"reviewer\": {\"max\": 2}}: ignored")))
+            (file wrong)
+            (options)
+            (should (= (length (whats)) 11))))))
+    ;; Yours wrong: the committed one's, whose own mistake is said too.
+    (agent-workspace-test-scaling
+      (agent-workspace-test-scaling--files
+       project "{\"max_agents\": 0, \"roles\": {\"reviewer\": {\"max\": \"1\"}}}"
+       "{\"max_agents\": 4, \"max_agent\": 5, \"roles\": {\"reviewer\": {\"max\": 2}}}")
+      (should (equal (agent-workspace-scaling-options project)
+                     (agent-workspace-test-scaling--with :max-agents 4 :roles '(("reviewer" :max 2)))))
+      (should (equal (reverse said)
+                     '("crew.json: its settings' scaling: max_agents 0 isn't a whole number above 0: ignored"
+                       "crew.json: its settings' scaling: roles' reviewer's max \"1\" isn't a whole number above 0: ignored"
+                       ".agent-workspace/crew.json: its settings' scaling: unknown key \"max_agent\": ignored"))))))
+
+(ert-deftest agent-workspace-scaling/an-older-file ()
+  "A project's scaling.json, where the options were: not read, said once."
+  (agent-workspace-test-scaling
+    (agent-workspace-test-scaling--write project ".agent-workspace/scaling.json"
+                                         "{\"max_agents\": 4, \"max_agent\": \"wrong\"}")
+    (dotimes (_ 2)
+      (should (equal (agent-workspace-scaling-options project) agent-workspace-test-scaling--defaults)))
+    (should (equal said '(".agent-workspace/scaling.json isn't read any more: move its options to .agent-workspace/crew.json, in its settings' scaling, then delete it")))))
 
 (ert-deftest agent-workspace-scaling/wrong-settings-said ()
   "A wrong Emacs setting: said by its name, its default instead."

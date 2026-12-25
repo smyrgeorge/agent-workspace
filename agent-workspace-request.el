@@ -113,7 +113,7 @@
 ;;   pin {"name": "linus", "on": true} -> {"ok": true, "name", ..., "pinned"}:
 ;;        as p does (`agent-workspace-pin')
 ;;   suite {} -> {"ok": true, "max": 2}: the most test suites its agents run
-;;        at once (scaling.el), read as it asks.  The script does the rest,
+;;        at once (scaling.el), as it asks.  The script does the rest,
 ;;        the places files of its own: a suite waits, and gives its place
 ;;        back, without Emacs too
 ;;

@@ -405,7 +405,7 @@ It keeps:
   time it's written;
 - other packages' settings for the crew, by package (`"settings": {"telegram": {"threads": "on-demand"}}`): set by
   hand or by the package ([Lisp](lisp.md#the-saved-crew)), read with the rest and written back as they are, never
-  run.
+  run. The [options for scaling](#its-options-for-scaling) are there too, under `scaling`.
 
 It doesn't keep an agent's session, state, issue or branch, nor an agent [made for one job](#made-for-one-job). Started
 again, its worktree is on the branch it was on.
@@ -486,7 +486,7 @@ It's in `crew.json`'s format, with the project's keys only:
   [scaling](#scaling) added, unless you pinned them);
 - the `favourites`;
 - the layout's `view`, `activity`, `minimap`, `talk` and `sources_off`;
-- the `settings`.
+- the `settings` ([scaling's options](#its-options-for-scaling) too, which only you write there).
 
 An agent's `asleep`, `scaled` and `panels`, the monitors paused, and the layout's `selected` and `open` are each machine's: in
 the project's file, they're ignored.
@@ -507,7 +507,9 @@ Your `crew.json` is read over it:
 Every change to the crew goes to your `crew.json`. Only Save as the project's crew writes the project's: `c`, then its
 row after the crews, `M-x agent-workspace-crew-save-project`, or `agent-workspace crew-save`
 ([Command line](command-line.md#crew-save)). It writes the crew as it is, the project's keys only, says what it wrote,
-and empties your `removed`: none of them is in the project's crew any more. You commit it.
+and empties your `removed`: none of them is in the project's crew any more. The file's
+[options for scaling](#its-options-for-scaling) stay as they are. If the file isn't JSON, it's refused, for you to mend.
+You commit it.
 
 It isn't a crew file of `.agent-workspace/crews/` ([Roles and crews](roles.md)): a crew file lists roles and counts,
 picked with `c` to add agents. The project's `crew.json` is the crew itself, its agents by name.
@@ -596,27 +598,28 @@ may pin one too, for every clone: yours wins, its `false` too. The lead needs no
 
 ### Its options for scaling
 
-Scaling is off, unless a project's `crew.json` turns it on: yours, or the project's, under it. Yours wins, its `false`
-too. It's kept as the crew is saved, and an edit of it is read as the rest of the file is, with `gR`.
+Scaling is off, unless a project's `crew.json` turns it on with `enabled`. Its other options are there too, each key
+optional:
 
 ```json
 "settings": {
   "scaling": {
-    "enabled": true
+    "enabled": true,
+    "add_after_minutes": 5,
+    "exclude_roles": ["designer"],
+    "roles": {"reviewer": {"max": 2}}
   }
 }
 ```
 
-The options are Emacs settings, for every project. A project may commit its own in `.agent-workspace/scaling.json`, each
-key optional and over your Emacs setting. That file doesn't turn scaling on.
+Each key comes from the first of these that has it:
 
-```json
-{
-  "add_after_minutes": 5,
-  "exclude_roles": ["designer"],
-  "roles": {"reviewer": {"max": 2}}
-}
-```
+1. your `.agent-shell/agent-workspace/crew.json`, for this machine alone;
+2. the project's committed `.agent-workspace/crew.json`;
+3. your Emacs settings, for every project (not `enabled`, which has none);
+4. its default.
+
+So your `"enabled": false` wins over the project's `true`.
 
 | Key | Option | Default | What it is |
 |---|---|---|---|
@@ -631,14 +634,17 @@ key optional and over your Emacs setting. That file doesn't turn scaling on.
 
 - `max_test_suites` acts with scaling off too: it limits the scripts that ask for a place with
   [`agent-workspace suite`](command-line.md#suite).
-- `roles` is merged role by role: your limit for a role the file doesn't name stays. `exclude_roles` replaces yours,
-  whole: `[]` excludes none.
+- `roles` is merged role by role: a role your `crew.json` doesn't name keeps the project's limit, or your Emacs
+  setting's. `exclude_roles` is replaced whole: `[]` excludes none.
 - The minutes are numbers, 0 or more; the limits whole numbers above 0.
-- `scaling.json` is read each time the options are needed, so an edit holds without a restart.
+- An edit is read as the rest of `crew.json` is: as the crew opens, or with `gR`.
+- Saving the crew as the project's leaves the project's `scaling` as it is, and never writes yours there. To change the
+  project's, edit its file.
 - A mistake is a warning naming its file, and the rest of the file holds:
-  `.agent-workspace/scaling.json: its max_agents "8" isn't a whole number above 0: ignored`. Your Emacs setting applies
-  instead, or its default if that's wrong too. An unknown key, or a role the project hasn't got, is ignored likewise.
-  The warnings come as the crew opens, with `gR`, and once as the options are read after an edit.
+  `crew.json: its settings' scaling: max_agents "8" isn't a whole number above 0: ignored`. The next place's value
+  applies instead. An unknown key, or a role the project hasn't got, is ignored likewise. The warnings come as the crew
+  opens, and with `gR`.
+- An older `.agent-workspace/scaling.json` isn't read. A warning says to move its options to `crew.json`.
 - A role in your Emacs settings that a project hasn't got is no mistake: they're for every project.
 
 ### What scaling decides
