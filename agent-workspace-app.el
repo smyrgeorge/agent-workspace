@@ -110,6 +110,7 @@
 (declare-function agent-workspace--flow-pane-open "agent-workspace-flow-pane")
 (declare-function agent-workspace--flow-pane-redraw "agent-workspace-flow-pane")
 (declare-function agent-workspace--flow-pane-toggle "agent-workspace-flow-pane")
+(declare-function agent-workspace-flow-problems "agent-workspace-flows")
 (declare-function agent-workspace-flows "agent-workspace-flows")
 (declare-function agent-workspace--monitors-open "agent-workspace-monitors-pane")
 (declare-function agent-workspace--monitors-redraw "agent-workspace-monitors-pane")
@@ -342,10 +343,11 @@ rex."
 
 (defun agent-workspace--flow-pane-on-p (project)
   "Non-nil if PROJECT's app has its flow's bar on its stage:
-agents on the stage, and flows in the project (flows.el)."
+agents on the stage, and flows in the project (flows.el), be they all left
+out for their errors: its pane lists these."
   (and (agent-workspace-agents project)
        (fboundp 'agent-workspace--flow-pane-open)
-       (agent-workspace-flows project)
+       (or (agent-workspace-flows project) (agent-workspace-flow-problems project))
        t))
 
 (defun agent-workspace--flow-pane-open-p (app)

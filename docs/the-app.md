@@ -384,8 +384,11 @@ moves, and what of it waits for you. It opens like the pulse's pane: the flows, 
 - Folded, it shows how many issues are moving (an agent on them), waiting for you, sent back to a step they had been
   at, and queued (at an agent's step, nobody on them yet); none, left out. Each issue is counted once. On its right, the
   one that has waited for you longest, if it fits.
+- After them, how many errors and warnings the flows' files have, if any (`· 1 error · 2 warnings`). Its pane lists
+  them.
 - It's always in view, after the pulse, before [the monitors](#the-monitors). A project with no flows has no such bar:
-  it comes with the first flow's file (`gf` adds a [starter](roles.md#the-starter-flows)) and goes with the last.
+  it comes with the first flow's file (`gf` adds a [starter](roles.md#the-starter-flows)) and goes with the last. With
+  every flow left out for its errors, it's there all the same, its pane listing them in place of the graph.
 - `RET`, `TAB` or a click on its bar opens its pane in place, its line as the pane's header line. `TAB` in it folds it
   again; selecting an agent, opening another of these panes or killing its buffer folds it too.
 - `j` and `k` on the bars reach it: after the pulse, before the monitors. `M-]` and `M-[` skip it.
@@ -399,6 +402,7 @@ moves, and what of it waits for you. It opens like the pulse's pane: the flows, 
 |---|---|
 | Waiting for you | The issues at a step of yours, across all the flows, the longest first: each its flow, its step, for how long, its title. It's there whether their flows are folded or not, and an issue leaves it once you act (`x` [moves it on](#moving-an-issue-on-from-a-step-of-yours)). Nothing waiting: no list |
 | The flows | One graph: each flow a box with its count of issues, and the arrows from flow to flow. Unfolded, its steps, whose each is, the arrows between them named by their outcomes, and each issue under the step it's at. A step of yours is marked `◆`, in the warning colour. A step that's an Agent workflow workflow shows that workflow's jobs, from its file (not its runs) |
+| Checks | What [the checks of the flows](working-together.md#the-flows-checked) find, the worst first: errors, warnings, then information, quieter. Each its flow, its step, what's wrong, its file and line. They find nothing: no list |
 | Issues in a flow | Each open issue in a flow, a row: its flow, its step and its round there (`review r2`; `?`: a guess), who has it, how long it's been there, its state (`moving`, with [the part of its step](working-together.md#whats-inside-a-step) it's in, `moving · suite`; `waits for you`, `sent back`, `queued`; stalled, for how long; off its path, why), its title |
 | In no flow | A line, how many open issues are in none; unfolded, they're listed, with why when their labels name a flow or a step there isn't. None: no line |
 
@@ -410,6 +414,7 @@ more.
 | Key | Action |
 |---|---|
 | `RET` or a click on an issue | Read it in the [issue reader](#an-issue-below-the-list-or-in-the-stages-place), at its Flow section |
+| `RET` or a click on a line of the checks | Open its file, at its line |
 | `RET` or a click on a flow, or on the line of the issues in none | Unfold it, or fold it: kept so while Emacs runs |
 | `x` on an issue at a step of yours | [Move it on](#moving-an-issue-on-from-a-step-of-yours) |
 | `TAB` | Fold the pane |
@@ -622,7 +627,7 @@ and an agent's canvas have keys of their own only.
 | `j` / `k` | a bar | The next / previous agent, the cursor in its pane; after the last, [the pulse](#the-pulse), [the flow](#the-flow), [the monitors](#the-monitors), then [the Activity panel](#the-activity-panel) |
 | `RET` / `TAB` | a bar | Its pane / open or fold it |
 | `TAB` / `gr` | the pulse | Fold it / read it again |
-| `RET` / `TAB` / `gr` | the flow | Read the issue, or unfold or fold the box / fold the pane / read it again |
+| `RET` / `TAB` / `gr` | the flow | Read the issue, unfold or fold the box, or open what a check found / fold the pane / read it again |
 | `TAB` / `gr` | the monitors | Fold them / read their files again |
 | `TAB` / `V` / `F` | the Activity panel | Fold it / full size, or the stage again / filter its feed |
 | `RET` / `x` / `p` | the monitors | On a monitor: its file / fire it now / pause or resume it |

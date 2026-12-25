@@ -233,6 +233,22 @@ wait for you, if it fits."
     ;; Not fetched yet.
     (should (string-suffix-p "flow · …" (funcall line 120 :known nil)))))
 
+(ert-deftest agent-workspace-flow-pane/its-lines-errors-and-warnings ()
+  "After the issues, how many errors and warnings the flows have, each in its
+colour; information isn't counted."
+  (let ((line (lambda (&rest levels)
+                (string-trim-right
+                 (agent-workspace--flow-pane-line
+                  (list :moving 0 :yours 0 :back 0 :queued 3 :known t :now 0.0
+                        :findings (mapcar (lambda (level) (list :level level)) levels))
+                  120 "p-" nil t)))))
+    (should (string-suffix-p "flow · 3 queued" (funcall line)))
+    (should (string-suffix-p "flow · 3 queued" (funcall line 'info 'info)))
+    (should (string-suffix-p "flow · 3 queued · 1 warning" (funcall line 'warning 'info)))
+    (let ((both (funcall line 'error 'warning 'warning)))
+      (should (string-suffix-p "flow · 3 queued · 1 error · 2 warnings" both))
+      (should (memq 'error (ensure-list (get-text-property (string-search "1 error" both) 'face both)))))))
+
 ;; ====== ITS FIGURES ======
 
 (ert-deftest agent-workspace-flow-pane/its-figures-are-its-rows ()
@@ -488,6 +504,81 @@ shows, how many more."
       (let ((rows (mapcar (lambda (n) (list :id (format "p-%d" n) :title "" :kind 'queued)) (number-sequence 1 10))))
         (should (equal (plist-get (car (last (agent-workspace--flow-pane-nodes rows "ticket/build" 0.0 "p-"))) :label)
                        "2 more"))))))
+
+;; ====== THE CHECKS' FINDINGS ======
+
+(ert-deftest agent-workspace-flow-pane/what-the-checks-find ()
+  "Under the graph, each error, warning and information, with its flow, step,
+what it is and where; RET on one opens its file at its line; nothing found,
+no list, the pane as it was."
+  (agent-workspace-test-flow-pane "checks"
+    (agent-workspace-test-flow-pane--crew)
+    (let* ((pane (agent-workspace-test-flow-pane--open project))
+           (issues (agent-workspace-test-flow-pane--issues))
+           (parts (lambda () (mapcar #'car (buffer-local-value 'agent-workspace--flow-pane-drawn pane))))
+           (file (expand-file-name "change.yml" project))
+           (findings nil))
+      (write-region "one\ntwo\nthree\nfour\n" nil file nil 'silent)
+      (cl-letf (((symbol-function 'agent-workspace-flow-findings) (lambda (&optional _) findings)))
+        (should (equal (funcall parts) '(waiting graph issues outside)))
+        (setq findings (list (list :level 'error :flow "broken" :step nil :what "no jobs" :file file :line 1)
+                             (list :level 'warning :flow "change" :step "audit" :what "no outcome leads to it" :file file :line 3)
+                             (list :level 'info :flow "alone" :step nil :what "not connected" :file file :line 1)))
+        (agent-workspace-test-flow-pane--fetched project issues)
+        (should (equal (funcall parts) '(waiting graph findings issues outside)))
+        (let ((text (agent-workspace-test-flow-pane--part pane 'findings)))
+          (should (string-search "Checks · 3" text))
+          (should (string-match-p "error .*broken .*–.*no jobs .*change\\.yml:1" text))
+          (should (string-match-p "warning .*change .*audit .*no outcome leads to it .*change\\.yml:3" text))
+          (should (string-match-p "information .*alone .*–.*not connected .*change\\.yml:1" text)))
+        (should (string-search "· 1 error · 1 warning"
+                               (with-current-buffer pane (agent-workspace--flow-pane-header-line))))
+        ;; Information, quieter.
+        (with-current-buffer pane
+          (dolist (word '("information" "not connected"))
+            (goto-char (point-min))
+            (search-forward word)
+            (should (memq 'shadow (ensure-list (get-text-property (1- (point)) 'face))))))
+        (agent-workspace-test-flow-pane--goto pane 'findings (list 'file file 3))
+        (save-window-excursion
+          (agent-workspace-test-flow-pane--on pane "RET")
+          (should (equal (buffer-file-name (window-buffer)) file))
+          (should (equal (with-current-buffer (window-buffer) (line-number-at-pos (window-point))) 3))
+          (kill-buffer (get-file-buffer file)))
+        ;; Its file gone meanwhile.
+        (delete-file file)
+        (with-current-buffer pane
+          (should-error (agent-workspace-flow-visit) :type 'user-error))
+        (setq findings nil)
+        (agent-workspace-test-flow-pane--fetched project issues)
+        (should (equal (funcall parts) '(waiting graph issues outside)))))))
+
+(ert-deftest agent-workspace-flow-pane/every-flow-left-out ()
+  "With Agent workflow itself: the only flow's file with an error: its bar
+is there, its pane lists the error, with no graph; put right, the graph."
+  (skip-unless (and (locate-library "agent-workflow") (locate-library "yaml")))
+  (let ((read (symbol-function 'agent-workspace-flows)))
+    (agent-workspace-test-flow-pane "left-out"
+      (cl-letf (((symbol-function 'agent-workspace-flows) read)
+                ((symbol-function 'display-warning) #'ignore))
+        (let* ((agent-workspace--flows-cache (make-hash-table :test #'equal))
+               (file (expand-file-name ".agent-workspace/flows/ticket.yml" project))
+               (write (lambda (role)
+                        (write-region (format "description: One.\njobs:\n  build:\n    role: %s\n" role) nil file nil 'silent)
+                        (clrhash agent-workspace--flows-cache))))
+          (make-directory (file-name-directory file) t)
+          (funcall write "painter")
+          (agent-workspace-test-flow-pane--crew)
+          (let ((pane (agent-workspace-test-flow-pane--open project)))
+            (should (string-search "· 1 error" (with-current-buffer pane (agent-workspace--flow-pane-header-line))))
+            (should (string-match-p "error .*ticket .*build .*role painter: no such role"
+                                    (agent-workspace-test-flow-pane--part pane 'findings)))
+            (should-not (agent-workspace-test-flow-pane--part pane 'graph))
+            (should-not (agent-workspace-test-flow-pane--part pane 'issues))
+            (funcall write "builder")
+            (agent-workspace-test-flow-pane--fetched project (agent-workspace-test-flow-pane--issues))
+            (should-not (agent-workspace-test-flow-pane--part pane 'findings))
+            (should (agent-workspace-test-flow-pane--part pane 'graph))))))))
 
 ;; ====== THE HISTORIES ======
 

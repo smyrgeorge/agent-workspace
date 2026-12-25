@@ -283,9 +283,29 @@ Nothing runs a flow: agents take their issues as they do without one. `M-x agent
 files' problems, with the roles'; a flow with an error is [left out](#a-flow-that-cant-be-followed). From Lisp, see
 [Flows](lisp.md#flows).
 
-A step whose role has no `labels` (the starter scribe or lead, say) is a warning, with its file and line. Agents take
-issues by their role's labels, so none takes one handed on to that step. The flow is still followed. Give the role
-labels, or the step to another role, and the warning goes.
+### The flows, checked
+
+Each flow's file is checked as it's read, then all of them together, as one graph: where each outcome leads, in its flow
+or to another. [The flow's pane](the-app.md#the-flow) lists what they find, each with its file and line.
+
+| Level | What it is |
+|---|---|
+| Error | A mistake in the file, such as a role there isn't. Its flow is [left out](#a-flow-that-cant-be-followed) |
+| Warning | An unknown key, no description, and the three below. The flow is still followed |
+| Information | A flow connected to no other, in a project with several. It may well be meant so: it's in the pane alone, and is no problem of the flow |
+
+The warnings about where work goes:
+
+- **A step whose role has no `labels`** (the starter scribe or lead, say). Agents take issues by their role's labels, so
+  none takes one handed on to that step. Give the role labels, or the step to another role.
+- **A step that no other step's outcome leads to,** though it has `needs`: every `goto` skips it, say. No issue gets
+  there. A step without `needs` is where issues start, so it's none.
+- **A step from which no path ends:** every way from it leads round a loop, in its flow or through others, so its work
+  never ends. Give one of the loop's steps an outcome out of it. A loop with a way out, such as `review` sending changes
+  back to `build`, is none.
+
+While a flow is left out for an error, where it leads isn't known. So no step is said to be led to by none, and no flow
+to be connected to no other, and a way to that flow counts as one that ends.
 
 ## Agents asking each other
 

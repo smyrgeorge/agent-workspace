@@ -220,6 +220,7 @@ an issue's steps are its roles'.
 |---|---|
 | `(agent-workspace-flows &optional PROJECT)` | PROJECT's flows: an alist of a name and its flow, a plist as [Agent workflow gives it](https://github.com/smyrgeorge/agent-workflow/blob/main/docs/lisp.md#flows). Read again once a file changed. |
 | `(agent-workspace-flow-problems &optional PROJECT)` | What's wrong with its flow files: `(error\|warning MESSAGE)` each. |
+| `(agent-workspace-flow-findings &optional PROJECT)` | All that [the checks of its flows](working-together.md#the-flows-checked) find, the worst first: its problems, and information, which isn't one. A plist each: `:level` (`error`, `warning`, `info`), `:flow`, `:step` (or nil), `:what`, `:file`, `:line`. |
 | `(agent-workspace-flows-why-none &optional PROJECT)` | Why it has no flows, in words (`no flow files in .agent-workspace/flows/`), or nil if it has some. |
 | `(agent-workspace-flow-starts PROJECT NAME)` | How a new issue is filed in its flow NAME, for each step one may start at: `(JOB :labels LABELS :role-labels LABELS :status STATUS)`, as [`flows`](command-line.md#flows) says it. |
 | `(agent-workspace-starter-flows)` | The [starter flows](roles.md#the-starter-flows), as `agent-workspace-flows` gives a project's. None is a project's until added. |

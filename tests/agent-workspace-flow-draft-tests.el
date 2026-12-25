@@ -55,12 +55,18 @@ lines of its front matter after its description."
   "Every file of PROJECT but git's."
   (seq-remove (lambda (file) (string-search "/.git/" file)) (directory-files-recursively project "")))
 
-(defun agent-workspace-test-flow-draft--use (project draft)
+(defun agent-workspace-test-flow-draft--use (project draft &optional endless)
   "DRAFT's flows written to PROJECT's, then read: no problem; their jobs.
+But a warning for each of the steps ENDLESS, that no path ends from.
 \((NAME (JOB ROLE NEEDS OUTCOMES)...)...)."
   (pcase-dolist (`(,name . ,text) (plist-get draft :drafts))
     (agent-workspace-test-flow-draft--write project (format ".agent-workspace/flows/%s.yml" name) text))
-  (should-not (agent-workspace-flow-problems project))
+  (should (equal (mapcar (lambda (finding) (list (plist-get finding :level) (plist-get finding :step) (plist-get finding :what)))
+                         (seq-remove (lambda (finding) (eq (plist-get finding :level) 'info))
+                                     (agent-workspace-flow-findings project)))
+                 (mapcar (lambda (step)
+                           (list 'warning step "every way from it leads round a loop, so its work never ends"))
+                         endless)))
   (mapcar (lambda (flow)
             (cons (car flow)
                   (mapcar (lambda (job)
@@ -147,9 +153,10 @@ jobs:
 
 (ert-deftest agent-workspace-flow-draft/ways-that-fit-no-flow ()
   "Two first steps, roles apart, a round, a return to no step before, none
-of its roles in the crew, any alone: each read without a problem, and said."
+of its roles in the crew, any alone: each read without a problem, and said.
+The round, that nothing ends, with a warning too."
   (pcase-dolist
-      (`(,own ,flows ,said)
+      (`(,own ,flows ,said ,endless)
        '(((("a" "labels: a\nhands-to: c\n") ("b" "labels: b\nhands-to: c\n") ("c" "labels: c\n"))
           (("a" ("a" "a" nil (("done" . continue))) ("b" "b" nil (("done" . continue)))
             ("c" "c" ("a" "b") (("done" . continue)))))
@@ -159,7 +166,7 @@ of its roles in the crew, any alone: each read without a problem, and said."
           "Read the instructions of a, b,")
          ((("a" "labels: a\nhands-to: b\n") ("b" "labels: b\nhands-to: a\n"))
           (("a" ("a" "a" nil (("done" . continue))) ("b" "b" ("a") (("done" rerun "a")))))
-          "b hands to a, which comes before it")
+          "b hands to a, which comes before it" ("a" "b"))
          ((("a" "labels: a\nreturns-to: b\nhands-to: b\n") ("b" "labels: b\n"))
           (("a" ("a" "a" nil (("done" . continue))) ("b" "b" ("a") (("done" . continue)))))
           "a has returns-to: b, which isn't before it")
@@ -175,7 +182,7 @@ of its roles in the crew, any alone: each read without a problem, and said."
     (ert-info (said)
       (agent-workspace-test-flow-draft (mapcar #'car own) own
         (let ((draft (agent-workspace-flow-draft project)))
-          (should (equal (agent-workspace-test-flow-draft--use project draft) flows))
+          (should (equal (agent-workspace-test-flow-draft--use project draft endless) flows))
           (should (agent-workspace-test-flow-draft--says draft said)))))))
 
 (ert-deftest agent-workspace-flow-draft/refused ()

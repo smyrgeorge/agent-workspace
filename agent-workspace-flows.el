@@ -61,6 +61,12 @@
 ;; ends, its usage logged, after its agent handed the issue on: it goes to
 ;; that agent's last step, not to the one the issue is at by then.
 ;;
+;; The flows are checked together too, as one graph, where their outcomes
+;; lead within a flow and across them: a step no outcome leads to, or one
+;; whose every way goes round a loop, is a warning; a flow connected to no
+;; other, information, which is no problem of it.  All of it, with the
+;; files' own problems: `agent-workspace-flow-findings'.
+;;
 ;; `agent-workspace-issue-flow' works it out from what it's given;
 ;; `agent-workspace-issue-flow-read' asks bd for that, in the background.
 
@@ -104,9 +110,11 @@
   "Where a project's flow files are, in its main checkout.")
 
 (defvar agent-workspace--flows-cache (make-hash-table :test #'equal)
-  "A project's flows, as last read: project to (STAMP (FLOWS . PROBLEMS) TIME).
-STAMP: its roles as read then, and its flow and workflow files with their
-modification times.  TIME: when they were last checked.")
+  "A project's flows, as last read, a list each.
+\(STAMP (FLOWS . PROBLEMS) TIME FINDINGS), by project.  STAMP: its roles as
+read then, and its flow and workflow files with their modification times.
+TIME: when they were last checked.  FINDINGS: as the function
+`agent-workspace-flow-findings' gives them.")
 
 (defconst agent-workspace--flow-at-once 2
   "The seconds between two events of one change of an issue, at most.")
@@ -127,10 +135,10 @@ entry file is loaded for that."
        ;; One from before it read flows: no.
        (fboundp 'agent-workflow-flows)))
 
-(defun agent-workspace--flow-role-line (file job)
-  "The line of the flow FILE where JOB's role is.
-JOB's own when its role isn't on a line of its own (build: {role:
-builder}); 1 if not even JOB is found."
+(defun agent-workspace--flow-job-line (file job &optional key)
+  "The line of the flow FILE where JOB is, or its KEY (\"role\").
+JOB's own when KEY isn't on a line of its own (build: {role: builder}); 1
+if not even JOB is found."
   (with-temp-buffer
     (let ((coding-system-for-read 'utf-8)
           (case-fold-search nil)
@@ -152,8 +160,34 @@ builder}); 1 if not even JOB is found."
                             (or end (point-max)))))))))
         (when-let* ((jobs (enter "jobs" nil))
                     (end (progn (setq found 1) (enter job jobs))))
-          (enter "role" end)))
+          (when key
+            (enter key end))))
       found)))
+
+(defun agent-workspace--flow-line-job (file line)
+  "The job of the flow FILE that LINE is in, its name; nil if in none.
+Of a job on lines 3 to 5, for each of them; nil for the description's."
+  (when (file-readable-p file)
+    (with-temp-buffer
+      (let ((coding-system-for-read 'utf-8)
+            (case-fold-search nil)
+            (job nil))
+        (insert-file-contents file)
+        (when (re-search-forward "^[\"']?jobs[\"']?[ ]*:" nil t)
+          (forward-line)
+          (let ((end (save-excursion (if (re-search-forward "^[^ #\r\n]" nil t) (line-beginning-position) (point-max)))))
+            (when (and (<= line (line-number-at-pos (max (point-min) (1- end))))
+                       (re-search-forward "^\\( *\\)[^ #\r\n]" end t))
+              (let ((name (format "^%s[\"']?\\([^] :\"'#{}[]+\\)[\"']?[ ]*:" (match-string 1))))
+                (beginning-of-line)
+                (while (and (re-search-forward name end t) (<= (line-number-at-pos) line))
+                  (setq job (match-string-no-properties 1)))))))
+        job))))
+
+(defun agent-workspace--flow-problem (level file line what)
+  "WHAT is wrong at FILE's LINE, a problem as `agent-workflow-flows' gives one.
+LEVEL: error, warning, or info, which is no problem: found all the same."
+  (list level (format "%s:%d: %s" (abbreviate-file-name file) line what) file line what))
 
 (defun agent-workspace--flows-unlabelled (flows roles)
   "The steps of FLOWS whose role, one of ROLES, has no labels: a warning each.
@@ -165,20 +199,20 @@ role's labels: one handed on to such a step waits there for good."
                            for role = (plist-get spec :role)
                            when (and role (not (equal role "user"))
                                      (not (plist-get (cdr (assoc role roles)) :labels)))
-                           collect (let ((line (agent-workspace--flow-role-line file job))
-                                         (what (format "step %s: its role, %s, has no labels, so no agent takes an issue there"
-                                                       job role)))
-                                     (list 'warning (format "%s:%d: %s" (abbreviate-file-name file) line what)
-                                           file line what)))))
+                           collect (agent-workspace--flow-problem
+                                    'warning file (agent-workspace--flow-job-line file job "role")
+                                    (format "step %s: its role, %s, has no labels, so no agent takes an issue there"
+                                            job role)))))
 
 (defun agent-workspace--flows-read (project)
   "PROJECT's flows and their problems, read again if a file changed.
 \(FLOWS . PROBLEMS), as `agent-workflow-flows' gives them, checked against
 PROJECT's roles, and a warning for each step whose role has no labels
-\(`agent-workspace--flows-unlabelled'); nil without flow files, or without
-Agent workflow, which is loaded only for a project that has some.  New
-problems are shown as warnings.  While lines are drawn, checked once a
-second at most (`agent-workspace--roles-checked')."
+\(`agent-workspace--flows-unlabelled'), and for each their graph has
+\(`agent-workspace--flows-graph-problems'); nil without flow files, or
+without Agent workflow, which is loaded only for a project that has some.
+New problems are shown as warnings.  While lines are drawn, checked once
+a second at most (`agent-workspace--roles-checked')."
   (let ((cached (gethash (or project "") agent-workspace--flows-cache)))
     (if (and cached agent-workspace--roles-checked
              (< (- (float-time) (nth 2 cached)) agent-workspace--roles-fresh))
@@ -193,16 +227,26 @@ second at most (`agent-workspace--roles-checked')."
                                       (agent-workspace--flow-files
                                        (expand-file-name "workflows" (expand-file-name folder project))))
                                     (list agent-workflow-directory agent-workflow-local-directory))))
-               (read (if (and cached (eq (caar cached) roles) (equal (cdar cached) stamp))
+               ;; Its findings too: one kept from before it had them has none.
+               (same (and (nthcdr 3 cached) (eq (caar cached) roles) (equal (cdar cached) stamp)))
+               (read (if same
                          (nth 1 cached)
-                       (pcase-let ((`(,flows . ,problems)
-                                    (agent-workflow-flows directory :roles (mapcar #'car roles) :project project)))
-                         (cons flows (append problems (agent-workspace--flows-unlabelled flows roles)))))))
+                       (pcase-let* ((`(,flows . ,problems)
+                                     (agent-workflow-flows directory :roles (mapcar #'car roles) :project project))
+                                    (whole (not (assq 'error problems))))
+                         (cons flows (append problems (agent-workspace--flows-unlabelled flows roles)
+                                             (agent-workspace--flows-graph-problems flows whole))))))
+               (findings (if same
+                             (nth 3 cached)
+                           (agent-workspace--flow-findings-of
+                            (append (cdr read)
+                                    (and (not (assq 'error (cdr read)))
+                                         (agent-workspace--flows-unconnected (car read))))))))
           (unless agent-workspace--roles-quiet
             (dolist (problem (cdr read))
               (unless (member problem (cdr (nth 1 cached)))
                 (display-warning 'agent-workspace (cadr problem) (car problem)))))
-          (puthash project (list (cons roles stamp) read (float-time)) agent-workspace--flows-cache)
+          (puthash project (list (cons roles stamp) read (float-time) findings) agent-workspace--flows-cache)
           read)))))
 
 (defun agent-workspace-flows (&optional project)
@@ -215,6 +259,18 @@ left out.  nil if it has none, or without Agent workflow."
 (defun agent-workspace-flow-problems (&optional project)
   "What's wrong with PROJECT's flow files: (error|warning MESSAGE) each."
   (cdr (agent-workspace--flows-read (or project (agent-workspace-project)))))
+
+(defun agent-workspace-flow-findings (&optional project)
+  "All that's found of PROJECT's flows, a plist each, the worst first.
+Its problems (`agent-workspace-flow-problems'), then what's information
+alone.  :level (error, warning or info), :flow, its file's name, :step, the
+one it's about, or nil, :what, in words, :file and :line:
+\(:level warning :flow \"change\" :step \"audit\" :what \"no other step's
+outcome leads to it...\" :file \"/p/.agent-workspace/flows/change.yml\"
+:line 12)."
+  (let ((project (or project (agent-workspace-project))))
+    (when (agent-workspace--flows-read project)
+      (nth 3 (gethash project agent-workspace--flows-cache)))))
 
 (defun agent-workspace-flows-why-none (&optional project)
   "Why PROJECT (default: the current project) has no flows, in words.
@@ -327,6 +383,95 @@ the user's.  Of the ticket flow, for its build:
                                                project (plist-get (agent-workspace--flow-job flow job) :role)))
                       :status (agent-workspace--flow-step-status flow job))))
             (agent-workspace--flow-starts flow flows))))
+
+;; ====== THE FLOWS AS ONE GRAPH ======
+
+(defun agent-workspace--flows-arrows (flows)
+  "Where each step of FLOWS leads: (((FLOW . JOB) TO...)...).
+TO, one for each way of its outcomes: the (FLOW . JOB) it leads to, in its
+flow or another, or nil, the work ending there.  nil too when it leads to
+a flow that isn't among FLOWS, its file with errors: where that one leads
+isn't known."
+  (cl-loop for (name . flow) in flows
+           append (cl-loop for (job . _) in (plist-get flow :jobs)
+                           collect (cons (cons name job)
+                                         (seq-mapcat
+                                          (pcase-lambda (`(,_ ,does . ,targets))
+                                            (pcase does
+                                              ('end (list nil))
+                                              ('flow (mapcar (pcase-lambda (`(,other ,at))
+                                                               (and (agent-workspace--flow-job (cdr (assoc other flows)) at)
+                                                                    (cons other at)))
+                                                             targets))
+                                              (_ (mapcar (lambda (to) (cons name to)) targets))))
+                                          (agent-workspace--flow-ways flow job))))))
+
+(defun agent-workspace--flows-endless (arrows)
+  "The steps of ARROWS (`agent-workspace--flows-arrows') no path ends from.
+Every way from them leads round a loop, or into one."
+  (let ((left arrows)
+        (ending (list nil))
+        (more t))
+    ;; Back from the ends: a step one of whose ways leads to an ending one.
+    (while more
+      (setq more (seq-filter (lambda (arrow) (seq-some (lambda (to) (member to ending)) (cdr arrow))) left)
+            ending (append (mapcar #'car more) ending)
+            left (seq-difference left more #'eq)))
+    (mapcar #'car left)))
+
+(defun agent-workspace--flows-graph-problems (flows whole)
+  "What's wrong with where the steps of FLOWS lead, all together: warnings.
+As `agent-workflow-flows' gives its problems: a step that needs another
+but that no other's outcome leads to, and one from which no path ends.  A
+loop with a way out is none.  WHOLE: no flow was left out for its errors;
+else a step may be led to by one that was, so none is said not to be."
+  (let* ((arrows (agent-workspace--flows-arrows flows))
+         (endless (agent-workspace--flows-endless arrows)))
+    (cl-loop for (name . flow) in flows
+             for file = (plist-get flow :file)
+             append (cl-loop for (job . spec) in (plist-get flow :jobs)
+                             for step = (cons name job)
+                             for wrong = (delq nil
+                                               (list (and whole (plist-get spec :needs)
+                                                          (not (seq-some (pcase-lambda (`(,from . ,to))
+                                                                           (and (not (equal from step)) (member step to)))
+                                                                         arrows))
+                                                          "no other step's outcome leads to it, so no issue gets there")
+                                                     (and (member step endless)
+                                                          "every way from it leads round a loop, so its work never ends")))
+                             append (mapcar (lambda (what)
+                                              (agent-workspace--flow-problem
+                                               'warning file (agent-workspace--flow-job-line file job)
+                                               (format "step %s: %s" job what)))
+                                            wrong)))))
+
+(defun agent-workspace--flows-unconnected (flows)
+  "Those of FLOWS connected to no other, if there are several.
+Information each, as a problem is given: work may well stay in one flow."
+  (when (cdr flows)
+    (let ((across (cl-loop for ((name . _) . to) in (agent-workspace--flows-arrows flows)
+                           append (cl-loop for (other . _) in to
+                                           when (and other (not (equal other name))) append (list name other)))))
+      (cl-loop for (name . flow) in flows
+               unless (member name across)
+               collect (agent-workspace--flow-problem
+                        'info (plist-get flow :file) 1
+                        "not connected to another flow: no outcome leads from it to one, or from one to it")))))
+
+(defun agent-workspace--flow-findings-of (problems)
+  "PROBLEMS, information among them, as `agent-workspace-flow-findings' has them."
+  (let ((levels '(error warning info)))
+    (seq-sort-by (lambda (finding) (seq-position levels (plist-get finding :level))) #'<
+                 (mapcar (pcase-lambda (`(,level ,_ ,file ,line ,what))
+                           (let ((step (agent-workspace--flow-line-job file line)))
+                             (list :level level :flow (file-name-base file) :step step
+                                   ;; Its step is said beside it.
+                                   :what (if step
+                                             (string-remove-prefix (format "job %s: " step)
+                                                                   (string-remove-prefix (format "step %s: " step) what))
+                                           what)
+                                   :file file :line line)))
+                         problems))))
 
 ;; ====== WHERE ITS LABELS SAY AN ISSUE IS ======
 

@@ -29,14 +29,17 @@
 ;;
 ;; Folded, how the work moves: the issues moving (an agent on them), those
 ;; waiting for you, those sent back, those queued; on its right the one
-;; that has waited for you longest.  Each issue is counted once.
+;; that has waited for you longest.  Each issue is counted once.  Then its
+;; flows' errors and warnings, how many.
 ;;
 ;; Its pane: what waits for you, across the flows, the longest first; the
 ;; flows as one graph (Agent UI's), each a box with its issues' count until
 ;; it's unfolded, then its steps, the issues at each under it, and the
-;; arrows its outcomes make; every issue in a flow, a row each; the open
-;; issues in no flow, a line that unfolds to them.  RET reads an issue at
-;; its Flow section, or unfolds or folds a box, kept so while Emacs runs.
+;; arrows its outcomes make; what the checks of the flows find, if anything
+;; (errors, warnings, information); every issue in a flow, a row each; the
+;; open issues in no flow, a line that unfolds to them.  RET reads an issue
+;; at its Flow section, opens a finding's file at its line, or unfolds or
+;; folds a box, kept so while Emacs runs.
 ;; The graph is drawn still: Agent UI's own buttons fold a graph on a canvas
 ;; only, so the pane has its own, a row of them under the picture; as text,
 ;; the graph's lines are.
@@ -51,6 +54,7 @@
 ;;; Code:
 
 (require 'cl-lib)
+(require 'map)
 (require 'seq)
 (require 'subr-x)
 (require 'agent-workspace)
@@ -340,8 +344,9 @@ among STALLS, or nil."
 there; :moving, :yours, :back and :queued, how many of :rows are each;
 :waiting, those that wait for you, the longest first; :outside, the open
 issues in no flow, (ISSUE . PROBLEM) each, PROBLEM why, if its labels name
-one; :known, non-nil once the issues are fetched; :now.  Called in the
-flow's pane."
+one; :findings, what the checks of its flows find, the worst first
+\(`agent-workspace-flow-findings'); :known, non-nil once the issues are
+fetched; :now.  Called in the flow's pane."
   (let* ((data (agent-workspace--flow-pane-data project))
          (flows (agent-workspace-flows project))
          (now (float-time))
@@ -369,6 +374,7 @@ flow's pane."
             :back (funcall count 'back) :queued (funcall count 'queued)
             :waiting (seq-filter (lambda (row) (eq (plist-get row :kind) 'yours)) rows)
             :outside (nreverse outside)
+            :findings (agent-workspace-flow-findings project)
             :known (and data t) :now now))))
 
 (defun agent-workspace--flow-pane-figures-of (project &optional again)
@@ -379,10 +385,21 @@ flow's pane."
 
 ;; ====== ITS LINE ======
 
+(defun agent-workspace--flow-pane-levels (figures)
+  "The errors and the warnings among FIGURES' findings, in words, a list.
+\(\"1 error\" \"2 warnings\"), none of them left out; information isn't
+counted."
+  (cl-loop for (level . word) in '((error . "error") (warning . "warning"))
+           for n = (seq-count (lambda (finding) (eq (plist-get finding :level) level)) (plist-get figures :findings))
+           when (> n 0)
+           collect (propertize (format "%d %s%s" n word (if (= n 1) "" "s")) 'face level
+                               'help-echo "of the flows' files: its pane lists them")))
+
 (defun agent-workspace--flow-pane-counts (figures)
   "FIGURES' issues moving, waiting for you, sent back and queued, in words.
 \"4 moving · 2 waiting · 1 sent back\", none of them left out; \"nothing
-moving\" with no issue in a flow."
+moving\" with no issue in a flow.  After them, its flows' errors and
+warnings: \"4 moving · 1 warning\"."
   (let ((parts (cl-loop for (key words face help) in
                         '((:moving "moving" nil "an agent on each")
                           (:yours "waiting" warning "waiting for you: its pane has them first")
@@ -392,9 +409,11 @@ moving\" with no issue in a flow."
                         when (> n 0)
                         collect (propertize (format "%d %s" n words) 'face face
                                             'help-echo (format "%d %s, %s" n (if (= n 1) "issue" "issues") help)))))
-    (cond (parts (string-join parts (propertize " · " 'face 'agent-workspace-label)))
-          ((plist-get figures :known) (propertize "nothing moving" 'face 'shadow))
-          (t (propertize "…" 'face 'shadow)))))
+    (string-join (append (cond (parts)
+                               ((plist-get figures :known) (list (propertize "nothing moving" 'face 'shadow)))
+                               (t (list (propertize "…" 'face 'shadow))))
+                         (agent-workspace--flow-pane-levels figures))
+                 (propertize " · " 'face 'agent-workspace-label))))
 
 (defun agent-workspace--flow-pane-longest (figures prefix)
   "The issue of FIGURES that has waited for you longest, in words, or nil.
@@ -452,8 +471,8 @@ Made again once its figures change (`agent-workspace--flow-pane-redraw')."
 ;; ====== ITS GRAPH ======
 
 (defun agent-workspace--flow-pane-spot (text spot help)
-  "TEXT, what RET and a click act on: SPOT, (issue ID) or (fold WHAT).
-HELP, what hovering it says."
+  "TEXT, what RET and a click act on: SPOT.
+\(issue ID), (fold WHAT) or (file FILE LINE).  HELP, what hovering it says."
   (propertize text 'agent-workspace-flow-spot spot 'mouse-face 'highlight
               'keymap agent-workspace-flow-spot-map 'help-echo help))
 
@@ -679,6 +698,29 @@ step, for how long, its title."
                                   (plist-get row :title))))
                          rows)))))
 
+(defun agent-workspace--flow-pane-findings-box (figures)
+  "What the checks of the flows find, from FIGURES: a box, its table.
+A row each, the worst first: its level, its flow, its step, what it is, its
+file and line; information muted all along.  nil if they find nothing."
+  (when-let* ((findings (plist-get figures :findings)))
+    (agent-workspace--pulse-box
+     "findings-box" (format "Checks · %d" (length findings))
+     (list :type "table" :id "findings" :fill "What"
+           :columns '("Level" "Flow" "Step" "What" "Where")
+           :rows (mapcar
+                  (lambda (finding)
+                    (pcase-let* (((map :level :flow :step :what :file :line) finding)
+                                 (info (eq level 'info)))
+                      (mapcar (lambda (cell)
+                                (agent-workspace--flow-pane-spot
+                                 (if info (propertize cell 'face 'shadow) cell)
+                                 (list 'file file line)
+                                 (format "%s:%d: RET opens it" (abbreviate-file-name file) line)))
+                              (list (if info "information" (propertize (symbol-name level) 'face level))
+                                    flow (or step (propertize "–" 'face 'shadow)) what
+                                    (format "%s:%d" (file-name-nondirectory file) line)))))
+                  findings)))))
+
 (defun agent-workspace--flow-pane-issues-box (figures agents prefix)
   "The open issues in a flow, from FIGURES: a box, its table.
 A row each, by flow and step: the issue (PREFIX left out), its flow, its
@@ -738,14 +780,18 @@ OPEN, they're listed under it."
 CONTENT a component of Agent UI, a text, or (row BUTTON...).  UNFOLDED:
 what's unfolded (`agent-workspace--flow-pane-unfolded'); AGENTS, the crew;
 PREFIX, the project's issue prefix, left out of the ids; GRAPHIC, non-nil
-in a graphical frame, its graph a picture."
-  (let ((waiting (agent-workspace--flow-pane-waiting-box figures prefix)))
+in a graphical frame, its graph a picture.  Its flows all left out for
+their errors: no graph, nor issues in one."
+  (let ((waiting (agent-workspace--flow-pane-waiting-box figures prefix))
+        (findings (agent-workspace--flow-pane-findings-box figures))
+        (flows (plist-get figures :flows)))
     (append
      (and waiting (list (cons 'waiting waiting)))
-     (list (cons 'graph (agent-workspace--flow-pane-graph figures unfolded prefix)))
+     (and flows (list (cons 'graph (agent-workspace--flow-pane-graph figures unfolded prefix))))
      ;; As text, the graph's own lines are what RET acts on.
-     (and graphic (list (cons 'buttons (cons 'row (agent-workspace--flow-pane-buttons figures unfolded)))))
-     (list (cons 'issues (agent-workspace--flow-pane-issues-box figures agents prefix)))
+     (and flows graphic (list (cons 'buttons (cons 'row (agent-workspace--flow-pane-buttons figures unfolded)))))
+     (and findings (list (cons 'findings findings)))
+     (and flows (list (cons 'issues (agent-workspace--flow-pane-issues-box figures agents prefix))))
      (and (plist-get figures :outside)
           (cons (cons 'outside (agent-workspace--flow-pane-outside-line figures (memq 'outside unfolded)))
                 (and (memq 'outside unfolded)
@@ -1021,15 +1067,25 @@ A flow's name, or `outside': the issues in no flow."
              agent-workspace--flow-pane-unfolded)
     (agent-workspace--flow-pane-draw (agent-workspace--flow-pane-buffer project))))
 
+(defun agent-workspace--flow-pane-file (file line)
+  "FILE, a flow's, opened at its LINE, in another window."
+  (unless (file-exists-p file)
+    (user-error "No %s any more" (abbreviate-file-name file)))
+  (pop-to-buffer (find-file-noselect file))
+  (goto-char (point-min))
+  (forward-line (1- line)))
+
 (defun agent-workspace-flow-visit ()
   "The issue at point read, at its Flow section; on a box, it's unfolded.
 A flow's box or its button, or the line of the issues in no flow: unfolded,
-or folded if it is (RET, a click, in the flow's pane)."
+or folded if it is.  What a check of the flows found: its file opened, at
+its line (RET, a click, in the flow's pane)."
   (interactive)
   (let ((project (or agent-workspace--flow-pane-of (user-error "Not in the flow's pane"))))
     (pcase (get-text-property (point) 'agent-workspace-flow-spot)
       (`(issue ,id) (agent-workspace--reader-show-section project id 'flow))
       (`(fold ,what) (agent-workspace--flow-pane-fold project what))
+      (`(file ,file ,line) (agent-workspace--flow-pane-file file line))
       (_ (user-error "No issue or flow here")))))
 
 (defun agent-workspace-flow-click (event)

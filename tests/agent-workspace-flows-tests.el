@@ -505,6 +505,123 @@ or a role's with labels; gone once the role gets labels."
      (should-not (agent-workspace-flow-problems project))
      (should-not (agent-workspace-check-roles project)))))
 
+(defun agent-workspace-test-flows--found (flows &optional left-out)
+  "What the graph of FLOWS has wrong: (LEVEL FILE:LINE WHAT) each.
+FLOWS, ((NAME . JOBS)...), JOBS its file's lines under jobs:, written in a
+new project and read by Agent workflow; LEFT-OUT, a flow with an error
+there too, its own problem not among them."
+  (agent-workspace-test-flows--project
+   (pcase-dolist (`(,name . ,jobs) flows)
+     (agent-workspace-test-flows--write project name (concat "description: One.\njobs:\n" (string-join jobs "\n") "\n")))
+   (when left-out
+     (agent-workspace-test-flows--write project left-out "description: One.\njobs:\n  a: {role: painter}\n"))
+   (cl-loop for finding in (agent-workspace-flow-findings project)
+            unless (eq (plist-get finding :level) 'error)
+            collect (list (plist-get finding :level)
+                          (format "%s:%d" (file-name-nondirectory (plist-get finding :file)) (plist-get finding :line))
+                          (plist-get finding :step)
+                          (car (split-string (plist-get finding :what) "[,:]"))))))
+
+(ert-deftest agent-workspace-flows/checked-as-one-graph ()
+  "With Agent workflow itself: a step no outcome leads to, one no path ends
+from, a flow connected to no other, within a flow and across two; none for
+a loop with a way out, a starting step, a flow alone."
+  (skip-unless (and (locate-library "agent-workflow") (locate-library "yaml")))
+  (let ((unled "no other step's outcome leads to it")
+        (endless "every way from it leads round a loop")
+        (alone "not connected to another flow")
+        (loop '("  build: {role: builder}"
+                "  review: {needs: build, role: reviewer, outcomes: {ok: continue, changes: rerun build}}")))
+    (cl-flet ((found (&rest flows) (agent-workspace-test-flows--found flows)))
+      ;; A loop with a way out, a flow alone; a second step that starts.
+      (should-not (found (cons "one" loop)))
+      (should-not (found (cons "one" (append loop '("  check: {role: user}")))))
+      ;; A step skipped by all: by a goto, by an end; its own rerun leads
+      ;; no issue to it.
+      (should (equal (found '("one" "  build: {role: builder, outcomes: {done: goto merge}}"
+                              "  audit: {needs: build, role: reviewer, outcomes: {ok: continue, again: rerun audit}}"
+                              "  merge: {needs: audit, role: reviewer}"))
+                     `((warning "one.yml:4" "audit" ,unled))))
+      (should (equal (found '("one" "  build: {role: builder, outcomes: {done: end}}" "  merge:" "    needs: build"
+                              "    role: reviewer"))
+                     `((warning "one.yml:4" "merge" ,unled))))
+      ;; Led to from another flow alone.
+      (should-not (found '("one" "  build: {role: builder, outcomes: {done: flow two merge}}")
+                         '("two" "  build: {role: builder, outcomes: {done: end}}" "  merge: {needs: build, role: reviewer}")))
+      ;; No way out, in a flow; a step that leads into the loop, too.
+      (should (equal (found '("one" "  plan: {role: user}" "  build: {needs: plan, role: builder}"
+                              "  review: {needs: build, role: reviewer, outcomes: {changes: rerun build, again: rerun review}}"))
+                     `((warning "one.yml:3" "plan" ,endless) (warning "one.yml:4" "build" ,endless)
+                       (warning "one.yml:5" "review" ,endless))))
+      ;; Across two; one of several issues that ends is a way out.
+      (should (equal (found '("one" "  build: {role: builder, outcomes: {done: flow two}}")
+                            '("two" "  check: {role: reviewer, outcomes: {bad: flow one}}"))
+                     `((warning "one.yml:3" "build" ,endless) (warning "two.yml:3" "check" ,endless))))
+      (should-not (found '("one" "  build: {role: builder, outcomes: {done: [flow two, flow two close]}}")
+                         '("two" "  check: {role: reviewer, outcomes: {bad: flow one}}" "  close: {role: user}")))
+      ;; Connected or not: its own flow named isn't another; one way is enough.
+      (should (equal (found (cons "one" loop) '("three" "  a: {role: builder, outcomes: {ok: end, more: flow three}}")
+                            '("two" "  a: {role: builder}") '("four" "  a: {role: builder, outcomes: {ok: flow two}}"))
+                     `((info "one.yml:1" nil ,alone) (info "three.yml:1" nil ,alone))))
+      ;; A flow left out for an error may lead anywhere, and end.
+      (should-not (agent-workspace-test-flows--found
+                   '(("one" "  build: {role: builder, outcomes: {done: flow two}}" "  merge: {needs: build, role: reviewer}")) "two"))
+      (should (equal (agent-workspace-test-flows--found
+                      '(("one" "  build: {role: builder, outcomes: {again: rerun build}}")) "two")
+                     `((warning "one.yml:3" "build" ,endless)))))))
+
+(ert-deftest agent-workspace-flows/its-findings ()
+  "With Agent workflow itself: every problem of the flows' files, the errors
+first, with its flow, step, file and line, then information, which is no
+problem: not shown as a warning, nor listed with them.  A flow with
+warnings is followed as ever; its files gone, nothing is found."
+  (skip-unless (and (locate-library "agent-workflow") (locate-library "yaml")))
+  (agent-workspace-test-flows--project
+   (cl-flet ((found () (mapcar (lambda (finding) (mapcar (lambda (key) (plist-get finding key)) '(:level :flow :step :line)))
+                               (agent-workspace-flow-findings project))))
+     (should-not (found))
+     (agent-workspace-test-flows--write
+      project "change" (concat "jobs:\n  build:\n    role: builder\n    outcomes:\n      done: end\n"
+                               "  audit:\n    needs: build\n    colour: red\n    role: reviewer\n"))
+     (agent-workspace-test-flows--write project "other" "description: Alone.\njobs:\n  build: {role: builder}\n")
+     (should (equal (found) '((warning "change" nil 1) (warning "change" "audit" 8) (warning "change" "audit" 6)
+                              (info "change" nil 1) (info "other" nil 1))))
+     (should (equal (plist-get (nth 2 (agent-workspace-flow-findings project)) :what)
+                    "no other step's outcome leads to it, so no issue gets there"))
+     ;; Information: no problem of the flows.
+     (should (= (length warnings) 3))
+     (should (equal (mapcar #'car (agent-workspace-flow-problems project)) '(warning warning warning)))
+     (should (equal (mapcar #'car (agent-workspace-check-roles project)) '(warning warning warning)))
+     (with-current-buffer "*agent-workspace roles*"
+       (should (string-search ".agent-workspace/flows/change.yml:6: warning: step audit: no other step's outcome"
+                              (buffer-string)))
+       (should-not (string-search "not connected" (buffer-string))))
+     ;; Its issues move on as before.
+     (dolist (name '("change" "other"))
+       (let ((of (agent-workspace--flow-of project (list "build" (concat "flow:" name)))))
+         (should (equal (plist-get (car of) :name) name))
+         (should-not (cdr of))
+         (should-not (agent-workspace--flow-missing
+                      project (list :id "p-1" :status 'open :type "task" :labels (list "build" (concat "flow:" name)))))))
+     ;; An error: first.
+     (agent-workspace-test-flows--write project "other" "description: Alone.\njobs:\n  build:\n    role: painter\n")
+     (should (equal (found) '((error "other" "build" 4) (warning "change" nil 1) (warning "change" "audit" 8))))
+     (delete-directory (expand-file-name ".agent-workspace/flows" project) t)
+     (should-not (found)))))
+
+(ert-deftest agent-workspace-flows/the-job-a-line-is-in ()
+  "Each line of a flow's file to its job; none before the jobs, or after."
+  (let ((file (agent-workspace-test-tmp-file "line-job.yml")))
+    (make-directory (file-name-directory file) t)
+    (write-region (concat "name: one\njobs:\n  # The first.\n  build:\n    role: builder\n\n  \"review\":\n"
+                          "    needs: build\n    outcomes:\n      merge: end\n  last: {role: user}\ndescription: One.\n")
+                  nil file nil 'silent)
+    (should (equal (mapcar (lambda (line) (agent-workspace--flow-line-job file line)) (number-sequence 1 12))
+                   '(nil nil nil "build" "build" "build" "review" "review" "review" "review" "last" nil)))
+    (should (equal (mapcar (lambda (job) (agent-workspace--flow-job-line file job)) '("build" "review" "last" "nope"))
+                   '(4 7 11 1)))
+    (should-not (agent-workspace--flow-line-job (concat file ".gone") 4))))
+
 (ert-deftest agent-workspace-flows/its-steps-parts-read ()
   "A step's parts, in order, its commands' regexps; a wrong one, a problem
 with its line, its flow left out."
