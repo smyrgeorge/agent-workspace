@@ -923,6 +923,98 @@ another agent claiming it first is no failure: she looks again."
       (should-not (agent-workspace-test-loops--prompts "tia"))
       (should (equal (agent-workspace-test-loops--status project next) "in_progress")))))
 
+;; ====== A GIVE-BACK BD FAILS ======
+
+(defmacro agent-workspace-test-loops--with-give-backs (&rest body)
+  "BODY with a stand-in bd whose give-backs do as (gives-back HOW) says.
+`fails', with an error; `hangs', not answering in a claim's time, 1 s;
+nil, made, as at first."
+  (declare (indent 0))
+  `(let* ((bin (file-name-as-directory (make-temp-file (agent-workspace-test-tmp-file "failing-bd-") t)))
+          (doing (expand-file-name "doing" bin))
+          (bd (executable-find "bd"))
+          (exec-path (cons bin exec-path))
+          (process-environment (cons (concat "PATH=" bin path-separator (getenv "PATH")) process-environment))
+          (agent-workspace-claim-timeout 1))
+     (cl-flet ((gives-back (now) (write-region (format "%s" (or now "")) nil doing nil 'silent)))
+       (gives-back nil)
+       (with-temp-file (expand-file-name "bd" bin)
+         (insert "#!/bin/sh\ncase \"$(cat " (shell-quote-argument doing) "):$*\" in\n"
+                 "  fails:*--if-assignee*) echo \"Error updating $2: disk I/O error\" >&2; exit 1;;\n"
+                 "  hangs:*--if-assignee*) exec sleep 5;;\n"
+                 "esac\nexec " (shell-quote-argument bd) " \"$@\"\n"))
+       (set-file-modes (expand-file-name "bd" bin) #o755)
+       ,@body)))
+
+(defun agent-workspace-test-loops--said (project name text)
+  "How many times PROJECT's room said TEXT of the agent NAME."
+  (seq-count (lambda (entry) (equal (cdr entry) text)) (agent-workspace-test-loops--room project name)))
+
+(defmacro agent-workspace-test-loops--left-give-back (how why)
+  "tia leaves an issue for later, its give-back HOW, said as WHY.
+Said once, no failure of hers; she doesn't take it for the one she works
+on, and takes the next.  bd well again: it's open and nobody's, and she
+takes it once its branch is free."
+  `(agent-workspace-test-loops--with-library ,(format "give-back-%s" how)
+     (agent-workspace-test-loops--with-give-backs
+       (let ((next (agent-workspace-test-loops--issue project "close: the parser" "test" 2))
+             (failed (format "couldn't give %s back, tries again every 0.2s: %s" done ,why)))
+         (write-region "half\n" nil (expand-file-name "wip" dir))
+         (gives-back ',how)
+         (agent-workspace-loop-set tia t)
+         (should (equal (agent-workspace-test-loops--closed project next) "closed"))
+         (agent-workspace-test-loops--all-in (list tia) 'done)
+         (agent-workspace-test-loops--changed (agent-workspace-agent-project tia) tia)
+         (should (equal (agent-workspace-test-loops--holder project done) '("in_progress" . "tia")))
+         (should-not (agent-workspace-agent-issue tia))
+         (should (= (agent-workspace-test-loops--said project "tia" failed) 1))
+         (should-not (agent-workspace--loop-get tia :failures))
+         (gives-back nil)
+         (should (agent-workspace-test-loops--wait
+                  (lambda () (equal (agent-workspace-test-loops--holder project done) '("open"))) 20))
+         (should (agent-workspace-test-loops--wait
+                  (lambda () (= (agent-workspace-test-loops--said project "tia" (format "gave %s back" done)) 1)) 20))
+         (should-not agent-workspace--give-backs)
+         (agent-workspace-test-loops--changed (agent-workspace-agent-project tia) tia)
+         (should (= (length (agent-workspace-test-loops--left project "tia" done)) 1))
+         (delete-file (expand-file-name "wip" dir))
+         (agent-workspace-interrupt ken)
+         (should (equal (agent-workspace-test-loops--closed project done) "closed"))))))
+
+(ert-deftest agent-workspace-loops/left-for-later-its-give-back-failing ()
+  "An issue left for later whose give-back bd fails: said, tried again."
+  (agent-workspace-test-loops--left-give-back fails "disk I/O error"))
+
+(ert-deftest agent-workspace-loops/left-for-later-its-give-back-not-answered ()
+  "An issue left for later whose give-back bd doesn't answer: the same."
+  (agent-workspace-test-loops--left-give-back hangs "bd didn't answer in 1s"))
+
+(ert-deftest agent-workspace-loops/a-give-back-tried-again-takes-it-from-nobody ()
+  "An issue whose give-back bd failed, tried again: another agent's since,
+it stays that one's; given to the same agent again, it stays its."
+  (agent-workspace-test-loops--with-crew "give-back-later"
+    (agent-workspace-test-loops--with-give-backs
+      (let ((one (agent-workspace-test-loops--issue project "the lexer" "build" 1))
+            (two (agent-workspace-test-loops--issue project "the parser" "build" 1))
+            (ada (agent-workspace-test-loops--create "ada")))
+        (dolist (id (list one two))
+          (should-not (agent-workspace--bd-claim ada id)))
+        (gives-back 'fails)
+        ;; Its branch not opened, say: the error still its caller's.
+        (dolist (id (list one two))
+          (should (equal (cadr (should-error (agent-workspace--loop-or-back ada id (lambda () (error "No branch")))))
+                         "No branch"))
+          (should (agent-workspace--give-back-of ada id)))
+        (agent-workspace-test-loops--run "bd" "update" one "--assignee" "zoe")
+        (should (eq (agent-workspace-give-issue ada two "the parser" "task") 'sent))
+        (should-not (agent-workspace--give-back-of ada two))
+        (gives-back nil)
+        (should (agent-workspace-test-loops--wait (lambda () (not agent-workspace--give-backs)) 20))
+        (agent-workspace-test-loops--sleep 0.5)
+        (should (equal (agent-workspace-test-loops--holder project one) '("in_progress" . "zoe")))
+        (should (equal (agent-workspace-test-loops--holder project two) '("in_progress" . "ada")))
+        (should (zerop (agent-workspace-test-loops--said project "ada" (format "gave %s back" one))))))))
+
 ;; ====== AN ISSUE YOU GIVE ======
 
 (ert-deftest agent-workspace-loops/an-issue-you-give-is-never-taken ()
@@ -1247,7 +1339,7 @@ its claim given back, if it made one" one))))
 (ert-deftest agent-workspace-loops/killed-it-gives-its-issue-back ()
   "K on an agent with the issue you gave it in progress, its: open again,
 unassigned, in bd, given back as the agent; bd failing: said in the room,
-in bd's words (doom-pbk.36)."
+in bd's words (doom-pbk.36), and given back once it no longer does."
   (agent-workspace-test-loops--with-crew "give-back"
     (let* ((one (agent-workspace-test-loops--issue project "the lexer" "build" 1))
            (two (agent-workspace-test-loops--issue project "the parser" "build" 1))
@@ -1274,11 +1366,12 @@ in bd's words (doom-pbk.36)."
         (set-file-modes (expand-file-name "bd" bin) #o755)
         (agent-workspace-kill ken)
         (should (agent-workspace-test-loops--wait
-                 (lambda () (member (cons "note" (format "couldn't give %s back: Error updating %s: the database is locked"
-                                                         two two))
+                 (lambda () (member (cons "note" (format "couldn't give %s back, tries again every 0.2s: the database is locked"
+                                                         two))
                                     (agent-workspace-test-loops--room project "ken")))
                  20)))
-      (should (equal (alist-get 'assignee (funcall show two)) "ken")))))
+      (should (agent-workspace-test-loops--wait (lambda () (equal (alist-get 'status (funcall show two)) "open")) 20))
+      (should-not (alist-get 'assignee (funcall show two))))))
 
 (ert-deftest agent-workspace-loops/forgotten-it-gives-its-issue-back ()
   "X (forgotten) on an agent with the issue you gave it in progress, its:

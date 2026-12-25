@@ -42,6 +42,9 @@ loops from the start, in a project whose issues Beads tracks. An agent whose rol
   the Activity panel saying so once: `leaves demo-a1b for later: feat/demo-a1b-… of agent-ui is ken's: it's working on
   it`. It's looked at again as an agent's turn or background work ends, `.beads` changes, and every 5 minutes. With only
   such issues left, the agent doesn't nap.
+- If `bd` fails to give an issue back, or doesn't answer in time, the Activity panel says so with its error: `couldn't
+  give demo-a1b back, tries again every 30s: …`. It's tried again until the issue is open and unassigned (`gave demo-a1b
+  back`), or no longer the agent's.
 - After 3 failures in a row it stops: stuck, saying why. A turn that ends without an error resets the count. To start it
   again:
   - `L` twice (its loop off, then on), or `bin/agent-workspace loop NAME on`: it goes on with the issue it holds, or

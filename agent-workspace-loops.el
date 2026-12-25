@@ -75,7 +75,10 @@
 ;; given back and left for later, said once, and it takes the next ready one.
 ;; Each look after (.beads changing, an agent's turn or background work
 ;; ending, every few minutes) asks again whether it's free, without claiming
-;; it; with none but such issues left, it doesn't nap.
+;; it; with none but such issues left, it doesn't nap.  Its give-back
+;; failing (bd's error, or no answer in time) is said in the room and tried
+;; again until it's made (issues.el, `agent-workspace--give-back-failed'):
+;; the issue isn't taken for one it works on meanwhile.
 ;;
 ;; A failure: its turn stopped on an error, its session didn't start, its
 ;; worktree had changes not committed (no branch for the issue), or bd
@@ -104,6 +107,10 @@
 (declare-function agent-workspace--background-p "agent-workspace-background")
 (declare-function agent-workspace--bd-give-back "agent-workspace-issues")
 (declare-function agent-workspace--bd-now "agent-workspace-issues")
+(declare-function agent-workspace--give-back-answered "agent-workspace-issues")
+(declare-function agent-workspace--give-back-args "agent-workspace-issues")
+(declare-function agent-workspace--give-back-end "agent-workspace-issues")
+(declare-function agent-workspace--give-back-of "agent-workspace-issues")
 (declare-function agent-workspace--current "agent-workspace-app")
 (declare-function agent-workspace--flow-bd "agent-workspace-flow-prompt")
 (declare-function agent-workspace--issues-refresh-soon "agent-workspace-issues")
@@ -128,7 +135,8 @@
   :group 'agent-workspace)
 
 (defcustom agent-workspace-loop-retry 30
-  "Seconds a looping agent waits after a failure, before it tries again."
+  "Seconds a looping agent waits after a failure, before it tries again.
+Those between two tries at giving an issue back too, bd failing."
   :type 'number
   :group 'agent-workspace)
 
@@ -397,7 +405,13 @@ command runs."
                (agent-workspace--loop-safely
                 agent
                 (lambda ()
-                  (pcase answer
+                  (pcase (if (eq (car answer) 'ok)
+                             ;; Not those it gave back, bd failing: still
+                             ;; its in bd until a next try is made.
+                             (cons 'ok (seq-remove (lambda (issue)
+                                                     (agent-workspace--give-back-of agent (alist-get 'id issue)))
+                                                   (cdr answer)))
+                           answer)
                     (`(error . ,why) (agent-workspace--loop-failed agent why))
                     (`(ok . ,(and doing (pred consp)))
                      ;; Its issue still in progress: it waits. One it claimed
@@ -430,8 +444,11 @@ about (git failing) stays."
 (defun agent-workspace--loop-next (agent issues)
   "The first of ISSUES, ready (bd's), AGENT can claim, none left for later.
 One handed back to it first, else one nobody has.  Those left for later
-that are no longer ready (closed, taken) are forgotten."
-  (let* ((held (seq-filter (lambda (held) (seq-some (lambda (issue) (equal (alist-get 'id issue) (car held))) issues))
+that are no longer ready (closed, taken) are forgotten; not one whose
+give-back bd hasn't made yet."
+  (let* ((held (seq-filter (lambda (held)
+                             (or (seq-some (lambda (issue) (equal (alist-get 'id issue) (car held))) issues)
+                                 (agent-workspace--give-back-of agent (car held))))
                            (agent-workspace--loop-get agent :held)))
          (free (seq-remove (lambda (issue) (assoc (alist-get 'id issue) held)) issues)))
     (agent-workspace--loop-put agent :held held)
@@ -520,6 +537,8 @@ as t gives one.  Its branch not opened (changes there since): the issue
 given back, a failure.  Its branch still used by another agent (one
 handing the issue on, its turn not over yet): the issue given back, no
 failure: left for later, said once, and it looks for the next one."
+  ;; Claimed anew: an older give-back of it, not made yet, isn't to be.
+  (agent-workspace--give-back-end agent id)
   (if-let* ((why (agent-workspace--loop-or-back
                   agent id (lambda () (agent-workspace--issue-held agent id type title labels)))))
       (progn
@@ -534,11 +553,11 @@ failure: left for later, said once, and it looks for the next one."
   "Issue ID, claimed for AGENT, given back before anything else is done.
 Its next look finds it ready: given back in the background, it could find
 nothing and nap, its failures never adding up, or take ID as no longer
-ready (`agent-workspace--loop-next')."
-  (let ((name (agent-workspace-agent-name agent)))
-    (agent-workspace--bd-now (agent-workspace-agent-project agent) name
-                             (list "update" id (concat "--if-assignee=" name) "--if-status=in_progress"
-                                   "--status=open" "--assignee="))))
+ready (`agent-workspace--loop-next').  bd failing: said, and tried again
+in the background (`agent-workspace--give-back-failed')."
+  (agent-workspace--give-back-answered
+   agent id (agent-workspace--bd-now (agent-workspace-agent-project agent) (agent-workspace-agent-name agent)
+                                     (agent-workspace--give-back-args agent id))))
 
 (defun agent-workspace--loop-or-back (agent id function)
   "FUNCTION's value; an error in it: issue ID, AGENT's, given back, then it."

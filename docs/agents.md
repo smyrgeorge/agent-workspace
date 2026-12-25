@@ -340,7 +340,7 @@ it. Forgetting it takes it out of the crew.
   [the issue's step](working-together.md#flows), and waits for your word to go on.
 - Waking it, or restarting one that isn't running, needs room in its role (its `max`, if it has one).
 - Killing it gives back the issue you gave it, if that issue is still in progress and assigned to the agent: open and
-  unassigned again.
+  unassigned again. If `bd` fails, the Activity panel says so and it's tried again.
 - Forgetting it ends its session, gives back the issue you gave it as killing does, and selects the next agent. Its
   worktree and branches go too when they hold nothing your checkout hasn't. Otherwise, you're shown what they hold
   (uncommitted changes, and each of its branches with commits not on yours) and asked whether to keep them.
