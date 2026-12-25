@@ -171,6 +171,34 @@ past its days by then dropped too, in memory and from the file."
       (should (equal (mapcar (lambda (entry) (plist-get entry :kind)) (delq nil (agent-workspace-test-log--lines file)))
                      '(close open))))))
 
+(ert-deftest agent-workspace-log/what-scaling-did ()
+  "Scaling's lines: what each has, no agent left out; read again (Emacs
+started again) the same.  No log kept: none."
+  (agent-workspace-test-log
+    (let ((dir (agent-workspace-test-log--dir "scaling")))
+      (agent-workspace--scaling-log dir 'removed "reviewer" "joan" "it has been idle for 11m")
+      (agent-workspace--scaling-log dir 'held "builder" nil "7 issues are ready, but max_per_role is 3")
+      (agent-workspace--log-flush dir)
+      (let ((written (agent-workspace-log-entries dir)))
+        (should (string-match-p
+                 (concat "\\`{\"time\":[0-9]+,\"kind\":\"scaling\",\"action\":\"removed\",\"agent\":\"joan\","
+                         "\"role\":\"reviewer\",\"why\":\"it has been idle for 11m\"}\n"
+                         "{\"time\":[0-9]+,\"kind\":\"scaling\",\"action\":\"held\",\"role\":\"builder\","
+                         "\"why\":\"7 issues are ready, but max_per_role is 3\"}\n\\'")
+                 (with-temp-buffer (insert-file-contents (agent-workspace--log-file dir)) (buffer-string))))
+        (clrhash agent-workspace--logs)
+        (agent-workspace-log-entries dir)
+        (should (agent-workspace-test-wait-for (lambda () (not (agent-workspace--log-reading-p dir)))))
+        (let ((read (agent-workspace-log-entries dir)))
+          (should (equal (mapcar (lambda (entry) (plist-get entry :action)) read) '(held removed)))
+          (dolist (key '(:time :kind :action :agent :role :why))
+            (should (equal (mapcar (lambda (entry) (plist-get entry key)) read)
+                           (mapcar (lambda (entry) (plist-get entry key)) written)))))))
+    (let ((agent-workspace-log-days 0)
+          (dir (agent-workspace-test-log--dir "scaling-none")))
+      (agent-workspace--scaling-log dir 'added "builder" "ada" "1 issue is ready for it")
+      (should-not (agent-workspace-log-entries dir)))))
+
 ;; ====== WHAT'S WRITTEN ======
 
 (ert-deftest agent-workspace-log/the-crew-s-states-open-to-close ()
@@ -339,6 +367,21 @@ role (today, 7 days), per issue (7 days, on none too), a day over 14."
     (let ((hours (plist-get (agent-workspace--log-figures (agent-workspace-test-log--entries) now) :hours)))
       (should (equal (plist-get hours :rows) '("ada" "bea")))
       (should (equal (last (car (plist-get hours :values)) 3) '("closed" "closed" "closed"))))))
+
+(ert-deftest agent-workspace-log/its-figures-without-scaling ()
+  "What scaling did changes no figure: a line of it after each other one,
+before the first and after the last too, the crew open now or Emacs stopped."
+  (let* ((now (agent-workspace-test-log--time "2026-12-18 18:30"))
+         (entries (agent-workspace-test-log--entries))
+         (scaling (lambda (time)
+                    (list :time time :kind 'scaling :action 'removed :agent "zed" :role "builder" :why "idle")))
+         (with (append (list (funcall scaling (- now 60)))
+                       (mapcan (lambda (entry) (list (funcall scaling (+ (plist-get entry :time) 30)) entry))
+                               (copy-sequence entries))
+                       (list (funcall scaling (- (plist-get (car (last entries)) :time) 7200))))))
+    (dolist (crew '(("ada" "bea") nil))
+      (should (equal (agent-workspace--log-figures with now crew) (agent-workspace--log-figures entries now crew))))
+    (should (equal (agent-workspace--log-today with now) (agent-workspace--log-today entries now)))))
 
 (ert-deftest agent-workspace-log/its-hours-since-it-began ()
   "A log begun less than 24 hours ago: its hours from its first line's

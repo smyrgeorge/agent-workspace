@@ -51,6 +51,9 @@
 ;; In the room: each agent added or woken, and why; a limit that stops it
 ;; while issues wait, or a role has fewer agents than its min, once, until
 ;; the role has no issue ready, gets an agent or meets another limit.
+;; In the crew's log (log.el), a scaling line for each of these, one removed
+;; and a failure, with its role and why (`agent-workspace--scaling-log'): it
+;; lasts, Emacs restarted or not.  A look that changes nothing: no line.
 ;;
 ;; In the header lines of the minimap and of the crew under treemacs
 ;; (`agent-workspace--scaling-text'): ⇅ and the crew's agents of max_agents.
@@ -76,6 +79,7 @@
 (require 'agent-workspace-scaling-decide)
 
 ;; Defined in its other parts, loaded with it (agent-workspace-parts.el).
+(declare-function agent-workspace--log-write "agent-workspace-log")
 (declare-function agent-workspace--loop-get "agent-workspace-loops")
 (declare-function agent-workspace--scaling-leave "agent-workspace-scaling-remove")
 (declare-function agent-workspace--scaling-pass-on "agent-workspace-scaling-remove")
@@ -141,12 +145,20 @@ the issues of agents that left passed on and when each may be again
   (apply #'agent-workspace-room-post project :kind 'note :text (apply #'format format args)
          (and name (list :agent name))))
 
-(defun agent-workspace--scaling-did (project name format &rest args)
-  "FORMAT with ARGS, what scaling just did to NAME in PROJECT: said, and kept.
-The last one is what hovering its count says."
-  (let ((text (apply #'format format args)))
+(defun agent-workspace--scaling-log (project action role name why)
+  "ACTION of scaling's for ROLE written in PROJECT's crew's log, WHY in words.
+ACTION: added, woken, started (again), removed, failed, or held (a limit
+stops it).  NAME: its agent, or nil."
+  (agent-workspace--log-write project (list :kind 'scaling :action action :agent name :role role :why why)))
+
+(defun agent-workspace--scaling-did (project action role name why)
+  "ACTION, what scaling just did to NAME, of ROLE, in PROJECT, WHY: said, kept.
+ACTION as `agent-workspace--scaling-log' has it.  The last one is what
+hovering its count says."
+  (let ((text (format "%s by scaling: %s" (if (eq action 'started) "started again" action) why)))
     (agent-workspace--scaling-put project :did (cons (float-time) (concat name " " text)))
-    (agent-workspace--scaling-say project name "%s" text)))
+    (agent-workspace--scaling-say project name "%s" text)
+    (agent-workspace--scaling-log project action role name why)))
 
 ;; ====== ITS TRIES ======
 
@@ -161,11 +173,13 @@ The last one is what hovering its count says."
 NAME: the agent that didn't start, or nil if none was made."
   (let* ((failures (1+ (or (plist-get (agent-workspace--scaling-try project role) :failures) 0)))
          (wait (min agent-workspace--scaling-retry-most
-                    (* agent-workspace--scaling-retry (expt 2 (min 10 (1- failures)))))))
+                    (* agent-workspace--scaling-retry (expt 2 (min 10 (1- failures))))))
+         (text (format "%s: %s; scaling tries again in %s"
+                       (if name "didn't start" (format "no %s added" role))
+                       (car (split-string why "\n")) (agent-workspace--pulse-duration wait))))
     (agent-workspace--scaling-role-put project :tries role (list :failures failures :until (+ now wait)))
-    (agent-workspace--scaling-say project name "%s: %s; scaling tries again in %s"
-                                  (if name "didn't start" (format "no %s added" role))
-                                  (car (split-string why "\n")) (agent-workspace--pulse-duration wait))))
+    (agent-workspace--scaling-say project name "%s" text)
+    (agent-workspace--scaling-log project 'failed role name text)))
 
 (defun agent-workspace--scaling-tries-look (project now)
   "How PROJECT's agents last started do at NOW.
@@ -227,15 +241,14 @@ added whose session ended.  Not made: a failure."
           (agent-workspace--scaling-role-put
            project :tries role
            (list :agent agent :failures (plist-get (agent-workspace--scaling-try project role) :failures)))
-          (agent-workspace--scaling-did project (agent-workspace-agent-name agent) "%s by scaling: %s"
-                                        (cond (asleep "woken") (there "started again") (t "added"))
-                                        (plist-get decision :why))
+          (agent-workspace--scaling-did project (cond (asleep 'woken) (there 'started) (t 'added))
+                                        role (agent-workspace-agent-name agent) (plist-get decision :why))
           (when there
             (agent-workspace--start there)))
       (error (agent-workspace--scaling-failed project role nil (error-message-string err) now)))))
 
 (defun agent-workspace--scaling-say-limits (project rows decisions)
-  "The limits that stop PROJECT's DECISIONS said, each once.
+  "The limits that stop PROJECT's DECISIONS said, and logged, each once.
 Again only once the role had no issue ready (by ROWS, its figures), or
 another limit stopped it."
   (dolist (decision decisions)
@@ -248,7 +261,8 @@ another limit stopped it."
           (agent-workspace--scaling-role-put project :said role nil)))
        ((not (eq limit (cdr (assoc role (agent-workspace--scaling-get project :said)))))
         (agent-workspace--scaling-role-put project :said role limit)
-        (agent-workspace--scaling-say project nil "scaling adds no %s: %s" role (plist-get decision :why)))))))
+        (agent-workspace--scaling-say project nil "scaling adds no %s: %s" role (plist-get decision :why))
+        (agent-workspace--scaling-log project 'held role nil (plist-get decision :why)))))))
 
 (defun agent-workspace--scaling-hold (project decisions)
   "Those of PROJECT's DECISIONS a limit stops kept: its count says so."

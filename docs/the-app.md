@@ -385,7 +385,8 @@ machine:
   as it changes, with its role and issue; an agent renamed; each turn's tokens (agent-shell's, at its end) and what its
   session's cost rose by, with the issue the turn was on; each command an agent ran that took 10 seconds or more, and
   how long, for [its stalls](#stalls); each one that's [a part of its step](working-together.md#whats-inside-a-step),
-  whatever its time, with the part and whether it failed.
+  whatever its time, with the part and whether it failed; what [scaling](agents.md#in-the-crews-log) did, and why,
+  which the pulse leaves out.
 - Closed time: when Emacs stopped without closing the crew (it crashed, it was killed), the crew counts as closed from
   the log's last line before it opened again. Closed time is its own colour in the hours, never idle, and a hand open
   as the crew closed isn't counted as answered.

@@ -600,6 +600,27 @@ ken  removed by scaling: it has been idle for 1h, and one goes after down_to_zer
 Work sent back to an agent that left the crew is unassigned, so any agent of its role takes it: an issue open and ready,
 with a role's label, assigned to a name the crew's log has. An issue of somebody who never was in the crew stays theirs.
 
+### In the crew's log
+
+What scaling does is in [the crew's log](the-app.md#the-crews-log) too, a line of kind `scaling` each, with its full
+time. You can list it after Emacs restarts, for the days the log keeps:
+
+```json
+{"time":1798234562,"kind":"scaling","action":"removed","agent":"joan","role":"reviewer","why":"it has been idle for 11m, and one goes after down_to_one_after_minutes (10)"}
+```
+
+| `action` | What happened |
+|---|---|
+| `added` | A new agent was added |
+| `woken` | One asleep was woken |
+| `started` | One whose session had ended, or that was stuck, was started again |
+| `removed` | One [left the crew](#what-it-removes). `why` names its branches that stay |
+| `failed` | One didn't start, or couldn't be made. `why` says when the role's next try comes |
+| `held` | A limit stops scaling. Written once, as the Activity panel says it |
+
+`agent` is left out when there is none: a limit, or an agent that couldn't be made. A look that changes nothing writes
+no line. In Lisp, [`agent-workspace-log-entries`](lisp.md#the-app) returns them.
+
 ### Pinning one
 
 A pinned agent is never removed. `p` on its bar, anywhere in the app or in its session after your prefix, pins it, and

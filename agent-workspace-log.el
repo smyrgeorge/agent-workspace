@@ -41,6 +41,10 @@
 ;;   long (stalls.el: how long it usually takes); one that's a part of its
 ;;   flow's step (flow-parts.el), whatever its time, with its part and how it
 ;;   ended, unless it was done (ended: failed, stopped, unknown).
+;; - scaling: what scaling did (scaling-act.el), its action: added, woken,
+;;   started (again), removed, failed (one didn't start), held (a limit stops
+;;   it, said once); with its role, its agent if there's one, and why, in
+;;   words.  The pulse's figures leave it out.
 ;;
 ;; Written a moment later, its new lines appended at once, never holding
 ;; Emacs; at once as the crew closes.  Nothing ticks: a crew at rest writes
@@ -77,6 +81,7 @@
   "The days a crew's log keeps: its agents' hours, hands and usage.
 Read by its pulse's pane: who did what hour by hour, how long hands
 waited for you, the tokens and cost by role, per issue and per day.
+What scaling did too, and why.
 Older lines are dropped as the crew opens, and as a day's first line is
 written.  0: no log kept."
   :type 'natnum
@@ -142,8 +147,8 @@ nil values left out (read back as none), t as true, symbols as names:
 
 (defun agent-workspace--log-entry (line)
   "LINE of the log's file as an entry, a plist; nil if it isn't one.
-Its kind and state as symbols: {\"time\":1766070000,\"kind\":\"open\"}
-as (:time 1766070000 :kind open)."
+Its kind, its state and scaling's action as symbols:
+{\"time\":1766070000,\"kind\":\"open\"} as (:time 1766070000 :kind open)."
   (when-let* ((entry (condition-case nil
                          (json-parse-string line :object-type 'plist :null-object nil :false-object nil)
                        (json-error nil)))
@@ -151,8 +156,9 @@ as (:time 1766070000 :kind open)."
               (kind (plist-get entry :kind))
               ((stringp kind)))
     (setq entry (plist-put entry :kind (intern kind)))
-    (when (stringp (plist-get entry :state))
-      (setq entry (plist-put entry :state (intern (plist-get entry :state)))))
+    (dolist (key '(:state :action))
+      (when (stringp (plist-get entry key))
+        (setq entry (plist-put entry key (intern (plist-get entry key))))))
     entry))
 
 (defun agent-workspace--log-trim (file since)
@@ -194,8 +200,10 @@ written again without them."
 (defun agent-workspace-log-entries (project)
   "PROJECT's log's entries, the newest first: plists.
 Each its :time (seconds) and :kind (open, close, state, renamed, usage,
-command), then its keys: :agent, :role, :state, :issue; :from (a name
-before); :tokens, :cost, :currency; :command, :seconds, :part, :ended.
+command, scaling), then its keys: :agent, :role, :state, :issue; :from (a
+name before); :tokens, :cost, :currency; :command, :seconds, :part,
+:ended; scaling's :action (added, woken, started, removed, failed, held)
+and :why.
 While it's read, those read so far."
   (let ((log (agent-workspace--log-get project)))
     (if (plist-get log :reading)
@@ -503,7 +511,8 @@ crew opened again, its state written again the same; woken (its session
 started again), back at the desk or napping as it was.  At the desk at
 10:00, closed at 12:00, waking at 13:00, at the desk: since 10:00.  N
 and C its usage today, nil when none."
-  (let* ((chronological (reverse entries))
+  ;; Scaling's lines are no agent's hours, nor the crew's last sign of life.
+  (let* ((chronological (reverse (seq-remove (lambda (entry) (eq (plist-get entry :kind) 'scaling)) entries)))
          (names (agent-workspace--log-names chronological))
          (name-of (lambda (name) (gethash name names name)))
          (hour-start (let ((time (decode-time now)))

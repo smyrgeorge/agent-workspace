@@ -7,7 +7,8 @@
 ;; one agent, which takes it; one issue never brings two, its crew started
 ;; again too; one more after the wait; an asleep one woken first; what's
 ;; said, each once; a role brought up to its min and kept there; a start
-;; that fails tried again later, the same agent; off, nothing.  Real crews
+;; that fails tried again later, the same agent; off, nothing; each thing it
+;; does a line of the crew's log.  Real crews
 ;; of stand-in agents (tests/stand-in.el) on throwaway projects, their issues
 ;; the stand-in bd's; its looks called, not waited for.
 
@@ -116,6 +117,15 @@ A lead, lea, alone in its crew.  Its looks and its loops' only when called
   (let ((file (expand-file-name ".agent-shell/agent-workspace/room.jsonl" project)))
     (seq-filter (lambda (text) (string-search word text))
                 (mapcar (lambda (entry) (or (plist-get entry :text) "")) (agent-workspace-test-json-lines file)))))
+
+(defun agent-workspace-test-act--logged (project)
+  "What PROJECT's crew's log's file says scaling did, in order.
+Each (ACTION ROLE AGENT WHY), its time checked."
+  (agent-workspace--log-flush project)
+  (cl-loop for entry in (agent-workspace-test-json-lines (agent-workspace--log-file project))
+           when (equal (plist-get entry :kind) "scaling")
+           do (should (< (abs (- (float-time) (plist-get entry :time))) 300))
+           and collect (mapcar (lambda (key) (plist-get entry key)) '(:action :role :agent :why))))
 
 (defmacro agent-workspace-test-act--waited (&rest body)
   "BODY with every ready issue ready for 25 minutes."
@@ -289,7 +299,11 @@ from crew.json."
             (agent-workspace-test-act--look project)
             (should (= (length (agent-workspace-test-act--crew project)) 1))
             (should (equal (agent-workspace-test-act--said project "by scaling")
-                           '("added by scaling: 1 issue is ready for it, and the crew has no builder")))))))))
+                           '("added by scaling: 1 issue is ready for it, and the crew has no builder")))
+            ;; Its looks since changed nothing: no other line.
+            (should (equal (agent-workspace-test-act--logged project)
+                           `(("added" "builder" ,(agent-workspace-agent-name ada)
+                              "1 issue is ready for it, and the crew has no builder"))))))))))
 
 (ert-deftest agent-workspace-scaling-act/emacs-restarted ()
   "An agent added, Emacs stopped before it took its issue: its crew started
@@ -346,7 +360,11 @@ and again only once nothing was ready."
           (let ((agent-workspace-scaling-add-after-minutes 60)) (agent-workspace-test-act--look project))
           (agent-workspace-test-act--look project)
           (should (= (length (funcall limits)) 1)))
-        (should (= (length (agent-workspace-test-act--said project "added by scaling")) 2))))))
+        (should (= (length (agent-workspace-test-act--said project "added by scaling")) 2))
+        (let ((logged (agent-workspace-test-act--logged project)))
+          (should (equal (mapcar #'car logged) '("added" "added" "held")))
+          (should (equal (butlast (nth 2 logged)) '("held" "builder" nil)))
+          (should (equal (concat "scaling adds no builder: " (nth 3 (nth 2 logged))) (car (funcall limits)))))))))
 
 (ert-deftest agent-workspace-scaling-act/one-asleep-woken-first ()
   "An agent of the role asleep, yours: woken, none added, not marked; one
@@ -367,6 +385,8 @@ whose loop is off left asleep, a new one added."
       (should-not (agent-workspace-scaled-p ken))
       (should (equal (agent-workspace-test-act--said project "by scaling")
                      '("woken by scaling: 1 issue is ready for it, and none of its agents runs")))
+      (should (equal (agent-workspace-test-act--logged project)
+                     '(("woken" "builder" "ken" "1 issue is ready for it, and none of its agents runs"))))
       (agent-workspace-test-act--wait (lambda () (agent-workspace-agent-issue ken))))))
 
 ;; ====== FAILURES ======
@@ -423,6 +443,8 @@ too, and the same one started again."
       (dotimes (_ 3) (agent-workspace-test-act--look project)))
     (should-not (agent-workspace-test-act--crew project))
     (should (= (length (agent-workspace-test-act--said project "Disk full; scaling tries again in 10m")) 1))
+    (should (equal (agent-workspace-test-act--logged project)
+                   `(("failed" "builder" nil ,(car (agent-workspace-test-act--said project "no builder added: "))))))
     (agent-workspace--scaling-role-put project :tries "builder" nil)
     (agent-workspace-test-act--look project)
     (let ((ada (car (agent-workspace-test-act--crew project))))
@@ -434,7 +456,13 @@ too, and the same one started again."
       (agent-workspace--scaling-role-put project :tries "builder" nil)
       (agent-workspace-test-act--look project)
       (should (equal (agent-workspace-test-act--crew project) (list ada)))
-      (should-not (eq (agent-workspace-agent-state ada) 'home)))))
+      (should-not (eq (agent-workspace-agent-state ada) 'home))
+      (let ((name (agent-workspace-agent-name ada))
+            (why "1 issue is ready for it, and the crew has no builder"))
+        (should (equal (cdr (agent-workspace-test-act--logged project))
+                       `(("added" "builder" ,name ,why)
+                         ("failed" "builder" ,name "didn't start: its session ended; scaling tries again in 10m")
+                         ("started" "builder" ,name ,why))))))))
 
 ;; ====== ITS SWITCH, ITS LOOKS ======
 
@@ -603,6 +631,9 @@ fetched again first: not at the first look.  The lead, idle as long, never."
                             (plist-get (car (agent-workspace-crew-read project t)) :agents)))
       (should (equal (agent-workspace-test-act--said project "by scaling")
                      '("removed by scaling: it has been idle for 2h, and one goes after down_to_zero_after_minutes (60)")))
+      (should (equal (agent-workspace-test-act--logged project)
+                     '(("removed" "builder" "ken"
+                        "it has been idle for 2h, and one goes after down_to_zero_after_minutes (60)"))))
       (should (equal (agent-workspace-test-act--fewer project) '("lea")))
       (should (string-search "leads" (agent-workspace-test-act--why project (agent-workspace-agent "lea" project)))))))
 
@@ -840,6 +871,8 @@ said, no worktree holding it; one merged goes."
       (should-not (agent-workspace--branch-holder (car library) "feat/ui"))
       (should (string-suffix-p "; not merged yet, kept: feat/x, feat/ui (ui)"
                                (car (agent-workspace-test-act--said project "removed by scaling"))))
+      (should (string-suffix-p "; not merged yet, kept: feat/x, feat/ui (ui)"
+                               (nth 3 (car (agent-workspace-test-act--logged project)))))
       (agent-workspace-test-act--library (setq ken (agent-workspace-test-act--idle project "ken")) "feat/ui")
       (should (equal (agent-workspace-test-act--fewer project) '("lea")))
       (should (equal (agent-workspace-test-act--branches (car library)) '("main"))))))
