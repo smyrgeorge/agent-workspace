@@ -238,9 +238,10 @@ Where an issue is, a plist:
   `:returned` stays non-nil once it's taken again.
 - `:off`, why it's off its flow's path, in words, or nil.
 - `:steps`, those so far, the oldest first, the one it's at last. Each has `:job`, `:role`, `:workflow`, `:round`,
-  `:state` (`done`, `back` if it sent the work back, or the issue's for the last), `:agent`, `:since`, `:started` (taken),
-  `:until`, `:outcomes` (the names of those leading where it went), `:reason` (of one that sent the work back: the note
-  added to the issue in the same change), `:returned`, `:off`, `:tokens`, `:cost` and `:currency`.
+  `:state` (`done`, `back` if it sent the work back, or the issue's for the last), `:agent`, `:labels` (those
+  of its role that the issue had there), `:since`, `:started` (taken), `:until`, `:outcomes` (the names of those leading
+  where it went), `:reason` (of one that sent the work back: the note added to the issue in the same change),
+  `:returned`, `:off`, `:tokens`, `:cost` and `:currency`.
 - A step whose flow names [its parts](working-together.md#whats-inside-a-step) has `:parts`, each time one ran, then
   those to come: `:part`, `:state` (`running`, `done`, `failed`, `stopped`, `unknown`: over, how not known; `to-come`),
   `:round`, `:since` and `:until`.

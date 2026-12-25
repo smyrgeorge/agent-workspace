@@ -38,8 +38,8 @@ between them: an agent finishes its part, hands the issue to the next role, and 
    - in no flow: the first role of its `hands-to` that the crew has an agent of. None: the agent leaves the issue as it
      is and tells the user.
 5. **It's sent back** the same way when something must change, but assigned to the agent who did that step: by the
-   flow's `rerun`, or the role's `returns-to`. Once fixed, it's handed on as in 4: any free agent of the next role takes
-   it.
+   flow's `rerun`, which gives it back the label it had there, or the role's `returns-to`. Once fixed, it's handed on as
+   in 4: any free agent of the next role takes it.
 6. **It's closed** by the agent whose step is the last: in a flow, at an outcome with no step after it, or one that goes
    on as another issue; with the starters and no flow, by the reviewer, once the suite passed and it merged the branch.
 

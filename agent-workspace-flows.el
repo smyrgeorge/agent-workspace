@@ -527,6 +527,13 @@ its labels say it is."
              (when (held) (put :agent (held)))
              (when (and (equal status "in_progress") (not (plist-get (car steps) :started)))
                (put :started time))))
+         ;; Its role's labels there, the last it had: a hand-over takes them.
+         (label ()
+           (when-let* ((steps)
+                       ((not (plist-get (car steps) :closed)))
+                       (its (seq-intersection (agent-workspace--role-labels project (plist-get (car steps) :role))
+                                              labels)))
+             (put :labels its)))
          (arrive (time)
            (when-let* ((place (agent-workspace--flow-place project flow labels (plist-get (car steps) :job)))
                        ((or (null steps)
@@ -536,6 +543,7 @@ its labels say it is."
              (setq steps (agent-workspace--flow-arrival project flow place steps time)))))
       ;; Its labels from before its first event (none, when bd has them all).
       (arrive (and changes (agent-workspace--reader-time (plist-get issue :created))))
+      (label)
       (dolist (change changes)
         (let ((time (plist-get change :time)))
           (setq labels (seq-union (seq-difference labels (plist-get change :removed)) (plist-get change :added)))
@@ -566,7 +574,8 @@ its labels say it is."
                            ((eq (plist-get (cadr steps) :state) 'back))
                            (reason (agent-workspace--flow-note events time (plist-get change :actor))))
                  (setcar (cdr steps) (plist-put (cadr steps) :reason reason))))
-             (take time))))))
+             (take time))))
+        (label)))
     (nreverse steps)))
 
 ;; ====== WHAT ITS STEPS COST ======
@@ -683,7 +692,8 @@ the step whose OUTCOME it was.
 A step: :job, :role, :workflow, :round, :guess, :returned and :off, as
 above; :state, that of the issue, for the one it's at, else done, or back
 if it sent the work back; :agent, who had it (of a step of the user's, the
-agent that asked); :since, when the issue came to it, :started, when it was
+agent that asked); :labels, those of its role the issue had there, the
+last; :since, when the issue came to it, :started, when it was
 taken, :until, when it was left (`float-time's); :outcomes, the names of
 those that lead where it went; :reason, of one that sent the work back, the
 note added to the issue as it did, if any; :tokens, :cost and :currency, if

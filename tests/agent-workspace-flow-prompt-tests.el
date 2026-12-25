@@ -308,6 +308,91 @@ first, only in a project with flows; else the same text as without them."
       ;; One that hands nothing on: nothing.
       (should-not (agent-workspace--handover-context ada)))))
 
+;; ====== A ROLE OF SEVERAL LABELS ======
+
+(defconst agent-workspace-test-flow-prompt--looked
+  '(("look-into" :name "look-into"
+     :jobs (("look" :name "look" :role "investigator" :outcomes (("done" . continue)))
+            ("review" :name "review" :needs ("look") :role "reviewer"
+             :outcomes (("ok" . continue) ("changes" rerun "look") ("new" flow ("look-into" "look"))))
+            ("again" :name "again" :needs ("review") :role "investigator" :outcomes (("done" . continue))))))
+  "A flow of the investigator's, sent back to it, and led to anew.")
+
+(defmacro agent-workspace-test-flow-prompt-several (&rest body)
+  "BODY in a project with that flow, its investigator's labels three.
+Its crew: ivy, an investigator, too."
+  (declare (indent 0))
+  `(let ((agent-workspace-test-flows--roles
+          '(("investigator" :labels ("investigation" "incident" "outage")) ("reviewer" :labels ("review")))))
+     (agent-workspace-test-flow-prompt agent-workspace-test-flow-prompt--looked
+       (let ((ivy (agent-workspace-test-flow-prompt--agent project "ivy" "investigator")))
+         (ignore ivy)
+         ,@body))))
+
+(defun agent-workspace-test-flow-prompt--line (told outcome)
+  "TOLD's line of OUTCOME."
+  (and (string-match (format "^- %s: .*$" (regexp-quote outcome)) told) (match-string 0 told)))
+
+(ert-deftest agent-workspace-flow-prompt/sent-back-with-the-label-it-had ()
+  "Sent back to a role of several labels: with the one it had there, or
+those, as they were last; not told to pick. Its history not saying: the
+first, all of them told."
+  (agent-workspace-test-flow-prompt-several
+    (cl-flet ((round-trip (id)
+                (agent-workspace-test-flow-prompt--bd "ivy" "update" id "--claim")
+                (agent-workspace-test-flow-prompt--follow ivy (agent-workspace--issue-prompt-to ivy id) "done")
+                (should (equal (agent-workspace-test-flow-prompt--issue id)
+                               '("open" nil ("flow:look-into" "review"))))
+                (agent-workspace-test-flow-prompt--bd "ada" "update" id "--claim")
+                (let ((told (agent-workspace--issue-prompt-to ada id)))
+                  (should (string-search "- changes: back to look, to ivy, who did it: bd update" told))
+                  (agent-workspace-test-flow-prompt--follow ada told "changes"))))
+      (agent-workspace-test-flow-prompt--bd "sam" "create" "--title" "Down" "--labels" "flow:look-into,incident,step:look")
+      ;; Twice: as it was the round before too.
+      (dotimes (_ 2)
+        (round-trip "demo-1")
+        (should (equal (agent-workspace-test-flow-prompt--issue "demo-1")
+                       '("open" "ivy" ("flow:look-into" "incident" "step:look")))))
+      ;; Changed while there, and two of them.
+      (agent-workspace-test-flow-prompt--bd "sam" "create" "--title" "Slow" "--labels"
+                                            "flow:look-into,investigation,step:look")
+      (agent-workspace-test-flow-prompt--bd "sam" "update" "demo-2" "--remove-label" "investigation"
+                                            "--add-label" "incident" "--add-label" "outage")
+      (round-trip "demo-2")
+      (should (equal (agent-workspace-test-flow-prompt--issue "demo-2")
+                     '("open" "ivy" ("flow:look-into" "incident" "outage" "step:look")))))
+    ;; Filed at the review: it was never at look.
+    (agent-workspace-test-flow-prompt--bd "sam" "create" "--title" "Late" "--labels" "flow:look-into,review")
+    (let ((changes (agent-workspace-test-flow-prompt--line (agent-workspace--issue-prompt-to ada "demo-3") "changes")))
+      (should (string-search "its label the one that fits of investigation, incident, outage" changes))
+      (should (string-search "--add-label investigation --add-label step:look" changes)))))
+
+(ert-deftest agent-workspace-flow-prompt/the-labels-to-pick-from ()
+  "Handed on to a role of several labels, or filed in a flow at its step:
+all of them told, the command with the first."
+  (agent-workspace-test-flow-prompt-several
+    (agent-workspace-test-flow-prompt--bd "sam" "create" "--title" "Down" "--labels" "flow:look-into,review")
+    (let* ((told (agent-workspace--issue-prompt-to ada "demo-1"))
+           (ok (agent-workspace-test-flow-prompt--line told "ok"))
+           (new (agent-workspace-test-flow-prompt--line told "new")))
+      (should (string-search "on to again, to the investigators, its label the one that fits of investigation, \
+incident, outage (the first is in the command): bd update demo-1 --remove-label review --add-label investigation" ok))
+      (should (string-search "an issue at look of the flow look-into, its label the one that fits of investigation, \
+incident, outage (the first is in the command). Look first" new))
+      (should (string-search "--labels flow:look-into,investigation,step:look" new)))))
+
+(ert-deftest agent-workspace-flow-prompt/one-label-no-pick ()
+  "Roles of one label: nothing of picking, in any flow's words."
+  (agent-workspace-test-flow-prompt agent-workspace-test-flows--data
+    (agent-workspace-test-flow-prompt--built "flow:ticket,build")
+    (agent-workspace-test-flow-prompt--bd "sam" "create" "--title" "Alert" "--labels" "flow:alert,investigation")
+    (let ((ivy (agent-workspace-test-flow-prompt--agent project "ivy" "investigator")))
+      (dolist (told (list (agent-workspace--issue-prompt-to ada "demo-1") (agent-workspace--issue-prompt-to ivy "demo-2")))
+        (should-not (string-search "the one that fits" told)))
+      (should (equal (agent-workspace-test-flow-prompt--line (agent-workspace--issue-prompt-to ada "demo-1") "changes")
+                     "- changes: back to build, to ken, who did it: bd update demo-1 --remove-label review \
+--remove-label step:approve --add-label build --status open --assignee ken --append-notes \"...\"")))))
+
 (provide 'agent-workspace-flow-prompt-tests)
 
 ;;; agent-workspace-flow-prompt-tests.el ends here

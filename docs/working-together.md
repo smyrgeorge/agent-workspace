@@ -196,7 +196,10 @@ merge, your step then:
 - Handed to another role, the issue is open and unassigned, as [without a flow](#work-handed-on-through-issues), and
   the first free agent of that role takes it. If the crew has none, it waits there, and you're told.
 - Work sent back (`rerun`) is assigned to the agent that did that step. If it has left the crew, any agent of the role
-  takes it.
+  takes it. It gets back the label it had there: an `incident` comes back to the investigator as one, not as an
+  `investigation`.
+- Where the next role has several labels, on to it or in another flow, the agent is told all of them and picks the one
+  that fits; the command has the first. The same for work sent back when Beads' history doesn't say which it had.
 - An outcome that leads to another flow (`flow ticket check`) gives the other issue's labels, to file it or to find it
   filed already. The two are linked, and this one is closed. An issue at a step of yours waits `blocked`.
 - A step that's a workflow (`workflow: scan`) goes to no agent: the issue waits there, and you're told to run it.

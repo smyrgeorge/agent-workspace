@@ -35,8 +35,9 @@
 ;; A command moves the issue's labels: its role's, and step:, when the
 ;; role's label alone doesn't say which step.  Handed to another role, it's
 ;; open and nobody's; sent back, it's the agent's that did that step, while
-;; the crew has it.  An outcome that leads to another flow gives the other
-;; issue's labels, links the two and closes this one.
+;; the crew has it, with the label it had there.  A role of several labels:
+;; all of them are told, to pick from.  An outcome that leads to another flow
+;; gives the other issue's labels, links the two and closes this one.
 ;;
 ;; Its flow's file has errors: its steps aren't known, nor whether one is
 ;; yours before the merge.  It's told so, and to ask you where the issue goes
@@ -95,6 +96,25 @@ role.  The ticket flow's build: (\"build\"), its publish: (\"review\" .
   (concat (mapconcat (lambda (label) (concat " --remove-label " label)) (seq-uniq (seq-difference removed added)) "")
           (mapconcat (lambda (label) (concat " --add-label " label)) added "")))
 
+(defun agent-workspace--flow-pick-told (project role)
+  "What's told of the label of an issue of PROJECT that comes to ROLE.
+\"\" if ROLE has one, or none; else all of them, to pick from."
+  (let ((labels (agent-workspace--role-labels project role)))
+    (if (cdr labels)
+        (format ", its label the one that fits of %s (the first is in the command)" (string-join labels ", "))
+      "")))
+
+(defun agent-workspace--flow-labels-had (project job role steps)
+  "The labels of ROLE an issue of PROJECT had at JOB, by STEPS, the last time.
+STEPS: `agent-workspace-issue-flow's.  Only those still ROLE's; nil if STEPS
+don't say.  Filed as an incident, sent back to the investigator:
+\(\"incident\")."
+  (seq-intersection
+   (plist-get (seq-find (lambda (step) (and (equal (plist-get step :job) job) (plist-get step :labels)))
+                        (reverse steps))
+              :labels)
+   (agent-workspace--role-labels project role)))
+
 ;; ====== WHOSE A STEP WAS ======
 
 (defun agent-workspace--flow-doer (project job role steps)
@@ -122,21 +142,24 @@ That issue's labels, to file it or to find it filed, and its link."
                (`(,role . ,step) (agent-workspace--flow-step-labels project flow job))
                (labels (delq nil (list (concat "flow:" name) role step)))
                (status (agent-workspace--flow-step-status flow job)))
-    (format "an issue at %s of the flow %s. Look first for one filed already (linked to %s, or bd list --label flow:%s). \
+    (format "an issue at %s of the flow %s%s. Look first for one filed already (linked to %s, or bd list --label flow:%s). \
 None: bd create --title \"...\" --description \"...\" --labels %s%s --deps related:%s. One there, not at that step yet: \
 bd update OTHER%s --status %s, its other step: and role labels removed; linked to %s, if it isn't: \
 bd dep add OTHER %s --type related"
-            job name id name (string-join labels ",") (if (equal status "blocked") " --status blocked" "") id
+            job name
+            (agent-workspace--flow-pick-told project (plist-get (agent-workspace--flow-job flow job) :role))
+            id name (string-join labels ",") (if (equal status "blocked") " --status blocked" "") id
             (agent-workspace--flow-relabel nil labels) status id id)))
 
 (defun agent-workspace--flow-theirs (text)
   "TEXT, how work is handed on; while agents may not talk, the user's to do."
   (if agent-workspace-agents-talk text (concat "the user's to hand on, not yours: " text)))
 
-(defun agent-workspace--flow-handed-told (id flow to doer back relabel)
+(defun agent-workspace--flow-handed-told (id flow to doer back relabel pick)
   "How issue ID is handed on to FLOW's step TO, another's.
 DOER: who did it (`agent-workspace--flow-doer'), when it's sent BACK.
-RELABEL: bd update's options for its labels."
+RELABEL: bd update's options for its labels.  PICK: what's told of them
+\(`agent-workspace--flow-pick-told')."
   (let* ((spec (agent-workspace--flow-job flow to))
          (role (plist-get spec :role)))
     (pcase-let ((`(,whose ,assignee)
@@ -148,8 +171,8 @@ they aren't in the crew)" role id)
                                    "NAME"))
                        (t (list (format "the %ss" role) "\"\"")))))
       (agent-workspace--flow-theirs
-       (format "to %s: bd update %s%s --status open --assignee %s --append-notes \"...\"%s"
-               whose id relabel assignee (if role "" ". Tell the user that it waits for that workflow"))))))
+       (format "to %s%s: bd update %s%s --status open --assignee %s --append-notes \"...\"%s"
+               whose pick id relabel assignee (if role "" ". Tell the user that it waits for that workflow"))))))
 
 (defun agent-workspace--flow-target-told (agent id flow from to back at)
   "How AGENT moves issue ID from FLOW's step FROM to its step TO: (TEXT . KEPT).
@@ -162,6 +185,9 @@ the user's, or of the role that has it.  AT: as
                (mine (plist-get at :mine))
                (left (delq nil (list (cdr (agent-workspace--flow-step-labels project flow from)))))
                (`(,label . ,step) (agent-workspace--flow-step-labels project flow to))
+               (had (and back (agent-workspace--flow-labels-had project to role (plist-get at :steps))))
+               (labels (or had (and label (list label))))
+               (pick (if had "" (agent-workspace--flow-pick-told project role)))
                (doer (and back role (not user)
                           (agent-workspace--flow-doer project to role (plist-get at :steps)))))
     (cond
@@ -172,13 +198,15 @@ the user's, or of the role that has it.  AT: as
      ;; Not one sent back to the agent of its role that did it, another.
      ((and role (equal role (plist-get at :role))
            (or (not (stringp doer)) (equal doer (agent-workspace-agent-name agent))))
-      (cons (format "yours too, you keep the issue: bd update %s%s" id
-                    (agent-workspace--flow-relabel
-                     left (delq nil (list (and (not (seq-intersection mine (plist-get at :labels))) label) step))))
-            t))
+      ;; One of its role's on it already: that stays.
+      (let ((has (seq-intersection mine (plist-get at :labels))))
+        (cons (format "yours too, you keep the issue%s: bd update %s%s" (if has "" pick) id
+                      (agent-workspace--flow-relabel left (append (unless has labels) (and step (list step)))))
+              t)))
      (t (list (agent-workspace--flow-handed-told
                id flow to doer back
-               (agent-workspace--flow-relabel (append mine left) (delq nil (list label step)))))))))
+               (agent-workspace--flow-relabel (append mine left) (append labels (and step (list step))))
+               pick))))))
 
 (defun agent-workspace--flow-outcome-told (agent id flow from way at)
   "How AGENT follows WAY, an outcome of FLOW's step FROM, with issue ID.
