@@ -519,6 +519,33 @@ it; not one of a folder whose name only starts the same, nor one ended."
     (should-not (funcall found temporary-file-directory "sh" "-c" (format "sleep 60; ls %s" beside)))
     (should-not (agent-workspace--folder-command dir))))
 
+(ert-deftest agent-workspace-background/a-shared-ssh-connection-is-no-command ()
+  "The ssh that ControlPersist leaves in the folder of the git fetch that
+opened it isn't a command at work there; an ssh at work there is."
+  (skip-unless (executable-find "bash"))
+  (let ((dir (file-name-as-directory (expand-file-name "awb-ssh" agent-workspace-test-tmp)))
+        (called (lambda (name then)
+                  ;; bash becomes cat, its command line NAME.
+                  (let ((process (start-process "awb-ssh" nil "bash" "-c"
+                                                (format "exec -a %s cat" (shell-quote-argument name)))))
+                    (unwind-protect
+                        (progn
+                          (should (agent-workspace-test-wait-for
+                                   (lambda () (equal (string-trim (or (alist-get 'args (process-attributes
+                                                                                        (process-id process)))
+                                                                      ""))
+                                                     name))
+                                   5))
+                          (funcall then))
+                      (delete-process process))))))
+    (make-directory dir t)
+    (let ((default-directory dir))
+      (funcall called "ssh: /home/ada/.ssh/sockets/git@github.com:22 [mux]"
+               (lambda () (should-not (agent-workspace--folder-command dir))))
+      (funcall called "ssh git@github.com git-upload-pack demo.git"
+               (lambda () (should (string-match-p "\\`process [0-9]+: ssh git@github"
+                                                  (agent-workspace--folder-command dir))))))))
+
 (ert-deftest agent-workspace-background/a-terminal-s-shell-idle ()
   "A shell given nothing to run is idle; one with a script or a command isn't."
   (dolist (args '("-zsh" "zsh" "/bin/bash -i" "bash --login"))

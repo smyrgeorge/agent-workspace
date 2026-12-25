@@ -333,11 +333,20 @@ your own processes, none without either."
          (member (string-remove-prefix "-" (file-name-nondirectory program)) agent-workspace--background-shells)
          (seq-every-p (lambda (word) (string-prefix-p "-" word)) words))))
 
+(defun agent-workspace--shared-ssh-p (args)
+  "Non-nil if ARGS, a process's command line, is a shared connection's `ssh'.
+\"ssh: /home/you/.ssh/sockets/git@github.com:22 [mux]\": what ssh calls
+itself, left in the background by ControlPersist for the next ones to
+share.  It stays in the folder of the command that opened it (a git
+fetch, over by then), for minutes, doing nothing there."
+  (string-match-p "\\`ssh: .+ \\[mux\\]" args))
+
 (defun agent-workspace--folder-command (dir &optional but)
   "A command at work in the folder DIR, in words, or nil.
 \"process 4242: make test\": a process whose folder is DIR or one in it
-\(not a terminal's shell, idle), or a shell running a command that names
-DIR (\"zsh -c git -C ~/dev/ui gc\").  BUT: the pids of those not counted."
+\(not a terminal's shell, idle, nor a shared connection's ssh), or a
+shell running a command that names DIR (\"zsh -c git -C ~/dev/ui gc\").
+BUT: the pids of those not counted."
   (let* ((folder (file-name-as-directory (file-truename dir)))
          (named (concat (regexp-opt (delete-dups (mapcar #'directory-file-name
                                                          (list folder (expand-file-name dir)
@@ -352,7 +361,8 @@ DIR (\"zsh -c git -C ~/dev/ui gc\").  BUT: the pids of those not counted."
              when (and attributes
                        (not (member (alist-get 'state attributes) '("Z" "X")))
                        (if (memq pid inside)
-                           (not (agent-workspace--idle-shell-p args))
+                           (not (or (agent-workspace--idle-shell-p args)
+                                    (agent-workspace--shared-ssh-p args)))
                          (and (agent-workspace--background-shell-command-p args)
                               (string-match-p named args))))
              return (format "process %d: %s" pid (truncate-string-to-width args 60 nil nil "...")))))
