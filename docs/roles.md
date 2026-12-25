@@ -363,3 +363,22 @@ bd update demo-a1b --remove-label step:open --add-label build --status open
 
 `investigate` sends its fix to the project's build flow. Adding it writes that flow's name in the copy, asking which when
 there are several: any flow with a first step of yours that leads to a builder's. With none, it offers to add one first.
+
+### Moving a crew to flows
+
+A crew that works by `hands-to` and `returns-to` can move to flows. Ask your lead: "move the crew to flows". It never
+starts this by itself.
+
+1. It drafts the flows from the crew's roles ([`flows draft`](command-line.md#flows-draft)), then reads the role files for
+   what their keys don't say: where you approve, what goes back, which issues start another one.
+2. It compares them with the path your last closed issues took.
+3. It shows you each flow as a graph, with its open questions, and corrects it with you.
+4. Once you agree, it files a ticket for the role that changes the project's files, with the flow files in it. The lead
+   edits no file.
+5. After the merge, it offers to put your open issues in the flows: you pick which.
+
+- Issues in no flow go on as before, those in progress too: `hands-to` and `returns-to` stay in the role files.
+- To go back, revert the ticket's commit. `flow:` labels left on issues are ignored in a project without flows. An issue
+  that waits at a step of yours, with no role's label, needs that label again, and to be opened.
+- A copy of the starter lead made before this (`.agent-workspace/roles/lead.md`) doesn't point to these steps: name them
+  as you ask ("follow the agent-workspace skill's moving-to-flows.md").

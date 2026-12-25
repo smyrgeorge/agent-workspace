@@ -74,6 +74,14 @@
 #                                the first's place) and that status. None:
 #                                "flows" [], "why" saying why. It only
 #                                reads: no agent is asked for its OK
+#   agent-workspace flows draft  the first flows of a crew that has none,
+#                                from its roles' hands-to and returns-to, to
+#                                finish with you -> {"ok": true, "project",
+#                                "starters" (the starter flows that are those
+#                                already), "drafts": [{"name", "file",
+#                                "text"}...], "roles": [{"name", "file",
+#                                "origin"}...], "unsettled": [what those keys
+#                                don't say...]}. It writes no file
 #   agent-workspace monitors     the crew's monitors as they are -> {"ok":
 #                                true, "project", "monitors": [{"name",
 #                                "file", "origin" (starter, project,

@@ -75,6 +75,11 @@
 ;;        ...], "why" (none: why, in words), "problems" (its flow files',
 ;;        in words)} (flows.el); from any agent's session, without asking
 ;;        (session.el)
+;;   flows {"name": "draft"} -> {"ok": true, "project", "starters" (the
+;;        starter flows that are the crew's already, by name), "drafts":
+;;        [{"name", "file", "text"}...], "roles": [{"name", "file",
+;;        "origin"}...], "unsettled" (what the roles' keys don't say, in
+;;        words)} (flow-draft.el)
 ;;   monitors {} -> {"ok": true, "project", "monitors": [{"name", "file",
 ;;        "origin" (starter, project, local), "from" (in words: "starter,
 ;;        :when changed by project"), "layers" ([{"origin", "file", "how"
@@ -164,6 +169,7 @@
 (declare-function agent-workspace--bd-why "agent-workspace-issues")
 (declare-function agent-workspace-give-issue "agent-workspace-issues")
 (declare-function agent-workspace-loop-set "agent-workspace-loops")
+(declare-function agent-workspace-flow-draft "agent-workspace-flow-draft")
 (declare-function agent-workspace-flow-problems "agent-workspace-flows")
 (declare-function agent-workspace-flow-starts "agent-workspace-flows")
 (declare-function agent-workspace-flows "agent-workspace-flows")
@@ -175,6 +181,7 @@
 (declare-function agent-workspace--monitor-time "agent-workspace-monitors")
 (declare-function agent-workspace--monitor-time-of-day "agent-workspace-monitors")
 (declare-function agent-workspace--monitor-next-time-of-day "agent-workspace-monitors")
+(defvar agent-workspace-flows-directory)
 (defvar agent-workspace--monitors-local-directory)
 (declare-function agent-workspace-room-post "agent-workspace-room")
 (declare-function agent-workspace--room-redraw-soon "agent-workspace-room")
@@ -444,6 +451,24 @@ oldest first: plists."
                                                      :status (plist-get start :status))
                                              :null))))
                           (plist-get flow :jobs))))))
+
+(defun agent-workspace--request-flow-draft (project)
+  "The flows drafted from PROJECT's crew: flows draft's reply, a plist."
+  (let ((draft (agent-workspace-flow-draft project)))
+    (list :ok t
+          :project (directory-file-name project)
+          :starters (vconcat (plist-get draft :starters))
+          :drafts (vconcat (mapcar (pcase-lambda (`(,name . ,text))
+                                     (list :name name
+                                           :file (concat agent-workspace-flows-directory name ".yml")
+                                           :text text))
+                                   (plist-get draft :drafts)))
+          :roles (vconcat (mapcar (lambda (role)
+                                    (list :name (plist-get role :name)
+                                          :file (plist-get role :file)
+                                          :origin (symbol-name (plist-get role :origin))))
+                                  (plist-get draft :roles)))
+          :unsettled (vconcat (plist-get draft :unsettled)))))
 
 (defun agent-workspace--request-flows (directory payload)
   "DIRECTORY's project's flows, or the one PAYLOAD (a plist) names.
@@ -817,7 +842,10 @@ its reply written to DIR/reply.  Return t."
                               ("crew-save" (agent-workspace--request-crew-save directory payload))
                               ("send" (agent-workspace--request-send directory payload))
                               ("status" (agent-workspace--request-status directory))
-                              ("flows" (agent-workspace--request-flows directory payload))
+                              ("flows" (if (equal (plist-get payload :name) "draft")
+                                           (agent-workspace--request-flow-draft
+                                            (agent-workspace--request-project directory))
+                                         (agent-workspace--request-flows directory payload)))
                               ("monitors" (agent-workspace--request-monitors directory))
                               ("monitor" (pcase (plist-get payload :action)
                                            ("add" (agent-workspace--request-monitor-add directory payload))

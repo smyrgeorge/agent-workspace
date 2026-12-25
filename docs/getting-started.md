@@ -249,6 +249,7 @@ works. An agent reads the rest only when it needs it:
 | `references/roles.md` | Writing a role or a crew file |
 | `references/monitors.md` | Writing a monitor, or making a temporary one |
 | `references/flows.md` | Writing a flow |
+| `references/moving-to-flows.md` | Moving a crew to flows, when you ask the lead ([Moving a crew to flows](roles.md#moving-a-crew-to-flows)) |
 
 Every role's agents read it, and the docs and starters it points to, without asking for your OK, whatever their `tools`.
 A package installed without its `skills/` folder tells them nothing of it: keep it in your recipe's `:files`.

@@ -69,6 +69,7 @@
   (require 'agent-workspace-flows)
   (require 'agent-workspace-flow-parts)
   (require 'agent-workspace-flow-starters)
+  (require 'agent-workspace-flow-draft)
   (require 'agent-workspace-flow-prompt)
   (require 'agent-workspace-stalls)
   (require 'agent-workspace-pulse)

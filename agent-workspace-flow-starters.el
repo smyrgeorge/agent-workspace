@@ -95,6 +95,15 @@ Agent workflow."
                                         (expand-file-name agent-workspace-flows-directory project))))))
         #'string<))
 
+(defun agent-workspace--flow-crew-roles (project)
+  "The roles PROJECT's crew has an agent of, awake or asleep, each once."
+  (seq-uniq
+   (seq-keep (lambda (member)
+               (let ((agent (agent-workspace-agent (car member) project)))
+                 (unless (and agent (eq (agent-workspace-agent-state agent) 'home))
+                   (cdr member))))
+             (agent-workspace--once-lasting-members project))))
+
 (defun agent-workspace--flow-roles-lacking (project flow)
   "The roles of FLOW's steps that PROJECT's crew has no agent of."
   (seq-difference
@@ -102,11 +111,7 @@ Agent workflow."
                          (let ((role (plist-get (cdr job) :role)))
                            (and (not (equal role "user")) role)))
                        (plist-get flow :jobs)))
-   (seq-keep (lambda (member)
-               (let ((agent (agent-workspace-agent (car member) project)))
-                 (unless (and agent (eq (agent-workspace-agent-state agent) 'home))
-                   (cdr member))))
-             (agent-workspace--once-lasting-members project))))
+   (agent-workspace--flow-crew-roles project)))
 
 ;; ====== THE BUILD FLOW A FIX GOES TO ======
 

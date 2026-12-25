@@ -36,6 +36,7 @@ agent-workspace send --project ~/src/demo --to ada --from cron "Nightly run fail
 agent-workspace status                              # the crew as it is
 agent-workspace flows                               # the project's flows, and the labels of a new issue in each
 agent-workspace flows ticket                        # one of them
+agent-workspace flows draft                         # first flows for a crew that has none, from its roles
 agent-workspace monitors                            # the crew's monitors, their statuses
 agent-workspace monitor add --name wait-ken --when "agent-rest ken" --send "ken is free" --to ada --once
 agent-workspace monitor remove wait-ken             # a temporary monitor removed before its end
@@ -54,6 +55,7 @@ agent-workspace loop linus on                       # as L; off turns it off
 | `send` | `--to NAME\|#ROLE\|#all [--from SOURCE] [--steer] TEXT\|-` | An event for an agent, a role's first free agent or every agent; from an agent's session, its message; `--steer`: into the turn it works on |
 | `status` | | The crew as it is |
 | `flows` | `[NAME]` | The project's [flows](working-together.md#flows), or the one NAME: their steps, and the labels and status of a new issue |
+| `flows draft` | | [First flows](#flows-draft) for a crew that has none, from its roles, to finish with the lead. It writes no file |
 | `monitors` | | The crew's [monitors](monitors.md), their statuses |
 | `monitor add` | `--name NAME --when EVENT (--send TEXT [--to NAME\|#ROLE] \| --tell-user TEXT) (--once \| --for MINUTES \| --until WHEN)` | Makes a [temporary monitor](monitors.md#temporary-monitors): Emacs waits for EVENT, sends TEXT or tells the user, and it ends |
 | `monitor remove` | `NAME` | Removes a temporary monitor before its end |
@@ -310,6 +312,38 @@ bd create --title "Lex the escapes" --labels build,flow:ticket
 - A NAME there isn't among the project's flows is refused, naming those there are.
 - It only reads, so every role's agents run it without asking for your OK, whatever their `tools`. How they file an
   issue with it: [the skill](getting-started.md#the-skill)'s `writing-issues.md`.
+- `flows draft` is [an operation of its own](#flows-draft): a flow named `draft` is only in the whole list.
+
+## flows draft
+
+A first version of the flows of a crew that works by its roles' `hands-to` and `returns-to`. It's where [moving a crew to
+flows](roles.md#moving-a-crew-to-flows) begins: ask your lead, who runs it and finishes the flows with you.
+
+```sh
+agent-workspace flows draft
+```
+
+```json
+{"ok": true, "project": "/home/you/src/demo", "starters": [],
+ "drafts": [{"name": "forge", "file": ".agent-workspace/flows/forge.yml",
+             "text": "name: forge\ndescription: Work that goes from the smith to the judge.\njobs:\n..."}],
+ "roles": [{"name": "smith", "file": "/home/you/src/demo/.agent-workspace/roles/smith.md", "origin": "project"},
+           {"name": "judge", "file": "/home/you/src/demo/.agent-workspace/roles/judge.md", "origin": "project"}],
+ "unsettled": ["The roles' keys don't say where the user approves, picks or merges. Read the instructions of smith, ..."]}
+```
+
+| Key | What |
+|---|---|
+| `starters` | The [starter flows](roles.md#the-starter-flows) that move issues as the crew does already: `["build"]` for the starter builder and reviewer. There are no `drafts` then |
+| `drafts` | The flow files drafted: each one's `name`, the `file` it would be, and its `text`. One for each set of roles that hand work to each other |
+| `roles` | The roles they come from, with each one's `file` and `origin` (`starter`, `project`, `local`) |
+| `unsettled` | What the roles' keys don't say, a sentence each: where you approve, a `hands-to: any`, a role that names several, where issues start |
+
+- A step for each role of the crew that has `labels`, named after its first one. It leads to the first role of its
+  `hands-to` that the crew has, and back to the first of its `returns-to`.
+- A role with `hands-to: any` that no other hands to is left out, and listed.
+- It writes no file, and any agent may run it without asking for your OK.
+- It's refused without agent-workflow, which reads flows, and for a crew whose roles take no issues.
 
 ## monitors
 

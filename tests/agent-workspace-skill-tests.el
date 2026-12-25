@@ -190,6 +190,19 @@ nor where the labels are listed."
         (should-not (string-search "labels are listed above" role))
         (should-not (string-search "flow:" role))))))
 
+(ert-deftest agent-workspace-skill/the-lead-moves-a-crew-to-flows ()
+  "Its moving-to-flows.md is the starter lead's to follow, when asked only;
+it has the draft, the questions, the ticket, the labels and the way back."
+  (let ((lead (agent-workspace-test-skill--text (expand-file-name "starters/roles/lead.md" agent-workspace-test-root)))
+        (steps (agent-workspace-test-skill--text
+                (expand-file-name "references/moving-to-flows.md" agent-workspace-test-skill--dir))))
+    (should (string-search "agent-workspace skill's moving-to-flows.md" lead))
+    (should (string-search "Never offer or start it by yourself" lead))
+    (should (file-exists-p (expand-file-name "references/moving-to-flows.md" agent-workspace-test-skill--dir)))
+    (dolist (said '("agent-workspace flows draft" "bd history " "as a graph" "`hands-to` and `returns-to` stay in the role files"
+                    "Never leave out an approval you found" "One commit" "## Going back"))
+      (ert-info (said) (should (string-search said steps))))))
+
 (ert-deftest agent-workspace-skill/in-every-recipe ()
   "Each recipe that names the package's folders has the skill's, and those
 the skill points to."

@@ -79,6 +79,7 @@ Any agent may run:
 agent-workspace status              # the crew now: each agent's role, state, loop, issue, branch
 agent-workspace flows               # the project's flows, and a new issue's labels and status in each
 agent-workspace flows ticket        # one of them
+agent-workspace flows draft         # first flows for a crew that has none, from its roles; writes no file
 agent-workspace send --to ken "What does the lexer return?"   # a question to another agent; '#builder': a role's
 agent-workspace monitors            # the crew's monitors: on or off, when they fire, what they last did
 agent-workspace monitor add --name wait-ken --when "agent-rest ken" --send "ken is free" --to ada --once
@@ -124,6 +125,8 @@ starter flow is in force once the user adds it, which copies it there (`M-x agen
 - To write or change a role, or a crew file: [references/roles.md](references/roles.md).
 - To write or change a monitor, or make a temporary one: [references/monitors.md](references/monitors.md).
 - To write or change a flow: [references/flows.md](references/flows.md).
+- To move a crew that has no flows to them, as the lead, when the user asks:
+  [references/moving-to-flows.md](references/moving-to-flows.md).
 
 For more on how the crew works: [Working together](../../docs/working-together.md) (loops, hand-overs, flows, messages,
 the lead, the inbox), [Agents](../../docs/agents.md) (states, branches, agents for one job),

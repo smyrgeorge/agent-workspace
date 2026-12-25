@@ -63,6 +63,8 @@ jobs:
       merge: '^git merge '
 ```
 
+A crew that works by `hands-to` moves to flows as [moving-to-flows.md](moving-to-flows.md) says.
+
 Before you write one:
 
 1. Read the roles (`labels`, `hands-to`, `returns-to`, and what their instructions say of handing on), the flows there

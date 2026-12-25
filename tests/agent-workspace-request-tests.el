@@ -331,6 +331,42 @@ of a new issue where one may start; NAME, that one, an unknown one refused."
                        (list :ok t :project (directory-file-name project) :flows nil
                              :why "no flow files in .agent-workspace/flows/" :problems nil)))))))
 
+(ert-deftest agent-workspace-request/flows-draft ()
+  "flows draft: the crew's flows drafted, their files' names and texts, the
+roles read, what's unsettled; a starter flow's name in their place; refused
+for a crew without a role that takes issues.  No file written."
+  (skip-unless (and (locate-library "agent-workflow") (locate-library "yaml")))
+  (agent-workspace-test-with-reset
+    (let* ((project (agent-workspace-test-request--project "flows-draft"))
+           (default-directory project)
+           (agent-workspace--crews (make-hash-table :test #'equal))
+           (agent-workspace--roles-cache (make-hash-table :test #'equal))
+           (role (expand-file-name ".agent-workspace/roles/smith.md" project))
+           (crew (lambda (&rest roles)
+                   (puthash project (mapcar (lambda (role)
+                                              (agent-workspace--make-agent :name (concat role "-1") :role role
+                                                                           :project project :state 'desk))
+                                            roles)
+                            agent-workspace--crews))))
+      (make-directory (file-name-directory role) t)
+      (write-region "---\ndescription: forges\nlabels: forge\n---\nForge.\n" nil role nil 'silent)
+      (funcall crew "smith" "scribe")
+      (let ((reply (agent-workspace-test-request--request "flows" "{\"name\":\"draft\"}")))
+        (should (equal (seq-take reply 10)
+                       (list :ok t :project (directory-file-name project) :starters nil
+                             :drafts '((:name "forge" :file ".agent-workspace/flows/forge.yml"
+                                        :text "name: forge\ndescription: The smith's work.\njobs:\n  forge:\n    role: smith\n"))
+                             :roles (list (list :name "smith" :file role :origin "project")))))
+        (should (string-search "Read the instructions of smith," (car (plist-get reply :unsettled)))))
+      (funcall crew "builder" "reviewer")
+      (let ((reply (agent-workspace-test-request--request "flows" "{\"name\":\"draft\"}")))
+        (should (equal (plist-get reply :starters) '("build")))
+        (should-not (plist-get reply :drafts)))
+      (should-not (file-exists-p (expand-file-name ".agent-workspace/flows" project)))
+      (funcall crew "scribe")
+      (should (string-search "no agent whose role takes issues"
+                             (agent-workspace-test-request--error "flows" "{\"name\":\"draft\"}"))))))
+
 (ert-deftest agent-workspace-request/monitors ()
   "monitors: each of the project's monitors, its status and why, what it
 does in words, its last firing (the crew's log's) and when it next fires;
