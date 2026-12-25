@@ -116,7 +116,7 @@ An agent whose role has `spawns` may also make one for a single job: `agent-work
 | Place | Whose | What's there |
 |---|---|---|
 | `starters/` of the package | the package's | `roles/`, `crews/`, `monitors/`, `flows/` |
-| `.agent-workspace/` | the project's, committed | `roles/`, `crews/`, `monitors/`, `flows/`, `crew.json` |
+| `.agent-workspace/` | the project's, committed | `roles/`, `crews/`, `monitors/`, `flows/`, `crew.json`, `scaling.json` ([options for scaling](../../docs/agents.md#its-options-for-scaling)) |
 | `.agent-shell/agent-workspace/` | the user's own, out of git | `roles/`, `crews/`, `monitors/`, and the crew's logs (`log.jsonl`, `room.jsonl`) |
 
 A file replaces the one of the same name in the place before it, whole. Flows are the project's only: a

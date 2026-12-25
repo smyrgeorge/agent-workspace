@@ -513,6 +513,54 @@ picked with `c` to add agents. The project's `crew.json` is the crew itself, its
 | `agent-workspace-crew-file` | `".agent-shell/agent-workspace/crew.json"` | The saved crew, in its project |
 | `agent-workspace-project-crew-file` | `".agent-workspace/crew.json"` | The project's crew, committed, read under it |
 
+### Its options for scaling
+
+These options say how a crew is to be scaled by its queues: agents added as issues wait, and gone once a role is idle.
+For now they're only read: no agent is added or removed by them.
+
+Scaling is off, unless a project's `crew.json` turns it on: yours, or the project's, under it. Yours wins, its `false`
+too. It's kept as the crew is saved, and an edit of it is read as the rest of the file is, with `gR`.
+
+```json
+"settings": {
+  "scaling": {
+    "enabled": true
+  }
+}
+```
+
+The options are Emacs settings, for every project. A project may commit its own in `.agent-workspace/scaling.json`, each
+key optional and over your Emacs setting. That file doesn't turn scaling on.
+
+```json
+{
+  "add_after_minutes": 5,
+  "exclude_roles": ["designer"],
+  "roles": {"reviewer": {"max": 2}}
+}
+```
+
+| Key | Option | Default | What it is |
+|---|---|---|---|
+| `add_after_minutes` | `agent-workspace-scaling-add-after-minutes` | `10` | How long a role's issues wait, ready, before one more agent is added |
+| `down_to_one_after_minutes` | `agent-workspace-scaling-down-to-one-after-minutes` | `15` | How long a role is idle before it goes down to 1 agent |
+| `down_to_zero_after_minutes` | `agent-workspace-scaling-down-to-zero-after-minutes` | `60` | How long a role is idle before it goes down to 0 |
+| `max_per_role` | `agent-workspace-scaling-max-per-role` | `3` | The most agents of one role |
+| `max_agents` | `agent-workspace-scaling-max-agents` | `8` | The most agents in the whole crew. Everyone counts, the lead and pinned agents too |
+| `max_test_suites` | `agent-workspace-scaling-max-test-suites` | `2` | The most test suites that run at once |
+| `exclude_roles` | `agent-workspace-scaling-exclude-roles` | `[]` | Roles that never scale |
+| `roles` | `agent-workspace-scaling-roles` | `{}` | A limit for a single role. In Emacs: `(("reviewer" :max 2))` |
+
+- `roles` is merged role by role: your limit for a role the file doesn't name stays. `exclude_roles` replaces yours,
+  whole: `[]` excludes none.
+- The minutes are numbers, 0 or more; the limits whole numbers above 0.
+- `scaling.json` is read each time the options are needed, so an edit holds without a restart.
+- A mistake is a warning naming its file, and the rest of the file holds:
+  `.agent-workspace/scaling.json: its max_agents "8" isn't a whole number above 0: ignored`. Your Emacs setting applies
+  instead, or its default if that's wrong too. An unknown key, or a role the project hasn't got, is ignored likewise.
+  The warnings come as the crew opens, with `gR`, and once as the options are read after an edit.
+- A role in your Emacs settings that a project hasn't got is no mistake: they're for every project.
+
 ## Closing a crew
 
 `Q` in the app, killing its workspace, or quitting Emacs stops every agent at once, without asking, even one working or

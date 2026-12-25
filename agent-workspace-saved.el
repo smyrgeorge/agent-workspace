@@ -142,6 +142,7 @@
 (declare-function agent-workspace--favourites-saved "agent-workspace-favourites")
 (declare-function agent-workspace--monitors-load "agent-workspace-monitors")
 (declare-function agent-workspace--monitors-paused "agent-workspace-monitors")
+(declare-function agent-workspace--scaling-check "agent-workspace-scaling")
 (defvar agent-workspace-kinds)
 
 ;; ====== VARIABLES ======
@@ -1131,6 +1132,7 @@ its layout applied."
     (when (fboundp 'agent-workspace--monitors-load)
       (agent-workspace--monitors-load project crew))
     (agent-workspace--crew-settings-load project crew)
+    (agent-workspace--scaling-check project)
     (when entries
       (let ((agent-workspace--crew-loading t))
         ;; All in the crew, its layout set (its talk switch), before any
@@ -1238,6 +1240,7 @@ monitors paused, and other packages' settings (each changed told to
       (when (fboundp 'agent-workspace--monitors-load)
         (agent-workspace--monitors-load project crew))
       (agent-workspace--crew-settings-load project crew)
+      (agent-workspace--scaling-check project)
       (agent-workspace--crew-save-soon project))))
 
 

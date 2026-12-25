@@ -81,6 +81,7 @@
   (require 'agent-workspace-sidebar)
   (require 'agent-workspace-loops)
   (require 'agent-workspace-saved)
+  (require 'agent-workspace-scaling)
   (require 'agent-workspace-once)
   (require 'agent-workspace-keys)
   (require 'agent-workspace-menu))

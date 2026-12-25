@@ -319,6 +319,7 @@ activity elsewhere (a chat, a notification) reads the same entries as they're po
 | `(agent-workspace-crew-setting PROJECT PACKAGE KEY &optional DEFAULT)` | Your package's setting KEY for its crew (symbols), kept in its `crew.json`'s `"settings"`, else the project's crew's, or DEFAULT if neither says. A string, a number or `t`; `false` and `null` are nil, an array a vector, an object a plist. |
 | `(agent-workspace-crew-setting-set PROJECT PACKAGE KEY VALUE)` | Sets it: a string, a number, `t`, nil (`false`), a vector or a plist. Written with the crew while it runs (in a moment, only if it changed); else at once, the rest of the file as it was. |
 | `(agent-workspace-crew-setting-remove PROJECT PACKAGE KEY)` | Removes it from `crew.json`: the project's crew's again, else its default. A package left without a setting goes from the file. |
+| `(agent-workspace-scaling-options &optional PROJECT)` | Its [options for scaling](agents.md#its-options-for-scaling), all layers merged: a plist, `:enabled` (non-nil if scaling is on), `:add-after-minutes`, `:max-agents`..., `:exclude-roles` (names) and `:roles` (`(("reviewer" :max 2))`). What's wrong in them is shown as warnings. |
 
 A package keeps its settings for a crew in the crew's `crew.json`, by package, beside what the crew keeps there. Set by
 hand, they're read again with `gR`; each change, yours or by hand, is said to `agent-workspace-crew-setting-functions`:

@@ -1709,6 +1709,48 @@ closed; set by hand, read again with gR.  Each change told to
     (should-error (agent-workspace-crew-setting-set project 'telegram 'threads "on-demand") :type 'user-error)
     (should (equal (agent-workspace-test-saved--file project) "{\"agents\": [\n"))))
 
+(ert-deftest agent-workspace-saved/scaling-switch-kept ()
+  "Scaling's switch, yours false over the project's true: off, and still so
+once the crew is saved, closed and opened again; turned on by hand, on
+with gR, which says the options' mistakes, as opening the crew does."
+  (agent-workspace-test-saved "scaling-switch"
+    (let ((agent-workspace--crew-seen (make-hash-table :test #'equal))
+          (agent-workspace--scaling-said (make-hash-table :test #'equal))
+          (scaling (expand-file-name ".agent-workspace/scaling.json" project))
+          (said nil))
+      (cl-letf (((symbol-function 'display-warning) (lambda (_ message &rest _) (push message said))))
+        (cl-flet ((on () (plist-get (agent-workspace-scaling-options project) :enabled))
+                  (switch () (plist-get (plist-get (agent-workspace-test-saved--as-is project) :settings) :scaling)))
+          (agent-workspace-test-saved--write-project
+           project "{\"agents\": [], \"settings\": {\"scaling\": {\"enabled\": true}}}")
+          (agent-workspace-test-saved--write
+           project "{\"agents\": [{\"name\": \"ada\", \"role\": \"builder\"}], \"settings\": {\"scaling\": {\"enabled\": false}}}")
+          (should-not (on))
+          (agent-workspace-open t)
+          (agent-workspace-create :role "builder" :name "ken")
+          (should (string-search "\"ken\"" (agent-workspace-test-saved--file project)))
+          (should (equal (switch) '(:enabled :false)))
+          (should-not (on))
+          (should (equal (agent-workspace-test-saved--again project) '("ada" "ken")))
+          (should (equal (switch) '(:enabled :false)))
+          (should-not (on))
+          (should-not said)
+          ;; By hand, a mistake in scaling.json too.
+          (with-temp-file scaling (insert "{\"max_agent\": 4}"))
+          (agent-workspace-test-saved--write
+           project (string-replace "\"enabled\": false" "\"enabled\": true"
+                                   (with-temp-buffer
+                                     (insert-file-contents (agent-workspace-test-saved--path project))
+                                     (buffer-string))))
+          (with-current-buffer (agent-workspace--issues-buffer project)
+            (agent-workspace-crew-reload))
+          (should (on))
+          (should (equal said '(".agent-workspace/scaling.json: unknown key \"max_agent\": ignored")))
+          (setq said nil)
+          (agent-workspace-test-saved--again project)
+          (should (on))
+          (should (equal said '(".agent-workspace/scaling.json: unknown key \"max_agent\": ignored"))))))))
+
 (ert-deftest agent-workspace-saved/wrong-settings-said ()
   "Settings that aren't an object, or a package's that isn't: said, left
 out; the rest read."

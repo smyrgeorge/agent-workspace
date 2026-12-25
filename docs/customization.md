@@ -82,6 +82,24 @@ hands, usage and commands' times, for [the pulse](the-app.md#the-pulse)) in `.ag
 | `agent-workspace-loop-retry` | `30` | Seconds a looping agent waits after a failure, before it tries again. |
 | `agent-workspace-loop-failures` | `3` | Failures in a row after which a looping agent stops: stuck, saying why. |
 
+## Scaling
+
+How a crew is to be scaled by its queues, once its `crew.json` turns it on
+([Its options for scaling](agents.md#its-options-for-scaling)). For now they're only read. A project's
+`.agent-workspace/scaling.json` goes over them, key by key.
+
+| Option | Default | What it does |
+|---|---|---|
+| `agent-workspace-scaling-file` | `".agent-workspace/scaling.json"` | A project's own options, committed. |
+| `agent-workspace-scaling-add-after-minutes` | `10` | Minutes a role's issues wait, ready, before one more agent is added. |
+| `agent-workspace-scaling-down-to-one-after-minutes` | `15` | Minutes a role is idle before it goes down to 1 agent. |
+| `agent-workspace-scaling-down-to-zero-after-minutes` | `60` | Minutes a role is idle before it goes down to 0. |
+| `agent-workspace-scaling-max-per-role` | `3` | The most agents of one role. |
+| `agent-workspace-scaling-max-agents` | `8` | The most agents in the whole crew, the lead and pinned agents too. |
+| `agent-workspace-scaling-max-test-suites` | `2` | The most test suites that run at once. |
+| `agent-workspace-scaling-exclude-roles` | nil | Roles that never scale, by name: `("designer")`. |
+| `agent-workspace-scaling-roles` | nil | A limit for a single role: `(("reviewer" :max 2))`. |
+
 ## The inbox
 
 | Option | Default | What it does |
