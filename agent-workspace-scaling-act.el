@@ -106,7 +106,7 @@
 :timer, its next look; :soon, non-nil if that comes from a change; :said,
 the limits said, ((ROLE . LIMIT)...); :held, the decisions a limit stops
 now, issues waiting; :did, the last thing it did, (TIME . TEXT); :tries,
-((ROLE . TRY)...), TRY a plist: :agent, the one started and not known to
+\((ROLE . TRY)...), TRY a plist: :agent, the one started and not known to
 work yet, :failures, in a row, :until, when its next may be; :leaving, when
 the issues were asked for before one goes, and :passed, ((ID . TIME)...),
 the issues of agents that left passed on and when each may be again
