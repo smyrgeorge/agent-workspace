@@ -299,6 +299,56 @@ is there, not running."
                        '(0 0 0 0)))
         (should (plist-get (funcall row "lead" history) :leads))))))
 
+(ert-deftest agent-workspace-scaling-decide/free-to-take-one ()
+  "Free is an agent whose loop would take an issue now.  Not one whose turn
+ended with its issue still in progress, by its own or by bd's, nor one with
+something typed, queued, in the background or given: its role gets one
+more, and as a later role it holds the work up."
+  (agent-workspace-test-decide nil
+    (let* ((agent-workspace--loop-given (make-hash-table :test #'eq))
+           (held nil)
+           (ken (agent-workspace-test-decide--agent "ken" "builder" 'desk))
+           (data (list :ready (list (agent-workspace-test-decide--issue "b-2" "builder" "build" 90))))
+           (history (make-hash-table :test #'equal))
+           (row (lambda (&rest more)
+                  (seq-find (lambda (row) (equal (plist-get row :role) "builder"))
+                            (agent-workspace--scaling-rows "/p/" (append more data) (list ken) nil history
+                                                           agent-workspace-test-decide--now))))
+           (free (lambda (&rest more) (plist-get (apply row more) :free)))
+           (doing (list (agent-workspace-test-decide--issue "b-1" nil "build" 900 "ken"))))
+      (puthash "b-2" (list :updated "") history)
+      (cl-letf (((symbol-function 'agent-workspace-once-p) #'ignore)
+                ((symbol-function 'agent-workspace--loop-idle-p) (lambda (_) (not held))))
+        (should (= (funcall free) 0))
+        (setf (agent-workspace-agent-loop ken) t)
+        (dolist (state '(desk done nap))
+          (setf (agent-workspace-agent-state ken) state)
+          (should (= (funcall free) 1))
+          ;; By bd's, then by its own.
+          (should (= (funcall free :doing doing) 0))
+          (setf (agent-workspace-agent-issue ken) "b-1")
+          (should (= (funcall free) 0))
+          ;; It counts as on it; so one more comes, and no more of a role
+          ;; before it.
+          (let ((figures (funcall row :doing doing)))
+            (should (= (plist-get figures :left) 2))
+            (should (equal (agent-workspace-test-decide--actions (list figures)) '(add)))
+            (should (equal (agent-workspace-test-decide--actions
+                            (list (agent-workspace-test-decide--row "planner" :ready 4 :waited 200
+                                                                    :onward '("builder"))
+                                  figures))
+                           '(stay add))))
+          (setf (agent-workspace-agent-issue ken) nil)
+          (setq held t)
+          (should (= (funcall free) 0))
+          (setq held nil)
+          (puthash ken '("b-9" "Given" nil) agent-workspace--loop-given)
+          (should (= (funcall free) 0))
+          (clrhash agent-workspace--loop-given))
+        ;; Handed back to it: it takes that one, not the queue's next.
+        (push (agent-workspace-test-decide--issue "b-7" "builder" "build" 900 "ken") (plist-get data :ready))
+        (should (= (funcall free) 0))))))
+
 (ert-deftest agent-workspace-scaling-decide/idle-since ()
   "A role is idle since the last of its agents came to rest: a session
 started again doesn't begin it anew, a turn or an issue taken from it does.

@@ -570,12 +570,15 @@ in a sentence. For now it's only worked out, for Lisp to ask
 | A role | When |
 |---|---|
 | Gets its first agent | An issue is ready for it, and it has no agent. No wait |
-| Gets one more | Its oldest ready issue has waited longer than `add_after_minutes`, none of its agents is free (at rest, its loop on) or starting, it's the bottleneck, and one more clears its issues clearly sooner. A short burst adds nobody |
+| Gets one more | Its oldest ready issue has waited longer than `add_after_minutes`, none of its agents is free or starting, it's the bottleneck, and one more clears its issues clearly sooner. A short burst adds nobody |
 | Loses one | It has several, and has been idle for `down_to_one_after_minutes`; or it has one, and has been idle for `down_to_zero_after_minutes` |
 | Never changes | It leads the crew, it has no labels, or `exclude_roles` names it |
 
 - **Ready issues** are those a new agent could take: one assigned to somebody (handed back to its agent, or yours)
   isn't counted.
+- **A free agent** would take the next issue by itself: its loop on, at rest (nothing typed at its prompt, queued or in
+  the background), and holding no issue. One whose turn ended with its issue still in progress, to ask you something
+  say, isn't free: its loop waits for you.
 - **The bottleneck** is the role whose issues have waited longest, of those that may still get an agent. Only it gets
   one more at a time.
 - **Work held up further on** comes before that: a role gets no more while a role its work goes on to has issues waiting

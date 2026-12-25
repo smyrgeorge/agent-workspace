@@ -66,6 +66,7 @@
 (declare-function agent-workspace--flow-job "agent-workspace-flows")
 (declare-function agent-workspace--flow-reached "agent-workspace-flows")
 (declare-function agent-workspace--loop-active-p "agent-workspace-loops")
+(declare-function agent-workspace--loop-at-rest-p "agent-workspace-loops")
 (declare-function agent-workspace-flows "agent-workspace-flows")
 (declare-function agent-workspace-once-p "agent-workspace-once")
 (declare-function agent-workspace-roles "agent-workspace-roles")
@@ -91,7 +92,24 @@ The pulse's forecasts are rounded to as much.")
 (defvar agent-workspace--scaling-rested (make-hash-table :test #'eq :weakness 'key)
   "Since when each agent does nothing: an agent to a `float-time'.")
 
-;; ====== IDLE SINCE ======
+;; ====== FREE, AND IDLE SINCE ======
+
+(defun agent-workspace--scaling-holds-p (agent data)
+  "Non-nil if AGENT holds an issue: its own, or one of DATA's assigned to it.
+DATA: the issues as fetched, those in progress, and those ready (one
+handed back to it)."
+  (or (agent-workspace-agent-issue agent)
+      (seq-some (lambda (issue) (equal (plist-get issue :assignee) (agent-workspace-agent-name agent)))
+                (append (plist-get data :doing) (plist-get data :ready)))))
+
+(defun agent-workspace--scaling-free-p (agent data)
+  "Non-nil if AGENT's loop would take an issue of its role's queue now.
+Its loop on, at rest as its loop has it, holding no issue of DATA's, the
+issues as fetched.  Done with its turn, its issue still in progress (it
+asked you something in its reply, say), it isn't: its loop waits for you."
+  (and (agent-workspace--loop-active-p agent)
+       (agent-workspace--loop-at-rest-p agent)
+       (not (agent-workspace--scaling-holds-p agent data))))
 
 (defun agent-workspace--scaling-changed-h (agent what)
   "Keep since when AGENT does nothing, as WHAT (its state, its issue) changes.
@@ -120,9 +138,7 @@ progress or ready its own.  The last one's to become so."
        (seq-every-p
         (lambda (agent)
           (and (memq (agent-workspace-agent-state agent) agent-workspace--scaling-rest)
-               (not (agent-workspace-agent-issue agent))
-               (not (seq-some (lambda (issue) (equal (plist-get issue :assignee) (agent-workspace-agent-name agent)))
-                              (append (plist-get data :doing) (plist-get data :ready))))))
+               (not (agent-workspace--scaling-holds-p agent data))))
         agents)
        (apply #'max (mapcar (lambda (agent) (agent-workspace--scaling-rested-since agent now)) agents))))
 
@@ -181,7 +197,8 @@ nil while either isn't known.
 :onward, the roles its work goes on to; :agents, how many it has, asleep
 too, those made for one job left out: they take no issue of its queue;
 :count, how many with those, what a limit counts; :running, those not
-asleep, :starting and :free, those waking, and at rest with their loop on;
+asleep, :starting, those waking, and :free, those whose loop would take an
+issue now (`agent-workspace--scaling-free-p');
 :ready, the issues ready for it that nobody has (one handed back to an
 agent is that one's alone); :since, when the oldest of them became ready,
 a `float-time', nil while no history says; :left, those ready and in
@@ -216,9 +233,7 @@ talk with you, its loop off); :pace, the seconds one takes, or nil
               (mine (plist-get row :members))
               (ready (or (plist-get row :ready) 0))
               (running (or (plist-get row :running) 0))
-              (free (seq-count (lambda (agent) (and (memq (agent-workspace-agent-state agent) agent-workspace--pulse-free)
-                                                    (agent-workspace--loop-active-p agent)))
-                               mine))
+              (free (seq-count (lambda (agent) (agent-workspace--scaling-free-p agent data)) mine))
               (since (seq-keep (pcase-lambda (`(,id . ,time)) (and (funcall read-p id) time)) (plist-get row :since))))
          (list :role role :labels (plist-get spec :labels) :leads (plist-get spec :leads) :max (plist-get spec :max)
                :onward (cdr (assoc role onward))
