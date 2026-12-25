@@ -67,7 +67,8 @@
 ;;        "asking" ({"kind", "title", "words"}: its raised hand), "events"
 ;;        (waiting for it)}...], "conflicts": [{"file",
 ;;        "agents"}...] (the minimap's ⚠), "offers": [{"issue", "title",
-;;        "to", "role"}...] (the room's, still standing), "talk"}
+;;        "to", "role"}...] (the room's, still standing), "talk", "pause"
+;;        (null: not paused, else as pause's reply)}
 ;;   flows {"name": "ticket"} (name: optional, all without) -> {"ok": true,
 ;;        "project", "flows": [{"name", "description", "steps": [{"name",
 ;;        "role" ("user": yours), "workflow", "start" (null, or how a new
@@ -112,6 +113,10 @@
 ;;        as L does (`agent-workspace-loop-set')
 ;;   pin {"name": "linus", "on": true} -> {"ok": true, "name", ..., "pinned"}:
 ;;        as p does (`agent-workspace-pin')
+;;   pause {"now": true} -> {"ok": true, "pause": {"state": "pausing" |
+;;        "paused", "since" (seconds since the epoch), "finishing": [names]}}:
+;;        as gp does, gP with "now" (not asked), `agent-workspace-crew-pause'
+;;   resume {} -> {"ok": true, "woken": [names]}: as go does
 ;;   suite {} -> {"ok": true, "max": 2}: the most test suites its agents run
 ;;        at once (scaling.el), as it asks.  The script does the rest,
 ;;        the places files of its own: a suite waits, and gives its place
@@ -123,8 +128,8 @@
 ;; the project it used, "project", after "ok".  A folder whose project can
 ;; have no crew: "No crew here (/home/you/notes): not a git repository...".
 ;;
-;; give, wake, sleep, loop and pin come with "agent" too: from an agent's shell
-;; (AGENT_WORKSPACE_AGENT), its name, and they're refused unless its role
+;; give, wake, sleep, loop, pin, pause and resume come with "agent" too: from
+;; an agent's shell (AGENT_WORKSPACE_AGENT), its name, and they're refused unless its role
 ;; leads (leads: true, roles.el); from yours or a script's, none, and they
 ;; all work.  Each said in the room, by who did it: "linus woke ken", "shell
 ;; gave proj-a1b to grace".  new, crew and crew-save alike, but new with
@@ -160,6 +165,10 @@
 (declare-function agent-workspace-once-maker-name "agent-workspace-once")
 (declare-function agent-workspace-once-p "agent-workspace-once")
 (declare-function agent-workspace-scaled-p "agent-workspace-scaling")
+(declare-function agent-workspace--pause-slept-p "agent-workspace-pause")
+(declare-function agent-workspace-crew-pause-state "agent-workspace-pause")
+(declare-function agent-workspace-crew-pause "agent-workspace-pause")
+(declare-function agent-workspace-crew-resume "agent-workspace-pause")
 
 (declare-function agent-workspace-inbox-add "agent-workspace-inbox")
 (declare-function agent-workspace-inbox-count "agent-workspace-inbox")
@@ -442,7 +451,8 @@ oldest first: plists."
                                               :agents (vconcat (mapcar #'agent-workspace-agent-name (cdr conflict)))))
                                       (agent-workspace-conflicts project)))
           :offers (vconcat (agent-workspace--request-offers project))
-          :talk (symbol-name (agent-workspace-talk-mode project)))))
+          :talk (symbol-name (agent-workspace-talk-mode project))
+          :pause (agent-workspace--request-pause-state project))))
 
 ;; ====== ITS FLOWS ======
 
@@ -765,7 +775,7 @@ says, as t does: the reply, a plist."
          (name (agent-workspace-agent-name agent)))
     (unless (and (stringp id) (not (string-empty-p id)))
       (user-error "give: Which issue? give ISSUE --to NAME"))
-    (unless (agent-workspace-live-p agent)
+    (unless (or (agent-workspace-live-p agent) (agent-workspace--pause-slept-p agent))
       (user-error "%s not given to %s: %s is %s" id name name (agent-workspace-state-text agent)))
     (let* ((issue (agent-workspace--request-issue project actor id))
            (how (agent-workspace-give-issue agent id (plist-get issue :title) (plist-get issue :type))))
@@ -841,6 +851,29 @@ room only if it changed."
     (append (list :ok t) (agent-workspace--request-agent agent)
             (list :pinned (if (agent-workspace-pinned-p agent) t :false)))))
 
+(defun agent-workspace--request-pause-state (project)
+  "PROJECT's crew's pause as a reply says it: a plist, or null, not paused."
+  (if-let* ((state (agent-workspace-crew-pause-state project)))
+      (list :state (symbol-name (plist-get state :state))
+            :since (round (plist-get state :since))
+            :finishing (vconcat (plist-get state :finishing)))
+    :null))
+
+(defun agent-workspace--request-pause (directory payload)
+  "Pause DIRECTORY's project's crew, as PAYLOAD (a plist) asks.
+Its :now: those at work interrupted.  The reply, a plist."
+  (let* ((project (agent-workspace--request-project directory))
+         (actor (agent-workspace--request-actor project payload)))
+    (agent-workspace-crew-pause project :now (eq (plist-get payload :now) t) :by actor)
+    (list :ok t :pause (agent-workspace--request-pause-state project))))
+
+(defun agent-workspace--request-resume (directory payload)
+  "Resume DIRECTORY's project's crew, as PAYLOAD (a plist) asks.
+The reply, a plist."
+  (let* ((project (agent-workspace--request-project directory))
+         (actor (agent-workspace--request-actor project payload)))
+    (list :ok t :woken (vconcat (agent-workspace-crew-resume project actor)))))
+
 (defun agent-workspace--request-suite (directory)
   "How many test suites DIRECTORY's project's crew runs at once: the reply."
   (list :ok t
@@ -893,10 +926,12 @@ its reply written to DIR/reply.  Return t."
                               ("sleep" (agent-workspace--request-sleep directory payload))
                               ("loop" (agent-workspace--request-loop directory payload))
                               ("pin" (agent-workspace--request-pin directory payload))
+                              ("pause" (agent-workspace--request-pause directory payload))
+                              ("resume" (agent-workspace--request-resume directory payload))
                               ("suite" (agent-workspace--request-suite directory))
                               (_ (list :ok :false
                                        :error (format "unknown operation %S; operations: %s" op
-                                                      "new, done, crew, crew-save, send, status, flows, monitors, monitor, give, wake, sleep, loop, pin, suite"))))))
+                                                      "new, done, crew, crew-save, send, status, flows, monitors, monitor, give, wake, sleep, loop, pin, pause, resume, suite"))))))
                 ;; Named: the reply says the project it used (status's and
                 ;; monitors' say it already).
                 (if (and project (eq (plist-get reply :ok) t) (not (plist-member reply :project)))

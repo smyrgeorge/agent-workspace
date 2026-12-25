@@ -465,7 +465,7 @@ conflicting or offered."
            (agent-workspace-talk 'ask))
       (should (equal (agent-workspace-test-request--request "status")
                      (list :ok t :project (directory-file-name project) :agents nil :conflicts nil
-                           :offers nil :talk "ask"))))))
+                           :offers nil :talk "ask" :pause :null))))))
 
 ;; ====== ANOTHER FOLDER'S PROJECT ======
 
@@ -741,6 +741,46 @@ a role with no labels, on or off not said."
     (should (equal (agent-workspace-test-request--error "pin" "{\"name\":\"ada\"}") "pin: On or off? pin NAME on|off"))
     (should (equal (agent-workspace-test-request--error "pin" "{\"on\":true}") "pin: whom? pin NAME on|off"))))
 
+;; ====== PAUSE, RESUME ======
+
+(ert-deftest agent-workspace-request/pause-and-resume ()
+  "pause: the crew paused, its reply and status's \"pause\" saying so, those at
+rest asleep.  pause with now: one at work interrupted.  resume: them
+woken.  Each said in the room by who asked.  resume with nothing paused:
+refused."
+  (agent-workspace-test-request "pause" nil (("max" "lead") ("ada" "builder"))
+    (let ((paused (lambda () (plist-get (agent-workspace-test-request--request "status" "{}") :pause))))
+      (should (eq (funcall paused) :null))
+      (should (equal (agent-workspace-test-request--error "resume" "{}") "The crew is not paused"))
+      (let ((pause (plist-get (agent-workspace-test-request--request "pause" "{\"agent\":\"max\"}") :pause)))
+        (should (equal (plist-get pause :state) "paused"))
+        (should (< (abs (- (float-time) (plist-get pause :since))) 60))
+        (should-not (plist-get pause :finishing))
+        (should (equal (funcall paused) pause)))
+      (should (eq (agent-workspace-agent-state ada) 'asleep))
+      (should (agent-workspace-live-p max))
+      (should (equal (plist-get (agent-workspace-test-request--request "resume" "{\"agent\":\"max\"}") :woken)
+                     '("ada")))
+      (should (eq (funcall paused) :null))
+      (should (agent-workspace-test-wait-for (lambda () (eq (agent-workspace-agent-state ada) 'desk)) 20))
+      ;; At work: named as finishing; with now, interrupted.
+      (agent-workspace--set-state ada 'working)
+      (let ((pause (plist-get (agent-workspace-test-request--request "pause" "{\"now\":false}") :pause)))
+        (should (equal (plist-get pause :state) "pausing"))
+        (should (equal (plist-get pause :finishing) '("ada"))))
+      (should (equal (plist-get (plist-get (agent-workspace-test-request--request "pause" "{\"now\":true}") :pause)
+                                :state)
+                     "paused"))
+      (should (eq (agent-workspace-agent-state ada) 'asleep))
+      (should (equal (seq-keep (lambda (entry)
+                                 (and (string-match-p "\\`[⏸▶] " (or (nth 3 entry) ""))
+                                      (list (car entry) (car (split-string (nth 3 entry) ",")))))
+                               (agent-workspace-test-request--room project))
+                     '(("max" "⏸ Pause: nothing new starts")
+                       ("max" "▶ Resume: the crew goes on")
+                       ("shell" "⏸ Pause: nothing new starts; finishing: ada")
+                       ("shell" "⏸ Pause now: interrupted ada")))))))
+
 ;; ====== A STUCK ONE ======
 
 (ert-deftest agent-workspace-request/stuck-started-again ()
@@ -774,7 +814,7 @@ nothing said."
 ;; ====== ONLY A LEAD ======
 
 (ert-deftest agent-workspace-request/only-a-lead-runs-the-crew ()
-  "From an agent's shell, give, wake, sleep, loop and pin only if its role leads
+  "From an agent's shell, give, wake, pin, pause... only if its role leads
 \(leads: true): another's refused, saying so, nothing done; its status
 still answered. A lead's done, said in the room as its; not putting itself
 to sleep."
@@ -785,7 +825,10 @@ to sleep."
                     ("wake" "{\"name\":\"max\",\"agent\":\"ada\"}")
                     ("sleep" "{\"name\":\"max\",\"agent\":\"ada\"}")
                     ("loop" "{\"name\":\"ada\",\"on\":true,\"agent\":\"ada\"}")
-                    ("pin" "{\"name\":\"ada\",\"on\":true,\"agent\":\"ada\"}")))
+                    ("pin" "{\"name\":\"ada\",\"on\":true,\"agent\":\"ada\"}")
+                    ("pause" "{\"now\":false,\"agent\":\"ada\"}")
+                    ("pause" "{\"now\":true,\"agent\":\"ada\"}")
+                    ("resume" "{\"agent\":\"ada\"}")))
       (should (equal (agent-workspace-test-request--error (car case) (cadr case))
                      "only a lead runs the crew: ada's role, builder, doesn't lead")))
     (should (equal (agent-workspace-test-request--error "sleep" "{\"name\":\"ada\",\"agent\":\"ghost\"}")
@@ -800,6 +843,7 @@ to sleep."
       (should (equal (agent-workspace--request-actor project nil) "max")))
     (should (eq (plist-get (agent-workspace-test-request--request "status" "{\"agent\":\"ada\"}") :ok) t))
     (should (agent-workspace-live-p max))
+    (should-not (agent-workspace-paused-p project))
     (should-not (agent-workspace-agent-loop ada))
     (should-not (agent-workspace-test-request--said project))
     ;; The lead's.
@@ -1059,7 +1103,14 @@ too (your terminal there isn't her session) (doom-pbk.148)."
           (setq agent-workspace-test-request--session-pid nil)
           (let ((default-directory (agent-workspace-agent-worktree ada)))
             (should (= (car (agent-workspace-test-request--run "sleep" "ken")) 0)))
-          (should (eq (agent-workspace-agent-state ken) 'asleep)))))))
+          (should (eq (agent-workspace-agent-state ken) 'asleep))
+          ;; The whole crew, by the script too.
+          (let ((run (agent-workspace-test-request--run "pause" "--now")))
+            (should (= (car run) 0))
+            (should (string-search "\"state\":\"paused\"" (cdr run))))
+          (should (agent-workspace-paused-p project))
+          (should (= (car (agent-workspace-test-request--run "resume")) 0))
+          (should-not (agent-workspace-paused-p project)))))))
 
 (ert-deftest agent-workspace-request/the-script-s-wrong-uses ()
   "status, flows, monitors, crew-save, give, wake, sleep and loop used wrong,
@@ -1086,6 +1137,9 @@ too (your terminal there isn't her session) (doom-pbk.148)."
                     (("loop" "ada" "on" "now") "loop: unknown argument \\\"now\\\"")
                     (("pin") "pin: whose? agent-workspace pin NAME on|off")
                     (("pin" "ada") "pin: on or off? agent-workspace pin ada on|off")
+                    (("pause" "now") "pause: unknown argument \\\"now\\\"; agent-workspace pause [--now]")
+                    (("pause" "--now" "ada") "pause: unknown argument \\\"ada\\\"")
+                    (("resume" "ada") "resume: unknown argument \\\"ada\\\"; agent-workspace resume")
                     (("status" "--project") "--project: give it a value")
                     (("send" "--project=" "--to" "ada" "hi") "--project: give it a value")
                     (("new" "--role" "builder" "--project") "--project: give it a value")
@@ -1100,7 +1154,7 @@ too (your terminal there isn't her session) (doom-pbk.148)."
                     (("monitor" "add" "--when" "stuck" "--soon") "monitor add: unknown argument \\\"--soon\\\"")
                     (("monitor" "remove") "monitor remove: which one? agent-workspace monitor remove NAME")
                     (("monitor" "remove" "a" "b") "monitor remove: unknown argument \\\"b\\\"")
-                    (("fly") "operations: new, done, crew, crew-save, send, status, flows, monitors, monitor, give, wake, sleep, loop, pin, suite")
+                    (("fly") "operations: new, done, crew, crew-save, send, status, flows, monitors, monitor, give, wake, sleep, loop, pin, pause, resume, suite")
                     (("suite" "make") "suite: unknown argument \\\"make\\\"; agent-workspace suite [--name NAME] [--no-wait]")
                     (("suite" "--name") "--name: give it a value")))
       (let ((run (apply #'agent-workspace-test-request--run (car case))))

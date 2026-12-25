@@ -61,7 +61,9 @@
 #                                "events"}...],
 #                                "conflicts": [{"file", "agents"}...],
 #                                "offers": [{"issue", "title", "to",
-#                                "role"}...], "talk"}
+#                                "role"}...], "talk", "pause" (null, or
+#                                {"state": "pausing"|"paused", "since",
+#                                "finishing": [names]})}
 #   agent-workspace flows [NAME] the project's flows (NAME: that one), and how
 #                                a new issue is filed in each -> {"ok":
 #                                true, "project", "flows": [{"name",
@@ -136,6 +138,18 @@
 #                                it pinned or not, as p does: scaling never
 #                                removes a pinned one
 #                                -> {"ok": true, "name", ..., "pinned"}
+#   agent-workspace pause [--now]
+#                                the crew paused: nothing new starts, those
+#                                at work finish and hand on, then every agent
+#                                but the lead sleeps. --now: the turns running
+#                                are interrupted, each agent keeping its
+#                                issue, its branch and its files
+#                                -> {"ok": true, "pause": {"state":
+#                                "pausing"|"paused", "since", "finishing"}}
+#   agent-workspace resume       the crew goes on as it was: the agents the
+#                                pause put to sleep woken, those it
+#                                interrupted on their issue again
+#                                -> {"ok": true, "woken": [names]}
 #   agent-workspace suite [--name NAME] [--no-wait]
 #                                for a project's script that runs its tests,
 #                                before it does: waits for one of the crew's
@@ -155,8 +169,8 @@
 # relay run elsewhere. Its reply then says the project it used: {"ok":
 # true, "project", ...}.
 #
-# give, wake, sleep, loop and pin are said in the Activity panel, with who did
-# them (the agent, or shell). From an agent's session they're refused unless
+# give, wake, sleep, loop, pin, pause and resume are said in the Activity
+# panel, with who did them (the agent, or shell). From an agent's session they're refused unless
 # its role leads (leads: true), new, crew and crew-save too, but new --once
 # of a role its own names (spawns); an agent made for one job makes none.
 # status, flows, monitors and monitor work from any (monitor add's check, and
@@ -422,7 +436,7 @@ case "$1" in -h|--help|help) usage; exit 0 ;; esac
 op=$1; shift
 project=""
 case "$op" in
-  crew|crew-save|status|flows|monitors|give|wake|sleep|loop|pin)
+  crew|crew-save|status|flows|monitors|give|wake|sleep|loop|pin|pause|resume)
     take_project "$@"
     # bash 3.2 has an empty array unbound, under set -u.
     set -- ${rest[@]+"${rest[@]}"} ;;
@@ -598,6 +612,14 @@ case "$op" in
     [ $# -gt 2 ] && fail 2 "$op: unknown argument \"$3\"; agent-workspace $op NAME on|off"
     payload=$(printf '{"name":%s,"on":%s,"agent":%s}' \
                      "$(json_string "$1")" "$on" "$(json_string "${AGENT_WORKSPACE_AGENT:-}")") ;;
+  pause)
+    now=false
+    if [ "${1:-}" = --now ]; then now=true; shift; fi
+    [ $# -gt 0 ] && fail 2 "pause: unknown argument \"$1\"; agent-workspace pause [--now]"
+    payload=$(printf '{"now":%s,"agent":%s}' "$now" "$(json_string "${AGENT_WORKSPACE_AGENT:-}")") ;;
+  resume)
+    [ $# -gt 0 ] && fail 2 "resume: unknown argument \"$1\"; agent-workspace resume"
+    payload=$(printf '{"agent":%s}' "$(json_string "${AGENT_WORKSPACE_AGENT:-}")") ;;
   suite)
     name="" no_wait=false
     while [ $# -gt 0 ]; do
@@ -618,7 +640,7 @@ case "$op" in
     project=${project:-${AGENT_WORKSPACE_PROJECT:-}}
     payload='{}' ;;
   *)
-    fail 2 "unknown operation \"$op\"; operations: new, done, crew, crew-save, send, status, flows, monitors, monitor, give, wake, sleep, loop, pin, suite" ;;
+    fail 2 "unknown operation \"$op\"; operations: new, done, crew, crew-save, send, status, flows, monitors, monitor, give, wake, sleep, loop, pin, pause, resume, suite" ;;
 esac
 # --project's folder as is: Emacs reads it from this folder, ~ too.
 if [ -n "$project" ]; then

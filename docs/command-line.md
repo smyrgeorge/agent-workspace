@@ -65,6 +65,8 @@ agent-workspace suite --name "make test"            # in a script, before its te
 | `sleep` | `NAME` | Puts the agent to sleep, as `Z` does |
 | `loop` | `NAME on\|off` | Turns its loop on or off, as `L` does. `on` starts a stuck agent again |
 | `pin` | `NAME on\|off` | Pins it or unpins it, as `p` does: scaling never removes a pinned one |
+| `pause` | `[--now]` | [Pauses the crew](working-together.md#pausing-the-crew), as `gp` does; `--now`: interrupts those at work, as `gP` does, without asking |
+| `resume` | | Resumes the crew, as `go` does |
 | `suite` | `[--name NAME] [--no-wait]` | For a script that runs tests: waits for one of the crew's [places for test suites](#suite), and takes it |
 
 A TEXT of `-` is read from stdin; after `--`, the rest is the text. `--to #builder` needs quoting in a shell, where `#`
@@ -253,7 +255,7 @@ The crew as it is. It works from any shell, an agent's too.
              "asking": {"kind": "permission", "title": "npm install", "words": "wants to run npm install"}}],
  "conflicts": [{"file": "src/lexer.el", "agents": ["ada", "sam"]}],
  "offers": [{"issue": "demo-3", "title": "Parser: recover", "to": "ken", "role": "builder"}],
- "talk": "on"}
+ "talk": "on", "pause": null}
 ```
 
 | Key | What |
@@ -276,6 +278,7 @@ The crew as it is. It works from any shell, an agent's too.
 | `conflicts` | The files changed on two branches or more, neither containing the other's commits, and by whom: the minimap's [`⚠`](the-app.md#the-minimap) |
 | `offers` | The Activity panel's offers still standing: an issue ready for a role, and its free agent |
 | `talk` | Whether agents may message each other now: `on`, `ask` or `off` |
+| `pause` | The crew's [pause](working-together.md#pausing-the-crew), or null: `state` (`pausing` while an agent still finishes, then `paused`), `since` (seconds since the epoch), `finishing` (the names of those still finishing) |
 
 ## flows
 
@@ -488,6 +491,21 @@ agent-workspace pin NAME on|off   # -> {"ok": true, "name": "linus", ..., "pinne
 Pins the agent or unpins it, as `p` does ([Pinning one](agents.md#pinning-one)). It's refused for an agent made for one
 job. The Activity panel says it only if it changed.
 
+## pause, resume
+
+```sh
+agent-workspace pause         # -> {"ok": true, "pause": {"state": "pausing", "since": 1766650000, "finishing": ["ada"]}}
+agent-workspace pause --now   # -> {"ok": true, "pause": {"state": "paused", "since": 1766650000, "finishing": []}}
+agent-workspace resume        # -> {"ok": true, "woken": ["ada", "ken"]}
+```
+
+[The whole crew paused, and resumed](working-together.md#pausing-the-crew). It returns at once: `status`'s `pause` says
+when those still finishing are done.
+
+- `pause` on a crew paused already changes nothing. `pause --now` then interrupts those still finishing.
+- Both are refused where no crew runs, and `resume` when the crew isn't paused.
+- `woken` names the agents woken, those interrupted first.
+
 ## suite
 
 ```sh
@@ -525,8 +543,8 @@ in seconds. The places are files in `.agent-shell/agent-workspace/suites/`, in t
 
 ## In the Activity panel
 
-`give`, `wake`, `sleep`, `loop` and `pin` are said in the Activity panel, with who did them: the agent that ran them, or
-`shell` for yours and your scripts'. `shell gave demo-a1b to grace`, `max woke linus`, `max turned linus's loop on`.
+`give`, `wake`, `sleep`, `loop`, `pin`, `pause` and `resume` are said in the Activity panel, with who did them: the agent
+that ran them, or `shell` for yours and your scripts'. `shell gave demo-a1b to grace`, `max woke linus`, `max turned linus's loop on`.
 
 ## From an agent's session
 
@@ -540,8 +558,8 @@ agent's worktree), that variable's word is taken. Such an agent:
 - may run `new --once` for a role its own names (`spawns: tester`), within its limits ([new](#new));
 - is refused `new` and `crew` if it was made for one job, whatever its role: `sam was made for one job: it can't make an
   agent`;
-- is refused `give`, `wake`, `sleep`, `loop`, `pin`, any other `new`, `crew` and `crew-save` unless its role leads
-  (`leads: true`): `only a lead runs the crew: ada's role, builder, doesn't lead` ([The lead](working-together.md#the-lead)).
+- is refused `give`, `wake`, `sleep`, `loop`, `pin`, `pause`, `resume`, any other `new`, `crew` and `crew-save` unless
+  its role leads (`leads: true`): `only a lead runs the crew: ada's role, builder, doesn't lead` ([The lead](working-together.md#the-lead)).
 
 ## Environment
 

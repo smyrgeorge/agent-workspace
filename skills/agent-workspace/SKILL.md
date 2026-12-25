@@ -100,6 +100,9 @@ agent-workspace loop linus off             # a loop turned on or off; on starts 
 agent-workspace sleep linus                # put to sleep; wake linus wakes it
 agent-workspace wake linus
 agent-workspace pin linus on               # never removed by scaling; off: once idle, it may be
+agent-workspace pause                      # the whole crew: nothing new starts, those at work finish, then all sleep
+agent-workspace pause --now                # those at work interrupted too, keeping their issue, branch and files
+agent-workspace resume                     # on again: those the pause put to sleep woken, those interrupted go on
 agent-workspace new --role tester          # an agent added
 agent-workspace crew full                  # the agents of a crew file that the crew lacks
 agent-workspace crew-save                  # the crew as it is, saved for the project
