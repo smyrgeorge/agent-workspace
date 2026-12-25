@@ -152,6 +152,23 @@ folded for the issues after it, while the app is open.
   - `a guess` means no `step:` label says which of its role's steps it's at. `off its path` says why the flow doesn't
     allow where it went.
   - Folded, its line says where the issue is: `◆ approve · waits for you`.
+- **Chain,** for an issue whose work came from another issue, or went on as others, by its flow's outcomes: all of that
+  work as a tree, from the issue it began with, over any number of flows. It's the same tree from each of its issues,
+  the one you read marked `◂`. Its heading counts those done.
+
+  ```text
+  ▾ Chain · 2 of 3 done
+     ✓ ui3c  investigate: done, at investigate  The list loses its place
+     ├─ ✓ a1b  build: done, at review  Keep the cursor's line
+     └─ ◐ c2d ◂  build: ● review · ada  Keep the window's start
+  ```
+
+  - Each issue has its status, its id (`RET` reads it, a closed one too), its flow, where it is in it, or that it's done
+    and at which step, and its title.
+  - An issue that's only linked, with no outcome of a flow leading from one to the other, isn't in it. An issue that
+    several led to is under each, `shown above` after the first.
+  - It's read in the background, only while it's shown: folded, nothing is read for it. An issue linked to none it could
+    be tied to has no such section.
 - **Description**, **Design**, **Acceptance** and **Notes**, those it has. The acceptance criteria are boxes, counted:
   `Acceptance · 2 of 3`. A list item without a box gets one, and `- [x]` is ticked.
 - **Children,** on an epic or any issue with some: each with its status, those open first, then the last ten closed.
@@ -400,10 +417,10 @@ moves, and what of it waits for you. It opens like the pulse's pane: the flows, 
 
 | Part | What it shows |
 |---|---|
-| Waiting for you | The issues at a step of yours, across all the flows, the longest first: each its flow, its step, for how long, its title. It's there whether their flows are folded or not, and an issue leaves it once you act (`x` [moves it on](#moving-an-issue-on-from-a-step-of-yours)). Nothing waiting: no list |
+| Waiting for you | The issues at a step of yours, across all the flows, the longest first: each its flow, its step, the issue it came from, for how long, its title. It's there whether their flows are folded or not, and an issue leaves it once you act (`x` [moves it on](#moving-an-issue-on-from-a-step-of-yours)). Nothing waiting: no list |
 | The flows | One graph: each flow a box with its count of issues, and the arrows from flow to flow, dashed (`╌▷` as text): the issue closes, and new ones linked to it start there. A line under the graph says so, when it has such an arrow. Unfolded, its steps, whose each is, the arrows between them named by their outcomes, and each issue under the step it's at. A step of yours is marked `◆`, in the warning colour. A step that's an Agent workflow workflow shows that workflow's jobs, from its file (not its runs) |
 | Checks | What [the checks of the flows](working-together.md#the-flows-checked) find, the worst first: errors, warnings, then information, quieter. Each its flow, its step, what's wrong, its file and line. They find nothing: no list |
-| Issues in a flow | Each open issue in a flow, a row: its flow, its step and its round there (`review r2`; `?`: a guess), who has it, how long it's been there, its state (`moving`, with [the part of its step](working-together.md#whats-inside-a-step) it's in, `moving · suite`; `waits for you`, `sent back`, `queued`; stalled, for how long; off its path, why), its title |
+| Issues in a flow | Each open issue in a flow, a row: its flow, its step and its round there (`review r2`; `?`: a guess), the issue it came from, who has it, how long it's been there, its state (`moving`, with [the part of its step](working-together.md#whats-inside-a-step) it's in, `moving · suite`; `waits for you`, `sent back`, `queued`; stalled, for how long; off its path, why), its title |
 | In no flow | A line, how many open issues are in none; unfolded, they're listed, with why when their labels name a flow or a step there isn't. None: no line |
 
 On the graph, an issue is its id, who has it, the part of its step it's in (`● a1b · ada · suite · 2h`) and how long
@@ -411,8 +428,12 @@ it's been at its step, after a mark: `●` moving, `◆` waiting for you, `↩` 
 has [stalled](#stalls) says so, as on the pulse, in the warning colour. A step shows 8 issues at most, then how many
 more.
 
+The From column says which issue's outcome led to this one (an investigation, for its fix), a closed one too. It's there
+only when some issue came from another.
+
 | Key | Action |
 |---|---|
+| `o` on an issue, or `RET` or a click on the one it came from | Read it at its [Chain section](#an-issue-below-the-list-or-in-the-stages-place): all that work, from where it began |
 | `RET` or a click on an issue | Read it in the [issue reader](#an-issue-below-the-list-or-in-the-stages-place), at its Flow section |
 | `RET` or a click on a line of the checks | Open its file, at its line |
 | `RET` or a click on a flow, or on the line of the issues in none | Unfold it, or fold it: kept so while Emacs runs |
@@ -627,7 +648,7 @@ and an agent's canvas have keys of their own only.
 | `j` / `k` | a bar | The next / previous agent, the cursor in its pane; after the last, [the pulse](#the-pulse), [the flow](#the-flow), [the monitors](#the-monitors), then [the Activity panel](#the-activity-panel) |
 | `RET` / `TAB` | a bar | Its pane / open or fold it |
 | `TAB` / `gr` | the pulse | Fold it / read it again |
-| `RET` / `TAB` / `gr` | the flow | Read the issue, unfold or fold the box, or open what a check found / fold the pane / read it again |
+| `RET` / `o` / `TAB` / `gr` | the flow | Read the issue, unfold or fold the box, or open what a check found / all the work it's part of / fold the pane / read it again |
 | `TAB` / `gr` | the monitors | Fold them / read their files again |
 | `TAB` / `V` / `F` | the Activity panel | Fold it / full size, or the stage again / filter its feed |
 | `RET` / `x` / `p` | the monitors | On a monitor: its file / fire it now / pause or resume it |
@@ -684,7 +705,7 @@ across the bottom of the app's frame, its full width, in columns.
 
 | Column | Its keys |
 |---|---|
-| Here | The view's own: `j` / `k`, `RET`, `TAB`, `t`, `x`, `gr` in the issues; `n` / `p`, `l` / `r`, `RET`, `TAB`, `c`, `t`, `x`, `#`, `e`, `d`, `gr`, `o`, `q` in the issue; `j` / `k`, `RET`, `o`, `d` in the minimap; `TAB`, `gr` in the pulse; `TAB`, `RET`, `x`, `gr` in the flow; `TAB`, `RET`, `x`, `p`, `gr` in the monitors |
+| Here | The view's own: `j` / `k`, `RET`, `TAB`, `t`, `x`, `gr` in the issues; `n` / `p`, `l` / `r`, `RET`, `TAB`, `c`, `t`, `x`, `#`, `e`, `d`, `gr`, `o`, `q` in the issue; `j` / `k`, `RET`, `o`, `d` in the minimap; `TAB`, `gr` in the pulse; `TAB`, `RET`, `o`, `x`, `gr` in the flow; `TAB`, `RET`, `x`, `p`, `gr` in the monitors |
 | The agent | `i`, `r`, `Z`, `K`, `X`, `e`, `d`, `M`, `I`, `L`, `*`, `v`, `V`, `#` |
 | Hands | `a`, `A` |
 | The app | `c`, `b`, `s`, `1` / `2`, `R`, `m`, `M-]` / `M-[`, `` M-` ``, `M-*`, `f`, `P`, `E`, `T`, `gr`, `gR`, `gf`, `q`, `Q` |

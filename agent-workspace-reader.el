@@ -45,7 +45,8 @@
 ;; they're doing now, the roles it went through (from bd's history of its
 ;; labels), its epic's progress.  Then its sections, each folding with TAB:
 ;; its steps in its flow, in place of the roles' line, if it's in one
-;; (reader-flow.el); its description, design, acceptance criteria (as
+;; (reader-flow.el), and the issues its work came from and led to
+;; (flow-chain.el); its description, design, acceptance criteria (as
 ;; checkboxes, counted) and notes, as Markdown (Agent UI's), about 80
 ;; columns wide; an epic's children; its story (bd's events, its notes
 ;; split at each "NAME, DATE:", its comments, in time order); its branch;
@@ -87,6 +88,9 @@
 (declare-function agent-workspace-room-compose "agent-workspace-room")
 (declare-function agent-workspace--minimap-window "agent-workspace-minimap")
 (declare-function agent-workspace--minimap-size "agent-workspace-minimap")
+(declare-function agent-workspace--chain-read-due "agent-workspace-flow-chain")
+(declare-function agent-workspace--chain-section "agent-workspace-flow-chain")
+(defvar agent-workspace--chain-due)
 (declare-function agent-workspace--reader-flow-again "agent-workspace-reader-flow")
 (declare-function agent-workspace--reader-flow-fetched "agent-workspace-reader-flow")
 (declare-function agent-workspace--flow-missing "agent-workspace-flows")
@@ -340,7 +344,9 @@ worked out (git) as it starts.  What it had before stays till then."
                                                                           agent-workspace--reader-data))
                               (when (> (hash-table-count agent-workspace--reader-cache) 100)
                                 (clrhash agent-workspace--reader-cache))
-                              (puthash id agent-workspace--reader-data agent-workspace--reader-cache))
+                              (puthash id agent-workspace--reader-data agent-workspace--reader-cache)
+                              ;; Read as it's drawn, if it's shown.
+                              (setq agent-workspace--chain-due id))
                             (agent-workspace--reader-draw buffer)
                             (force-mode-line-update))))))
                   (got-epic (issue)
@@ -984,6 +990,8 @@ folded as `agent-workspace--reader-folded' says."
                    (markdown (text) (agent-workspace--reader-indent (agent-workspace--reader-markdown text inner))))
            (when flow
              (apply #'section 'flow flow))
+           (when-let* ((chain (agent-workspace--chain-section project data id prefix width (memq 'chain folded))))
+             (apply #'section 'chain chain))
            (when-let* ((text (agent-workspace--reader-field issue 'description)))
              (section 'description "Description" (agent-workspace--reader-first-line text inner) (markdown text)))
            (when-let* ((text (agent-workspace--reader-field issue 'design)))
@@ -1157,7 +1165,8 @@ a step more); another, at its start."
         (when window
           (set-window-start window (if same (agent-workspace--reader-spot-position start) (point-min)) t)
           (set-window-point window (point)))
-        (agent-workspace--reader-sought window)))))
+        (agent-workspace--reader-sought window))))
+  (agent-workspace--chain-read-due buffer))
 
 (defun agent-workspace--reader-sought (window)
   "The cursor on the section the reader seeks, at WINDOW's top, once drawn.
@@ -1174,7 +1183,8 @@ isn't drawn; another issue read meanwhile, given up."
                  (set-window-point window at)))))))
 
 (defun agent-workspace--reader-show-section (project id section)
-  "Issue ID of PROJECT's read at its SECTION (`flow'), opened, the cursor there.
+  "Issue ID of PROJECT's read at its SECTION, opened, the cursor there.
+SECTION: `flow', or `chain'.
 As `agent-workspace--reader-show' reads it; without that section, at its
 start."
   (with-current-buffer (agent-workspace--reader-buffer project)

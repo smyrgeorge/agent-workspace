@@ -22,7 +22,7 @@
 #   close ID [--reason R] [--force]
 #   config get issue_prefix
 #   history ID --events
-#   dep list ID [--direction up] [--type T]
+#   dep list ID... [--direction up] [--type T]
 #   count --parent P [--by-status]
 #   comment ID [--] TEXT
 #
@@ -246,13 +246,14 @@ if ($command eq 'history') {
 
 if ($command eq 'dep') {
   fail(2, "stand-in bd: dep list only") unless ($words[0] // '') eq 'list';
-  my $id = $words[1] // fail(1, "Error: an issue id is required");
+  my %ids = map { $_ => 1 } @words[1 .. $#words];
+  fail(1, "Error: an issue id is required") unless %ids;
   fail(2, "stand-in bd: dep list --direction up only") unless (opt('direction') // '') eq 'up';
   my @dependents;
   for my $issue (@{$db->{issues}}) {
-    push @dependents, linked($issue, 'parent-child') if ($issue->{parent} // '') eq $id;
+    push @dependents, linked($issue, 'parent-child') if $ids{$issue->{parent} // ''};
     for my $link (@{$issue->{links} || []}) {
-      push @dependents, linked($issue, $link->{type}) if $link->{id} eq $id;
+      push @dependents, linked($issue, $link->{type}) if $ids{$link->{id}};
     }
   }
   @dependents = grep { $_->{dependency_type} eq opt('type') } @dependents if defined opt('type');

@@ -68,6 +68,7 @@
 (declare-function agent-workspace-send "agent-workspace-session")
 (declare-function agent-workspace--reader-show "agent-workspace-reader")
 (declare-function agent-workspace--reader-follow-list "agent-workspace-reader")
+(declare-function agent-workspace--chain-deps "agent-workspace-flow-chain")
 (declare-function agent-workspace--loop-fresh-p "agent-workspace-loops")
 (declare-function agent-workspace--loop-give "agent-workspace-loops")
 (declare-function agent-workspace--loop-given-id "agent-workspace-loops")
@@ -90,6 +91,8 @@ Called with a project and its issues as just fetched (a plist: :doing
 :ready :blocked :deferred :done, issue plists, for the list; :issues,
 every one as bd has it, the open ones and those done today; :updated,
 when each open one last changed, ((ID . TIME)...), TIME as bd writes it;
+:links, what each open one depends on, but its parent, ((ID (OTHER
+. TYPE)...)...), TYPE bd's (\"related\");
 :actor, the agent whose bd command led to the fetch, its name; :started,
 when the fetch began, a `float-time'; :error; :prefix, the project's
 issue prefix and its \"-\").")
@@ -504,6 +507,12 @@ checked once a second at most for them all
             ;; compares to draw again (a note changes it).
             :updated (mapcar (lambda (alist) (cons (alist-get 'id alist)
                                                    (or (alist-get 'updated_at alist) (alist-get 'created_at alist))))
+                             (plist-get answers :all))
+            ;; What each open one depends on, but its parent: the issue its
+            ;; work came from (flow-pane.el).
+            :links (seq-keep (lambda (alist)
+                               (when-let* ((deps (agent-workspace--chain-deps alist)))
+                                 (cons (alist-get 'id alist) deps)))
                              (plist-get answers :all))
             :doing (mapcar listed (seq-filter (lambda (issue) (eq (plist-get issue :status) 'in_progress)) all))
             :ready (funcall by-priority

@@ -40,7 +40,10 @@
 ;; anything (errors, warnings, information); every issue in a flow, a row
 ;; each; the open issues in no flow, a line that unfolds to them.  RET reads
 ;; an issue at its Flow section, opens a finding's file at its line, or
-;; unfolds or folds a box, kept so while Emacs runs.
+;; unfolds or folds a box, kept so while Emacs runs.  An issue another's
+;; outcome led to says which (its From), o or RET there its whole chain
+;; (flow-chain.el); that other one, closed since, is asked of bd, all of
+;; them at once, while the pane is open.
 ;; The graph is drawn still: Agent UI's own buttons fold a graph on a canvas
 ;; only, so the pane has its own, a row of them under the picture; as text,
 ;; the graph's lines are.
@@ -67,6 +70,7 @@
 (require 'agent-workspace-reader)
 (require 'agent-workspace-flows)
 (require 'agent-workspace-flow-parts)
+(require 'agent-workspace-flow-chain)
 (require 'agent-workspace-stalls)
 (require 'agent-workspace-pulse)
 
@@ -113,6 +117,10 @@ EVENTS bd's JSON.")
 (defvar-local agent-workspace--flow-pane-places nil
   "In the flow's pane: where each issue is, as last worked out, a table:
 its id to (KEY . AT), KEY what AT (`agent-workspace-issue-flow') is from.")
+(defvar-local agent-workspace--flow-pane-sources nil
+  "In the flow's pane: the issues others may have come from, a table.
+Of those the issue list doesn't have (closed before today), an id to its
+issue plist, or to `reading' while bd is asked, or `gone'.")
 (defvar-local agent-workspace--flow-pane-queue nil
   "In the flow's pane: the histories to read, ((ID . STAMP)...).")
 (defvar-local agent-workspace--flow-pane-reading nil
@@ -226,7 +234,70 @@ others' forgotten.  While its app is shown."
                                 ;; Being read: looked at again once it's in.
                                 (member id agent-workspace--flow-pane-reading)))
                           issues))
+        (agent-workspace--flow-pane-read-sources buffer project data)
         (agent-workspace--flow-pane-read-next buffer)))))
+
+(defun agent-workspace--flow-pane-sources ()
+  "The flow's pane's table of the issues others may have come from.
+Made the first time: a pane from before the package was loaded again too."
+  (or agent-workspace--flow-pane-sources
+      (setq agent-workspace--flow-pane-sources (make-hash-table :test #'equal))))
+
+(defun agent-workspace--flow-pane-linked (data id)
+  "The ids of the issues that DATA's issue ID depends on, but its parent."
+  (mapcar #'car (cdr (assoc id (plist-get data :links)))))
+
+(defun agent-workspace--flow-pane-read-sources (buffer project data)
+  "The issues that those of DATA's in a flow may have come from, asked of bd.
+Those the open issues of PROJECT depend on that DATA doesn't have, once
+each, in one command; only of a flow another's outcome leads to, and with
+BUFFER's pane open."
+  (when-let* ((app (agent-workspace--app project))
+              ((agent-workspace--flow-pane-open-p app))
+              ((agent-workspace--shown-p app)))
+    (let* ((flows (agent-workspace-flows project))
+           (led (seq-filter (lambda (name)
+                              (seq-some (lambda (from) (agent-workspace--flows-lead-p flows (car from) name)) flows))
+                            (mapcar #'car flows)))
+           (known (mapcar (lambda (issue) (plist-get issue :id)) (plist-get data :issues)))
+           (sources (agent-workspace--flow-pane-sources))
+           (ids (seq-uniq
+                 (cl-loop for issue in (agent-workspace--flow-pane-open-issues data)
+                          for flow = (car (agent-workspace--flow-of project (plist-get issue :labels)))
+                          when (and flow (member (plist-get flow :name) led))
+                          append (seq-remove (lambda (id) (or (member id known) (gethash id sources)))
+                                             (agent-workspace--flow-pane-linked data (plist-get issue :id)))))))
+      ;; One opened again is the list's; closed, it's asked again.
+      (dolist (id known)
+        (remhash id sources))
+      (when ids
+        (dolist (id ids)
+          (puthash id 'reading sources))
+        (agent-workspace--bd
+         project (append '("show") ids '("--json"))
+         (lambda (json)
+           (when (buffer-live-p buffer)
+             (dolist (id ids)
+               (if (eq json 'error)
+                   ;; bd failing: asked again with the next fetch.
+                   (remhash id sources)
+                 (puthash id (if-let* ((alist (seq-find (lambda (alist) (equal (alist-get 'id alist) id)) json)))
+                                 (agent-workspace--issue alist)
+                               'gone)
+                          sources)))
+             (agent-workspace--flow-pane-draw-soon buffer))))))))
+
+(defun agent-workspace--flow-pane-from (project data id at flows)
+  "The ids of the issues that led to DATA's issue ID, AT its step.
+Among those it depends on: an outcome of FLOWS (PROJECT's) leads from the
+step their labels say to where it is.  Called in the flow's pane."
+  (seq-filter
+   (lambda (other)
+     (when-let* ((issue (or (seq-find (lambda (issue) (equal (plist-get issue :id) other)) (plist-get data :issues))
+                            (gethash other (agent-workspace--flow-pane-sources))))
+                 ((consp issue)))
+       (agent-workspace--flow-led flows (agent-workspace-issue-flow project issue) at)))
+   (agent-workspace--flow-pane-linked data id)))
 
 (defun agent-workspace--flow-pane-read-next (buffer)
   "The next histories in BUFFER's queue (its flow's pane's) read.
@@ -342,10 +413,11 @@ among STALLS, or nil."
   "PROJECT's flows and its open issues in them, now: a plist.
 :flows, as `agent-workspace-flows' has them; :rows, its open issues in one
 \(`agent-workspace--flow-pane-row'), by flow, then step, then the longest
-there; :moving, :yours, :back and :queued, how many of :rows are each;
-:waiting, those that wait for you, the longest first; :outside, the open
-issues in no flow, (ISSUE . PROBLEM) each, PROBLEM why, if its labels name
-one; :findings, what the checks of its flows find, the worst first
+there, each with :from, the ids of those that led to it; :moving, :yours,
+:back and :queued, how many of :rows are each; :waiting, those that wait for
+you, the longest first; :outside, the open issues in no flow,
+\(ISSUE . PROBLEM) each, PROBLEM why, if its labels name one; :findings,
+what the checks of its flows find, the worst first
 \(`agent-workspace-flow-findings'); :known, non-nil once the issues are
 fetched; :now.  Called in the flow's pane."
   (let* ((data (agent-workspace--flow-pane-data project))
@@ -360,8 +432,9 @@ fetched; :now.  Called in the flow's pane."
             (push (cons issue (cdr of)) outside)
           (let ((at (agent-workspace--flow-pane-place
                      project issue (agent-workspace--flow-pane-stamp data issue) flows)))
-            (push (agent-workspace--flow-pane-row project issue at stalls
-                                                  (and runs (agent-workspace--flow-pane-part flows issue at runs)))
+            (push (append (agent-workspace--flow-pane-row project issue at stalls
+                                                          (and runs (agent-workspace--flow-pane-part flows issue at runs)))
+                          (list :from (agent-workspace--flow-pane-from project data (plist-get issue :id) at flows)))
                   rows)))))
     (let* ((rows (agent-workspace--flow-pane-longest-first (nreverse rows)))
            (count (lambda (kind) (seq-count (lambda (row) (eq (plist-get row :kind) kind)) rows))))
@@ -473,7 +546,8 @@ Made again once its figures change (`agent-workspace--flow-pane-redraw')."
 
 (defun agent-workspace--flow-pane-spot (text spot help)
   "TEXT, what RET and a click act on: SPOT.
-\(issue ID), (fold WHAT) or (file FILE LINE).  HELP, what hovering it says."
+\(issue ID), (chain ID), (fold WHAT) or (file FILE LINE).  HELP, what
+hovering it says."
   (propertize text 'agent-workspace-flow-spot spot 'mouse-face 'highlight
               'keymap agent-workspace-flow-spot-map 'help-echo help))
 
@@ -669,6 +743,28 @@ picture, one character to the keyboard."
   "ID as the pane's tables show it, PREFIX left out."
   (substring-no-properties (agent-workspace--short-id id prefix)))
 
+(defun agent-workspace--flow-pane-from-cell (row prefix)
+  "ROW's cell saying which issues led to it: \"ui3c\", PREFIX left out.
+What RET or a click there does: its chain read."
+  (if-let* ((from (plist-get row :from)))
+      (agent-workspace--flow-pane-spot
+       (mapconcat (lambda (id) (agent-workspace--flow-pane-id id prefix)) from ", ")
+       (list 'chain (plist-get row :id))
+       (format "It came from %s: RET shows all that work" (string-join from ", ")))
+    (propertize "–" 'face 'shadow)))
+
+(defun agent-workspace--flow-pane-with-from (table rows prefix)
+  "TABLE, of ROWS, with a From column if one of them came from another issue.
+After its third column; PREFIX, left out of the ids."
+  (if (not (seq-some (lambda (row) (plist-get row :from)) rows))
+      table
+    (cl-flet ((with (cells cell) (append (take 3 cells) (list cell) (nthcdr 3 cells))))
+      (map-merge 'plist table
+                 (list :columns (with (plist-get table :columns) "From")
+                       :align (with (plist-get table :align) "left")
+                       :rows (cl-mapcar (lambda (cells row) (with cells (agent-workspace--flow-pane-from-cell row prefix)))
+                                        (plist-get table :rows) rows))))))
+
 (defun agent-workspace--flow-pane-step-text (row)
   "ROW's step in its table: \"review r2\", \"build?\" (a guess), or \"none\"."
   (if-let* ((job (plist-get row :job)))
@@ -695,20 +791,22 @@ picture, one character to the keyboard."
 (defun agent-workspace--flow-pane-waiting-box (figures prefix)
   "What waits for you, from FIGURES: a box, its table, or nil if nothing does.
 The longest waiting first: the issue (PREFIX left out), its flow, its
-step, for how long, its title."
+step, the issue it came from if any did, for how long, its title."
   (when-let* ((rows (plist-get figures :waiting)))
     (agent-workspace--pulse-box
      "waiting-box" (format "Waiting for you · %d" (length rows))
-     (list :type "table" :id "waiting" :fill "Title"
-           :columns '("Issue" "Flow" "Step" "For" "Title") :align '("left" "left" "left" "right" "left")
-           :rows (mapcar (lambda (row)
-                           (agent-workspace--flow-pane-cells
-                            (plist-get row :id) (plist-get row :title)
-                            (list (agent-workspace--flow-pane-id (plist-get row :id) prefix) (plist-get row :flow)
-                                  (concat "◆ " (agent-workspace--flow-pane-step-text row))
-                                  (propertize (agent-workspace--flow-pane-for row (plist-get figures :now)) 'face 'warning)
-                                  (plist-get row :title))))
-                         rows)))))
+     (agent-workspace--flow-pane-with-from
+      (list :type "table" :id "waiting" :fill "Title"
+            :columns '("Issue" "Flow" "Step" "For" "Title") :align '("left" "left" "left" "right" "left")
+            :rows (mapcar (lambda (row)
+                            (agent-workspace--flow-pane-cells
+                             (plist-get row :id) (plist-get row :title)
+                             (list (agent-workspace--flow-pane-id (plist-get row :id) prefix) (plist-get row :flow)
+                                   (concat "◆ " (agent-workspace--flow-pane-step-text row))
+                                   (propertize (agent-workspace--flow-pane-for row (plist-get figures :now)) 'face 'warning)
+                                   (plist-get row :title))))
+                          rows))
+      rows prefix))))
 
 (defun agent-workspace--flow-pane-findings-box (figures)
   "What the checks of the flows find, from FIGURES: a box, its table.
@@ -736,26 +834,29 @@ file and line; information muted all along.  nil if they find nothing."
 (defun agent-workspace--flow-pane-issues-box (figures agents prefix)
   "The open issues in a flow, from FIGURES: a box, its table.
 A row each, by flow and step: the issue (PREFIX left out), its flow, its
-step, who has it (of AGENTS, the crew), for how long it's been there, its
-state, its title; none, a line saying so."
+step, the issue it came from if any did, who has it (of AGENTS, the
+crew), for how long it's been there, its state, its title; none, a line
+saying so."
   (let ((rows (plist-get figures :rows)))
     (agent-workspace--pulse-box
      "issues-box" (format "Issues in a flow · %d" (length rows))
      (if rows
-         (list :type "table" :id "issues" :fill "Title"
-               :columns '("Issue" "Flow" "Step" "Agent" "For" "State" "Title")
-               :align '("left" "left" "left" "left" "right" "left" "left")
-               :rows (mapcar (lambda (row)
-                               (agent-workspace--flow-pane-cells
-                                (plist-get row :id) (plist-get row :title)
-                                (list (agent-workspace--flow-pane-id (plist-get row :id) prefix) (plist-get row :flow)
-                                      (agent-workspace--flow-pane-step-text row)
-                                      (if (plist-get row :agent)
-                                          (agent-workspace--pulse-agent-label (plist-get row :agent) agents)
-                                        (propertize "–" 'face 'shadow))
-                                      (agent-workspace--flow-pane-for row (plist-get figures :now))
-                                      (agent-workspace--flow-pane-state row) (plist-get row :title))))
-                             rows))
+         (agent-workspace--flow-pane-with-from
+          (list :type "table" :id "issues" :fill "Title"
+                :columns '("Issue" "Flow" "Step" "Agent" "For" "State" "Title")
+                :align '("left" "left" "left" "left" "right" "left" "left")
+                :rows (mapcar (lambda (row)
+                                (agent-workspace--flow-pane-cells
+                                 (plist-get row :id) (plist-get row :title)
+                                 (list (agent-workspace--flow-pane-id (plist-get row :id) prefix) (plist-get row :flow)
+                                       (agent-workspace--flow-pane-step-text row)
+                                       (if (plist-get row :agent)
+                                           (agent-workspace--pulse-agent-label (plist-get row :agent) agents)
+                                         (propertize "–" 'face 'shadow))
+                                       (agent-workspace--flow-pane-for row (plist-get figures :now))
+                                       (agent-workspace--flow-pane-state row) (plist-get row :title))))
+                              rows))
+          rows prefix)
        (list :type "text" :id "issues" :face "muted"
              :text (if (plist-get figures :known) "None: an issue's flow: label puts it in one." "…"))))))
 
@@ -815,7 +916,8 @@ their errors: no graph, nor issues in one."
 (defun agent-workspace--flow-pane-text (key content ctx)
   "The part KEY's CONTENT drawn for CTX (Agent UI's), a blank line after it.
 Each line all along what RET acts on there, the first its text has: one
-that wraps, or a graph's, whose arrows name other boxes."
+that wraps, or a graph's, whose arrows name other boxes.  But a cell that
+shows an issue's chain keeps its own."
   (let ((text (agent-ui-even-glyphs
                (cond ((stringp content) content)
                      ((eq (car content) 'row) (agent-ui-button-row (cdr content) (plist-get ctx :width) " "))
@@ -828,8 +930,14 @@ that wraps, or a graph's, whose arrows name other boxes."
         (while (not (eobp))
           (when-let* ((at (text-property-not-all (line-beginning-position) (line-end-position)
                                                  'agent-workspace-flow-spot nil)))
-            (put-text-property (line-beginning-position) (line-end-position) 'agent-workspace-flow-spot
-                               (get-text-property at 'agent-workspace-flow-spot)))
+            (let ((spot (get-text-property at 'agent-workspace-flow-spot))
+                  (end (line-end-position))
+                  (pos (line-beginning-position)))
+              (while (< pos end)
+                (let ((next (next-single-property-change pos 'agent-workspace-flow-spot nil end)))
+                  (unless (eq (car-safe (get-text-property pos 'agent-workspace-flow-spot)) 'chain)
+                    (put-text-property pos next 'agent-workspace-flow-spot spot))
+                  (setq pos next)))))
           (forward-line 1)))
       (put-text-property (point-min) (point-max) 'agent-workspace-flow-part key)
       (buffer-string))))
@@ -1093,15 +1201,27 @@ A flow's name, or `outside': the issues in no flow."
 (defun agent-workspace-flow-visit ()
   "The issue at point read, at its Flow section; on a box, it's unfolded.
 A flow's box or its button, or the line of the issues in no flow: unfolded,
-or folded if it is.  What a check of the flows found: its file opened, at
-its line (RET, a click, in the flow's pane)."
+or folded if it is.  On the issue one came from, the whole chain.  What a
+check of the flows found: its file opened, at its line (RET, a click, in
+the flow's pane)."
   (interactive)
   (let ((project (or agent-workspace--flow-pane-of (user-error "Not in the flow's pane"))))
     (pcase (get-text-property (point) 'agent-workspace-flow-spot)
       (`(issue ,id) (agent-workspace--reader-show-section project id 'flow))
+      (`(chain ,id) (agent-workspace--reader-show-section project id 'chain))
       (`(fold ,what) (agent-workspace--flow-pane-fold project what))
       (`(file ,file ,line) (agent-workspace--flow-pane-file file line))
       (_ (user-error "No issue or flow here")))))
+
+(defun agent-workspace-flow-chain ()
+  "The issue at point read at its Chain section (o, in the flow's pane):
+the issues its work came from, and those it led to."
+  (interactive)
+  (pcase (get-text-property (point) 'agent-workspace-flow-spot)
+    (`(,(or 'issue 'chain) ,id)
+     (agent-workspace--reader-show-section (or agent-workspace--flow-pane-of (user-error "Not in the flow's pane"))
+                                           id 'chain))
+    (_ (user-error "No issue here"))))
 
 (defun agent-workspace-flow-click (event)
   "A click (EVENT) on an issue or a box in the flow's pane: as RET there."
@@ -1115,7 +1235,8 @@ its line (RET, a click, in the flow's pane)."
   (let* ((app (agent-workspace--here-or-error))
          (project (agent-workspace--app-project app)))
     (with-current-buffer (agent-workspace--flow-pane-buffer project)
-      (clrhash agent-workspace--flow-pane-history))
+      (clrhash agent-workspace--flow-pane-history)
+      (clrhash (agent-workspace--flow-pane-sources)))
     (agent-workspace--issues-refresh project)))
 
 (provide 'agent-workspace-flow-pane)

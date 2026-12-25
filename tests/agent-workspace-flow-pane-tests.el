@@ -926,6 +926,55 @@ runs, once it failed; none for an issue nobody's on, or with no such command."
         (agent-workspace-test-flow-pane--fetched project (agent-workspace-test-flow-pane--issues))
         (should (equal (plist-get (row "p-1") :part) "suite failed"))))))
 
+(ert-deftest agent-workspace-flow-pane/which-issue-one-came-from ()
+  "An issue an outcome led to says from which, closed long ago: asked of bd
+once, only with the pane open; o, or RET on it, reads the whole chain."
+  (agent-workspace-test-flow-pane "from"
+    (agent-workspace-test-flow-pane--crew)
+    (let* ((bd (symbol-function 'agent-workspace--bd)) (shows nil) (shown nil)
+           (link (lambda (id type) `((depends_on_id . ,id) (type . ,type))))
+           (issues (list (agent-workspace-test-flow-pane--issue
+                          "p-1" "in_progress" "flow:ticket build" 'assignee "ken"
+                          'dependencies (list (funcall link "p-20" "related") (funcall link "p-21" "blocks")))
+                         (agent-workspace-test-flow-pane--issue
+                          "p-3" "in_progress" "flow:ticket review step:approve"
+                          'dependencies (list (funcall link "p-20" "parent-child")))
+                         ;; No outcome leads to its flow.
+                         (agent-workspace-test-flow-pane--issue
+                          "p-4" "open" "flow:workspace-change step:decide"
+                          'dependencies (list (funcall link "p-22" "related"))))))
+      (cl-letf (((symbol-function 'agent-workspace--bd)
+                 (lambda (project args callback &rest more)
+                   (if (not (equal (car args) "show"))
+                       (apply bd project args callback more)
+                     (push args shows)
+                     (funcall callback (list (agent-workspace-test-flow-pane--issue "p-20" "closed" "flow:alert investigation")
+                                             (agent-workspace-test-flow-pane--issue "p-21" "closed" "flow:ticket review")))
+                     nil)))
+                ((symbol-function 'agent-workspace--reader-show-section)
+                 (lambda (_project id section) (setq shown (list id section)))))
+        (let ((app (agent-workspace-open t)) (pane nil))
+          (agent-workspace-test-flow-pane--fetched project issues)
+          (should-not shows)
+          (agent-workspace--flow-pane-open app t)
+          (setq pane (agent-workspace--flow-pane-buffer project))
+          (agent-workspace-test-flow-pane--fetched project issues)
+          (should (equal shows '(("show" "p-20" "p-21" "--json"))))
+          (should (equal (mapcar (lambda (row) (list (plist-get row :id) (plist-get row :from)))
+                                 (plist-get (agent-workspace--flow-pane-figures-of project) :rows))
+                         '(("p-1" ("p-20")) ("p-3" nil) ("p-4" nil))))
+          (should (string-match-p "│ *1 .*build .*20 .*ken" (agent-workspace-test-flow-pane--part pane 'issues)))
+          (should-not (string-search "From" (agent-workspace-test-flow-pane--part pane 'waiting)))
+          (agent-workspace-test-flow-pane--goto pane 'issues '(chain "p-1"))
+          (should (looking-at-p "20"))
+          (agent-workspace-test-flow-pane--on pane "RET")
+          (should (equal shown '("p-1" chain)))
+          (agent-workspace-test-flow-pane--goto pane 'issues '(issue "p-1"))
+          (agent-workspace-test-flow-pane--on pane "RET")
+          (should (equal shown '("p-1" flow)))
+          (agent-workspace-test-flow-pane--on pane "o")
+          (should (equal shown '("p-1" chain))))))))
+
 (ert-deftest agent-workspace-flow-pane/gr-reads-it-again ()
   "gr: the issues fetched, and every history read again."
   (agent-workspace-test-flow-pane "again"

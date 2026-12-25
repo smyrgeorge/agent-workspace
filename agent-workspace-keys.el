@@ -136,11 +136,13 @@ an agent's session too (M-], M-[, M-\\=`, M-*)."
      app ("TAB" . agent-workspace-toggle) ("<tab>" . agent-workspace-toggle)
      ("gr" . agent-workspace-pulse-refresh))
     ;; The project's flow, its pane open on the stage: TAB folds it; RET
-    ;; reads the issue at point, or unfolds or folds the box; x moves the
-    ;; issue on from a step of yours.
+    ;; reads the issue at point, or unfolds or folds the box; o the issues
+    ;; its work came from and led to; x moves the issue on from a step of
+    ;; yours.
     (agent-workspace-flow-mode-map
      app ("TAB" . agent-workspace-toggle) ("<tab>" . agent-workspace-toggle)
      ("RET" . agent-workspace-flow-visit) ("<return>" . agent-workspace-flow-visit)
+     ("o" . agent-workspace-flow-chain)
      ("x" . agent-workspace-flow-follow) ("gr" . agent-workspace-flow-refresh))
     ;; The crew's monitors, their pane open on the stage: TAB folds it; on
     ;; a monitor's row (else one picked), RET its file, x fires it, p

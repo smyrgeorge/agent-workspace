@@ -2035,6 +2035,7 @@ its agent selected, the cursor on what it asks."
      (agent-workspace-reader-quit . "close it")
      (agent-workspace-pulse-refresh . "read it again")
      (agent-workspace-flow-visit . "read the issue / unfold or fold the box")
+     (agent-workspace-flow-chain . "the issues its work came from and led to")
      (agent-workspace-flow-follow . "move it on from a step of yours")
      (agent-workspace-flow-refresh . "read it again")
      (agent-workspace-monitors-visit . "the monitor's file")
