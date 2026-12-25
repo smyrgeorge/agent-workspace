@@ -327,6 +327,7 @@ activity elsewhere (a chat, a notification) reads the same entries as they're po
 | `(agent-workspace-crew-pause PROJECT &key NOW BY)` | [Pauses its crew](working-together.md#pausing-the-crew); NOW: those at work interrupted, not asked. BY: who asks, as the Activity panel says it. Returns its state, as `agent-workspace-crew-pause-state`. A user error if no crew runs there. |
 | `(agent-workspace-crew-resume PROJECT &optional BY)` | Resumes it: the names of the agents woken. A user error if it isn't paused. |
 | `(agent-workspace-crew-pause-state PROJECT)` | Its pause, or nil: `(:state STATE :since TIME :finishing NAMES)`, STATE `pausing` or `paused`, TIME a `float-time`. |
+| `(agent-workspace-crew-pause-interrupts PROJECT)` | Whom Pause now would interrupt, to ask first: `(:names NAMES :typed NAMES)`, `:typed` those whose prompt has text typed and not sent, which is lost. nil if nobody works. |
 | `(agent-workspace-paused-p PROJECT)` | Non-nil if its crew is paused, or pausing. |
 
 `messages` in the settings is the crew's own: its `talk` and `sources_off` are in CREW's `:messages`

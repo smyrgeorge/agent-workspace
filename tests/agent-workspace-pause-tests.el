@@ -288,6 +288,32 @@ Nobody at work: not asked."
       (should (string-prefix-p "hold: why is it slow?\n\nThe user paused"
                                (cadr (agent-workspace-test-pause--prompts "ken")))))))
 
+;; ====== WHOM PAUSE NOW INTERRUPTS ======
+
+(ert-deftest agent-workspace-pause/whom-pause-now-interrupts ()
+  "Those at work, the lead and those at rest left out; whose typed text is lost.
+While pausing too, one you gave work since included, though not finishing;
+nobody at work, nil."
+  (agent-workspace-test-pause "whom"
+    (let ((ken (agent-workspace-test-pause--make "ken" :prompt "hold"))
+          (ada (agent-workspace-test-pause--make "ada")))
+      (agent-workspace-send (agent-workspace-agent "lea" project) "hold" :submit t)
+      (agent-workspace-test-pause--state '(working) (agent-workspace-agent "lea" project))
+      (should (equal (agent-workspace-crew-pause-interrupts project) '(:names ("ken") :typed nil)))
+      (cl-letf (((symbol-function 'agent-workspace--loop-typed-p) (lambda (_agent) t)))
+        (should (equal (agent-workspace-crew-pause-interrupts project) '(:names ("ken") :typed ("ken")))))
+      (agent-workspace-crew-pause project)
+      (agent-workspace-test-pause--state '(asleep) ada)
+      (agent-workspace-wake ada)
+      (agent-workspace-test-pause--state '(desk) ada)
+      (agent-workspace-send ada "hold" :submit t)
+      (agent-workspace-test-pause--state '(working) ada)
+      (should (equal (agent-workspace-test-pause--state-of project) '(pausing "ken")))
+      (should (equal (agent-workspace-crew-pause-interrupts project) '(:names ("ken" "ada") :typed nil)))
+      (agent-workspace-crew-pause project :now t)
+      (should (eq (agent-workspace-agent-state ken) 'asleep))
+      (should-not (agent-workspace-crew-pause-interrupts project)))))
+
 ;; ====== NOTHING BY ITSELF ======
 
 (ert-deftest agent-workspace-pause/scaling-does-nothing ()

@@ -490,6 +490,15 @@ nil, you.  A user error if no crew runs there.  Return its state
             :since (plist-get pause :since)
             :finishing finishing))))
 
+(defun agent-workspace-crew-pause-interrupts (project)
+  "Whom Pause now would interrupt in PROJECT's crew now, for a question first.
+A plist, or nil if nobody works: :names, those at work, whether the crew
+is paused or not; :typed, those of them whose prompt has text typed and
+not sent, which is lost.  Example: (:names (\"ken\" \"ada\") :typed (\"ada\"))."
+  (when-let* ((working (seq-filter #'agent-workspace--pause-at-work-p (agent-workspace--pause-held project))))
+    (list :names (mapcar #'agent-workspace-agent-name working)
+          :typed (mapcar #'agent-workspace-agent-name (seq-filter #'agent-workspace--loop-typed-p working)))))
+
 ;; ====== RESUME ======
 
 (defun agent-workspace--pause-doing (project entries)
@@ -782,14 +791,14 @@ sleep; those at rest sleep at once."
 Each keeps its issue, its branch and its files, and goes on at Resume."
   (interactive)
   (let* ((project (agent-workspace--pause-here))
-         (working (seq-filter #'agent-workspace--pause-at-work-p (agent-workspace--pause-held project)))
-         (typed (seq-filter #'agent-workspace--loop-typed-p working)))
-    (when (or (not working)
+         (interrupts (agent-workspace-crew-pause-interrupts project))
+         (typed (plist-get interrupts :typed)))
+    (when (or (not interrupts)
               (y-or-n-p (format "Pause now: interrupt %s, with the commands they run%s? "
-                                (agent-workspace--pause-names working)
+                                (string-join (plist-get interrupts :names) ", ")
                                 (if typed
                                     (format " (the text typed at %s's prompt, not sent, is lost)"
-                                            (agent-workspace--pause-names typed))
+                                            (string-join typed ", "))
                                   ""))))
       (agent-workspace--pause-say (agent-workspace-crew-pause project :now t)))))
 
