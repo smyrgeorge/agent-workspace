@@ -217,6 +217,25 @@ pick."
     (should (equal (car (agent-workspace-test-flow-move--issue)) "open"))
     (should (equal said '("1 is at build now, for the builders; still blocked by demo-7")))))
 
+(ert-deftest agent-workspace-flow-move/your-step-again ()
+  "An outcome that reruns your own step: still yours and waiting, a note
+saying so, whatever you write in it, a round more."
+  (dolist (case '(("" "Again at review") ("Look at the tests." "Again at review: Look at the tests.")))
+    (agent-workspace-test-flow-move
+        '(("alone" :name "alone"
+           :jobs (("review" :name "review" :role "user" :outcomes (("merged" . end) ("later" rerun "review"))))))
+      (agent-workspace-test-flow-move--file "flow:alone,step:review")
+      (setq pick "later" text (car case))
+      (agent-workspace-flow-follow)
+      (should (equal (agent-workspace-test-flow-move--issue) '("blocked" nil ("flow:alone" "step:review"))))
+      (let ((shown (car (agent-workspace-test-flow-move--shown))))
+        (should (equal (alist-get 'notes shown) (cadr case)))
+        (should (equal (plist-get (agent-workspace-issue-flow
+                                   project (agent-workspace--issue shown)
+                                   :events (agent-workspace--flow-bd project nil "history" "demo-1" "--events" "--json"))
+                                  :round)
+                       2))))))
+
 ;; ====== REFUSED ======
 
 (ert-deftest agent-workspace-flow-move/refused ()

@@ -120,6 +120,41 @@ another wrote, or written later, aren't it."
       (should (equal (reason 60 "sam") '(nil nil nil nil)))
       (should (equal (reason 62 "ada") '(nil nil nil nil))))))
 
+(ert-deftest agent-workspace-flows/a-step-done-again ()
+  "A note in the words its agent is told is a round more of its step; not
+another note, nor one of a step it isn't at or that doesn't rerun itself."
+  (agent-workspace-test-flows
+      '(("own" :name "own"
+         :jobs (("build" :name "build" :role "builder" :outcomes (("done" . continue)))
+                ("review" :name "review" :needs ("build") :role "reviewer"
+                 :outcomes (("ok" . continue) ("again" rerun "review"))))))
+    (cl-flet ((at (note labels &rest changes)
+                (agent-workspace-issue-flow
+                 "/p/" (list :id "p-1" :status 'in_progress :labels labels
+                             :created (agent-workspace-test-flows--time 0))
+                 :events (cons `((event_type . "updated") (actor . "ada")
+                                 (created_at . ,(agent-workspace-test-flows--time 60))
+                                 (old_value . "{\"notes\":\"Built.\"}")
+                                 (new_value . ,(json-serialize `((notes . ,(concat "Built.\n" note))))))
+                               (apply #'agent-workspace-test-flows--events changes)))))
+      (let* ((review '("flow:own" "review"))
+             (changes '((0 "sam" created "+flow:own" "+review") (10 "ada" claimed)))
+             (again (apply #'at "Again at review: The tests changed." review changes)))
+        (should (equal (agent-workspace-test-flows--steps again :state :round :agent :outcomes :reason)
+                       '(("review" back 1 "ada" ("again") "The tests changed.")
+                         ("review" working 2 "ada" nil nil))))
+        (should (equal (plist-get (car (plist-get again :steps)) :until) (agent-workspace-test-flows--at 60)))
+        (should (equal (plist-get (cadr (plist-get again :steps)) :started) (agent-workspace-test-flows--at 60)))
+        (should-not (plist-get again :off))
+        (should (equal (plist-get (apply #'at "Again at review" review changes) :round) 2))
+        (dolist (note '("Read it again." "Again at build: No." "Not Again at review: No." "Again at reviews: No."))
+          (should (equal (plist-get (apply #'at note review changes) :round) 1)))
+        ;; Its build has no such outcome.
+        (should (equal (plist-get (at "Again at build: No." '("flow:own" "build")
+                                      '(0 "sam" created "+flow:own" "+build") '(10 "ada" claimed))
+                                  :round)
+                       1))))))
+
 (ert-deftest agent-workspace-flows/sent-back-not-taken-yet ()
   "Sent back: returned till it's taken again, working then, still said returned."
   (agent-workspace-test-flows agent-workspace-test-flows--data

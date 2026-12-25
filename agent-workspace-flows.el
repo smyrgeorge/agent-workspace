@@ -49,11 +49,13 @@
 ;; silently: its agent asks you before it does anything with the issue.
 ;;
 ;; Its steps so far come from bd's history of its labels, status and
-;; assignee: one each time it came to a step, its round counted.  bd lists
-;; what one command did as several events of one second, in any order: what
-;; one actor did at once is one change.  Moved otherwise than an outcome of
-;; its step says, it's off its flow's path: said, never refused.  An issue
-;; in no flow has steps too, by its roles alone, its next by hands-to.
+;; assignee: one each time it came to a step, its round counted.  A step that
+;; reruns itself changes none of them: a note in words of its own does it
+;; (`agent-workspace--flow-again-words').  bd lists what one command did as
+;; several events of one second, in any order: what one actor did at once is
+;; one change.  Moved otherwise than an outcome of its step says, it's off its
+;; flow's path: said, never refused.  An issue in no flow has steps too, by
+;; its roles alone, its next by hands-to.
 ;;
 ;; What a step cost is its agent's usage in the crew's log (log.el).  A turn
 ;; ends, its usage logged, after its agent handed the issue on: it goes to
@@ -416,17 +418,41 @@ was at before (LAST itself if it's one of them)."
 
 ;; ====== ITS HISTORY ======
 
+(defun agent-workspace--flow-again-words (job)
+  "The words a note starts with when JOB is done again: \"Again at review\".
+A step that reruns itself moves no label: its new round is told from any
+other note by them (`agent-workspace--flow-again')."
+  (concat "Again at " job))
+
+(defun agent-workspace--flow-again (event)
+  "The step EVENT (bd history's) says is done again: (JOB WHY), or nil.
+By the note it adds: \"Again at review: The tests changed.\" is
+\(\"review\" \"The tests changed.\"), WHY nil without any."
+  (when-let* ((value (alist-get 'new_value event))
+              ;; Its notes whole, each time: read only when they may say it.
+              ((string-search (agent-workspace--flow-again-words "") value))
+              (added (agent-workspace--flow-note-added event))
+              ((stringp added))
+              ((string-match (concat "\\`" (agent-workspace--flow-again-words "\\([^ \t\n:]+\\)\\(?:[:\n]\\|\\'\\)"))
+                             added)))
+    (let ((job (match-string 1 added))
+          (why (string-trim (substring added (match-end 0)))))
+      (list job (unless (string-empty-p why) why)))))
+
 (defun agent-workspace--flow-event (event)
   "EVENT (bd history's) as a change: a plist, or nil if it moves nothing.
 :time, :actor, :kind (change, claimed, closed or reopened; created, filed),
-:added and :removed (labels), and what it sets of :status and :assignee
-\(\"\" for nobody)."
+:added and :removed (labels), what it sets of :status and :assignee
+\(\"\" for nobody), and :again, the step it says is done again
+\(`agent-workspace--flow-again')."
   (when-let* ((time (agent-workspace--reader-time (alist-get 'created_at event))))
     (let* ((type (alist-get 'event_type event))
            (comment (or (alist-get 'comment event) ""))
            (value (or (alist-get 'new_value event) ""))
-           (change (list :time time :actor (alist-get 'actor event)
-                         :kind (if (member type '("created" "claimed" "closed" "reopened")) (intern type) 'change))))
+           (again (agent-workspace--flow-again event))
+           (change (append (list :time time :actor (alist-get 'actor event)
+                                 :kind (if (member type '("created" "claimed" "closed" "reopened")) (intern type) 'change))
+                           (and again (list :again again)))))
       (cond
        ((string-match "\\`\\(Added\\|Removed\\) label: \\(.+\\)\\'" comment)
         (append change (list (if (equal (match-string 1 comment) "Added") :added :removed)
@@ -437,7 +463,7 @@ was at before (LAST itself if it's one of them)."
         (when-let* ((new (condition-case nil
                              (json-parse-string value :object-type 'alist :null-object nil :false-object nil)
                            (json-error nil)))
-                    ((or (assq 'status new) (assq 'assignee new))))
+                    ((or again (assq 'status new) (assq 'assignee new))))
           (append change
                   (and (assq 'status new) (list :status (alist-get 'status new)))
                   (and (assq 'assignee new) (list :assignee (or (alist-get 'assignee new) ""))))))))))
@@ -465,31 +491,36 @@ second, a claim comes last: it takes what was just handed on."
                 (dolist (label (plist-get event key))
                   (setq last (plist-put last other (remove label (plist-get last other)))
                         last (plist-put last key (cons label (remove label (plist-get last key)))))))
-              (dolist (key '(:status :assignee))
+              (dolist (key '(:status :assignee :again))
                 (when (plist-member event key)
                   (setq last (plist-put last key (plist-get event key)))))
               (setcar changes last))
           (push event changes))))
     (nreverse changes)))
 
-(defun agent-workspace--flow-note (events time actor)
-  "What ACTOR added to an issue's notes at TIME, by EVENTS, or nil.
-In the change made then: \"Misses the escapes.\", the --append-notes of the
-command that sent it back.  bd's event has the issue before it, its notes
-with it."
-  (cl-flet ((notes (event key)
+(defun agent-workspace--flow-note-added (event)
+  "What EVENT (bd history's) added to its issue's notes, or nil.
+`rewritten' if it wrote them anew.  bd's event has the issue before it, its
+notes with it."
+  (cl-flet ((notes (key)
               (let ((value (alist-get key event)))
                 (and (stringp value) (string-prefix-p "{" value)
                      (condition-case nil
                          (alist-get 'notes (json-parse-string value :object-type 'alist
                                                               :null-object nil :false-object nil))
                        (json-error nil))))))
-    (cl-loop for event in events
-             for at = (agent-workspace--reader-time (alist-get 'created_at event))
-             for added = (and at (equal (alist-get 'actor event) actor)
-                              (<= (abs (- at time)) agent-workspace--flow-at-once)
-                              (agent-workspace--reader-notes-diff (notes event 'old_value) (notes event 'new_value)))
-             when (stringp added) return added)))
+    (agent-workspace--reader-notes-diff (notes 'old_value) (notes 'new_value))))
+
+(defun agent-workspace--flow-note (events time actor)
+  "What ACTOR added to an issue's notes at TIME, by EVENTS, or nil.
+In the change made then: \"Misses the escapes.\", the --append-notes of the
+command that sent it back."
+  (cl-loop for event in events
+           for at = (agent-workspace--reader-time (alist-get 'created_at event))
+           for added = (and at (equal (alist-get 'actor event) actor)
+                            (<= (abs (- at time)) agent-workspace--flow-at-once)
+                            (agent-workspace--flow-note-added event))
+           when (stringp added) return added))
 
 (defun agent-workspace--flow-labels-before (labels changes)
   "The labels an issue had before CHANGES, LABELS those it has after them."
@@ -505,6 +536,11 @@ BACK if it was sent back; OFF, why it's off FLOW's path, or nil."
     (if ways
         (list (mapcar #'car ways) (and (seq-every-p (lambda (way) (eq (nth 1 way) 'back)) ways) t) nil)
       (list nil (agent-workspace--flow-before-p flow to from) (format "%s doesn't lead to %s" from to)))))
+
+(defun agent-workspace--flow-reruns-itself-p (flow job)
+  "Non-nil if an outcome of FLOW's JOB is to do JOB again."
+  (seq-some (pcase-lambda (`(,_ ,does . ,targets)) (and (eq does 'back) (member job targets)))
+            (agent-workspace--flow-ways flow job)))
 
 (defun agent-workspace--flow-closing (flow job)
   "What FLOW says of an issue closed at its JOB: (OUTCOMES OFF).
@@ -589,12 +625,26 @@ its labels say it is."
                             (plist-get (car steps) :closed)
                             (not (equal (list (plist-get place :job) (plist-get place :role))
                                         (list (plist-get (car steps) :job) (plist-get (car steps) :role)))))))
-             (setq steps (agent-workspace--flow-arrival project flow place steps time)))))
+             (setq steps (agent-workspace--flow-arrival project flow place steps time))))
+         ;; Its step done again: AGAIN, a note's (JOB WHY), in a flow that
+         ;; says it may be; else a note as any other.
+         (redo (again time)
+           (when-let* ((job (car again))
+                       ((equal job (plist-get (car steps) :job)))
+                       ((not (plist-get (car steps) :closed)))
+                       ((agent-workspace--flow-reruns-itself-p flow job)))
+             (setq steps (agent-workspace--flow-arrival
+                          project flow (list :job job :role (plist-get (car steps) :role)
+                                             :guess (plist-get (car steps) :guess))
+                          steps time))
+             (when (cadr again)
+               (setcar (cdr steps) (plist-put (cadr steps) :reason (cadr again)))))))
       ;; Its labels from before its first event (none, when bd has them all).
       (arrive (and changes (agent-workspace--reader-time (plist-get issue :created))))
       (label)
       (dolist (change changes)
         (let ((time (plist-get change :time)))
+          (redo (plist-get change :again) time)
           (setq labels (seq-union (seq-difference labels (plist-get change :removed)) (plist-get change :added)))
           (when (plist-member change :status) (setq status (plist-get change :status)))
           (when (plist-member change :assignee) (setq assignee (plist-get change :assignee)))

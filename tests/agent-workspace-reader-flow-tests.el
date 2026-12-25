@@ -112,6 +112,26 @@ EVENTS as `agent-workspace-test-reader-flow--back' has them."
           ;; Its roles' line is what an issue in no flow has.
           (should-not (string-search "closed ○" words)))))))
 
+(ert-deftest agent-workspace-reader-flow/done-again-both-rounds ()
+  "A step that reran itself: both rounds drawn, and why."
+  (agent-workspace-test-reader-flow
+    (cl-letf (((symbol-function 'agent-workspace-flows)
+               (lambda (&optional _)
+                 '(("own" :name "own" :jobs (("review" :name "review" :role "reviewer"
+                                              :outcomes (("ok" . end) ("again" rerun "review")))))))))
+      (let ((words (agent-workspace-test-reader-flow--words
+                    (agent-workspace-test-reader-flow--drawn
+                     (agent-workspace-test-reader-flow--data
+                      "in_progress" '("review" "flow:own")
+                      '((0 "sam" "label_added" :comment "Added label: review")
+                        (0 "sam" "label_added" :comment "Added label: flow:own")
+                        (0 "sam" "created")
+                        (5 "ada" "claimed" :new_value "{\"assignee\":\"ada\",\"status\":\"in_progress\"}")
+                        (30 "ada" "updated" :old_value "{}" :new_value "{\"notes\":\"Again at review: New tests.\"}")))
+                     40))))
+        (dolist (part '("● review r2" "↩ review: New tests."))
+          (should (string-search part words)))))))
+
 (ert-deftest agent-workspace-reader-flow/side-by-side-when-wide ()
   "The graph beside the checklist where both fit, else under it."
   (agent-workspace-test-reader-flow

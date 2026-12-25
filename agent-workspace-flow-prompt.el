@@ -39,8 +39,10 @@
 ;; with it, goes too.  Handed to another role, it's open and nobody's; sent
 ;; back, it's the agent's that did that step, while the crew has it, with the
 ;; label it had there.  A role of several labels: all of them are told, to
-;; pick from.  An outcome that leads to another flow gives the other issue's
-;; labels, links the two and closes this one.
+;; pick from.  A step that reruns itself moves nothing: its agent keeps the
+;; issue, and a note says it's done again, in words its history counts a round
+;; by (`agent-workspace--flow-again-words').  An outcome that leads to another
+;; flow gives the other issue's labels, links the two and closes this one.
 ;;
 ;; Its flow can't be followed (its file has errors, its labels name a flow or
 ;; a step there isn't, or several): where it is isn't known, nor whether a
@@ -66,6 +68,7 @@
 
 ;; Defined in its other parts, loaded with it (agent-workspace-parts.el).
 (declare-function agent-workspace--bd-now "agent-workspace-issues")
+(declare-function agent-workspace--flow-again-words "agent-workspace-flows")
 (declare-function agent-workspace--flow-job "agent-workspace-flows")
 (declare-function agent-workspace--flow-labelled "agent-workspace-flows")
 (declare-function agent-workspace--flow-of "agent-workspace-flows")
@@ -231,10 +234,21 @@ the ticket flow's open to its build: (:role \"builder\"
           :doer (and back role (not (equal role "user"))
                      (agent-workspace--flow-doer project to role steps)))))
 
+(defun agent-workspace--flow-again-told (id flow job)
+  "How issue ID's step JOB of FLOW is done again: its agent keeps the issue.
+No label says it: the note does, so its first words are told."
+  (let ((spec (agent-workspace--flow-job flow job)))
+    (format "which %s, the issue still yours, the note's first words kept (they count the new round): \
+bd update %s --append-notes \"%s: ...\""
+            (cond ((equal (plist-get spec :role) "user") "you ask the user again")
+                  ((plist-get spec :workflow) "the user runs again")
+                  (t "you do again"))
+            id (agent-workspace--flow-again-words job))))
+
 (defun agent-workspace--flow-target-told (agent id flow from to back at)
   "How AGENT moves issue ID from FLOW's step FROM to its step TO: (TEXT . KEPT).
 BACK: it's sent back there.  KEPT: non-nil if AGENT keeps the issue: TO is
-the user's, or of the role that has it.  AT: as
+FROM itself, the user's, or of the role that has it.  AT: as
 `agent-workspace--flow-outcome-told' takes it."
   (pcase-let* ((project (agent-workspace-agent-project agent))
                (mine (plist-get at :mine))
@@ -243,6 +257,7 @@ the user's, or of the role that has it.  AT: as
                (left (append left (plist-get at :stray)))
                (pick (if had "" (agent-workspace--flow-pick-told project role))))
     (cond
+     ((equal from to) (cons (agent-workspace--flow-again-told id flow to) t))
      ((equal role "user")
       (cons (format "the user's step, the issue still yours: bd update %s%s" id
                     (agent-workspace--flow-relabel left step))

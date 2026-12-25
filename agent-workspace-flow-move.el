@@ -32,8 +32,10 @@
 ;; with where it leads.  Then bd's update as you: the labels, the status and
 ;; the assignee the flow says, worked out by what the agents' commands are
 ;; made from (`agent-workspace--flow-target'), so the two agree.  Sent back,
-;; it's the agent's that did that step, with a note if you write one; at an
-;; end, it's closed, with a reason.
+;; it's the agent's that did that step, with a note if you write one; your
+;; own step again, the note says so, as an agent's does
+;; (`agent-workspace--flow-again-words'); at an end, it's closed, with a
+;; reason.
 ;;
 ;; Its labels and history are asked of bd as you press it: the list's may be
 ;; from before.  The change is made only if the issue's status and assignee
@@ -57,6 +59,7 @@
 ;; Defined in its other parts, loaded with it (agent-workspace-parts.el).
 (declare-function agent-workspace--bd-now "agent-workspace-issues")
 (declare-function agent-workspace--bd-why "agent-workspace-issues")
+(declare-function agent-workspace--flow-again-words "agent-workspace-flows")
 (declare-function agent-workspace--flow-job "agent-workspace-flows")
 (declare-function agent-workspace--flow-ways "agent-workspace-flows")
 (declare-function agent-workspace--issue "agent-workspace-issues")
@@ -220,6 +223,16 @@ it's shown."
             (list (concat "--status=" (if yours "blocked" "open"))
                   (concat "--assignee=" (if (stringp doer) doer ""))))))
 
+(defun agent-workspace--flow-move-note (job choice note)
+  "The note CHOICE, followed from JOB, adds to the issue, or nil for none.
+NOTE: what you wrote, maybe nothing.  JOB again: that, which its history
+counts the round by, then NOTE."
+  (let ((note (string-trim note))
+        (again (and (equal (plist-get choice :to) job) (agent-workspace--flow-again-words job))))
+    (cond ((string-empty-p note) again)
+          (again (concat again ": " note))
+          (t note))))
+
 (defun agent-workspace--flow-move-run (project args id)
   "Bd run in PROJECT with ARGS, as you, or a user error: ID isn't moved."
   (pcase (agent-workspace--bd-now project nil args)
@@ -286,10 +299,15 @@ agent), or the outcome leads to another flow."
                  (message "%s closed" id)))
               (does
                (let* ((args (agent-workspace--flow-move-args project issue choice id))
-                      (note (if (eq does 'back) (read-string (format "What %s needs (empty: no note): " id)) ""))
+                      (note (agent-workspace--flow-move-note
+                             job choice
+                             (cond ((equal (plist-get choice :to) job)
+                                    (read-string (format "Why %s is at %s again (may be empty): " id job)))
+                                   ((eq does 'back) (read-string (format "What %s needs (empty: no note): " id)))
+                                   (t ""))))
                       (blockers (agent-workspace--flow-move-blockers shown)))
                  (agent-workspace--flow-move-run
-                  project (append args (unless (string-blank-p note) (list (concat "--append-notes=" note)))) id)
+                  project (append args (when note (list (concat "--append-notes=" note)))) id)
                  (message "%s is at %s now, %s%s" id (plist-get choice :to)
                           (agent-workspace--flow-move-whose flow choice)
                           (if blockers (format "; still blocked by %s" (string-join blockers ", ")) "")))))

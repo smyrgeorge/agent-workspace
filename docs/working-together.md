@@ -164,8 +164,8 @@ What's known of an issue in a flow, drawn in [the issue reader](the-app.md#an-is
 Flow section:
 
 - **Its steps so far**, from Beads' history: who had each, when, for how long, and its round, counted each time the
-  issue comes back to it. What each cost comes from [the crew's log](the-app.md#the-crews-log), and is left out for a
-  step begun before the log's oldest line.
+  issue comes back to it, or its step is done again. What each cost comes from
+  [the crew's log](the-app.md#the-crews-log), and is left out for a step begun before the log's oldest line.
 - **Where it is now:** waiting to be taken, being worked on, waiting for you (at a step of yours, whether an agent holds
   the issue or it's blocked), or sent back.
 - **What may come next**, and the issues its flow's outcomes led to, or came from, among those it's linked to.
@@ -202,6 +202,10 @@ merge, your step then:
 - Work sent back (`rerun`) is assigned to the agent that did that step. If it has left the crew, any agent of the role
   takes it. It gets back the label it had there: an `incident` comes back to the investigator as one, not as an
   `investigation`.
+- A step may rerun itself (`again: rerun review`, at `review`). Its agent keeps the issue and does the step again, or
+  asks you again if the step is yours. No label changes, so the command adds a note: `Again at review: ...`. Beads'
+  history tells that note from any other by its first words, and counts a new round. Without them, or with the notes
+  rewritten, the round isn't counted.
 - Where the next role has several labels, on to it or in another flow, the agent is told all of them and picks the one
   that fits; the command has the first. The same for work sent back when Beads' history doesn't say which it had.
 - An outcome that leads to another flow (`flow ticket check`) gives the other issue's labels, to file it or to find it

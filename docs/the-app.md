@@ -429,7 +429,8 @@ terminal it's text, and its own lines do.
 - It then changes the issue in Beads, as you: its labels, its status and its assignee, as the flow says. The next role's
   looping agent can take it.
 - Work sent back goes to the agent that did that step, if the crew still has it. You're asked for a note saying what it
-  needs; leave it empty for none.
+  needs; leave it empty for none. An outcome that reruns your own step keeps the issue there, and its note says so
+  even if you write nothing: `Again at approve`.
 - An outcome that ends the flow closes the issue, with a reason you're asked for.
 - Where the next role has several labels and the issue has none of them, you pick one.
 - An issue that another open one blocks moves too, and the message says what still blocks it.

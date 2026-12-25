@@ -44,7 +44,7 @@ jobs:
 | Outcome's value | Then |
 |---|---|
 | `continue` | On to the step that needs this one. None does: the issue closes |
-| `rerun JOB` | Back to an earlier step, to the agent that did it |
+| `rerun JOB` | Back to an earlier step, to the agent that did it. JOB itself: done again, by the agent that has the issue |
 | `goto JOB` | On to a later step, those between skipped |
 | `flow NAME`, `flow NAME JOB` | This issue closes, and another, linked to it, is at that flow's first step, or at JOB. A list: several issues |
 | `end` | The issue closes |

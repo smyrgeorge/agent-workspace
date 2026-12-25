@@ -477,6 +477,64 @@ incident, outage (the first is in the command). Look first" new))
                      "- changes: back to build, to ken, who did it: bd update demo-1 --remove-label review \
 --remove-label step:approve --add-label build --status open --assignee ken --append-notes \"...\"")))))
 
+;; Steps done again: an agent's, its role's one step or one of two, the
+;; user's and a workflow's.
+(defconst agent-workspace-test-flow-prompt--again
+  '(("short" :name "short"
+     :jobs (("build" :name "build" :role "builder" :outcomes (("done" . continue)))
+            ("review" :name "review" :needs ("build") :role "reviewer"
+             :outcomes (("ok" . continue) ("again" rerun "review")))
+            ("approve" :name "approve" :needs ("review") :role "user"
+             :outcomes (("approved" . continue) ("unsure" rerun "approve")))
+            ("scan" :name "scan" :needs ("approve") :workflow "scan" :outcomes (("done" . end) ("flaky" rerun "scan")))))
+    ("long" :name "long"
+     :jobs (("review" :name "review" :role "reviewer" :outcomes (("ok" . continue) ("again" rerun "review")))
+            ("merge" :name "merge" :needs ("review") :role "reviewer" :outcomes (("done" . end) ("red" rerun "merge"))))))
+  "Flows whose steps rerun themselves.")
+
+(ert-deftest agent-workspace-flow-prompt/a-step-that-reruns-itself ()
+  "Done again by the agent that has it, which keeps the issue: a note alone,
+in words its history counts a round by; never an update of nothing."
+  (agent-workspace-test-flow-prompt agent-workspace-test-flow-prompt--again
+    (agent-workspace-test-flow-prompt--built "flow:short,build")
+    (agent-workspace-test-flow-prompt--bd "sam" "create" "--title" "Long" "--labels" "flow:long,review,step:review")
+    (agent-workspace-test-flow-prompt--bd "ada" "update" "demo-2" "--claim")
+    (dolist (case '(("demo-1" "again" "review") ("demo-2" "again" "review")))
+      (pcase-let* ((`(,id ,outcome ,job) case)
+                   (told (agent-workspace--issue-prompt-to ada id))
+                   (before (agent-workspace-test-flow-prompt--issue id)))
+        (should (string-search (format "\n- %s: back to %s, which you do again, the issue still yours, \
+the note's first words kept (they count the new round): \
+bd update %s --append-notes \"Again at %s: ...\"" outcome job id job)
+                               told))
+        ;; Every command changes something.
+        (should-not (string-match-p "bd update [^ \n]+\\(?:\n\\|\\'\\)" told))
+        (dotimes (_ 2)
+          (agent-workspace-test-flow-prompt--follow ada told outcome))
+        (should (equal (agent-workspace-test-flow-prompt--issue id) before))
+        (let* ((issue (agent-workspace--issue (car (agent-workspace--flow-bd project nil "show" id "--json"))))
+               (at (agent-workspace-issue-flow
+                    project issue :events (agent-workspace--flow-bd project nil "history" id "--events" "--json"))))
+          (should (equal (plist-get at :round) 3))
+          (should (eq (plist-get at :state) 'working)))))
+    ;; The steps after, while it keeps the issue: the user's, a workflow's.
+    (let ((told (agent-workspace--issue-prompt-to ada "demo-1")))
+      (should (string-search "\n- unsure: back to approve, which you ask the user again, the issue still yours, \
+the note's first words kept (they count the new round): \
+bd update demo-1 --append-notes \"Again at approve: ...\"" told)))
+    (should (string-search "\n- red: back to merge, which you do again" (agent-workspace--issue-prompt-to ada "demo-2")))
+    (agent-workspace-test-flow-prompt--bd "sam" "create" "--title" "Scan" "--labels" "flow:short,step:scan")
+    (should (string-search "\n- flaky: back to scan, which the user runs again, the issue still yours, \
+the note's first words kept (they count the new round): \
+bd update demo-3 --append-notes \"Again at scan: ...\"" (agent-workspace--issue-prompt-to ada "demo-3")))))
+
+(ert-deftest agent-workspace-flow-prompt/done-again-agents-may-not-talk ()
+  "Nothing handed on: the step is still the agent's to do again."
+  (agent-workspace-test-flow-prompt agent-workspace-test-flow-prompt--again
+    (agent-workspace-test-flow-prompt--built "flow:short,build")
+    (let ((agent-workspace-agents-talk nil))
+      (should (string-search "\n- again: back to review, which you do again" (agent-workspace--issue-prompt-to ada "demo-1"))))))
+
 (provide 'agent-workspace-flow-prompt-tests)
 
 ;;; agent-workspace-flow-prompt-tests.el ends here
