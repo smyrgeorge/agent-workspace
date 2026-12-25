@@ -334,6 +334,8 @@ it. Forgetting it takes it out of the crew.
   of a forgotten agent whose worktree or branch is still there.
 - Renaming it or changing its role can't happen while it works. Its running session starts again, fresh, in its moved
   worktree.
+- Restarted, or put to sleep and woken, it keeps its issue. If that's in a flow, its new session is told
+  [the issue's step](working-together.md#flows), and waits for your word to go on.
 - Waking it, or restarting one that isn't running, needs room in its role (its `max`).
 - Killing it gives back the issue you gave it, if that issue is still in progress and assigned to the agent: open and
   unassigned again.

@@ -26,8 +26,10 @@
 ;; What an issue's prompt says of its flow (flows.el): the step it's at,
 ;; that step's outcomes, and the bd command that follows each.
 ;;
-;; Said with the issue, not as its agent's session starts, whoever gives it
-;; (you, a loop): `agent-workspace--issue-prompt-to'.  The steps after it
+;; Said with the issue, whoever gives it (you, a loop):
+;; `agent-workspace--issue-prompt-to'.  A session started again (r, woken)
+;; with the issue its agent holds gets no such message: it's told the same
+;; as it starts (`agent-workspace--flow-context').  The steps after it
 ;; too, as long as the agent keeps the issue: a step of yours, which it asks
 ;; you about, holding the issue meanwhile, and one of its own role.  A
 ;; reviewer is told review, your approve and publish at once.
@@ -364,24 +366,50 @@ there."
        (json-error 'error)))
     (_ 'error)))
 
-(defun agent-workspace--flow-prompt (agent id)
-  "What issue ID's prompt to AGENT adds: its flow, or \"\".
-Its labels and its history are asked of bd now, only in a project with
-flows (files with errors too), its history only if it's in one.  bd not
-saying: that's said."
+(defun agent-workspace--flow-now (agent id &optional held)
+  "What AGENT is told of the flow issue ID is in now, or nil.
+HELD: nil too if the issue is no longer AGENT's (closed, or bd says it's
+another's or nobody's).  Its labels and its history are asked of bd now,
+only in a project with flows (files with errors too), its history only if
+it's in one.  bd not saying: that's said."
   (let* ((project (agent-workspace-agent-project agent))
          (name (agent-workspace-agent-name agent))
          (flows (or (agent-workspace-flows project) (agent-workspace-flow-problems project)))
          (shown (and flows (agent-workspace--flow-bd project name "show" id "--json")))
-         (issue (and (consp shown) (agent-workspace--issue (car shown))))
-         (told (cond
-                ((eq shown 'error)
-                 (format "Its labels couldn't be read (bd show %s): if it has a flow: label, ask the user where it goes next \
+         (issue (and (consp shown) (agent-workspace--issue (car shown)))))
+    (cond
+     ((eq shown 'error)
+      (format "Its labels couldn't be read (bd show %s): if it has a flow: label, ask the user where it goes next \
 before you hand it on." id))
-                ((and issue (agent-workspace--flow-labelled (plist-get issue :labels) "flow"))
-                 (let ((events (agent-workspace--flow-bd project name "history" id "--events" "--json")))
-                   (agent-workspace--flow-told agent issue (and (consp events) events)))))))
-    (if told (concat "\n\n" told) "")))
+     ((and issue
+           (agent-workspace--flow-labelled (plist-get issue :labels) "flow")
+           (or (not held)
+               (and (equal (plist-get issue :assignee) name)
+                    (not (eq (plist-get issue :status) 'closed)))))
+      (let ((events (agent-workspace--flow-bd project name "history" id "--events" "--json")))
+        (agent-workspace--flow-told agent issue (and (consp events) events)))))))
+
+(defun agent-workspace--flow-prompt (agent id)
+  "What issue ID's prompt to AGENT adds: its flow, or \"\"."
+  (if-let* ((told (agent-workspace--flow-now agent id)))
+      (concat "\n\n" told)
+    ""))
+
+;; ====== AS ITS SESSION STARTS AGAIN ======
+
+(defun agent-workspace--flow-context (agent)
+  "Where the issue AGENT holds is in its flow, as its session starts, or nil.
+Its session started again (r, woken, moved): the message that gave it the
+issue went with the one before.  nil when that message comes next
+\(`agent-workspace--issue-prompt-follows').  In
+`agent-workspace-context-functions', after how it hands on."
+  (when-let* (((not agent-workspace--issue-prompt-follows))
+              (id (agent-workspace-agent-issue agent))
+              (told (agent-workspace--flow-now agent id t)))
+    (let ((title (agent-workspace-agent-issue-title agent)))
+      (format "You hold the issue %s already, as this session starts: no message gives it to you again, so this says \
+what that one would. Start nothing on it by yourself: go on with it when you're asked to.\n\n%s"
+              (if title (format "%s (%s)" id title) id) told))))
 
 (provide 'agent-workspace-flow-prompt)
 

@@ -195,6 +195,8 @@ merge, your step then:
   role. At a step of yours it asks you, holds the issue meanwhile, and follows the outcome you choose.
 - It does only the work of the step it's at. The starter reviewer merges what it approves without asking, but where the
   flow has a step of yours before the merge, as above, it merges nothing until you approve.
+- Its session started again while it holds the issue (`r`, or put to sleep and woken) is told the same as it starts, by
+  the issue's labels then: that message went with the session before. It starts no turn by itself.
 - Handed to another role, the issue is open and unassigned, as [without a flow](#work-handed-on-through-issues), and
   the first free agent of that role takes it. If the crew has none, it waits there, and you're told.
 - Work sent back (`rerun`) is assigned to the agent that did that step. If it has left the crew, any agent of the role
@@ -228,7 +230,8 @@ Its issues don't move on without those steps:
   are. It asks you where the issue goes next, and merges, closes and hands on nothing before you answer.
 - [The issue list](the-app.md#the-issues) and the reader mark the issue, with the same problem.
 - It's the same whether the project has other flows or not. Once the file or the labels are right, the next agent given
-  the issue is told its step as ever. One already told isn't told again: say so to it.
+  the issue is told its step as ever. One already told isn't told again: say so to it, or restart
+  it (`r`).
 
 ### What's inside a step
 

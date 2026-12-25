@@ -501,7 +501,8 @@ it waits for that turn's end, said once, then looks again."
        (signal (car err) (cdr err))))
     (agent-workspace--loop-say agent 'issue (format "%s %s: %s" (if woke "woke up, took" "took") id title))
     (when (agent-workspace--loop-used-p agent)
-      (let ((agent-workspace--loop-starting t))
+      (let ((agent-workspace--loop-starting t)
+            (agent-workspace--issue-prompt-follows t))
         (agent-workspace--start agent)))
     ;; Its session not started: stuck, a failure (tried again).
     (when (agent-workspace-live-p agent)
@@ -564,7 +565,8 @@ A user error, ID given back, if its session didn't start now."
 TITLE, its title.  The room says it: \"started again, fresh: given ID\".
 Its session not started (AGENT stuck, saying why): ID given back, a user
 error if NOW (given now), else said in the room."
-  (if (agent-workspace-restart agent (concat "given " id))
+  (if (let ((agent-workspace--issue-prompt-follows t))
+        (agent-workspace-restart agent (concat "given " id)))
       (condition-case err
           (agent-workspace-send agent (agent-workspace--issue-prompt-to agent id title) :submit t)
         (error (if now
@@ -638,7 +640,8 @@ none); at rest, it looks again."
        ;; Its session started again if it has none, or no issue (then, at
        ;; the desk, it looks).
        (unless (and (agent-workspace-agent-issue agent) (buffer-live-p (agent-workspace-agent-buffer agent)))
-         (let ((agent-workspace--loop-starting t))
+         (let ((agent-workspace--loop-starting t)
+               (agent-workspace--issue-prompt-follows t))
            (agent-workspace--start agent)))
        (when (and (agent-workspace-agent-issue agent) (agent-workspace-live-p agent))
          (agent-workspace--loop-prompt agent)))

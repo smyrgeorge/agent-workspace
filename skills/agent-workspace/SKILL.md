@@ -33,8 +33,8 @@ between them: an agent finishes its part, hands the issue to the next role, and 
 4. **It's handed on.** Its part done, the agent moves the issue to the next role with one `bd update`: its role's labels
    off, the next role's on, status `open`, no assignee, and its notes saying what the next one needs. The next role is:
    - in a flow (a `flow:` label): the next step of the flow, by the outcome the agent's step had. The message that gave
-     it the issue says each outcome, with its command. A step of the user's is the exception: the agent keeps the issue
-     and asks them ([A flow](#a-flow));
+     it the issue says each outcome, with its command (its system prompt does, if its session started again since). A
+     step of the user's is the exception: the agent keeps the issue and asks them ([A flow](#a-flow));
    - in no flow: the first role of its `hands-to` that the crew has an agent of. None: the agent leaves the issue as it
      is and tells the user.
 5. **It's sent back** the same way when something must change, but assigned to the agent who did that step: by the

@@ -318,7 +318,7 @@ called first where `agent-workspace-session-functions' runs.")
 
 (defconst agent-workspace--context-handlers
   '(agent-workspace--roles-context agent-workspace--skill-context
-    agent-workspace--handover-context
+    agent-workspace--handover-context agent-workspace--flow-context
     agent-workspace--message-context agent-workspace--once-spawns-context
     agent-workspace--once-context)
   "Its parts' own handlers:
@@ -1231,20 +1231,32 @@ session not started, it's stuck saying why, in the crew."
        agent (and (or prompt issue)
                   (lambda (agent)
                     (agent-workspace-send agent (or prompt (agent-workspace--issue-prompt-to agent issue issue-title))
-                                          :submit t))))
+                                          :submit t)))
+       ;; PROMPT sent in its place doesn't say its issue's flow.
+       (and issue (not prompt)))
       agent)))
+
+(defvar agent-workspace--issue-prompt-follows nil
+  "Non-nil while a session starts that's sent its issue's prompt next.
+That says where the issue is in its flow, so what the agent's told as it
+starts doesn't (`agent-workspace--flow-context').")
 
 (defvar agent-workspace--starts-put-off :no
   "While a crew's agents are made together (`agent-workspace--together'):
-the sessions' starts put off, the last first ((AGENT . THEN)...); else :no.")
+the sessions' starts put off, the last first ((AGENT THEN FOLLOWS)...);
+else :no.")
 
-(defun agent-workspace--start-then (agent then)
+(defun agent-workspace--start-then (agent then &optional follows)
   "AGENT's session started, then THEN (a function of AGENT, or nil)
-called if it did.  Put off while a crew's agents are made together
+called if it did.  FOLLOWS: THEN sends its issue's prompt
+\(`agent-workspace--issue-prompt-follows').  Put off while a crew's agents
+are made together
 \(`agent-workspace--together')."
   (if (listp agent-workspace--starts-put-off)
-      (push (cons agent then) agent-workspace--starts-put-off)
-    (when (and (agent-workspace--start agent) then)
+      (push (list agent then follows) agent-workspace--starts-put-off)
+    (when (and (let ((agent-workspace--issue-prompt-follows follows))
+                 (agent-workspace--start agent))
+               then)
       (funcall then agent))))
 
 (defun agent-workspace--together (function)
@@ -1259,11 +1271,11 @@ Return FUNCTION's value."
     (let ((agent-workspace--starts-put-off nil))
       (setq value (funcall function)
             starts (reverse agent-workspace--starts-put-off)))
-    (pcase-dolist (`(,agent . ,then) starts)
+    (pcase-dolist (`(,agent ,then ,follows) starts)
       ;; Still in its crew, still to start.
       (when (and (memq agent (agent-workspace-agents (agent-workspace-agent-project agent)))
                  (eq (agent-workspace-agent-state agent) 'waking))
-        (agent-workspace--start-then agent then)))
+        (agent-workspace--start-then agent then follows)))
     value))
 
 (defun agent-workspace-issue-prompt (issue &optional title)

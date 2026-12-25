@@ -1461,6 +1461,114 @@ empty): not watched, its file watches removed."
         (should made)
         (should (seq-set-equal-p removed (number-sequence 1 (length made))))))))
 
+;; ====== ITS ISSUE'S FLOW, AS ITS SESSION STARTS ======
+
+(defun agent-workspace-test-loops--told (agent)
+  "What AGENT's session was told as it started."
+  (with-current-buffer (agent-workspace-agent-buffer agent)
+    (map-nested-elt agent-shell--state '(:agent-config :agent-workspace-context))))
+
+(defun agent-workspace-test-loops--bd (actor &rest args)
+  "Bd run with ARGS as ACTOR, in `default-directory'."
+  (let ((process-environment (cons (concat "BEADS_ACTOR=" actor) process-environment)))
+    (apply #'agent-workspace-test-loops--run "bd" args)))
+
+(defun agent-workspace-test-loops--reviewer ()
+  "Ada, a reviewer (the stand-in), at the desk."
+  (let ((ada (agent-workspace-create :role "reviewer" :name "ada" :kind 'mock)))
+    (agent-workspace-test-loops--all-in (list ada) 'desk 20)
+    ada))
+
+(defun agent-workspace-test-loops--again (agent how)
+  "AGENT's session started again, HOW: `restart', or `sleep' and woken.
+What it's told; no turn started by it."
+  (let ((prompts (length (agent-workspace-test-loops--prompts (agent-workspace-agent-name agent)))))
+    (if (eq how 'restart)
+        (agent-workspace-restart agent)
+      (agent-workspace-sleep agent)
+      (agent-workspace-wake agent))
+    (agent-workspace-test-loops--all-in (list agent) 'desk 20)
+    (agent-workspace-test-loops--sleep 0.3)
+    (should (eq (agent-workspace-agent-state agent) 'desk))
+    (should (= (length (agent-workspace-test-loops--prompts (agent-workspace-agent-name agent))) prompts))
+    (agent-workspace-test-loops--told agent)))
+
+(ert-deftest agent-workspace-loops/started-again-told-its-issue-s-step ()
+  "Started again (r), or put to sleep and woken, holding an issue at the
+user's approval: told that step and where each outcome leads, by its labels
+now, no turn started. Its flow not to be followed: told to ask the user."
+  (agent-workspace-test-loops--with-crew "flow-again"
+    (agent-workspace-test-flows agent-workspace-test-flows--data
+      (let ((id (agent-workspace-test-loops--issue project "Lexer" "flow:ticket,review,step:review" 2))
+            (ada (agent-workspace-test-loops--reviewer)))
+        (should-not (string-search "You hold the issue" (agent-workspace-test-loops--told ada)))
+        (agent-workspace-give-issue ada id "Lexer" "task")
+        ;; The stand-in works on it until it's stopped.
+        (should (agent-workspace-test-loops--wait (lambda () (agent-workspace-test-loops--prompts "ada")) 20))
+        (agent-workspace-test-loops--bd "ada" "update" id "--remove-label" "step:review" "--add-label" "step:approve")
+        (dolist (how '(restart sleep))
+          (let ((told (agent-workspace-test-loops--again ada how)))
+            (should (string-search (format "You hold the issue %s (Lexer) already" id) told))
+            (should (string-search "It's in the flow ticket, at its step approve" told))
+            (should (string-search "\n\napprove, the user's step: ask them which outcome it is" told))
+            (should (string-search (format "- approved: on to publish, yours too, you keep the issue: bd update %s" id)
+                                   told))
+            (should (string-search "- changes: back to build, " told))))
+        (agent-workspace-test-loops--bd "ada" "update" id "--remove-label" "step:approve" "--add-label" "step:aprove")
+        (dolist (how '(restart sleep))
+          (let ((told (agent-workspace-test-loops--again ada how)))
+            (should (string-search "Its flow can't be followed: step:aprove: no such step in ticket" told))
+            (should (string-search "Until they answer, merge nothing" told))))))))
+
+(ert-deftest agent-workspace-loops/started-again-with-no-flow-s-issue ()
+  "Started again with no issue, one in no flow, or one no longer its:
+told what an agent with none is."
+  (agent-workspace-test-loops--with-crew "flow-none"
+    (agent-workspace-test-flows agent-workspace-test-flows--data
+      (let* ((plain (agent-workspace-test-loops--issue project "Plain" "review" 2))
+             (flow (agent-workspace-test-loops--issue project "Lexer" "flow:ticket,review,step:review" 2))
+             (ada (agent-workspace-test-loops--reviewer))
+             (none (agent-workspace-test-loops--told ada)))
+        (should (equal (agent-workspace-test-loops--again ada 'restart) none))
+        (agent-workspace-test-loops--bd "ada" "update" plain "--claim")
+        (agent-workspace--note-issue ada plain "Plain")
+        (should (equal (agent-workspace-test-loops--again ada 'restart) none))
+        ;; Handed on, the crew's list not fetched since.
+        (agent-workspace-test-loops--bd "ken" "update" flow "--claim")
+        (agent-workspace--note-issue ada flow "Lexer")
+        (should (equal (agent-workspace-test-loops--again ada 'restart) none))))))
+
+(ert-deftest agent-workspace-loops/its-step-told-once ()
+  "An issue given to a session started fresh for it, taken by a loop, or the
+one an agent's made for: its step in the message that gives it, not as the
+session starts too. Made for one with a prompt of its own: as it starts."
+  (agent-workspace-test-loops--with-crew "flow-once"
+    (agent-workspace-test-flows agent-workspace-test-flows--data
+      (let* ((ids (mapcar (lambda (title) (agent-workspace-test-loops--issue project title "flow:ticket,build" 2))
+                          '("close: one" "close: two" "close: three" "close: four")))
+             (once (lambda (agent id)
+                     (should (equal (agent-workspace-test-loops--closed project id) "closed"))
+                     (agent-workspace-test-loops--wait
+                      (lambda () (memq (agent-workspace-agent-state agent) '(done desk nap))) 20)
+                     (should-not (string-search "You hold the issue" (agent-workspace-test-loops--told agent)))
+                     (should (seq-find (lambda (prompt) (and (string-prefix-p (format "Work on %s: " id) prompt)
+                                                             (string-search "\n\nbuild, your step now:" prompt)))
+                                       (agent-workspace-test-loops--prompts (agent-workspace-agent-name agent))))))
+             (ken (agent-workspace-create :role "builder" :name "ken" :kind 'mock
+                                          :issue (car ids) :issue-title "close: one")))
+        (funcall once ken (car ids))
+        ;; Its session had a turn: fresh for the next.
+        (agent-workspace-give-issue ken (cadr ids) "close: two" "task")
+        (funcall once ken (cadr ids))
+        (should (= (length (agent-workspace-test-loops--sessions "ken")) 2))
+        (let ((max (agent-workspace-create :role "builder" :name "max" :kind 'mock :prompt "Look at it"
+                                           :issue (nth 3 ids) :issue-title "close: four")))
+          (should (string-search (format "You hold the issue %s (close: four) already" (nth 3 ids))
+                                 (agent-workspace-test-loops--told max))))
+        (agent-workspace-loop-set ken t)
+        (funcall once ken (nth 2 ids))
+        (should (= (length (agent-workspace-test-loops--sessions "ken")) 3))))))
+
 (provide 'agent-workspace-loops-tests)
 
 ;;; agent-workspace-loops-tests.el ends here

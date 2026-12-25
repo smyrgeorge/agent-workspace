@@ -221,6 +221,8 @@ A crew's agent is told, in its system prompt, after agent-shell's (`agent-shell-
 - how it hands an issue on, if its role does ([Work handed on through issues](working-together.md#work-handed-on-through-issues)),
   and, in a project with [flows](working-together.md#flows), that an issue in one follows it instead (its step and what
   comes next are told with the issue);
+- if it holds an issue in a flow as its session starts again (restarted, or woken): which, its step, and where each
+  outcome leads;
 - its crew, and how to message another agent, while agents may talk
   ([Agents asking each other](working-together.md#agents-asking-each-other));
 - the roles it may make agents of for one job, if its role does ([An agent for one
