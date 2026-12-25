@@ -517,7 +517,7 @@ WORKFLOW, a plist of agent-workflow's.  One that waits for you is ◆."
                    append (cl-loop for (outcome . then) in (plist-get spec :outcomes)
                                    when (eq (car-safe then) 'rerun)
                                    collect (list :from (funcall name job) :to (funcall name (cadr then))
-                                                 :label outcome))))))
+                                                 :label outcome :back t))))))
 
 (defun agent-workspace--flow-pane-step (flow job rows now prefix)
   "FLOW's JOB, ROWS the issues at it, for the graph: (STEP GROUP-P EDGES).
@@ -572,7 +572,8 @@ the warning colour if one waits for you.  NOW and PREFIX, as
   "The arrows between the steps of FLOWS, as their outcomes lead.
 Each with its outcome's name, if its step has several; two that lead to
 the same step, one arrow (\"conflict, red\").  One that leads to another
-flow goes to its step there."
+flow goes to its step there.  One that returns work to an earlier step says
+so (:back): the steps are drawn in the flow's order, whichever have issues."
   (let ((arrows nil))
     (pcase-dolist (`(,name . ,flow) flows)
       (pcase-dolist (`(,job . ,spec) (plist-get flow :jobs))
@@ -587,11 +588,12 @@ flow goes to its step there."
                               (_ (concat name "/" target))))
                         (ends (cons (concat name "/" job) to)))
               (unless (assoc ends arrows)
-                (push (list ends) arrows))
+                (push (list ends (eq does 'back)) arrows))
               (when (or (cdr (plist-get spec :outcomes)) (eq does 'flow))
-                (push outcome (cdr (assoc ends arrows)))))))))
-    (mapcar (pcase-lambda (`((,from . ,to) . ,outcomes))
+                (push outcome (cddr (assoc ends arrows)))))))))
+    (mapcar (pcase-lambda (`((,from . ,to) ,back . ,outcomes))
               (append (list :from from :to to)
+                      (and back (list :back t))
                       (and outcomes (list :label (string-join (reverse outcomes) ", ")))))
             (nreverse arrows))))
 

@@ -389,6 +389,12 @@ step; a workflow's jobs and arrows from its own file."
                            ("workspace-change/decide" "workspace-change/build" "changes")
                            ("workspace-change/decide" "workspace-change/merge" "approved")))
             (should (member arrow arrows)))
+          ;; Those that return work say so, a workflow's too.
+          (should (equal (cl-loop for edge in (plist-get graph :edges)
+                                  when (plist-get edge :back) collect (list (plist-get edge :from) (plist-get edge :to)))
+                         '(("ticket/approve" "ticket/build") ("ticket/publish" "ticket/build")
+                           ("workspace-change/decide" "workspace-change/build")
+                           ("review/review/discuss" "review/review/gather"))))
           ;; The workflows' own jobs, the ones that wait for you marked.
           (let ((jobs (lambda (name) (funcall labels (car (plist-get (nth (seq-position names name) groups) :groups))))))
             (should (equal (funcall jobs "renovate") '("combine" "check" "◆ approve" "publish")))
@@ -404,6 +410,55 @@ step; a workflow's jobs and arrows from its own file."
                          (agent-ui-context :width 120))))
               (dolist (name names)
                 (should (string-search (concat (if unfolded "▾ " "▸ ") name) text))))))))))
+
+(defun agent-workspace-test-flow-pane--picture (graph)
+  "GRAPH's picture's texts, from left to right."
+  (cl-letf (((symbol-function 'create-image) (lambda (data &rest _) (list 'image :type 'svg :data data))))
+    (let ((text (agent-ui-render graph (agent-ui-context :width 400 :graphic t :char-width 8 :line-height 16 :still t))))
+      (with-temp-buffer
+        (insert (plist-get (cdr (get-text-property (text-property-not-all 0 (length text) 'display nil text)
+                                                   'display text))
+                           :data))
+        (mapcar #'cdr
+                (sort (mapcar (lambda (text) (cons (string-to-number (dom-attr text 'x)) (car (dom-children text))))
+                              (dom-by-tag (libxml-parse-xml-region (point-min) (point-max)) 'text))
+                      (lambda (a b) (< (car a) (car b)))))))))
+
+(ert-deftest agent-workspace-flow-pane/steps-in-the-flows-order ()
+  "A flow whose later steps send work back: its steps in its order,
+whichever have issues, in the picture and as text."
+  (skip-unless (libxml-available-p))
+  (dolist (flow '((:name "change"
+                   :jobs (("build" :role "builder" :outcomes (("done" . continue)))
+                          ("review" :needs ("build") :role "reviewer"
+                           :outcomes (("ok" . end) ("changes" rerun "build")))))
+                  ;; Its last step sends work back to one that its second skips.
+                  (:name "change"
+                   :jobs (("build" :role "builder" :outcomes (("done" . continue)))
+                          ("review" :needs ("build") :role "reviewer"
+                           :outcomes (("ok" goto "merge") ("ask" . continue)))
+                          ("decide" :needs ("review") :role "user"
+                           :outcomes (("approved" . continue) ("changes" rerun "build")))
+                          ("merge" :needs ("decide") :role "reviewer"
+                           :outcomes (("done" . end) ("conflict" rerun "decide")))))))
+    (let ((jobs (mapcar #'car (plist-get flow :jobs))))
+      ;; Issues at none, at each alone, at all.
+      (dolist (busy `(nil ,@(mapcar #'list jobs) ,jobs))
+        (let* ((rows (mapcar (lambda (job) (list :id (concat "p-" job) :title "" :flow "change" :job job :kind 'queued))
+                             busy))
+               (graph (agent-workspace--flow-pane-graph (list :flows (list (cons "change" flow)) :rows rows :now 0.0)
+                                                        '("change") "p-"))
+               (steps (lambda (texts)
+                        (seq-keep (lambda (text)
+                                    (and (string-match "\\`[ ▾◆]*\\([a-z]+\\) · \\(?:builder\\|reviewer\\|you\\)" text)
+                                         (match-string 1 text)))
+                                  texts))))
+          (ert-info ((format "Issues at %S" busy))
+            (should (equal (funcall steps (agent-workspace-test-flow-pane--picture graph)) jobs))
+            (should (equal (funcall steps (split-string (agent-workspace--flow-pane-text
+                                                         'graph graph (agent-ui-context :width 120))
+                                                        "\n"))
+                           jobs))))))))
 
 (ert-deftest agent-workspace-flow-pane/issues-on-their-steps ()
   "Unfolded, each issue under its step, with its agent and how long it's
