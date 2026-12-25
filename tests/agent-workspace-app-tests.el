@@ -3651,7 +3651,7 @@ it.  A click on a title, an avatar, a type, a state or the blank space of
 a row only moves the cursor there.  RET, l and o read the issue from
 anywhere on its rows; RET on a blocker's id, that one."
   (agent-workspace-test-app "id-links"
-    (pcase-let* ((`(,ada ,ken) (agent-workspace-test-app--crew '("ada" "builder") '("ken" "builder")))
+    (pcase-let* ((`(,_ada ,ken) (agent-workspace-test-app--crew '("ada" "builder") '("ken" "builder")))
                  (app (agent-workspace-open t))
                  (list (agent-workspace-test-app--list project))
                  (read nil))
