@@ -180,7 +180,11 @@ without it (Linux by default) every icon is a box."
 
 The nerd icon NAME (\"nf-md-hammer\", a codicon \"nf-cod-bug\"), or nil
 without nerd-icons or its font (the plain glyphs then, as in a terminal)."
-  (when (and name (require 'nerd-icons nil t) (agent-workspace--nerd-font-p))
+  ;; `featurep' first: a `require' for each icon drawn is slow, as in
+  ;; `agent-workspace-colour-face'.
+  (when (and name
+             (or (featurep 'nerd-icons) (require 'nerd-icons nil t))
+             (agent-workspace--nerd-font-p))
     (condition-case nil
         (substring-no-properties
          (cond ((string-prefix-p "nf-md-" name) (nerd-icons-mdicon name))

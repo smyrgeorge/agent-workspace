@@ -216,6 +216,38 @@ own.  One for each name, none twice."
   (should (= (length agent-workspace-colours) (length agent-workspace-names) 21))
   (should (equal (seq-uniq agent-workspace-colours) agent-workspace-colours)))
 
+;; Not a `cl-letf' of `require': it's a primitive, advised as one.
+(defmacro agent-workspace-test-core--requires (&rest body)
+  "The features `require' was called for while BODY ran, the first first."
+  `(let* ((required nil)
+          (note (lambda (feature &rest _) (push feature required))))
+     (advice-add 'require :before note)
+     (unwind-protect (progn ,@body)
+       (advice-remove 'require note))
+     (nreverse required)))
+
+(ert-deftest agent-workspace/a-colour-loads-ansi-color-once ()
+  "The first colour drawn loads ansi-color, its face there; none after it
+calls `require', nor does an avatar, a minimap's cell or a nerd icon."
+  (let ((agent (agent-workspace-test-core--agent)))
+    ;; Its `symbol-value': `features' isn't special, a `let' of it is lexical.
+    (should (equal (agent-workspace-test-core--requires
+                    (cl-letf (((symbol-value 'features) (remq 'ansi-color features)))
+                      (should (facep (agent-workspace-colour-face "blue")))
+                      (should (featurep 'ansi-color))))
+                   '(ansi-color)))
+    (require 'ansi-color)
+    (should-not (agent-workspace-test-core--requires
+                 (mapc #'agent-workspace-colour-face agent-workspace-colours)
+                 (agent-workspace-agent-avatar agent)
+                 (agent-workspace-avatar agent)
+                 (agent-workspace--minimap-cell agent '(edit))))
+    (cl-letf (((symbol-value 'features) (cons 'nerd-icons features))
+              ((symbol-function 'nerd-icons-mdicon) #'identity)
+              (agent-workspace--nerd-font t))
+      (should-not (agent-workspace-test-core--requires
+                   (should (equal (agent-workspace--nerd "nf-md-hammer") "nf-md-hammer")))))))
+
 (ert-deftest agent-workspace/own-colours-differ ()
   "The agent workspace's own colours: each a colour for a light background
 and one for a dark one, none of them twice on either."

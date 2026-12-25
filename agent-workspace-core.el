@@ -427,7 +427,10 @@ COLOUR's face, COLOUR one of `agent-workspace-colours' (use its
 foreground): the agent workspace's own (\"orange\":
 `agent-workspace-colour-orange'), else the theme's ANSI face (\"blue\":
 `ansi-color-blue')."
-  (require 'ansi-color)                 ; its faces: loaded when first used
+  ;; Its faces, loaded when first used.  Not a `require' for each colour drawn:
+  ;; it walks `current-load-list', long in an Emacs up for days, each time.
+  (unless (featurep 'ansi-color)
+    (require 'ansi-color))
   (let ((own (intern-soft (concat "agent-workspace-colour-" colour))))
     (if (facep own) own (intern (concat "ansi-color-" colour)))))
 
