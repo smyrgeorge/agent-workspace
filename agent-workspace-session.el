@@ -1059,13 +1059,22 @@ DECLINED called.  Around `agent-shell--send-request' (FN with ARGS)."
 ;; started outside its group (a command in a session of its own) is found
 ;; first, and killed if it's still there `agent-workspace-exit-timeout' later.
 
+(defun agent-workspace--system-processes ()
+  "Every process's pid, or nil when the system doesn't say.
+On macOS `list-system-processes' gives nothing now and then, while many
+processes start.  Emacs itself runs, so that's no answer: it's asked again
+at once, up to 5 times.  nil: what runs isn't known, never that nothing
+does."
+  (cl-loop repeat 6 thereis (list-system-processes)))
+
 (defun agent-workspace--process-table ()
-  "Every process: (PID PPID START STATE)."
+  "Every process: (PID PPID START STATE).
+nil when what runs isn't known (`agent-workspace--system-processes')."
   (delq nil (mapcar (lambda (pid)
                       (when-let* ((attributes (process-attributes pid)))
                         (list pid (alist-get 'ppid attributes) (alist-get 'start attributes)
                               (alist-get 'state attributes))))
-                    (list-system-processes))))
+                    (agent-workspace--system-processes))))
 
 (defun agent-workspace--process-tree (pid table)
   "PID and its descendants in TABLE (`agent-workspace--process-table'), each.

@@ -74,6 +74,7 @@
 
 ;; session.el's and loops.el's, loaded with it (agent-workspace-parts.el).
 (declare-function agent-workspace--session-process "agent-workspace-session")
+(declare-function agent-workspace--system-processes "agent-workspace-session")
 (declare-function agent-workspace--loop-rested "agent-workspace-loops")
 (declare-function agent-workspace--once-rested "agent-workspace-once")
 (declare-function agent-workspace--pause-rested "agent-workspace-pause")
@@ -304,12 +305,12 @@ by core.el at input-submitted."
 
 ;; ====== AT WORK IN A FOLDER ======
 
-(defun agent-workspace--process-folders ()
+(defun agent-workspace--process-folders (pids)
   "The folder each process works in: ((PID . DIR)...), DIR its true name.
-From /proc where there's one (Linux), else lsof's (macOS); those of
-your own processes, none without either."
+From /proc where there's one (Linux), those of PIDS, else lsof's (macOS);
+those of your own processes, none without either."
   (if (file-directory-p "/proc/self")
-      (cl-loop for pid in (list-system-processes)
+      (cl-loop for pid in pids
                for dir = (file-symlink-p (format "/proc/%d/cwd" pid))
                when dir collect (cons pid dir))
     ;; /usr/sbin, where macOS has it, may not be on Emacs's path.
@@ -346,16 +347,20 @@ fetch, over by then), for minutes, doing nothing there."
 \"process 4242: make test\": a process whose folder is DIR or one in it
 \(not a terminal's shell, idle, nor a shared connection's ssh), or a
 shell running a command that names DIR (\"zsh -c git -C ~/dev/ui gc\").
-BUT: the pids of those not counted."
-  (let* ((folder (file-name-as-directory (file-truename dir)))
+BUT: the pids of those not counted.  A user error when what runs isn't
+known (`agent-workspace--system-processes')."
+  (let* ((pids (or (agent-workspace--system-processes)
+                   (user-error "What runs in %s is unknown: the system lists no process"
+                               (abbreviate-file-name (directory-file-name dir)))))
+         (folder (file-name-as-directory (file-truename dir)))
          (named (concat (regexp-opt (delete-dups (mapcar #'directory-file-name
                                                          (list folder (expand-file-name dir)
                                                                (abbreviate-file-name (expand-file-name dir))))))
                         "\\(?:[^[:alnum:]_.-]\\|\\'\\)"))
          (inside (seq-keep (lambda (process)
                              (and (string-prefix-p folder (file-name-as-directory (cdr process))) (car process)))
-                           (agent-workspace--process-folders))))
-    (cl-loop for pid in (seq-difference (list-system-processes) (cons (emacs-pid) but))
+                           (agent-workspace--process-folders pids))))
+    (cl-loop for pid in (seq-difference pids (cons (emacs-pid) but))
              for attributes = (process-attributes pid)
              for args = (or (alist-get 'args attributes) "")
              when (and attributes

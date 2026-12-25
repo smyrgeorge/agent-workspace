@@ -284,12 +284,15 @@ that one waits for its next turn (`agent-workspace--branch-next')."
 (defun agent-workspace--repository-held (item dir other)
   "Why ITEM's branch can't be taken from OTHER's worktree DIR now, or nil.
 ITEM: one of `agent-workspace--repositories-plan''s.  OTHER at work on it,
-changes not committed there, or a command still running there."
+changes not committed there, a command still running there, or what runs
+there not known."
   (when-let* ((why (cond
                     ((agent-workspace--repository-at-work-p other (plist-get item :branch)) "it's working on it")
                     ((agent-workspace--changes dir) "its worktree has changes not committed")
-                    ((when-let* ((command (agent-workspace--folder-command dir)))
-                       (format "a command still runs in its worktree (%s)" command))))))
+                    ((condition-case err
+                         (when-let* ((command (agent-workspace--folder-command dir)))
+                           (format "a command still runs in its worktree (%s)" command))
+                       (user-error (error-message-string err)))))))
     (format "%s of %s is %s's: %s" (plist-get item :branch) (plist-get item :name)
             (agent-workspace-agent-name other) why)))
 

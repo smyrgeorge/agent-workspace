@@ -278,7 +278,8 @@ a worktree of that repository too, as it has its own:
   uncommitted changes on another branch, or the issue's branch is checked out elsewhere. A branch another agent of the
   crew has is taken from it (its worktree of the repository removed, the branch kept) if that agent is at rest or works
   on another issue, with nothing uncommitted there and no command running in that worktree. Such a command is any
-  process whose folder is in it, or a shell's command that names it; not a terminal's idle shell.
+  process whose folder is in it, or a shell's command that names it; not a terminal's idle shell. When the system
+  doesn't list its processes, the branch stays where it is for now.
 - An agent that can't edit gets one only where the issue's branch is there already.
 - A label added later to the issue it holds, naming another of its role's repositories, brings that worktree too, when
   the app's issue list next fetches the issues (after an agent's `bd` command, or `.beads` changing), while the agent
@@ -581,7 +582,7 @@ An agent stays while anything of its is unfinished:
   answer;
 - an agent it made for one job is at work, or a temporary monitor it made runs;
 - its worktree, or its [worktree of another repository](#its-worktrees-of-other-repositories), has uncommitted changes,
-  a commit no other branch holds, or a command running;
+  a commit no other branch holds, or a command running (or the system doesn't list its processes, so that isn't known);
 - you're in a conversation with it: the cursor is in its session, text is typed at its prompt, or you wrote to it since
   its last issue, and haven't seen its answer yet or its turn ended less than an hour ago.
 

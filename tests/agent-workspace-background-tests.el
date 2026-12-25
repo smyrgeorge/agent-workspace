@@ -519,6 +519,27 @@ it; not one of a folder whose name only starts the same, nor one ended."
     (should-not (funcall found temporary-file-directory "sh" "-c" (format "sleep 60; ls %s" beside)))
     (should-not (agent-workspace--folder-command dir))))
 
+(ert-deftest agent-workspace-background/a-command-found-though-no-process-is-listed ()
+  "The system listing no process once: asked again, the command at work is
+found.  Never listing one: an error, not \"no command\"."
+  (let* ((dir (file-name-as-directory (expand-file-name "awb-unlisted" agent-workspace-test-tmp)))
+         (list-processes (symbol-function 'list-system-processes))
+         (empty nil)
+         (process (progn (make-directory dir t)
+                         (let ((default-directory dir)) (start-process "awb-unlisted" nil "sleep" "60")))))
+    (unwind-protect
+        (progn
+          (should (agent-workspace-test-wait-for (lambda () (agent-workspace--folder-command dir)) 5))
+          (cl-letf (((symbol-function 'list-system-processes)
+                     (lambda () (if empty (setq empty nil) (funcall list-processes)))))
+            (setq empty t)
+            (should (string-prefix-p (format "process %d: " (process-id process))
+                                     (or (agent-workspace--folder-command dir) "")))
+            (should-not empty))
+          (cl-letf (((symbol-function 'list-system-processes) #'ignore))
+            (should-error (agent-workspace--folder-command dir) :type 'user-error)))
+      (delete-process process))))
+
 (ert-deftest agent-workspace-background/a-shared-ssh-connection-is-no-command ()
   "The ssh that ControlPersist leaves in the folder of the git fetch that
 opened it isn't a command at work there; an ssh at work there is."

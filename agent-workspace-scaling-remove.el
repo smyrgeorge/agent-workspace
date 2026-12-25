@@ -218,14 +218,17 @@ BRANCH, one that goes with its agent, isn't counted; nor may it hold one."
 (defun agent-workspace--scaling-command (agent)
   "A command running in AGENT's worktrees, in words, or nil.
 Not its session's own processes (its agent's, its shell buffer's): what
-those run is its background work."
+those run is its background work.  A user error when what runs isn't
+known: its own can't be told from the others."
   (let* ((buffer (agent-workspace-agent-buffer agent))
          (roots (delq nil (mapcar (lambda (process) (and (process-live-p process) (process-id process)))
                                   (delq nil (cons (agent-workspace--session-process buffer)
                                                   (and buffer
                                                        (seq-filter (lambda (process) (eq (process-buffer process) buffer))
                                                                    (process-list))))))))
-         (table (and roots (agent-workspace--process-table)))
+         (table (and roots
+                     (or (agent-workspace--process-table)
+                         (user-error "What runs in its worktree is unknown: the system lists no process"))))
          (own (mapcan (lambda (pid) (mapcar #'car (agent-workspace--process-tree pid table))) roots)))
     (seq-some (lambda (dir)
                 (and dir (file-directory-p dir) (agent-workspace--folder-command dir own)))
@@ -234,7 +237,8 @@ those run is its background work."
 (defun agent-workspace--scaling-work (agent)
   "Why AGENT's worktrees keep it, in words, or nil if nothing there does.
 Changes not committed, a commit no other branch holds, a command running;
-git failing too: what they hold isn't known."
+git failing, or the system listing no process, too: what they hold isn't
+known."
   (condition-case err
       (let* ((project (agent-workspace-agent-project agent))
              (own (agent-workspace-branch (agent-workspace-agent-name agent)))

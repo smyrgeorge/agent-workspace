@@ -570,6 +570,20 @@ Their names, the lead's too."
   (or (agent-workspace--scaling-stays agent (agent-workspace-issues-data project) (float-time))
       (agent-workspace--scaling-work agent)))
 
+(defun agent-workspace-test-act--kept (project agent)
+  "Looks at PROJECT's queues till AGENT went: nil, or why it's still there.
+What its worktrees said at the look, first: asked again, they may not."
+  (let ((work (symbol-function 'agent-workspace--scaling-work))
+        (why nil))
+    (cl-letf (((symbol-function 'agent-workspace--scaling-work)
+               (lambda (one)
+                 (let ((said (funcall work one)))
+                   (when (and said (eq one agent)) (setq why said))
+                   said))))
+      (agent-workspace-test-act--fewer project))
+    (and (memq agent (agent-workspace-agents project))
+         (or why (agent-workspace-test-act--why project agent) "nothing holds it, but no look removed it"))))
+
 (defmacro agent-workspace-test-act--stays (name why &rest body)
   "BODY in a new project NAME whose builder ken has been idle for 2 hours.
 Without it ken may go; with it, not, WHY in words."
@@ -783,6 +797,35 @@ on none, checked out alone; the same in a library."
   (agent-workspace-test-act--stays "stays-background" "background work"
     (puthash ken (list :commands 1) agent-workspace--background)))
 
+(ert-deftest agent-workspace-scaling-act/goes-though-no-process-is-listed-once ()
+  "The system listing no process once, as its own session's are looked for:
+none of them is taken for a command running in its worktree, and it goes."
+  (agent-workspace-test-act "unlisted-once"
+    (let ((ken (agent-workspace-test-act--idle project "ken"))
+          (table (symbol-function 'agent-workspace--process-table))
+          (list-processes (symbol-function 'list-system-processes))
+          (empty nil)
+          (emptied 0))
+      (agent-workspace-test-act--fetch project)
+      (cl-letf (((symbol-function 'agent-workspace--process-table)
+                 (lambda () (setq empty t) (funcall table)))
+                ((symbol-function 'list-system-processes)
+                 (lambda ()
+                   (if (not empty) (funcall list-processes)
+                     (cl-incf emptied)
+                     (setq empty nil)))))
+        (should-not (agent-workspace-test-act--kept project ken)))
+      (should (> emptied 0)))))
+
+(ert-deftest agent-workspace-scaling-act/stays-with-no-process-listed ()
+  "The system never listing a process: what runs in its worktree isn't known,
+and it stays."
+  (let ((list-processes (symbol-function 'list-system-processes)))
+    (unwind-protect
+        (agent-workspace-test-act--stays "unlisted" "is unknown: the system lists no process"
+          (fset 'list-system-processes #'ignore))
+      (fset 'list-system-processes list-processes))))
+
 (ert-deftest agent-workspace-scaling-act/stays-with-its-hand-raised ()
   "It asks you something."
   (agent-workspace-test-act--stays "stays-hand" "hand is raised"
@@ -862,7 +905,8 @@ said, no worktree holding it; one merged goes."
       (agent-workspace-test-act--commit dir "new.txt")
       (agent-workspace-test-act--commit (cdr library) "new.txt")
       (agent-workspace-test-act--fetch project)
-      (should (equal (agent-workspace-test-act--fewer project) '("lea")))
+      (should-not (agent-workspace-test-act--kept project ken))
+      (should (equal (agent-workspace-test-act--names project) '("lea")))
       (should-not (file-exists-p dir))
       (should-not (file-exists-p (cdr library)))
       (should (equal (agent-workspace-test-act--branches project) '("agent/lea" "feat/x" "main")))
@@ -874,7 +918,8 @@ said, no worktree holding it; one merged goes."
       (should (string-suffix-p "; not merged yet, kept: feat/x, feat/ui (ui)"
                                (nth 3 (car (agent-workspace-test-act--logged project)))))
       (agent-workspace-test-act--library (setq ken (agent-workspace-test-act--idle project "ken")) "feat/ui")
-      (should (equal (agent-workspace-test-act--fewer project) '("lea")))
+      (should-not (agent-workspace-test-act--kept project ken))
+      (should (equal (agent-workspace-test-act--names project) '("lea")))
       (should (equal (agent-workspace-test-act--branches (car library)) '("main"))))))
 
 (ert-deftest agent-workspace-scaling-act/work-sent-back-to-one-that-left ()

@@ -280,7 +280,7 @@ at work keeps it: refused, saying why."
 (ert-deftest agent-workspace-repositories/taken-from-one-on-another-issue ()
   "The branch in the worktree of an agent at work on another issue: taken
 from it.  Not with changes not committed there, a command still running
-there, that other issue waiting for its next turn, or no issue known."
+there, the system listing no process (what runs isn't known), that other issue waiting for its next turn, or no issue known."
   (agent-workspace-test-repositories--with "other-issue" (agent-workspace-test-repositories--lib ui flow)
     (let* ((grace (agent-workspace-test-repositories--agent project "grace"))
            (ada (agent-workspace-test-repositories--agent project "ada"))
@@ -316,6 +316,9 @@ there, that other issue waiting for its next turn, or no issue known."
                                             (process-id process))
                                     (funcall refused)))
           (delete-process process)))
+      (cl-letf (((symbol-function 'list-system-processes) #'ignore))
+        (should (string-match-p "\\`What runs in .* is unknown" (funcall refused)))
+        (should (string-prefix-p held (or (agent-workspace--issue-held ada one "task" "Lexer" '("ui")) ""))))
       (agent-workspace-give ada one "Lexer" "task")
       (should-not (file-exists-p hers))
       (should (file-exists-p (expand-file-name "lexer" (agent-workspace-test-repositories--dir ada ui)))))))

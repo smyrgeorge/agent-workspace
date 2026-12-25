@@ -1204,6 +1204,43 @@ then); not later (a pid used again), nor a zombie (doom-pbk.73)."
     (cl-letf (((symbol-function 'process-attributes) #'ignore))
       (should-not (agent-workspace--alive-p (cons 42 start))))))
 
+(ert-deftest agent-workspace-session/an-empty-process-list-is-asked-for-again ()
+  "The system listing no process: asked again at once, a few times; still
+none, nil."
+  (let ((asked 0)
+        (empty 1))
+    (cl-letf (((symbol-function 'list-system-processes)
+               (lambda () (and (> (cl-incf asked) empty) (list (emacs-pid))))))
+      (should (equal (agent-workspace--system-processes) (list (emacs-pid))))
+      (should (= asked 2))
+      (setq asked 0)
+      (should (equal (mapcar #'car (agent-workspace--process-table)) (list (emacs-pid))))
+      (setq asked 0 empty 5)
+      (should (agent-workspace--system-processes))
+      (setq asked 0 empty 1000)
+      (should-not (agent-workspace--system-processes))
+      (should (= asked 6)))))
+
+(ert-deftest agent-workspace-session/stops-with-no-process-listed ()
+  "The system listing no process: an agent put to sleep, and the crew closed,
+end their sessions all the same."
+  (agent-workspace-test-session--with-crew "unlisted"
+    (let* ((ada (agent-workspace-test-session--create "ada"))
+           (grace (agent-workspace-test-session--create "grace"))
+           (buffers (mapcar #'agent-workspace-agent-buffer (list ada grace)))
+           (pids (mapcar (lambda (start) (plist-get start :pid))
+                         (append (agent-workspace-test-session--logged :start "ada")
+                                 (agent-workspace-test-session--logged :start "grace")))))
+      (should (= (length pids) 2))
+      (cl-letf (((symbol-function 'list-system-processes) #'ignore))
+        (agent-workspace-sleep ada)
+        (should (eq (agent-workspace-agent-state ada) 'asleep))
+        (agent-workspace-close)
+        (should (eq (agent-workspace-agent-state grace) 'home)))
+      (should-not (seq-some #'buffer-live-p buffers))
+      (should (agent-workspace-test-session--wait
+               (lambda () (not (seq-some #'agent-workspace-test-session--pid-alive-p pids))))))))
+
 (ert-deftest agent-workspace-session/close-leaves-no-process ()
   "Closing the crew stops every agent at once, asking nothing, one working,
 one with its hand raised, a command started outside the agent's process
