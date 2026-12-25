@@ -3839,16 +3839,16 @@ back to the blocked issue its cursor is on)."
                                          (buffer-local-value 'agent-workspace--reader-soon buffer))))))
             (should (equal (shown) "c-1"))))))))
 
-(ert-deftest agent-workspace-app/a-click-on-an-issue-in-progress-selects-nobody ()
-  "A click on an issue in progress (its avatar, its title, its id), the
-button's press a command before it, leaves the agent selected and the
-stage as they were; its issue highlighted, the reader, shown, on it.  Its
-agent isn't selected after it either: not by a key that leaves the cursor
-there, a refresh, or q in the reader.  A command there still acts on its
-agent.  Moving onto it with j or k selects its agent, one clicked before
-too."
+(ert-deftest agent-workspace-app/moving-onto-an-issue-in-progress-selects-nobody ()
+  "The cursor moved onto an issue in progress, by j, k, an arrow, a search
+or a click (on its avatar, its title, its id; the button's press a
+command before it), leaves the agent selected and the stage as they
+were; its issue highlighted, the reader, shown, on it.  Its agent isn't
+selected after it either: not by a key that leaves the cursor there, a
+refresh, or q in the reader.  A command there still acts on its agent.
+An agent selected elsewhere: the cursor on its issue."
   (agent-workspace-test-with-stand-in-bd
-    (agent-workspace-test-app "click-stays"
+    (agent-workspace-test-app "moves-stay"
       (pcase-let ((`(,ada ,ken) (agent-workspace-test-app--crew '("ada" "builder") '("ken" "builder")))
                   (app (agent-workspace-open t))
                   (issues '((:id "c-1" :title "Lexer" :status "in_progress" :assignee "ada" :priority 1
@@ -3857,7 +3857,7 @@ too."
                              :issue_type "task")
                             (:id "c-3" :title "Printer" :status "open" :priority 3 :issue_type "task"))))
         (agent-workspace-test-app--stand-in-issues issues)
-        (with-current-buffer "*issues · click-stays*"
+        (with-current-buffer "*issues · moves-stay*"
           (setq agent-workspace--issues-data
                 (agent-workspace--issues-parse project
                                                (list :all (apply #'agent-workspace-test-app--bd-json issues)
@@ -3891,6 +3891,10 @@ too."
                         (call-interactively (key-binding (kbd key)))
                         (set-buffer (window-buffer (selected-window)))
                         (run-hooks 'post-command-hook)))
+                    (find (search text)
+                      ;; TEXT searched for, the hook after it.
+                      (funcall search text)
+                      (run-hooks 'post-command-hook))
                     (here ()
                       (plist-get (get-text-property (point) 'agent-workspace-issue) :id))
                     (highlighted ()
@@ -3920,30 +3924,37 @@ too."
               (run-hooks 'post-command-hook))
             (should (equal (here) "c-1"))
             (should (equal (stage) stage))
-            ;; j and k select: onto ken's, back onto the one clicked.
-            (key "j")
-            (should (equal (here) "c-2"))
-            (key "k")
-            (should (equal (here) "c-1"))
-            (should (eq (agent-workspace--app-selected app) ada))
-            ;; One clicked, then ken selected elsewhere (the cursor on its
-            ;; issue): k onto it selects its agent.
-            (agent-workspace-select ken)
-            (click "Lexer")
-            (agent-workspace-select ken)
-            (to-list)
-            (should (equal (here) "c-2"))
-            (key "k")
-            (should (eq (agent-workspace--app-selected app) ada))
+            ;; By a key or a search, from ken's onto ada's and back.
+            (pcase-dolist (`(,onto ,back)
+                           (list (list (lambda () (key "k")) (lambda () (key "j")))
+                                 (list (lambda () (key "<up>")) (lambda () (key "<down>")))
+                                 (list (lambda () (find #'search-backward "Lexer"))
+                                       (lambda () (find #'search-forward "Parser")))))
+              (agent-workspace--issues-goto-agent ken)
+              (to-list)
+              (funcall onto)
+              (should (equal (list (here) (highlighted)) '("c-1" "c-1")))
+              (should (eq (agent-workspace--current) ada))
+              (should (equal (stage) stage))
+              (funcall back)
+              (should (equal (list (here) (highlighted)) '("c-2" "c-2")))
+              (should (equal (stage) stage)))
+            ;; An agent selected elsewhere: the cursor on its issue.
+            (dolist (agent (list ada ken))
+              (agent-workspace-select agent)
+              (to-list)
+              (should (eq (agent-workspace--app-selected app) agent))
+              (should (eq (agent-workspace--issues-agent-at) agent))
+              (should (equal (highlighted) (here))))
+            (should (equal (stage) stage))
             ;; Its id: it read, the cursor in it; q: back on it in the list.
-            (agent-workspace-select ken)
             (click "c-1")
             (should (eq (window-buffer (selected-window)) reader))
             (should (equal (buffer-local-value 'agent-workspace--reader-id reader) "c-1"))
             (should (equal (stage) stage))
             (key "q")
             (should-not (get-buffer-window reader))
-            (should (equal (buffer-name (window-buffer (selected-window))) "*issues · click-stays*"))
+            (should (equal (buffer-name (window-buffer (selected-window))) "*issues · moves-stay*"))
             (should (equal (here) "c-1"))
             (should (equal (stage) stage))
             ;; The reader shown, another's title clicked: that one shown,
@@ -3952,7 +3963,13 @@ too."
             (click "Lexer")
             (should (equal (buffer-local-value 'agent-workspace--reader-id reader) "c-1"))
             (should (eq (selected-window) (agent-workspace-test-app--list project)))
-            (should (equal (stage) stage))))))))
+            (should (equal (stage) stage))
+            ;; j and k: the reader on each.
+            (pcase-dolist (`(,key ,id) '(("j" "c-2") ("k" "c-1")))
+              (key key)
+              (should (equal (buffer-local-value 'agent-workspace--reader-id reader) id))
+              (should (eq (selected-window) (agent-workspace-test-app--list project)))
+              (should (equal (stage) stage)))))))))
 
 (ert-deftest agent-workspace-app/the-issues-deferred ()
   "Deferred issues (bd's status) in a section of their own, by priority,

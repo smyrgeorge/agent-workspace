@@ -446,7 +446,7 @@ reopening never starts work by itself, waking one does."
 ;; it, those of none last), blocked, deferred, done today, each its type
 ;; before its id (its icon, `agent-workspace-issue-types'; its first letter in
 ;; a terminal);
-;; moving onto one in progress selects its agent; RET (or a click) on one
+;; moving onto one selects no agent; RET (or a click on its id) on one
 ;; reads it below the list (agent-workspace-reader.el: its labels, who
 ;; holds it, its sections, its story, links; j and k in the list showing
 ;; the next; o moving it to the stage's place and back,

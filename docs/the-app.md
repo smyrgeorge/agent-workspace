@@ -42,8 +42,8 @@ work beside them, the crew's chat and all it does in its [Activity panel](#the-a
 
 ## The issues
 
-The issues are on the left, grouped by where they stand. Moving onto an issue in progress with a key (`j`, `k`)
-selects its agent. A click on it doesn't: the selected agent and the stage stay as they were. `RET` on an issue
+The issues are on the left, grouped by where they stand. Moving the cursor there, with a key, a search or a
+click, never selects an agent: the highlight follows it, and the stage stays as it was. `RET` on an issue
 [reads it below the list](#an-issue-below-the-list-or-in-the-stages-place). The [minimap](#the-minimap) is under them.
 
 <p align="center">
@@ -752,9 +752,9 @@ The app's keys work in an agent's own session too, after a prefix you bind to `a
 | Action | What it does |
 |---|---|
 | A click on a bar or a pane's header line | Select its agent |
-| A click on an issue's id | Read it below the list, as `RET` (an epic's id, the epic; one that blocks an issue, that one); its agent isn't selected |
+| A click on an issue's id | Read it below the list, as `RET` (an epic's id, the epic; one that blocks an issue, that one) |
 | A click on a section's `▾` or `▸` | Fold or open it, as `TAB` |
-| A click elsewhere in the issue list | Move the cursor there (on an issue in progress, its agent isn't selected) |
+| A click elsewhere in the issue list | Move the cursor there: no agent is selected |
 | A click on a link in an issue | Follow it, as `RET` |
 | `mouse-3` on a bar or a header line | Its actions |
 | A click on a raised hand's button (the Activity panel's feed, a bar, a header line) | Answer it |
