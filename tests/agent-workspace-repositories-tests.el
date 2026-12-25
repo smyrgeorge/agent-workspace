@@ -275,6 +275,49 @@ at work keeps it: refused, saying why."
       (should (equal (agent-workspace-test-repositories--head his) branch))
       (should (file-exists-p (expand-file-name "lexer" his))))))
 
+(ert-deftest agent-workspace-repositories/taken-from-one-on-another-issue ()
+  "The branch in the worktree of an agent at work on another issue: taken
+from it.  Not with changes not committed there, a command still running
+there, that other issue waiting for its next turn, or no issue known."
+  (agent-workspace-test-repositories--with "other-issue" (agent-workspace-test-repositories--lib ui flow)
+    (let* ((grace (agent-workspace-test-repositories--agent project "grace"))
+           (ada (agent-workspace-test-repositories--agent project "ada"))
+           (one (agent-workspace-test-repositories--issue project "Lexer" "ui"))
+           (two (agent-workspace-test-repositories--issue project "Parser" "none"))
+           (hers (agent-workspace-test-repositories--dir grace ui))
+           (held (format "task/%s-lexer of other-issue-ui is grace's: " one))
+           (refused (lambda ()
+                      (let ((why (cadr (should-error (agent-workspace-give ada one "Lexer" "task") :type 'user-error))))
+                        (should (string-prefix-p held why))
+                        (should (file-exists-p hers))
+                        (string-remove-prefix held why)))))
+      (agent-workspace-give grace one "Lexer" "task")
+      (agent-workspace-test-repositories--commit hers "lexer" "strings\n")
+      ;; Given the other while her turn on this one runs: still at work on it.
+      (setf (agent-workspace-agent-state grace) 'working)
+      (agent-workspace-give grace two "Parser" "task")
+      (should (equal (funcall refused) "it's working on it"))
+      ;; Her next turn, on the other.
+      (setf (agent-workspace-agent-state grace) 'done)
+      (agent-workspace--event grace `((:event . input-submitted) (:data (:prompt . ,(format "Work on %s: Parser" two)))))
+      (setf (agent-workspace-agent-state grace) 'working)
+      ;; None known: maybe this one, just handed on, her turn not over.
+      (setf (agent-workspace-agent-issue grace) nil)
+      (should (equal (funcall refused) "it's working on it"))
+      (setf (agent-workspace-agent-issue grace) two)
+      (write-region "half\n" nil (expand-file-name "wip" hers))
+      (should (equal (funcall refused) "its worktree has changes not committed"))
+      (delete-file (expand-file-name "wip" hers))
+      (let ((process (let ((default-directory hers)) (start-process "awr-there" nil "sleep" "60"))))
+        (unwind-protect
+            (should (string-match-p (format "\\`a command still runs in its worktree (process %d: .*sleep 60)\\'"
+                                            (process-id process))
+                                    (funcall refused)))
+          (delete-process process)))
+      (agent-workspace-give ada one "Lexer" "task")
+      (should-not (file-exists-p hers))
+      (should (file-exists-p (expand-file-name "lexer" (agent-workspace-test-repositories--dir ada ui)))))))
+
 (ert-deftest agent-workspace-repositories/one-that-can-t-edit ()
   "An agent that can't edit: a worktree only where the issue's branch is
 there already."

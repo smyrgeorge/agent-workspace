@@ -494,6 +494,38 @@ work, its agent back at the desk."
             (should-not (agent-workspace--background-p agent)))
         (agent-workspace--background-forget agent)))))
 
+;; ====== AT WORK IN A FOLDER ======
+
+(ert-deftest agent-workspace-background/a-command-at-work-in-a-folder ()
+  "A process whose folder is in it, or a shell running a command that names
+it; not one of a folder whose name only starts the same, nor one ended."
+  (let* ((dir (file-name-as-directory (expand-file-name "awb-folder/ui" agent-workspace-test-tmp)))
+         (beside (file-name-as-directory (expand-file-name "awb-folder/ui-2" agent-workspace-test-tmp)))
+         (found (lambda (in &rest command)
+                  (let ((process (let ((default-directory in)) (apply #'start-process "awb-there" nil command))))
+                    (unwind-protect
+                        ;; Its command line its own once it's started.
+                        (when-let* ((said (agent-workspace-test-wait-for
+                                           (lambda () (agent-workspace--folder-command dir)) 2)))
+                          (should (string-prefix-p (format "process %d: " (process-id process)) said))
+                          t)
+                      (delete-process process))))))
+    (make-directory (expand-file-name "sub" dir) t)
+    (make-directory beside t)
+    (should-not (agent-workspace--folder-command dir))
+    (should (funcall found (expand-file-name "sub/" dir) "sleep" "60"))
+    (should (funcall found temporary-file-directory "sh" "-c" (format "sleep 60; ls %s" (directory-file-name dir))))
+    (should-not (funcall found beside "sleep" "60"))
+    (should-not (funcall found temporary-file-directory "sh" "-c" (format "sleep 60; ls %s" beside)))
+    (should-not (agent-workspace--folder-command dir))))
+
+(ert-deftest agent-workspace-background/a-terminal-s-shell-idle ()
+  "A shell given nothing to run is idle; one with a script or a command isn't."
+  (dolist (args '("-zsh" "zsh" "/bin/bash -i" "bash --login"))
+    (should (agent-workspace--idle-shell-p args)))
+  (dolist (args '("sh run.sh" "zsh -lc make" "make test" ""))
+    (should-not (agent-workspace--idle-shell-p args))))
+
 (provide 'agent-workspace-background-tests)
 
 ;;; agent-workspace-background-tests.el ends here

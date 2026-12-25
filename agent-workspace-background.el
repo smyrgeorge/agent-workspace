@@ -58,6 +58,9 @@
 ;;   turn, or `agent-workspace-quiet-turn' seconds without an update.
 ;;   Another kind's sub-agents can't be told from its agent at work.
 ;;
+;; A folder's commands are looked for too (AT WORK IN A FOLDER), whoever's
+;; they are: a worktree one still runs in isn't taken (repositories.el).
+;;
 ;; Waiting, it isn't free for an issue (its loop takes none: loops.el), but
 ;; a message or an event reaches it as one at the desk (a prompt starts its
 ;; next turn).
@@ -297,6 +300,61 @@ by core.el at input-submitted."
   (when-let* ((buffer (agent-workspace-agent-buffer agent))
               ((buffer-live-p buffer)))
     (plist-get (buffer-local-value 'agent-workspace--background-own buffer) :pending)))
+
+;; ====== AT WORK IN A FOLDER ======
+
+(defun agent-workspace--process-folders ()
+  "The folder each process works in: ((PID . DIR)...), DIR its true name.
+From /proc where there's one (Linux), else lsof's (macOS); those of
+your own processes, none without either."
+  (if (file-directory-p "/proc/self")
+      (cl-loop for pid in (list-system-processes)
+               for dir = (file-symlink-p (format "/proc/%d/cwd" pid))
+               when dir collect (cons pid dir))
+    ;; /usr/sbin, where macOS has it, may not be on Emacs's path.
+    (when-let* ((lsof (let ((exec-path (append exec-path '("/usr/sbin")))) (executable-find "lsof"))))
+      (with-temp-buffer
+        ;; Its exit status says nothing: 1 once a process ended meanwhile.
+        (let ((default-directory "/"))
+          (call-process lsof nil '(t nil) nil "-w" "-S" "2" "-a" "-u" (number-to-string (user-uid)) "-d" "cwd" "-Fpn"))
+        (let (pid folders)
+          (dolist (line (split-string (buffer-string) "\n" t))
+            (pcase (aref line 0)
+              (?p (setq pid (string-to-number (substring line 1))))
+              (?n (push (cons pid (substring line 1)) folders))))
+          folders)))))
+
+(defun agent-workspace--idle-shell-p (args)
+  "Non-nil if ARGS, a process's command line, is a shell given nothing to run.
+\"-zsh\", \"/bin/bash -i\": a terminal's; not \"sh run.sh\"."
+  (pcase-let ((`(,program . ,words) (split-string args)))
+    (and program
+         (member (string-remove-prefix "-" (file-name-nondirectory program)) agent-workspace--background-shells)
+         (seq-every-p (lambda (word) (string-prefix-p "-" word)) words))))
+
+(defun agent-workspace--folder-command (dir)
+  "A command at work in the folder DIR, in words, or nil.
+\"process 4242: make test\": a process whose folder is DIR or one in it
+\(not a terminal's shell, idle), or a shell running a command that names
+DIR (\"zsh -c git -C ~/dev/ui gc\")."
+  (let* ((folder (file-name-as-directory (file-truename dir)))
+         (named (concat (regexp-opt (delete-dups (mapcar #'directory-file-name
+                                                         (list folder (expand-file-name dir)
+                                                               (abbreviate-file-name (expand-file-name dir))))))
+                        "\\(?:[^[:alnum:]_.-]\\|\\'\\)"))
+         (inside (seq-keep (lambda (process)
+                             (and (string-prefix-p folder (file-name-as-directory (cdr process))) (car process)))
+                           (agent-workspace--process-folders))))
+    (cl-loop for pid in (remq (emacs-pid) (list-system-processes))
+             for attributes = (process-attributes pid)
+             for args = (or (alist-get 'args attributes) "")
+             when (and attributes
+                       (not (member (alist-get 'state attributes) '("Z" "X")))
+                       (if (memq pid inside)
+                           (not (agent-workspace--idle-shell-p args))
+                         (and (agent-workspace--background-shell-command-p args)
+                              (string-match-p named args))))
+             return (format "process %d: %s" pid (truncate-string-to-width args 60 nil nil "...")))))
 
 ;; ====== FOLLOWED ======
 

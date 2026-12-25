@@ -43,8 +43,8 @@
 ;; naming it moves it to that issue's branch, the branch it leaves deleted
 ;; if it holds nothing the repository's main branch hasn't.  The issue's
 ;; branch checked out in another agent's (the issue handed on), that agent
-;; at rest with nothing uncommitted there: that worktree is removed first,
-;; its branch kept.  An agent that can't edit gets one only where the
+;; at rest or on another issue, with nothing uncommitted there and no
+;; command running in it: that worktree is removed first, its branch kept.  An agent that can't edit gets one only where the
 ;; issue's branch is there already.  One that can't be had (its repository
 ;; not there, changes not committed, its branch held): the issue isn't
 ;; given, nothing changed.
@@ -73,6 +73,7 @@
 (require 'agent-workspace-core)
 (require 'agent-workspace-worktree)
 
+(declare-function agent-workspace--folder-command "agent-workspace-background")
 (declare-function agent-workspace-send "agent-workspace-session")
 
 ;; ====== VARIABLES ======
@@ -270,13 +271,43 @@ its repository's main checkout); nil if nowhere else."
                        holder (expand-file-name (plist-get item :name) (agent-workspace--repositories-dir other))))
                     (remq agent (agent-workspace-agents (agent-workspace-agent-project agent)))))))
 
+(defun agent-workspace--repository-at-work-p (agent branch)
+  "Non-nil if AGENT, whose worktree of a repository is on BRANCH, uses it.
+In a turn (working, its hand raised) on BRANCH's issue, or on none known:
+the one it just handed on, maybe.  On another issue: no longer, unless
+that one waits for its next turn (`agent-workspace--branch-next')."
+  (and (memq (agent-workspace-agent-state agent) '(working hand))
+       (or (gethash agent agent-workspace--branch-next)
+           (not (agent-workspace-agent-issue agent))
+           (agent-workspace--issue-branch-p branch (agent-workspace-agent-issue agent)))))
+
+(defun agent-workspace--repository-held (item dir other)
+  "Why ITEM's branch can't be taken from OTHER's worktree DIR now, or nil.
+ITEM: one of `agent-workspace--repositories-plan''s.  OTHER at work on it,
+changes not committed there, or a command still running there."
+  (when-let* ((why (cond
+                    ((agent-workspace--repository-at-work-p other (plist-get item :branch)) "it's working on it")
+                    ((agent-workspace--changes dir) "its worktree has changes not committed")
+                    ((when-let* ((command (agent-workspace--folder-command dir)))
+                       (format "a command still runs in its worktree (%s)" command))))))
+    (format "%s of %s is %s's: %s" (plist-get item :branch) (plist-get item :name)
+            (agent-workspace-agent-name other) why)))
+
+(defun agent-workspace--repositories-held (agent plan)
+  "Why a branch of PLAN can't be taken from another agent for AGENT, or nil.
+PLAN: `agent-workspace--repositories-plan''s."
+  (seq-some (lambda (item)
+              (pcase (agent-workspace--repository-holder agent item)
+                (`(,dir . ,(and other (pred identity))) (agent-workspace--repository-held item dir other))))
+            plan))
+
 (defun agent-workspace--repositories-blocker (agent plan)
   "Why AGENT can't have the worktrees of PLAN now, or nil.
 PLAN: `agent-workspace--repositories-plan''s.  A repository not there, or
 its project itself; its worktree, on another branch, with changes not
 committed; the issue's branch checked out elsewhere, but in another
-agent's worktree, that agent at rest with nothing uncommitted there (it's
-taken from it)."
+agent's worktree it no longer uses (it's taken from it:
+`agent-workspace--repository-held')."
   (let ((project (agent-workspace-agent-project agent))
         (name (agent-workspace-agent-name agent)))
     (seq-some
@@ -307,11 +338,7 @@ taken from it)."
               ((not other)
                (format "%s of %s is checked out in %s" branch repository
                        (abbreviate-file-name (directory-file-name holder))))
-              ((memq (agent-workspace-agent-state other) '(working hand))
-               (format "%s of %s is %s's: it's working on it" branch repository (agent-workspace-agent-name other)))
-              ((agent-workspace--changes holder)
-               (format "%s of %s is %s's: its worktree has changes not committed" branch repository
-                       (agent-workspace-agent-name other)))))))))
+              (t (agent-workspace--repository-held item holder other))))))))
      plan)))
 
 (defun agent-workspace--repository-lock (repository dir reason)
@@ -362,8 +389,8 @@ nothing MAIN hasn't, else kept, said."
 PLAN: `agent-workspace--repositories-plan''s, checked
 \(`agent-workspace--repositories-blocker').  Each made from the branch
 its repository's checkout is on, locked with AGENT's name.  One whose
-branch another agent at rest has: that agent's worktree of it removed
-first, the branch kept."
+branch another agent has, no longer using it: that agent's worktree of it
+removed first, the branch kept."
   (let ((reason (agent-workspace-worktree-reason agent))
         (project (agent-workspace-agent-project agent)))
     (dolist (item plan)

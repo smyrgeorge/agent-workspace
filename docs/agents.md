@@ -276,8 +276,9 @@ a worktree of that repository too, as it has its own:
   `agent-workspace status` lists them with its own worktree ([status](command-line.md#status)).
 - The issue isn't given, and nothing changes, when one can't be had: its repository isn't there, its worktree has
   uncommitted changes on another branch, or the issue's branch is checked out elsewhere. A branch another agent of the
-  crew has is taken from it if that agent is at rest with nothing uncommitted there: its worktree of the repository is
-  removed, and the branch kept.
+  crew has is taken from it (its worktree of the repository removed, the branch kept) if that agent is at rest or works
+  on another issue, with nothing uncommitted there and no command running in that worktree. Such a command is any
+  process whose folder is in it, or a shell's command that names it; not a terminal's idle shell.
 - An agent that can't edit gets one only where the issue's branch is there already.
 - A label added later to the issue it holds, naming another of its role's repositories, brings that worktree too, when
   the app's issue list next fetches the issues (after an agent's `bd` command, or `.beads` changing), while the agent
