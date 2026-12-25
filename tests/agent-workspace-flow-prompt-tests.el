@@ -257,6 +257,26 @@ even asked. A flow there isn't, or none of its steps: said. bd failing: said."
     (cl-letf (((symbol-function 'agent-workspace--bd-now) (lambda (&rest _) (ert-fail "bd asked"))))
       (should (equal (agent-workspace--issue-prompt-to ken "demo-1" "Plain") "Work on demo-1: Plain")))))
 
+(ert-deftest agent-workspace-flow-prompt/its-file-with-errors ()
+  "In a flow whose file has errors, the project's only one or not: its agent
+asks the user, and merges, closes and hands on nothing before; bd not
+saying its labels, said. An issue in no flow: the prompt as ever."
+  (dolist (flows (list nil (assoc-delete-all "ticket" (copy-sequence agent-workspace-test-flows--data))))
+    (agent-workspace-test-flow-prompt flows
+      (agent-workspace-test-flow-prompt--bd "sam" "create" "--title" "Lexer" "--labels" "review,flow:ticket,step:review")
+      (agent-workspace-test-flow-prompt--bd "sam" "create" "--title" "Plain" "--labels" "review")
+      (agent-workspace-test-flows-broken "ticket"
+        (let ((told (agent-workspace--issue-prompt-to ada "demo-1" "Lexer")))
+          (should (string-prefix-p "Work on demo-1: Lexer\n\n" told))
+          (should (string-search "flow:ticket: its file has errors (.agent-workspace/flows/ticket.yml:7: role bulder: no such role"
+                                 told))
+          (should (string-search "ask them where this issue goes next" told))
+          (should (string-search "Until they answer, merge nothing, close nothing and hand nothing on" told))
+          (should-not (string-search "in no flow" told)))
+        (should (equal (agent-workspace--issue-prompt-to ada "demo-2" "Plain") "Work on demo-2: Plain"))
+        (should (string-search "Its labels couldn't be read (bd show demo-9)"
+                               (agent-workspace--issue-prompt-to ada "demo-9")))))))
+
 (ert-deftest agent-workspace-flow-prompt/agents-may-not-talk ()
   "`agent-workspace-agents-talk' nil: nothing handed on, each outcome that
 does the user's; what it keeps, its own still."

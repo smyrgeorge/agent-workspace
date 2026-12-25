@@ -176,6 +176,14 @@ section; a flow there isn't, said."
         (should (string-search "builder ● ─▶" text))
         (should (string-search "in no flow: flow:chnge: no such flow (change)" text))
         (should-not (string-search "Flow ·" text)))
+      ;; Its file with errors, the project's only one.
+      (cl-letf (((symbol-function 'agent-workspace-flows) #'ignore))
+        (agent-workspace-test-flows-broken "change"
+          (let ((text (agent-workspace-test-reader-flow--drawn
+                       (agent-workspace-test-reader-flow--data "open" '("build" "flow:change") nil) 200)))
+            (should (string-search "builder ● ─▶" text))
+            (should (string-search "flow:change: its file has errors (.agent-workspace/flows/change.yml:7: role bulder" text))
+            (should-not (string-search "Flow ·" text)))))
       (cl-letf (((symbol-function 'agent-workflow-jobs-components) nil))
         (let ((text (agent-workspace-test-reader-flow--drawn
                      (agent-workspace-test-reader-flow--data "open" '("build" "flow:change") nil) 80)))

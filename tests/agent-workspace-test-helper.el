@@ -425,6 +425,19 @@ this one, as the real bd does)."
              ((symbol-function 'agent-workspace--crew-has-p) (lambda (_project role) (equal role "reviewer"))))
      ,@body))
 
+(defmacro agent-workspace-test-flows-broken (name &rest body)
+  "BODY with the file of the project's flow NAME having two errors.
+A warning before them, as `agent-workflow-flows' gives them all."
+  (declare (indent 1))
+  `(let ((file (format "/p/.agent-workspace/flows/%s.yml" ,name)))
+     (cl-letf (((symbol-function 'agent-workspace-flow-problems)
+                (lambda (&optional _project)
+                  (mapcar (pcase-lambda (`(,level ,line ,what))
+                            (list level (format "%s:%d: %s" file line what) file line what))
+                          '((warning 1 "no description") (error 7 "role bulder: no such role (builder, user)")
+                            (error 9 "role revewer: no such role (builder, user)"))))))
+       ,@body)))
+
 ;; ====== THE FOUR FIRST STARTERS ======
 ;; The four first starters alone (builder, investigator, reviewer, scribe, as
 ;; they were: copies in fixtures/starters/), for the tests of how roles are

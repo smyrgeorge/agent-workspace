@@ -152,6 +152,8 @@ An issue's labels say where it is:
 - With several steps for its role and no `step:` label, it's taken to be at the first that follows from its last step,
   and said to be a guess.
 - A `flow:` or `step:` label naming none there is (or several of one kind) is a problem: the issue counts as in no flow.
+- A `flow:` label naming a flow whose file has errors is one too, but the issue doesn't go on as if in no flow: its
+  agent [asks you](#a-flow-file-with-errors).
 - `agent-workspace flows` says which labels, and which status, a new issue gets in each flow
   ([The command line](command-line.md#flows)). An open issue for a role filed without a flow is marked in
   [the issue list](the-app.md#the-issues) and the reader, and goes on by its roles.
@@ -206,6 +208,17 @@ merge, your step then:
 [The flow's pane](the-app.md#the-flow), on the app's stage, shows the project's flows with every open issue on its step,
 and what waits for you first.
 
+### A flow file with errors
+
+A typo in a flow file, or a role it names renamed or removed, leaves the flow out, with its steps of yours. Its issues
+don't move on without them:
+
+- An agent given such an issue is told that the flow file has errors, with the first one's file and line. It asks you
+  where the issue goes next, and merges, closes and hands on nothing before you answer.
+- [The issue list](the-app.md#the-issues) and the reader mark the issue, with the same error.
+- It's the same whether the project has other flows or not. Once the file is right, the next agent given the issue is
+  told its step as ever. One already told isn't told again: say so to it.
+
 ### What's inside a step
 
 A builder's step may be an hour of writing, a suite run twice, then a merge. A flow can name these, in order, each by
@@ -236,7 +249,7 @@ flow's pane names the one an issue is in beside its agent. How to write them, an
 [Agent workflow's flows](https://github.com/smyrgeorge/agent-workflow/blob/main/docs/workflows.md#flows).
 
 Nothing runs a flow: agents take their issues as they do without one. `M-x agent-workspace-check-roles` lists the flow
-files' problems, with the roles'; a flow with an error is left out. From Lisp, see
+files' problems, with the roles'; a flow with an error is [left out](#a-flow-file-with-errors). From Lisp, see
 [Flows](lisp.md#flows).
 
 ## Agents asking each other

@@ -43,7 +43,9 @@
 ;; step; without a step:, the flow's one step of its role.  Its role has
 ;; several there: the first that follows from its last step, a guess.  A
 ;; flow: or step: label naming none there is: a problem, the issue in no
-;; flow.
+;; flow.  One whose file has errors, left out of the flows: a problem too,
+;; but its steps, one of yours before a merge say, aren't lost silently
+;; (`agent-workspace--flow-broken'): its agent asks you.
 ;;
 ;; Its steps so far come from bd's history of its labels, status and
 ;; assignee: one each time it came to a step, its round counted.  bd lists
@@ -283,28 +285,49 @@ the user's.  Of the ticket flow, for its build:
   (let ((prefix (concat kind ":")))
     (seq-keep (lambda (label) (and (string-prefix-p prefix label) (substring label (length prefix)))) labels)))
 
+(defun agent-workspace--flow-broken (project labels)
+  "Why a flow LABELS name can't be followed in PROJECT, its file with errors.
+With the first one: \"flow:ticket: its file has errors
+\(.agent-workspace/flows/ticket.yml:7: role bulder: no such role)\".  nil if
+none they name has any, and without Agent workflow."
+  (when-let* ((names (agent-workspace--flow-labelled labels "flow"))
+              (problems (agent-workspace-flow-problems project)))
+    (seq-some (lambda (name)
+                (pcase (seq-find (pcase-lambda (`(,level ,_ ,file . ,_))
+                                   (and (eq level 'error) (equal (file-name-base file) name)))
+                                 problems)
+                  (`(,_ ,_ ,file ,line ,what)
+                   (format "flow:%s: its file has errors (%s%s:%d: %s)" name agent-workspace-flows-directory
+                           (file-name-nondirectory file) line what))))
+              names)))
+
 (defun agent-workspace--flow-of (project labels)
   "The flow LABELS put an issue of PROJECT in: (FLOW . PROBLEM).
 FLOW nil in none; PROBLEM why, in words, if LABELS name one all the same: a
-flow or a step there isn't, or several.  In a project without flows, none."
+flow or a step there isn't, several, or one whose file has errors, the
+project's only one too.  In a project without flows, none."
   (when-let* ((names (agent-workspace--flow-labelled labels "flow"))
-              (flows (agent-workspace-flows project)))
-    (let* ((flow (cdr (assoc (car names) flows)))
-           (steps (agent-workspace--flow-labelled labels "step"))
-           (problem (cond ((cdr names) (format "several flows: %s" (string-join names ", ")))
-                          ((not flow) (format "flow:%s: no such flow (%s)" (car names)
-                                              (string-join (mapcar #'car flows) ", ")))
-                          ((cdr steps) (format "several steps: %s" (string-join steps ", ")))
-                          ((and steps (not (agent-workspace--flow-job flow (car steps))))
-                           (format "step:%s: no such step in %s (%s)" (car steps) (car names)
-                                   (string-join (mapcar #'car (plist-get flow :jobs)) ", "))))))
+              (known (list (agent-workspace-flows project) (agent-workspace--flow-broken project labels)))
+              ((seq-some #'identity known)))
+    (pcase-let* ((`(,flows ,broken) known)
+                 (flow (cdr (assoc (car names) flows)))
+                 (steps (agent-workspace--flow-labelled labels "step"))
+                 (problem (cond (broken)
+                                ((cdr names) (format "several flows: %s" (string-join names ", ")))
+                                ((not flow) (format "flow:%s: no such flow (%s)" (car names)
+                                                    (string-join (mapcar #'car flows) ", ")))
+                                ((cdr steps) (format "several steps: %s" (string-join steps ", ")))
+                                ((and steps (not (agent-workspace--flow-job flow (car steps))))
+                                 (format "step:%s: no such step in %s (%s)" (car steps) (car names)
+                                         (string-join (mapcar #'car (plist-get flow :jobs)) ", "))))))
       (cons (unless problem flow) problem))))
 
 (defun agent-workspace--flow-missing (project issue)
   "Why ISSUE (a plist) of PROJECT, which has flows, is in none, in words.
-Its labels name one there isn't (`agent-workspace--flow-of's problem), or
-it's an open issue for a role, not an epic, with no flow: label.  nil if
-it's in one, if none is missed, and in a project without flows."
+Its labels name one there isn't, or one whose file has errors
+\(`agent-workspace--flow-of's problem), or it's an open issue for a role, not
+an epic, with no flow: label.  nil if it's in one, if none is missed, and
+in a project without flows."
   (let ((labels (plist-get issue :labels)))
     (if (agent-workspace--flow-labelled labels "flow")
         (cdr (agent-workspace--flow-of project labels))

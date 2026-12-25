@@ -439,6 +439,42 @@ in a flow, for no role, an epic or closed, and all without flows: nil."
       (should-not (missing 'open "task" "build"))
       (should-not (missing 'open "task" "build" "flow:ticket")))))
 
+(ert-deftest agent-workspace-flows/its-file-with-errors ()
+  "An issue whose flow's file has errors: why, with the first error's line,
+the project's only flow or not, and named beside another flow; another
+flow's issue, or one of a flow with no file: as ever."
+  (cl-flet ((why (&rest labels)
+              (agent-workspace--flow-missing "/p/" (list :id "p-1" :status 'open :type "task" :labels labels))))
+    (let ((broken "flow:ticket: its file has errors (.agent-workspace/flows/ticket.yml:7: role bulder: no such role (builder, user))"))
+      (agent-workspace-test-flows-broken "ticket"
+        (agent-workspace-test-flows nil
+          (should (equal (why "review" "flow:ticket" "step:review") broken))
+          (should-not (why "review" "flow:nope"))
+          (should-not (why "review")))
+        (agent-workspace-test-flows (assoc-delete-all "ticket" (copy-sequence agent-workspace-test-flows--data))
+          (should (equal (why "review" "flow:ticket" "step:review") broken))
+          (should (equal (why "review" "flow:alert" "flow:ticket") broken))
+          (should-not (why "investigation" "flow:alert"))
+          (should (string-prefix-p "flow:nope: no such flow (" (why "review" "flow:nope"))))))))
+
+(ert-deftest agent-workspace-flows/a-role-renamed ()
+  "With Agent workflow itself: the starter flow with an approval, a role in it
+misspelt, then put right."
+  (skip-unless (and (locate-library "agent-workflow") (locate-library "yaml")))
+  (agent-workspace-test-flows--project
+   (let ((text (with-temp-buffer
+                 (insert-file-contents (expand-file-name "build-with-approval.yml" agent-workspace-starter-flows-directory))
+                 (buffer-string)))
+         (labels '("review" "flow:build-with-approval" "step:review")))
+     (agent-workspace-test-flows--write project "build-with-approval" (string-replace "role: builder" "role: bulder" text))
+     (should-not (agent-workspace-flows project))
+     (should (string-match-p (concat "\\`flow:build-with-approval: its file has errors "
+                                     "(\\.agent-workspace/flows/build-with-approval\\.yml:[0-9]+: role bulder: no such role")
+                             (cdr (agent-workspace--flow-of project labels))))
+     (agent-workspace-test-flows--write project "build-with-approval" text)
+     (should (equal (plist-get (car (agent-workspace--flow-of project labels)) :name) "build-with-approval"))
+     (should-not (cdr (agent-workspace--flow-of project labels))))))
+
 (ert-deftest agent-workspace-flows/without-agent-workflow ()
   "Flow files without Agent workflow, or one that reads none: no flows, no
 problem, nothing said; without flow files, it isn't even loaded."
@@ -455,6 +491,7 @@ problem, nothing said; without flow files, it isn't even loaded."
        (dolist (installed '(nil t))
          (setq there installed)
          (should-not (agent-workspace-flows project))
+         (should-not (agent-workspace--flow-of project '("build" "flow:ticket")))
          (should (string-search (if installed "too old" "isn't installed") (agent-workspace-flows-why-none project)))
          (should-not (agent-workspace-check-roles project)))
        (should asked)

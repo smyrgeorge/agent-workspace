@@ -72,7 +72,8 @@ Before you write one:
 2. Each `role` must be one of the project's, with labels: an issue reaches it by them.
 3. Take no `approve`, `if` or `steps` from a workflow: nothing runs a flow, so they're errors.
 4. Once it's saved, `agent-workspace flows NAME` gives its steps, and where an issue may start. A mistake is in
-   `problems`, with its file and line, and leaves the flow out.
+   `problems`, with its file and line, and leaves the flow out: the agents of its issues then ask the user where each
+   goes next, and merge, close and hand on nothing before.
 
 An issue filed before keeps its way: it's in no flow until it gets the label. A role's `hands-to` and `returns-to` still
 hold for those in none.

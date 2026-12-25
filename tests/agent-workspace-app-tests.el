@@ -2296,6 +2296,11 @@ other is, and without flows none is."
                            for at = (string-search "⇶" row)
                            when at collect (list id (get-text-property at 'face row) (get-text-property at 'help-echo row)))))
         (should-not (marked))
+        ;; The only flow's file with errors: its issue.
+        (agent-workspace-test-flows-broken "ticket"
+          (should (equal (marked)
+                         '(("t-4" warning "in no flow: flow:ticket: its file has errors \
+(.agent-workspace/flows/ticket.yml:7: role bulder: no such role (builder, user))")))))
         (cl-letf (((symbol-function 'agent-workspace-flows)
                    (lambda (&optional _) agent-workspace-test-flows--data)))
           (let ((marked (marked)))
