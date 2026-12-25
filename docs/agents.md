@@ -683,7 +683,8 @@ In Emacs, for every project: `(setq agent-workspace-scaling-roles '(("builder" :
   it at once, with no issue waiting.
 - **Who counts:** the same agents as for `max`, those asleep and pinned too. Nobody is woken for a `min`: an agent it
   keeps may sleep until an issue comes.
-- **The limits win:** the role file's `max:`, the role's `max` or `max_per_role`, and `max_agents`.
+- **The limits win:** the role file's `max:`, the role's `max` or `max_per_role`, and `max_agents`. A `min` they keep
+  out of reach changes nothing else: an agent asleep is still woken for issues that wait.
 - **A `min` above the role's `max`** is a mistake: a warning names the file the `min` is in, and the next place's `min`
   applies instead. The `max` is the one that applies, whichever place it's from.
 - **A role that never scales** (the lead, one without labels, one of `exclude_roles`) doesn't for its `min` either.

@@ -294,6 +294,35 @@ those up to a min, then one more.  A min isn't held by the bottleneck."
     (should (equal (agent-workspace-test-decide--actions rows :roles roles :crew 6) '(stay add add)))
     (should (equal (agent-workspace-test-decide--actions rows :roles roles :crew 7) '(stay stay add)))))
 
+(ert-deftest agent-workspace-scaling-decide/a-min-out-of-reach ()
+  "A min a limit stops changes nothing else: the role's asleep agent is woken
+for its waiting issues, as with no min.  Nobody started: the limit is why."
+  (cl-flet ((one (min options &rest keys)
+              (apply #'agent-workspace-test-decide--one
+                     (apply #'agent-workspace-test-decide--row "builder" :agents 2 :up 1 :running 1 :startable '("ken") keys)
+                     :roles `(("builder" :min ,min)) options)))
+    (pcase-dolist (`(,min ,options ,keys ,limit)
+                   '((3 (:crew 8 :crew-up 5) nil max-agents)
+                     (3 (:max-per-role 2) nil max-per-role)
+                     (3 nil (:max 2) max)))
+      (let ((waiting (append '(:ready 6 :waited 90) keys)))
+        (should (equal (apply #'one min options waiting) (apply #'one 0 options waiting)))
+        (should (eq (car (apply #'one min options waiting)) 'wake)))
+      ;; Nothing ready, too short a wait, one free, its last try failed.
+      (dolist (more `(nil (:ready 6 :waited 5) (:ready 1 :waited 90 :free 1)
+                          (:ready 6 :waited 90 :tried-until ,(+ agent-workspace-test-decide--now 480))))
+        (let ((decided (apply #'one min options (append more keys))))
+          (should (equal (list (car decided) (cadr decided)) (list 'stay limit)))
+          (should (string-prefix-p "the crew has 2 builders, and its min in roles is 3, but " (nth 2 decided)))))))
+  ;; One more then, in its turn: after those up to a min, one role at a time.
+  (let ((rows (list (agent-workspace-test-decide--row "builder" :agents 2 :up 1 :running 1 :startable '("ken")
+                                                      :max 2 :ready 6 :waited 90)
+                    (agent-workspace-test-decide--row "tester" :ready 6 :waited 300)
+                    (agent-workspace-test-decide--row "reviewer" :agents 0)))
+        (roles '(("builder" :min 3) ("reviewer" :min 1))))
+    (should (equal (agent-workspace-test-decide--actions rows :roles roles) '(stay add add)))
+    (should (equal (agent-workspace-test-decide--actions rows :roles roles :crew 7 :crew-up 5) '(wake stay add)))))
+
 ;; ====== THE LIMITS ======
 
 (ert-deftest agent-workspace-scaling-decide/each-limit ()

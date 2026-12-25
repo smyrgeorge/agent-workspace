@@ -36,7 +36,8 @@
 ;;   no role its work goes on to holds the work up, and one more clears its
 ;;   issues clearly sooner (`agent-workspace--scaling-sooner-p').
 ;; - Up to its min (the options' roles): it has fewer agents, asleep ones
-;;   counted.  No issue nor wait needed, and nobody woken for it.
+;;   counted.  No issue nor wait needed, and nobody woken for it.  One a
+;;   limit stops changes nothing else: the rules above for its issues hold.
 ;; - One fewer: idle for down_to_one_after_minutes, with several agents, or
 ;;   for down_to_zero_after_minutes, with one.  Never a pinned one (pins.el),
 ;;   nor one that leaves it with fewer than its min; the one idle the longest
@@ -427,11 +428,12 @@ yes, by the hour."
                    (and pace (>= (* pace saved) agent-workspace--scaling-sooner-seconds)))
                (or (not pace) (>= (* pace saved) agent-workspace--scaling-sooner-least)))))))
 
-(defun agent-workspace--scaling-judge (row rows options now)
+(defun agent-workspace--scaling-judge (row rows options now &optional unreachable)
   "What ROW's role needs at NOW by OPTIONS alone, its limits apart.
 ROWS: every role's (`agent-workspace--scaling-rows').  (ACTION . WHY):
 first, one while none of its agents runs; min, one up to its min; more,
-one more; remove, one fewer; stay.  WHY in words, a sentence without its role."
+one more; remove, one fewer; stay.  WHY in words, a sentence without its role.
+UNREACHABLE: a limit stops the one for its min, so by the other rules."
   (let* ((role (plist-get row :role))
          (agents (plist-get row :agents))
          (ready (plist-get row :ready))
@@ -443,7 +445,8 @@ one more; remove, one fewer; stay.  WHY in words, a sentence without its role."
     (cond
      (out (cons 'stay out))
      ;; Issues waiting with none running: its first agent, below.
-     ((and (< (plist-get row :count) min)
+     ((and (not unreachable)
+           (< (plist-get row :count) min)
            (or (= ready 0) (> (plist-get row :running) 0)))
       (cons 'min (format "the crew has %s, and its min in roles is %d"
                          (if (= (plist-get row :count) 0) (concat "no " role)
@@ -565,35 +568,43 @@ at."
          (bottleneck nil)
          (decided nil))
     ;; Each added counts for the next one's limit.
-    (pcase-dolist (`(,row . (,action . ,why)) (seq-mapcat wanting '(first min more)))
-      (let* ((role (plist-get row :role))
-             ;; One up to its min may as well sleep: nobody is woken for it.
-             (wake (and (not (eq action 'min)) (car (plist-get row :startable))))
-             (limit (agent-workspace--scaling-limit row options (if wake up agents) wake))
-             (until (plist-get row :tried-until)))
-        (push (cond
-               (limit
-                (list :role role :action 'stay :why (format "%s, but %s" why (cdr limit)) :limit (car limit)))
-               ;; Its place is the next role's meanwhile.
-               (until
-                (list :role role :action 'stay :limit nil
-                      :why (format "%s, but the last one didn't start: the next try in %s"
-                                   why (agent-workspace--pulse-duration (max 60 (- until now))))))
-               ((and bottleneck (eq action 'more))
-                (list :role role :action 'stay :limit nil
-                      :why (format "%s, but the %s come first: their issues have waited longer"
-                                   (agent-workspace--scaling-ready-text row) (agent-workspace--pulse-plural bottleneck))))
-               (t
-                (unless wake (setq agents (1+ agents)))
-                (when up (setq up (1+ up)))
-                (when (eq action 'more) (setq bottleneck role))
-                (append (list :role role :action (if wake 'wake 'add) :why why :limit nil)
-                        (and wake (list :agent wake)))))
-              decided)))
+    (dolist (wanted '(first min more))
+      (pcase-dolist (`(,row . (,action . ,why)) (funcall wanting wanted))
+        (let* ((role (plist-get row :role))
+               ;; One up to its min may as well sleep: nobody is woken for it.
+               (wake (and (not (eq action 'min)) (car (plist-get row :startable))))
+               (limit (agent-workspace--scaling-limit row options (if wake up agents) wake))
+               (until (plist-get row :tried-until)))
+          ;; Its issues still wait: one more, or one woken, in its turn.
+          (when (and limit (eq action 'min))
+            (setcdr (assq row judged) (agent-workspace--scaling-judge row rows options now t)))
+          (push (cond
+                 (limit
+                  (list :role role :action 'stay :why (format "%s, but %s" why (cdr limit)) :limit (car limit)))
+                 ;; Its place is the next role's meanwhile.
+                 (until
+                  (list :role role :action 'stay :limit nil
+                        :why (format "%s, but the last one didn't start: the next try in %s"
+                                     why (agent-workspace--pulse-duration (max 60 (- until now))))))
+                 ((and bottleneck (eq action 'more))
+                  (list :role role :action 'stay :limit nil
+                        :why (format "%s, but the %s come first: their issues have waited longer"
+                                     (agent-workspace--scaling-ready-text row) (agent-workspace--pulse-plural bottleneck))))
+                 (t
+                  (unless wake (setq agents (1+ agents)))
+                  (when up (setq up (1+ up)))
+                  (when (eq action 'more) (setq bottleneck role))
+                  (append (list :role role :action (if wake 'wake 'add) :why why :limit nil)
+                          (and wake (list :agent wake)))))
+                decided))))
     (mapcar (pcase-lambda (`(,row . (,action . ,why)))
-              (or (seq-find (lambda (decision) (equal (plist-get decision :role) (plist-get row :role))) decided)
-                  (append (list :role (plist-get row :role) :action action :why why :limit nil)
-                          (and (eq action 'remove) (list :agents (plist-get row :going))))))
+              (let ((its (seq-filter (lambda (decision) (equal (plist-get decision :role) (plist-get row :role))) decided)))
+                ;; Two, its min stopped: the one that starts an agent, else
+                ;; the min's, made first.
+                (or (seq-find (lambda (decision) (not (eq (plist-get decision :action) 'stay))) its)
+                    (car (last its))
+                    (append (list :role (plist-get row :role) :action action :why why :limit nil)
+                            (and (eq action 'remove) (list :agents (plist-get row :going)))))))
             judged)))
 
 (defun agent-workspace-scaling-decisions (&optional project)
