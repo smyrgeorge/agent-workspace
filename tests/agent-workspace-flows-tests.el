@@ -397,6 +397,30 @@ with its line, its flow left out."
      (should-not (assoc "change" (agent-workspace-flows project)))
      (should (string-search "change.yml:6: " (format "%S" (agent-workspace-flow-problems project)))))))
 
+(ert-deftest agent-workspace-flows/how-a-new-issue-is-filed ()
+  "Its labels and status at each step it may start at: step: only when its
+role's label doesn't say which, blocked at a step of the user's."
+  (agent-workspace-test-flows agent-workspace-test-flows--data
+    (cl-flet ((starts (name)
+                (mapcar (pcase-lambda (`(,job . ,start)) (list job (plist-get start :labels) (plist-get start :status)))
+                        (agent-workspace-flow-starts "/p/" name))))
+      (should (equal (starts "ticket")
+                     '(("open" ("flow:ticket" "step:open") "blocked") ("build" ("build" "flow:ticket") "open")
+                       ("check" ("flow:ticket" "step:check") "blocked")
+                       ("ready" ("review" "flow:ticket" "step:ready") "open"))))
+      (should (equal (starts "alert") '(("investigate" ("investigation" "flow:alert") "open"))))
+      (should (equal (starts "verify") '(("reproduce" ("test" "flow:verify") "open"))))
+      (should (equal (starts "workspace-change") '(("build" ("build" "flow:workspace-change") "open"))))
+      (should (equal (starts "audit") '(("scan" ("flow:audit" "step:scan") "open"))))
+      (should-not (starts "nope"))
+      ;; Filed so, an issue is at that step, on its path, no guess.
+      (pcase-dolist (`(,name . ,_) agent-workspace-test-flows--data)
+        (pcase-dolist (`(,job ,labels ,status) (starts name))
+          (let ((at (apply #'agent-workspace-test-flows--issue (intern status) labels
+                           (list (append '(0 "sam" created) (mapcar (lambda (label) (concat "+" label)) labels))))))
+            (should (equal (list (plist-get at :flow) (plist-get at :job) (plist-get at :guess) (plist-get at :off))
+                           (list name job nil nil)))))))))
+
 (ert-deftest agent-workspace-flows/without-agent-workflow ()
   "Flow files without Agent workflow, or one that reads none: no flows, no
 problem, nothing said; without flow files, it isn't even loaded."
@@ -407,11 +431,13 @@ problem, nothing said; without flow files, it isn't even loaded."
                   (if (eq feature 'agent-workflow) (progn (setq asked t) there) (apply require feature args))))
                ((symbol-function 'agent-workflow-flows) nil))
        (should-not (agent-workspace-flows project))
+       (should (equal (agent-workspace-flows-why-none project) "no flow files in .agent-workspace/flows/"))
        (should-not asked)
        (agent-workspace-test-flows--write project "ticket" "jobs:\n  build:\n    role: painter\n")
        (dolist (installed '(nil t))
          (setq there installed)
          (should-not (agent-workspace-flows project))
+         (should (string-search (if installed "too old" "isn't installed") (agent-workspace-flows-why-none project)))
          (should-not (agent-workspace-check-roles project)))
        (should asked)
        (should-not warnings)))))

@@ -34,6 +34,8 @@ agent-workspace send --to '#builder' --from cron - < triage.txt   # a role's fir
 agent-workspace send --to linus --steer "Your command hangs: stop it"  # into the turn linus works on now
 agent-workspace send --project ~/src/demo --to ada --from cron "Nightly run failed"   # from any folder
 agent-workspace status                              # the crew as it is
+agent-workspace flows                               # the project's flows, and the labels of a new issue in each
+agent-workspace flows ticket                        # one of them
 agent-workspace monitors                            # the crew's monitors, their statuses
 agent-workspace monitor add --name wait-ken --when "agent-rest ken" --send "ken is free" --to ada --once
 agent-workspace monitor remove wait-ken             # a temporary monitor removed before its end
@@ -51,6 +53,7 @@ agent-workspace loop linus on                       # as L; off turns it off
 | `crew-save` | | Saves the crew as it is in `.agent-workspace/crew.json`, the project's crew, for you to commit |
 | `send` | `--to NAME\|#ROLE\|#all [--from SOURCE] [--steer] TEXT\|-` | An event for an agent, a role's first free agent or every agent; from an agent's session, its message; `--steer`: into the turn it works on |
 | `status` | | The crew as it is |
+| `flows` | `[NAME]` | The project's [flows](working-together.md#flows), or the one NAME: their steps, and the labels and status of a new issue |
 | `monitors` | | The crew's [monitors](monitors.md), their statuses |
 | `monitor add` | `--name NAME --when EVENT (--send TEXT [--to NAME\|#ROLE] \| --tell-user TEXT) (--once \| --for MINUTES \| --until WHEN)` | Makes a [temporary monitor](monitors.md#temporary-monitors): Emacs waits for EVENT, sends TEXT or tells the user, and it ends |
 | `monitor remove` | `NAME` | Removes a temporary monitor before its end |
@@ -264,6 +267,48 @@ The crew as it is. It works from any shell, an agent's too.
 | `offers` | The Activity panel's offers still standing: an issue ready for a role, and its free agent |
 | `talk` | Whether agents may message each other now: `on`, `ask` or `off` |
 
+## flows
+
+What to give a new issue so that it goes in one of the project's [flows](working-together.md#flows): run it before
+filing one.
+
+```sh
+agent-workspace flows ticket
+```
+
+```json
+{"ok": true, "project": "/home/you/src/demo",
+ "flows": [{"name": "ticket", "description": "A ticket's work, up to its merge request.",
+            "steps": [{"name": "open", "role": "user", "workflow": null,
+                       "start": {"labels": ["flow:ticket", "step:open"], "role_labels": [], "status": "blocked"}},
+                      {"name": "build", "role": "builder", "workflow": null,
+                       "start": {"labels": ["build", "flow:ticket"], "role_labels": ["build"], "status": "open"}},
+                      {"name": "review", "role": "reviewer", "workflow": null, "start": null}]}],
+ "why": null, "problems": []}
+```
+
+| Key | What |
+|---|---|
+| `description` | Which issues the flow is for, or null |
+| `steps` | Its steps, in its file's order: each one's `name`, its `role` (`user`: yours) or its `workflow`, the other null |
+| `start` | How a new issue is filed at that step, or null: none starts there. One may start at a step that needs no other, after a first step of yours, and where another flow's outcome leads |
+| `labels` | The labels it gets: its role's, `flow:NAME`, and `step:JOB` when those two don't say which step it's at |
+| `role_labels` | Every label of the step's role. `labels` has the first: another may take its place (`incident` for `investigation`) |
+| `status` | `blocked` at a step of yours, where it waits for you, else `open` |
+| `why` | Why there are none, or null |
+| `problems` | What's wrong with the project's flow files, one with an error being left out of `flows` |
+
+So an issue for the builder, in the flow above:
+
+```sh
+bd create --title "Lex the escapes" --labels build,flow:ticket
+```
+
+- In a project without flows, or without agent-workflow, which reads them, it's done all the same: `"flows": []`, and
+  `why` says why: `"no flow files in .agent-workspace/flows/"`. An issue then takes its role's label alone.
+- A NAME there isn't among the project's flows is refused, naming those there are.
+- It only reads, so every role's agents run it without asking for your OK, whatever their `tools`.
+
 ## monitors
 
 ```sh
@@ -399,7 +444,7 @@ Emacs knows a request from an agent's session by its processes: the agent whose 
 command's, whatever its shell's `AGENT_WORKSPACE_AGENT` says. Elsewhere (your shell, a script, your terminal in an
 agent's worktree), that variable's word is taken. Such an agent:
 
-- may run `status` and `monitors`, `send` (its own message), and `monitor add` and `monitor remove` (its own temporary
+- may run `status`, `flows` and `monitors`, `send` (its own message), and `monitor add` and `monitor remove` (its own temporary
   monitors; one with a check, or another's, only if its role leads);
 - may run `done` if it was made for one job, and only then. Its processes alone say so, never `AGENT_WORKSPACE_AGENT`;
 - may run `new --once` for a role its own names (`spawns: tester`), within its limits ([new](#new));

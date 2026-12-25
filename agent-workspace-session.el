@@ -204,9 +204,8 @@ hook failing after) stopped, its processes with it."
             (when (and agent-workspace-session-rules-function
                        (not (plist-get (alist-get (agent-workspace-agent-kind agent) agent-workspace-kinds)
                                        :claude-code)))
-              (let ((role (agent-workspace-role-filled agent)))
-                (funcall agent-workspace-session-rules-function
-                         (list :tools (plist-get role :tools) :deny (plist-get role :deny))))))
+              (funcall agent-workspace-session-rules-function
+                       (agent-workspace--session-rules (agent-workspace-role-filled agent)))))
           (setf (agent-workspace-agent-buffer agent) buffer)
           (agent-shell-subscribe-to
            :shell-buffer buffer
@@ -349,6 +348,17 @@ naming one with no value left out."
       (setq role (plist-put role :instructions (funcall fill (plist-get role :instructions)))))
     role))
 
+(defun agent-workspace--every-role-tools ()
+  "What every role may run without asking, as rules: the command's flows.
+It only reads: a new issue's labels, for whoever files one."
+  (list (format "Bash(%s flows:*)" (agent-workspace--shell-quote agent-workspace-command))))
+
+(defun agent-workspace--session-rules (role)
+  "ROLE's rules, filled in, as its sessions hold them: (:tools T :deny D).
+Its tools, then what every role may run (`agent-workspace--every-role-tools')."
+  (list :tools (append (plist-get role :tools) (agent-workspace--every-role-tools))
+        :deny (plist-get role :deny)))
+
 (defun agent-workspace--config (agent)
   "The `agent-shell' config for AGENT's session (see the top of this file)."
   (let* ((kind (or (alist-get (agent-workspace-agent-kind agent) agent-workspace-kinds)
@@ -374,9 +384,8 @@ naming one with no value left out."
             (append (bound-and-true-p agent-shell-mcp-servers) servers)))
     ;; Its role's rules held by its kind itself, where it can (its :rules:
     ;; Claude Code's options, another's own settings).
-    (when-let* ((rules (agent-workspace--kind-get (agent-workspace-agent-kind agent) :rules))
-                ((or (plist-get role :tools) (plist-get role :deny))))
-      (setq config (funcall rules config (list :tools (plist-get role :tools) :deny (plist-get role :deny)))))
+    (when-let* ((rules (agent-workspace--kind-get (agent-workspace-agent-kind agent) :rules)))
+      (setq config (funcall rules config (agent-workspace--session-rules role))))
     ;; What it's told (`agent-workspace-system-prompt'), worked out now, as
     ;; it starts: after agent-shell's system prompt, for an agent that takes
     ;; one; kept for the first message of one that doesn't
@@ -653,12 +662,15 @@ some already: these too; for all of them (t): as it is."
   "META, Claude Code's session meta.
 
 META, Claude Code's session meta, with ROLE's tools in Claude Code's
-options (allowedTools, disallowedTools).  Its model goes through `agent-shell'
-\(:default-model-id), checked by the agent."
+options (allowedTools, disallowedTools): in place of META's own, but
+those of a role that names none, added to them.  Its model goes through
+`agent-shell' (:default-model-id), checked by the agent."
   (let* ((claude (alist-get 'claudeCode meta))
          (options (alist-get 'options claude)))
     (when-let* ((tools (plist-get role :tools)))
-      (setf (alist-get 'allowedTools options) (vconcat tools)))
+      (setf (alist-get 'allowedTools options)
+            (vconcat (and (equal tools (agent-workspace--every-role-tools)) (alist-get 'allowedTools options))
+                     tools)))
     (when-let* ((deny (plist-get role :deny)))
       (setf (alist-get 'disallowedTools options) (vconcat deny)))
     (when options

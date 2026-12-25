@@ -62,6 +62,18 @@
 #                                "conflicts": [{"file", "agents"}...],
 #                                "offers": [{"issue", "title", "to",
 #                                "role"}...], "talk"}
+#   agent-workspace flows [NAME] the project's flows (NAME: that one), and how
+#                                a new issue is filed in each -> {"ok":
+#                                true, "project", "flows": [{"name",
+#                                "description", "steps": [{"name", "role"
+#                                ("user": yours), "workflow", "start"}...]}
+#                                ...], "why", "problems"}; "start": null, or,
+#                                at a step where an issue may start,
+#                                {"labels", "role_labels", "status"}: give it
+#                                those labels (another of its role's may take
+#                                the first's place) and that status. None:
+#                                "flows" [], "why" saying why. It only
+#                                reads: no agent is asked for its OK
 #   agent-workspace monitors     the crew's monitors as they are -> {"ok":
 #                                true, "project", "monitors": [{"name",
 #                                "file", "origin" (starter, project,
@@ -122,7 +134,7 @@
 # them (the agent, or shell). From an agent's session they're refused unless
 # its role leads (leads: true), new, crew and crew-save too, but new --once
 # of a role its own names (spawns); an agent made for one job makes none.
-# status, monitors and monitor work from any (monitor add's check, and
+# status, flows, monitors and monitor work from any (monitor add's check, and
 # removing another's monitor, from a lead's). Emacs tells
 # an agent's session by this script's process (one of its descendants),
 # whatever AGENT_WORKSPACE_AGENT says; elsewhere (yours, a script's) that
@@ -196,7 +208,7 @@ case "$1" in -h|--help|help) usage; exit 0 ;; esac
 op=$1; shift
 project=""
 case "$op" in
-  crew|crew-save|status|monitors|give|wake|sleep|loop)
+  crew|crew-save|status|flows|monitors|give|wake|sleep|loop)
     take_project "$@"
     # bash 3.2 has an empty array unbound, under set -u.
     set -- ${rest[@]+"${rest[@]}"} ;;
@@ -274,6 +286,10 @@ case "$op" in
   status)
     [ $# -gt 0 ] && fail 2 "status: unknown argument \"$1\"; agent-workspace status"
     payload='{}' ;;
+  flows)
+    case "${1:-}" in -*) fail 2 "flows: unknown argument \"$1\"; agent-workspace flows [NAME]" ;; esac
+    [ $# -gt 1 ] && fail 2 "flows: unknown argument \"$2\"; agent-workspace flows [NAME]"
+    payload=$(printf '{"name":%s}' "$(json_string "${1:-}")") ;;
   monitors)
     [ $# -gt 0 ] && fail 2 "monitors: unknown argument \"$1\"; agent-workspace monitors"
     payload='{}' ;;
@@ -369,7 +385,7 @@ case "$op" in
     payload=$(printf '{"name":%s,"on":%s,"agent":%s}' \
                      "$(json_string "$1")" "$on" "$(json_string "${AGENT_WORKSPACE_AGENT:-}")") ;;
   *)
-    fail 2 "unknown operation \"$op\"; operations: new, done, crew, crew-save, send, status, monitors, monitor, give, wake, sleep, loop" ;;
+    fail 2 "unknown operation \"$op\"; operations: new, done, crew, crew-save, send, status, flows, monitors, monitor, give, wake, sleep, loop" ;;
 esac
 # --project's folder as is: Emacs reads it from this folder, ~ too.
 if [ -n "$project" ]; then

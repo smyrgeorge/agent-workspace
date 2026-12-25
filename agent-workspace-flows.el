@@ -33,6 +33,10 @@
 ;; its crew works.  Nothing runs a flow: the agents take their issues as
 ;; ever, and it says where one goes.
 ;;
+;; Whoever files an issue asks which labels it gets, and its status, at each
+;; step where one may start (`agent-workspace-flow-starts'; from a shell,
+;; bin/agent-workspace flows).
+;;
 ;; An issue's labels say where it is: flow:NAME its flow, step:JOB its
 ;; step; without a step:, the flow's one step of its role.  Its role has
 ;; several there: the first that follows from its last step, a guess.  A
@@ -67,6 +71,8 @@
 (declare-function agent-workspace--issue-role "agent-workspace-issues")
 (declare-function agent-workspace-flow-part-runs "agent-workspace-flow-parts")
 (declare-function agent-workspace--flow-parts-put "agent-workspace-flow-parts")
+(declare-function agent-workspace--flow-step-labels "agent-workspace-flow-prompt")
+(declare-function agent-workspace--flow-step-status "agent-workspace-flow-prompt")
 (declare-function agent-workspace--log-names "agent-workspace-log")
 (declare-function agent-workspace--log-reading-p "agent-workspace-log")
 (declare-function agent-workspace-hands-to "agent-workspace-handover")
@@ -74,6 +80,7 @@
 (declare-function agent-workspace--reader-by-time "agent-workspace-reader")
 (declare-function agent-workspace--reader-notes-diff "agent-workspace-reader")
 (declare-function agent-workspace--reader-time "agent-workspace-reader")
+(declare-function agent-workspace--role-labels "agent-workspace-handover")
 (declare-function agent-workspace-roles "agent-workspace-roles")
 (defvar agent-workspace--roles-checked)
 (defvar agent-workspace--roles-fresh)
@@ -149,6 +156,22 @@ left out.  nil if it has none, or without Agent workflow."
   "What's wrong with PROJECT's flow files: (error|warning MESSAGE) each."
   (cdr (agent-workspace--flows-read (or project (agent-workspace-project)))))
 
+(defun agent-workspace-flows-why-none (&optional project)
+  "Why PROJECT (default: the current project) has no flows, in words.
+\"no flow files in .agent-workspace/flows/\", say; nil if it has some."
+  (let ((project (or project (agent-workspace-project))))
+    (unless (agent-workspace-flows project)
+      (cond
+       ((not (agent-workspace--flow-files (expand-file-name agent-workspace-flows-directory project)))
+        (format "no flow files in %s" agent-workspace-flows-directory))
+       ((not (require 'agent-workflow nil t))
+        "Agent workflow, which reads the flow files, isn't installed")
+       ((not (fboundp 'agent-workflow-flows))
+        "the Agent workflow installed is too old to read flow files")
+       ((agent-workspace-flow-problems project)
+        "its flow files have errors: M-x agent-workspace-check-roles lists them")
+       (t (format "no flow in the files of %s" agent-workspace-flows-directory))))))
+
 ;; ====== A FLOW'S WAYS ======
 
 (defun agent-workspace--flow-job (flow job)
@@ -223,6 +246,27 @@ those an outcome of FLOWS (the project's) leads to."
                                                                          when (equal name (plist-get flow :name))
                                                                          collect to))))))
     (seq-filter (lambda (job) (member job (append first after named))) (mapcar #'car jobs))))
+
+(defun agent-workspace-flow-starts (project name)
+  "How a new issue of PROJECT is filed in its flow NAME, by step.
+\((JOB :labels LABELS :role-labels LABELS :status STATUS)...), for each
+step an issue may start at (`agent-workspace--flow-starts').  :labels, what
+it gets: its role's label, flow:NAME, and step:JOB when the two don't say
+the step.  :role-labels, all of its role's: one of them may take the place
+of the first, which :labels has.  :status, open, or blocked at a step of
+the user's.  Of the ticket flow, for its build:
+\(\"build\" :labels (\"build\" \"flow:ticket\") :role-labels (\"build\")
+:status \"open\")."
+  (let* ((flows (agent-workspace-flows project))
+         (flow (cdr (assoc name flows))))
+    (mapcar (lambda (job)
+              (pcase-let ((`(,label . ,step) (agent-workspace--flow-step-labels project flow job)))
+                (list job
+                      :labels (delq nil (list label (concat "flow:" name) step))
+                      :role-labels (and label (agent-workspace--role-labels
+                                               project (plist-get (agent-workspace--flow-job flow job) :role)))
+                      :status (agent-workspace--flow-step-status flow job))))
+            (agent-workspace--flow-starts flow flows))))
 
 ;; ====== WHERE ITS LABELS SAY AN ISSUE IS ======
 

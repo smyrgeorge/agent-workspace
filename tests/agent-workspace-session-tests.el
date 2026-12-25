@@ -264,7 +264,7 @@ nil: neither."
 (ert-deftest agent-workspace-session/another-agent-s-rules-handed-on ()
   "An agent other than Claude Code: its role's tools and deny handed to
 `agent-workspace-session-rules-function' in its session's buffer as it
-starts (yours answers its permission requests by them); none set: its
+starts, with what every role may run (yours answers its permission requests by them); none set: its
 requests asked of you, nothing called."
   (agent-workspace-test-session--with-crew "rules"
     (let* ((roles agent-workspace-role-function)
@@ -276,7 +276,8 @@ requests asked of you, nothing called."
               (append (list :tools '("Read") :deny '("Bash(npm install:*)")) (funcall roles project name)))))
       (let ((ada (agent-workspace-test-session--create "ada")))
         (should (equal given (list (cons (agent-workspace-agent-buffer ada)
-                                         '(:tools ("Read") :deny ("Bash(npm install:*)")))))))
+                                         (list :tools (list "Read" (format "Bash(%s flows:*)" agent-workspace-command))
+                                               :deny '("Bash(npm install:*)")))))))
       (setq given nil)
       (let ((agent-workspace-session-rules-function nil))
         (agent-workspace-test-session--create "ken")
@@ -308,6 +309,22 @@ allowedTools, its mode set before its first prompt; its model too."
                                     (equal (plist-get (plist-get entry :params) :modelId) "haiku"))))
       (dolist (agent (list sam ada linus))
         (should (eq (agent-workspace-agent-state agent) 'desk))))))
+
+(ert-deftest agent-workspace-session/every-role-may-list-the-flows ()
+  "Every role's session may run the command's flows without asking, and no
+other of its operations: a role with no tools too, the user's own allowed
+tools kept then."
+  (let* ((flows (format "Bash(%s flows:*)" agent-workspace-command))
+         (allowed (lambda (tools)
+                    (let ((config (agent-workspace--claude-code-rules
+                                   (list (cons :session-meta '((claudeCode (options (allowedTools . ["WebSearch"]))))))
+                                   (agent-workspace--session-rules (list :tools tools)))))
+                      (append (map-nested-elt config '(:session-meta claudeCode options allowedTools)) nil)))))
+    (should (equal (funcall allowed nil) (list "WebSearch" flows)))
+    (should (equal (funcall allowed '("Read")) (list "Read" flows)))
+    (should (agent-workspace-test-session--allowed-p (concat agent-workspace-command " flows ticket") (list flows)))
+    (should-not (agent-workspace-test-session--allowed-p (concat agent-workspace-command " give p-1 --to ada")
+                                                         (list flows)))))
 
 (ert-deftest agent-workspace-session/the-starters-tools-reach-their-agents ()
   "Each starter beyond the first four: its denied tools in Claude Code's
@@ -1399,7 +1416,7 @@ left out; OpenCode's permission config, its deny alone."
   "A kind holding a role's rules itself (its :rules: Qwen Code's flags, the
 stand-in as it): its agent's command line has them, after agent-shell's
 own; it starts in its kind's own mode, not one that asks; a role with
-neither tools nor deny, none.  Claude Code's still in its options."
+neither tools nor deny, what every role may run alone.  Claude Code's still in its options."
   (let ((agent-workspace-kinds (cons '(mock-qwen :config agent-shell-mock-agent-make-agent-config
                                                  :modes ("default" "auto") :mode "auto"
                                                  :asking-mode "default"
@@ -1417,7 +1434,8 @@ neither tools nor deny, none.  Claude Code's still in its options."
           (should (equal (seq-take (member "--exclude-tools" args) 2) '("--exclude-tools" "Bash(git push:*)")))
           (should (member "--allowed-tools" args))
           (should (member "Bash(bd:*)" args)))
-        (should-not (append (plist-get (car (agent-workspace-test-session--logged :start "sam")) :args) nil))
+        (should (equal (append (plist-get (car (agent-workspace-test-session--logged :start "sam")) :args) nil)
+                       (list "--allowed-tools" (format "Bash(%s flows:*)" agent-workspace-command))))
         (should (equal (agent-workspace-test-session--mode-set "ada") '("auto")))
         (should (equal (agent-workspace-test-session--mode-set "sam") '("auto")))))))
 

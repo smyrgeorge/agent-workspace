@@ -93,7 +93,8 @@ the front matter, are added to its agents' system prompt, after what every crew'
 
 They're filled in shell-quoted, so a rule names the exact command, as the reviewer's do:
 `Bash(git -C {main} merge --no-ff *)`. The lead's `Bash({command}:*)` lets it run the crew's command without asking,
-and its `Bash({agent-workflow}:*)` agent-workflow's.
+and its `Bash({agent-workflow}:*)` agent-workflow's. Every role's agents may run `{command} flows` so, whatever their
+`tools`: it only reads ([The command line](command-line.md#flows)).
 
 A placeholder with no value, `{agent-workflow}` without agent-workflow, leaves out a `tools` or `deny` entry naming
 it; the instructions keep it as it is. A package adds its own to `agent-workspace-role-placeholders`: a name, and a

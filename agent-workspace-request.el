@@ -68,6 +68,13 @@
 ;;        (waiting for it)}...], "conflicts": [{"file",
 ;;        "agents"}...] (the minimap's ⚠), "offers": [{"issue", "title",
 ;;        "to", "role"}...] (the room's, still standing), "talk"}
+;;   flows {"name": "ticket"} (name: optional, all without) -> {"ok": true,
+;;        "project", "flows": [{"name", "description", "steps": [{"name",
+;;        "role" ("user": yours), "workflow", "start" (null, or how a new
+;;        issue is filed there: {"labels", "role_labels", "status"})}...]}
+;;        ...], "why" (none: why, in words), "problems" (its flow files',
+;;        in words)} (flows.el); from any agent's session, without asking
+;;        (session.el)
 ;;   monitors {} -> {"ok": true, "project", "monitors": [{"name", "file",
 ;;        "origin" (starter, project, local), "from" (in words: "starter,
 ;;        :when changed by project"), "layers" ([{"origin", "file", "how"
@@ -157,6 +164,10 @@
 (declare-function agent-workspace--bd-why "agent-workspace-issues")
 (declare-function agent-workspace-give-issue "agent-workspace-issues")
 (declare-function agent-workspace-loop-set "agent-workspace-loops")
+(declare-function agent-workspace-flow-problems "agent-workspace-flows")
+(declare-function agent-workspace-flow-starts "agent-workspace-flows")
+(declare-function agent-workspace-flows "agent-workspace-flows")
+(declare-function agent-workspace-flows-why-none "agent-workspace-flows")
 (declare-function agent-workspace-monitors "agent-workspace-monitors")
 (declare-function agent-workspace-monitor-add "agent-workspace-monitors")
 (declare-function agent-workspace-monitor-remove "agent-workspace-monitors")
@@ -413,6 +424,42 @@ oldest first: plists."
                                       (agent-workspace-conflicts project)))
           :offers (vconcat (agent-workspace--request-offers project))
           :talk (symbol-name (agent-workspace-talk-mode project)))))
+
+;; ====== ITS FLOWS ======
+
+(defun agent-workspace--request-flow (project flow)
+  "PROJECT's FLOW, a plist, as flows says it: a plist."
+  (let ((starts (agent-workspace-flow-starts project (plist-get flow :name))))
+    (list :name (plist-get flow :name)
+          :description (agent-workspace--request-or-null (plist-get flow :description))
+          :steps (vconcat
+                  (mapcar (pcase-lambda (`(,job . ,spec))
+                            (let ((start (cdr (assoc job starts))))
+                              (list :name job
+                                    :role (agent-workspace--request-or-null (plist-get spec :role))
+                                    :workflow (agent-workspace--request-or-null (plist-get spec :workflow))
+                                    :start (if start
+                                               (list :labels (vconcat (plist-get start :labels))
+                                                     :role_labels (vconcat (plist-get start :role-labels))
+                                                     :status (plist-get start :status))
+                                             :null))))
+                          (plist-get flow :jobs))))))
+
+(defun agent-workspace--request-flows (directory payload)
+  "DIRECTORY's project's flows, or the one PAYLOAD (a plist) names.
+The reply, a plist.  A project without flows: none, and why, whatever
+PAYLOAD names; one there isn't among some: a user error."
+  (let* ((project (agent-workspace--request-project directory))
+         (flows (agent-workspace-flows project))
+         (name (plist-get payload :name)))
+    (when (and flows (stringp name) (not (string-empty-p name)))
+      (setq flows (list (or (assoc name flows)
+                            (user-error "No flow %s here; flows: %s" name (string-join (mapcar #'car flows) ", "))))))
+    (list :ok t
+          :project (directory-file-name project)
+          :flows (vconcat (mapcar (lambda (flow) (agent-workspace--request-flow project (cdr flow))) flows))
+          :why (agent-workspace--request-or-null (agent-workspace-flows-why-none project))
+          :problems (vconcat (mapcar #'cadr (agent-workspace-flow-problems project))))))
 
 ;; ====== ITS MONITORS ======
 
@@ -770,6 +817,7 @@ its reply written to DIR/reply.  Return t."
                               ("crew-save" (agent-workspace--request-crew-save directory payload))
                               ("send" (agent-workspace--request-send directory payload))
                               ("status" (agent-workspace--request-status directory))
+                              ("flows" (agent-workspace--request-flows directory payload))
                               ("monitors" (agent-workspace--request-monitors directory))
                               ("monitor" (pcase (plist-get payload :action)
                                            ("add" (agent-workspace--request-monitor-add directory payload))
@@ -781,7 +829,7 @@ its reply written to DIR/reply.  Return t."
                               ("loop" (agent-workspace--request-loop directory payload))
                               (_ (list :ok :false
                                        :error (format "unknown operation %S; operations: %s" op
-                                                      "new, done, crew, crew-save, send, status, monitors, monitor, give, wake, sleep, loop"))))))
+                                                      "new, done, crew, crew-save, send, status, flows, monitors, monitor, give, wake, sleep, loop"))))))
                 ;; Named: the reply says the project it used (status's and
                 ;; monitors' say it already).
                 (if (and project (eq (plist-get reply :ok) t) (not (plist-member reply :project)))

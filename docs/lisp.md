@@ -220,6 +220,8 @@ an issue's steps are its roles'.
 |---|---|
 | `(agent-workspace-flows &optional PROJECT)` | PROJECT's flows: an alist of a name and its flow, a plist as [Agent workflow gives it](https://github.com/smyrgeorge/agent-workflow/blob/main/docs/lisp.md#flows). Read again once a file changed. |
 | `(agent-workspace-flow-problems &optional PROJECT)` | What's wrong with its flow files: `(error\|warning MESSAGE)` each. |
+| `(agent-workspace-flows-why-none &optional PROJECT)` | Why it has no flows, in words (`no flow files in .agent-workspace/flows/`), or nil if it has some. |
+| `(agent-workspace-flow-starts PROJECT NAME)` | How a new issue is filed in its flow NAME, for each step one may start at: `(JOB :labels LABELS :role-labels LABELS :status STATUS)`, as [`flows`](command-line.md#flows) says it. |
 | `(agent-workspace-issue-flow-read PROJECT ID CALLBACK)` | Reads issue ID from `bd`, in the background, then calls CALLBACK with where it is, as below, or with the symbol `error`. |
 | `(agent-workspace-issue-flow PROJECT ISSUE &key events linked log runs)` | The same from what you have: ISSUE, an issue plist; EVENTS, `bd history ID --events`' JSON (without it, only where it is now); LINKED, the issues it's linked to; LOG, `(agent-workspace-log-entries PROJECT)`, for what its steps cost; RUNS, `(agent-workspace-flow-part-runs PROJECT)`, for their parts. |
 | `(agent-workspace-flow-part-runs PROJECT)` | The [parts of its steps](working-together.md#whats-inside-a-step) its crew's commands were or are, the oldest first: plists, each its `:issue`, `:part`, `:state`, `:since` and `:until`, as in a step's `:parts`. |

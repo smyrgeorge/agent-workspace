@@ -149,6 +149,8 @@ An issue's labels say where it is:
 - With several steps for its role and no `step:` label, it's taken to be at the first that follows from its last step,
   and said to be a guess.
 - A `flow:` or `step:` label naming none there is (or several of one kind) is a problem: the issue counts as in no flow.
+- `agent-workspace flows` says which labels, and which status, a new issue gets in each flow
+  ([The command line](command-line.md#flows)).
 
 What's known of an issue in a flow, drawn in [the issue reader](the-app.md#an-issue-below-the-list-or-in-the-stages-place)'s
 Flow section:

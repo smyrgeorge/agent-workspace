@@ -77,6 +77,12 @@ role.  The ticket flow's build: (\"build\"), its publish: (\"review\" .
          (alone (= 1 (seq-count (lambda (other) (equal (plist-get (cdr other) :role) role)) (plist-get flow :jobs)))))
     (cons label (unless (and label alone) (concat "step:" job)))))
 
+(defun agent-workspace--flow-step-status (flow job)
+  "The status of an issue that comes new to FLOW's JOB.
+\"blocked\" at a step of the user's, nobody's until they act on it, else
+\"open\"."
+  (if (equal (plist-get (agent-workspace--flow-job flow job) :role) "user") "blocked" "open"))
+
 (defun agent-workspace--flow-relabel (removed added)
   "Bd update's options for the labels REMOVED and ADDED, one of both left.
 \(\"review\") and (\"build\"): \" --remove-label review --add-label build\"."
@@ -109,8 +115,7 @@ That issue's labels, to file it or to find it filed, and its link."
                (flow (cdr (assoc name (agent-workspace-flows project))))
                (`(,role . ,step) (agent-workspace--flow-step-labels project flow job))
                (labels (delq nil (list (concat "flow:" name) role step)))
-               ;; Nobody's, till the user acts on it.
-               (status (if (equal (plist-get (agent-workspace--flow-job flow job) :role) "user") "blocked" "open")))
+               (status (agent-workspace--flow-step-status flow job)))
     (format "an issue at %s of the flow %s. Look first for one filed already (linked to %s, or bd list --label flow:%s). \
 None: bd create --title \"...\" --description \"...\" --labels %s%s --deps related:%s. One there, not at that step yet: \
 bd update OTHER%s --status %s, its other step: and role labels removed; linked to %s, if it isn't: \

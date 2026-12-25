@@ -268,6 +268,69 @@ null in an action's reply, not {} (doom-pbk.183)."
     (should (equal (json-serialize (agent-workspace--request-agent agent))
                    "{\"name\":\"ada\",\"role\":\"builder\",\"worktree\":\"/p/.agent-shell/worktrees/ada\",\"branch\":null,\"state\":\"desk\"}"))))
 
+(defun agent-workspace-test-request--starts (reply)
+  "Where a new issue may start, by REPLY, flows': (FLOW STEP LABELS STATUS)."
+  (cl-loop for flow in (plist-get reply :flows)
+           append (cl-loop for step in (plist-get flow :steps)
+                           for start = (plist-get step :start)
+                           unless (eq start :null)
+                           collect (list (plist-get flow :name) (plist-get step :name)
+                                         (plist-get start :labels) (plist-get start :status)))))
+
+(ert-deftest agent-workspace-request/flows ()
+  "flows: six flows from their files, their steps, the labels and the status
+of a new issue where one may start; NAME, that one, an unknown one refused."
+  (skip-unless (and (locate-library "agent-workflow") (locate-library "yaml")))
+  (agent-workspace-test-with-reset
+    (let* ((project (agent-workspace-test-request--project "flows"))
+           (default-directory project)
+           (agent-workspace--flows-cache (make-hash-table :test #'equal)))
+      (pcase-dolist (`(,from ,to) '(("flows/" ".agent-workspace/flows/") ("workflows/" ".agent-workflow/workflows/")))
+        (make-directory (expand-file-name to project) t)
+        (dolist (file (directory-files (expand-file-name from (expand-file-name "fixtures/" agent-workspace-test-dir))
+                                       t "\\.yml\\'"))
+          (copy-file file (expand-file-name to project) t)))
+      (cl-letf (((symbol-function 'agent-workspace-roles) (lambda (&optional _) agent-workspace-test-flows--roles)))
+        (let ((reply (agent-workspace-test-request--request "flows" "{}")))
+          (should (eq (plist-get reply :ok) t))
+          (should (equal (plist-get reply :project) (directory-file-name project)))
+          (should (eq (plist-get reply :why) :null))
+          (should-not (plist-get reply :problems))
+          (should (equal (agent-workspace-test-request--starts reply)
+                         '(("alert" "investigate" ("investigation" "flow:alert") "open")
+                           ("renovate" "renovate" ("flow:renovate" "step:renovate") "open")
+                           ("review" "review" ("flow:review" "step:review") "open")
+                           ("ticket" "open" ("flow:ticket" "step:open") "blocked")
+                           ("ticket" "build" ("build" "flow:ticket") "open")
+                           ("ticket" "check" ("flow:ticket" "step:check") "blocked")
+                           ("ticket" "ready" ("review" "flow:ticket" "step:ready") "open")
+                           ("verify" "reproduce" ("test" "flow:verify") "open")
+                           ("workspace-change" "build" ("build" "flow:workspace-change") "open")))))
+        (let* ((reply (agent-workspace-test-request--request "flows" "{\"name\":\"ticket\"}"))
+               (flow (car (plist-get reply :flows))))
+          (should (= (length (plist-get reply :flows)) 1))
+          (should (equal (plist-get flow :description)
+                         "A ticket's work in the code repositories, up to its merge request."))
+          (should (equal (mapcar (lambda (step) (list (plist-get step :name) (plist-get step :role) (plist-get step :workflow)))
+                                 (plist-get flow :steps))
+                         '(("open" "user" :null) ("build" "builder" :null) ("review" "reviewer" :null)
+                           ("approve" "user" :null) ("publish" "reviewer" :null) ("check" "user" :null)
+                           ("ready" "reviewer" :null))))
+          (should (equal (plist-get (nth 1 (plist-get flow :steps)) :start)
+                         '(:labels ("build" "flow:ticket") :role_labels ("build") :status "open"))))
+        (should (equal (agent-workspace-test-request--error "flows" "{\"name\":\"tikcet\"}")
+                       "No flow tikcet here; flows: alert, renovate, review, ticket, verify, workspace-change"))))))
+
+(ert-deftest agent-workspace-request/flows-none ()
+  "flows in a project without them: done, an empty list, and why; NAME too."
+  (agent-workspace-test-with-reset
+    (let* ((project (agent-workspace-test-request--project "flows-none"))
+           (default-directory project))
+      (dolist (payload '("{}" "{\"name\":\"\"}" "{\"name\":\"ticket\"}"))
+        (should (equal (agent-workspace-test-request--request "flows" payload)
+                       (list :ok t :project (directory-file-name project) :flows nil
+                             :why "no flow files in .agent-workspace/flows/" :problems nil)))))))
+
 (ert-deftest agent-workspace-request/monitors ()
   "monitors: each of the project's monitors, its status and why, what it
 does in words, its last firing (the crew's log's) and when it next fires;
@@ -907,12 +970,14 @@ too (your terminal there isn't her session) (doom-pbk.148)."
           (should (eq (agent-workspace-agent-state ken) 'asleep)))))))
 
 (ert-deftest agent-workspace-request/the-script-s-wrong-uses ()
-  "status, monitors, crew-save, give, wake, sleep and loop used wrong,
+  "status, flows, monitors, crew-save, give, wake, sleep and loop used wrong,
 --project without its folder too: 2, saying what's wrong, no Emacs asked."
   (let ((process-environment (cons "EMACS_SOCKET_NAME=/tmp/no-such-agent-workspace-server"
                                    process-environment)))
     (dolist (case '((("status" "x") "status: unknown argument \\\"x\\\"; agent-workspace status")
                     (("monitors" "x") "monitors: unknown argument \\\"x\\\"; agent-workspace monitors")
+                    (("flows" "--all") "flows: unknown argument \\\"--all\\\"; agent-workspace flows [NAME]")
+                    (("flows" "ticket" "alert") "flows: unknown argument \\\"alert\\\"")
                     (("crew-save" "full") "crew-save: unknown argument \\\"full\\\"; agent-workspace crew-save")
                     (("crew-save" "--project") "--project: give it a value")
                     (("give") "give: which issue? agent-workspace give ISSUE --to NAME")
@@ -941,7 +1006,7 @@ too (your terminal there isn't her session) (doom-pbk.148)."
                     (("monitor" "add" "--when" "stuck" "--soon") "monitor add: unknown argument \\\"--soon\\\"")
                     (("monitor" "remove") "monitor remove: which one? agent-workspace monitor remove NAME")
                     (("monitor" "remove" "a" "b") "monitor remove: unknown argument \\\"b\\\"")
-                    (("fly") "operations: new, done, crew, crew-save, send, status, monitors, monitor, give, wake, sleep, loop")))
+                    (("fly") "operations: new, done, crew, crew-save, send, status, flows, monitors, monitor, give, wake, sleep, loop")))
       (let ((run (apply #'agent-workspace-test-request--run (car case))))
         (should (= (car run) 2))
         (should (string-search (cadr case) (cdr run)))))
