@@ -50,7 +50,9 @@ selects its agent. A click on it doesn't: the selected agent and the stage stay 
   <img src="images/issues.png" width="300" alt="The issues: in progress with their agents, ready by role and epic, blocked, done today, each section with its count; below the list, an issue read: who holds it, the roles it went through, its acceptance criteria and its story">
 </p>
 
-- **In progress:** each with the agent on it.
+- **In progress:** each with the agent on it: its avatar on the left, its role's icon on the right, which says the step
+  the issue is at. The icon stays the same whatever the agent does. Only its colour follows the agent's state: a raised
+  hand's is the warning colour, a stuck agent's the error one. An issue of somebody not in the crew has their name there.
 - **Ready:** grouped by the role they're for (a role whose labels they have), then by epic. A role nobody in the crew
   has is flagged. Each epic's heading says how many of its issues are there, and its issues are under it. A subtask
   goes under its nearest epic, and issues of no epic come last.

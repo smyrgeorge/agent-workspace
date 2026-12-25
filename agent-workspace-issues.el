@@ -615,12 +615,13 @@ on 1 row, (\"Fix the p…\")."
 its agent's avatar (PROJECT's agent on it), its type
 \(`agent-workspace-type-glyph', a column of its own), its id (a link: a
 click reads it), its title without the lead it shares with its epic's
-\(:lead); on the right its agent's state, what blocks it (their ids
-links too), its priority, or when it was done, after the flow's glyph, in
-the warning face, if it's in none of its project's flows (:no-flow, why:
-said under the mouse); its title on
-`agent-workspace-issues-title-rows' rows at most, each after the first
-under its start.  DEEPER: that many columns further in (under
+\(:lead); on the right, in progress, its agent's role's icon, the same
+whatever the agent does, in its state's colour (one not in the crew: its
+name); else what blocks it (their ids links too), its priority, or when
+it was done; before that, the flow's glyph, in the warning face, if it's
+in none of its project's flows (:no-flow, why: said under the mouse); its
+title on `agent-workspace-issues-title-rows' rows at most, each after the
+first under its start.  DEEPER: that many columns further in (under
 its epic's heading), its other rows too.  PREFIX: the project's issue
 prefix (\"doom-\"), left out of its id and its blockers'
 \(`agent-workspace--short-id')."
@@ -632,7 +633,9 @@ prefix (\"doom-\"), left out of its id and its blockers'
                                               (if (eq status 'closed) 'shadow 'link)))
          (title-face (if (memq status '(closed blocked deferred)) 'shadow 'default))
          (right (pcase status
-                  ('in_progress (if agent (agent-workspace-state-glyph agent)
+                  ;; Its role's icon in every state: it says which step the
+                  ;; issue is at; the state, its colour alone.
+                  ('in_progress (if agent (agent-workspace-role-glyph agent (agent-workspace-state-face agent))
                                   (propertize (or (plist-get issue :assignee) "") 'face 'shadow)))
                   ;; Under BLOCKED already: only what blocks it.
                   ('blocked (mapconcat (lambda (id) (agent-workspace--issues-id-link id prefix 'shadow))
