@@ -100,7 +100,8 @@ tests were written; test-agent-workspace-loops.el tests the default."
   (expand-file-name ".agent-shell/agent-workspace/crew.json" project))
 
 (defun agent-workspace-test-saved--compact (text)
-  "crew.json's TEXT, read as JSON, as one line an agent, one the layout:
+  "crew.json's TEXT, read as JSON, as one line an agent, one the layout, one
+the settings (their false and null null, {} too):
 what these tests compare (crew.json is written as jq prints it: its own
 test, agent-workspace-saved/as-jq-prints-it); TEXT itself if it isn't a
 crew's JSON (a broken file written by a test)."
@@ -122,6 +123,9 @@ crew's JSON (a broken file written by a test)."
                 "")
               (if (plist-member data :layout)
                   (concat ",\n \"layout\": " (agent-workspace--crew-json (plist-get data :layout)))
+                "")
+              (if (plist-member data :settings)
+                  (concat ",\n \"settings\": " (agent-workspace--crew-json (plist-get data :settings)))
                 "")
               "}\n"))))
 
@@ -157,7 +161,8 @@ role's, else auto); asleep said; the layout."
   {\"name\": \"ken\", \"role\": \"builder\", \"colour\": \"green\", \"mode\": \"acceptEdits\", \"asleep\": true},
   {\"name\": \"sam\", \"role\": \"investigator\", \"colour\": \"magenta\", \"model\": \"opus\"}
  ],
- \"layout\": {\"view\": \"stage\", \"activity\": \"folded\", \"selected\": null, \"open\": false, \"minimap\": true, \"talk\": \"on\", \"sources_off\": []}}
+ \"layout\": {\"view\": \"stage\", \"activity\": \"folded\", \"selected\": null, \"open\": false, \"minimap\": true},
+ \"settings\": {\"messages\": {\"talk\": \"on\", \"sources_off\": []}}}
 "))
       ;; JSON indeed, as jq and scripts read it.
       (should (equal (plist-get (json-parse-string (agent-workspace-crew-text project) :object-type 'plist) :version)
@@ -218,14 +223,18 @@ folded instead); a write changing nothing leaves it as it is
     \"activity\": \"folded\",
     \"selected\": \"ken\",
     \"open\": false,
-    \"minimap\": false,
-    \"talk\": \"on\",
-    \"sources_off\": [
-      [
-        \"ci\",
-        \"#reviewer\"
+    \"minimap\": false
+  },
+  \"settings\": {
+    \"messages\": {
+      \"talk\": \"on\",
+      \"sources_off\": [
+        [
+          \"ci\",
+          \"#reviewer\"
+        ]
       ]
-    ]
+    }
   }
 }
 "))
@@ -479,7 +488,14 @@ ignored; the agents read."
     (should (equal (agent-workspace-crew-read project)
                    '((:agents nil :layout (:selected "ada" :minimap nil))
                      "crew.json: its layout's talk 3 isn't a name: ignored"
-                     "crew.json: its layout's sources_off [[\"ci\"]] isn't a list of [source, target]: ignored")))))
+                     "crew.json: its layout's sources_off [[\"ci\"]] isn't a list of [source, target]: ignored")))
+    ;; In its settings: the same, an older file's in its layout, right, in
+    ;; its place.
+    (agent-workspace-test-saved--write project "{\"agents\": [], \"layout\": {\"talk\": \"ask\"}, \"settings\": {\"messages\": {\"talk\": null, \"sources_off\": \"ci\"}}}\n")
+    (should (equal (agent-workspace-crew-read project)
+                   '((:agents nil :layout nil :messages (:talk ask) :settings nil)
+                     "crew.json: its settings' messages' talk null isn't a name: ignored"
+                     "crew.json: its settings' messages' sources_off \"ci\" isn't a list of [source, target]: ignored")))))
 
 ;; ====== STARTED AGAIN ======
 
@@ -611,7 +627,8 @@ asleep ones asleep, its layout applied; crew.json then as the app has it
   {\"name\": \"tim\", \"role\": \"builder\", \"colour\": \"cyan\"},
   {\"name\": \"sam\", \"role\": \"investigator\", \"colour\": \"magenta\"}
  ],
- \"layout\": {\"view\": \"stage\", \"activity\": \"folded\", \"selected\": \"ken\", \"open\": false, \"minimap\": false, \"talk\": \"on\", \"sources_off\": [[\"ci\", \"#reviewer\"]]}}
+ \"layout\": {\"view\": \"stage\", \"activity\": \"folded\", \"selected\": \"ken\", \"open\": false, \"minimap\": false},
+ \"settings\": {\"messages\": {\"talk\": \"on\", \"sources_off\": [[\"ci\", \"#reviewer\"]]}}}
 "))
       (agent-workspace-recolour sam "yellow")
       (should (string-search "{\"name\": \"ken\", \"role\": \"builder\", \"colour\": \"green\", \"model\": \"opus\", \"asleep\": true}"
@@ -1197,8 +1214,8 @@ Agent UI opens none, so it's skipped, said, the others open."
 
 (ert-deftest agent-workspace-saved/a-crew-round-trips ()
   "Written, read back, started again: the same crew (a model, a mode, a
-kind, asleep, a loop, panels) and layout (talk, sources_off, selected, open,
-minimap, the Activity panel folded); written again after, the same text."
+kind, asleep, a loop, panels), layout (selected, open, minimap, the
+Activity panel folded), talk and sources_off; written again after, the same text."
   (agent-workspace-test-aws2-panels "round-trip"
     (let ((agent-workspace-kinds (append agent-workspace-kinds '((robot :config ignore))))
           (agent-workspace--talk (make-hash-table :test #'equal))
@@ -1226,8 +1243,9 @@ minimap, the Activity panel folded); written again after, the same text."
                                       :panels ("logs" "tests"))
                                      (:name "ken" :role "builder" :colour "green" :asleep t :loop t)
                                      (:name "sam" :role "investigator" :colour "magenta" :kind robot))
-                            :layout (:view stage :activity folded :selected "sam" :open t :minimap nil :talk off
-                                     :sources-off (("ci" . "#all") ("cal" . "ada")))))))
+                            :layout (:view stage :activity folded :selected "sam" :open t :minimap nil)
+                            :messages (:talk off :sources-off (("ci" . "#all") ("cal" . "ada")))
+                            :settings nil))))
           (with-current-buffer (agent-workspace--issues-buffer project)
             (agent-workspace-quit))
           (should-not (agent-workspace-agents project))
@@ -1386,8 +1404,8 @@ nothing marked; written again, no favourites in it, the same crew."
                        '((:agents ((:name "linus" :role "builder" :colour "blue" :loop t)
                                    (:name "ada" :role "lead" :colour "white")
                                    (:name "grace" :role "maintainer" :colour "cyan" :loop t))
-                          :layout (:view stage :room closed :selected "ada" :open t :minimap t :talk on
-                                   :sources-off nil)))))
+                          :layout (:view stage :room closed :selected "ada" :open t :minimap t)
+                          :messages (:talk on :sources-off nil)))))
         ;; Its loops' looks and its watch on .beads not here (see
         ;; its-loops-read-again).
         (cl-letf (((symbol-function 'agent-workspace--loop-soon) #'ignore)
@@ -1420,8 +1438,9 @@ nothing marked; written again, no favourites in it, the same crew."
                        '((:agents ((:name "linus" :role "builder" :colour "blue" :loop t)
                                    (:name "ada" :role "lead" :colour "white")
                                    (:name "grace" :role "maintainer" :colour "cyan" :loop t))
-                          :layout (:view stage :activity folded :selected "ada" :open t :minimap t :talk on
-                                   :sources-off nil)))))))))
+                          :layout (:view stage :activity folded :selected "ada" :open t :minimap t)
+                          :messages (:talk on :sources-off nil)
+                          :settings nil))))))))
 
 (ert-deftest agent-workspace-saved/favourites-kept ()
   "Nothing marked: no favourites in crew.json.  One marked (*): written, the
@@ -1578,6 +1597,16 @@ said, its lead again."
    (or text (with-temp-buffer (insert-file-contents (agent-workspace-test-saved--path project))
                               (buffer-string)))))
 
+(defun agent-workspace-test-saved--messages (project &optional text)
+  "The messages of the settings of PROJECT's crew.json (or TEXT), as JSON."
+  (plist-get (plist-get (agent-workspace-test-saved--as-is project text) :settings) :messages))
+
+(defun agent-workspace-test-saved--settings (project &optional text)
+  "The settings of PROJECT's crew.json (or TEXT) as JSON has them, but its
+messages', which every crew written has."
+  (agent-workspace--crew-plist-with (plist-get (agent-workspace-test-saved--as-is project text) :settings)
+                                    :messages :remove))
+
 (ert-deftest agent-workspace-saved/other-packages-settings ()
   "Other packages' settings, by package (\"settings\": {\"telegram\":
 {...}}): read with the rest, before the crew runs too; written back as
@@ -1600,8 +1629,7 @@ closed; set by hand, read again with gR.  Each change told to
                     (push (list package key) told)))))
       (cl-flet ((setting (key &optional default)
                   (agent-workspace-crew-setting project 'telegram key default))
-                (saved ()
-                  (plist-get (agent-workspace-test-saved--as-is project) :settings)))
+                (saved () (agent-workspace-test-saved--settings project)))
         (agent-workspace-test-saved--write
          project (format "{\"version\": 2,
  \"agents\": [{\"name\": \"ada\", \"role\": \"builder\", \"colour\": \"blue\"}],
@@ -1649,7 +1677,8 @@ closed; set by hand, read again with gR.  Each change told to
           (should (equal (saved) as-read))
           (should (equal (agent-workspace--crew-plist-with (agent-workspace-test-saved--as-is project)
                                                            :settings :remove)
-                         (agent-workspace--crew-plist-with before :settings :remove))))
+                         (agent-workspace--crew-plist-with before :settings :remove)))
+          (should (equal (agent-workspace-test-saved--messages project) '(:talk "on" :sources_off []))))
         ;; Opened again: as they were, nothing told.
         (setq told nil)
         (agent-workspace-open t)
@@ -1695,14 +1724,14 @@ closed; set by hand, read again with gR.  Each change told to
     (agent-workspace-create :role "builder" :name "ada")
     (let ((saved (agent-workspace-test-saved--as-is project)))
       (should (equal (aref (plist-get saved :agents) 0) '(:name "ada" :role "builder" :colour "blue")))
-      (should (equal (plist-get saved :settings) '(:telegram (:threads "on-demand"))))))
+      (should (equal (plist-get saved :settings)
+                     '(:messages (:talk "on" :sources_off []) :telegram (:threads "on-demand"))))))
   ;; Made while the crew doesn't run (no app): kept beside it.
   (agent-workspace-test-saved "settings-made-meanwhile"
     (agent-workspace-test-saved--write
      project "{\"agents\": [{\"name\": \"ada\", \"role\": \"builder\"}], \"settings\": {\"telegram\": {\"threads\": \"on-demand\"}}}\n")
     (agent-workspace-create :role "builder" :name "ken")
-    (should (equal (plist-get (agent-workspace-test-saved--as-is project) :settings)
-                   '(:telegram (:threads "on-demand")))))
+    (should (equal (agent-workspace-test-saved--settings project) '(:telegram (:threads "on-demand")))))
   ;; Not a crew: refused, the file as it was.
   (agent-workspace-test-saved "settings-not-a-crew"
     (agent-workspace-test-saved--write project "{\"agents\": [\n")
@@ -1766,14 +1795,14 @@ there, an edit not read yet and mistakes too, yours never in it; none
 there, none written.  Not JSON: refused, the file as it was."
   (agent-workspace-test-saved "save-project-scaling"
     (cl-flet ((save () (agent-workspace-crew-save-project project))
-              (settings () (plist-get (agent-workspace-test-saved--as-is
-                                       project (agent-workspace-test-saved--project-text project))
-                                      :settings)))
+              (settings () (agent-workspace-test-saved--settings
+                            project (agent-workspace-test-saved--project-text project))))
       (agent-workspace-create :role "builder" :name "ada")
       (agent-workspace-crew-setting-set project 'scaling 'enabled t)
       (agent-workspace-crew-setting-set project 'scaling 'max_agents 3)
       ;; No file; then one without scaling.
-      (should-not (member "settings" (plist-get (save) :keys)))
+      (save)
+      (should-not (settings))
       (agent-workspace-crew-setting-set project 'telegram 'threads "on-demand")
       (save)
       (should (equal (settings) '(:telegram (:threads "on-demand"))))
@@ -1809,6 +1838,121 @@ out; the rest read."
     (should (equal (agent-workspace-crew-read project)
                    '((:agents nil :layout nil :settings (:mine (:on t)))
                      "crew.json: its settings' \"telegram\" \"on-demand\" isn't an object: ignored")))))
+
+;; ====== TALK AND SOURCES_OFF, IN ITS SETTINGS ======
+
+(ert-deftest agent-workspace-saved/messages-in-the-settings-or-an-older-layout ()
+  "talk and sources_off, each in the settings' messages or an older file's
+layout, in crew.json and in the project's: crew.json's first wherever it
+has it, then the project's; in one file, the settings' over the layout's.
+Neither left among the layout or other packages' settings."
+  (agent-workspace-test-saved "messages-places"
+    (cl-flet* ((file (settings layout)
+                 (format "{\"agents\": [{\"name\": \"ada\", \"role\": \"builder\"}]%s%s}\n"
+                         (if layout (format ", \"layout\": %s" layout) "")
+                         (if settings (format ", \"settings\": {\"messages\": %s}" settings) "")))
+               (read (mine ours)
+                 (agent-workspace-test-saved--write project (apply #'file mine))
+                 (agent-workspace-test-saved--write-project project (apply #'file ours))
+                 (pcase-let ((`(,crew . ,problems) (agent-workspace-crew-read project)))
+                   (should-not problems)
+                   (should-not (plist-get crew :layout))
+                   (should-not (plist-get crew :settings))
+                   (should-not (plist-get crew :project-settings))
+                   (plist-get crew :messages))))
+      (let ((ask "{\"talk\": \"ask\", \"sources_off\": [[\"ci\", \"#all\"]]}")
+            (off "{\"talk\": \"off\", \"sources_off\": []}"))
+        ;; Each place over each of the project's.
+        (dolist (mine `((,off nil) (nil ,off)))
+          (dolist (ours `((,ask nil) (nil ,ask)))
+            (should (equal (read mine ours) '(:talk off :sources-off nil)))
+            (should (equal (read '(nil nil) ours) '(:talk ask :sources-off (("ci" . "#all")))))))
+        ;; Both in one file: its settings'.
+        (should (equal (read (list off ask) '(nil nil)) '(:talk off :sources-off nil)))
+        ;; Key by key: one in each place, the last the project's.
+        (should (equal (read '("{\"talk\": \"off\"}" nil) `(nil ,ask))
+                       '(:talk off :sources-off (("ci" . "#all")))))
+        (should (equal (read '("{\"talk\": \"off\"}" "{\"sources_off\": [[\"cal\", \"ada\"]]}") `(,ask nil))
+                       '(:talk off :sources-off (("cal" . "ada")))))))))
+
+(ert-deftest agent-workspace-saved/messages-written-in-the-settings ()
+  "An older file's talk and sources_off, once saved: in the settings'
+messages only, the rest kept (an unknown key there too).  Changed in the
+app: written there, and so once it's opened again.  Changed by hand: read
+with gR.  The project's file left as it was until the crew is saved there,
+then the same."
+  (agent-workspace-test-saved "messages-written"
+    (let ((agent-workspace--talk (make-hash-table :test #'equal))
+          (agent-workspace--sources-off (make-hash-table :test #'equal))
+          (agent-workspace--crew-seen (make-hash-table :test #'equal))
+          (older "{\"version\": 2, \"agents\": [{\"name\": \"ada\", \"role\": \"builder\", \"colour\": \"blue\"}],
+ \"layout\": {\"minimap\": false, \"talk\": \"ask\", \"sources_off\": [[\"ci\", \"#all\"]]},
+ \"settings\": {\"telegram\": {\"threads\": \"on-demand\"}, \"messages\": {\"x\": null}}}\n"))
+      (cl-flet ((messages () (agent-workspace-test-saved--messages project))
+                (layout (&optional text)
+                  (cl-loop for key in (plist-get (agent-workspace-test-saved--as-is project text) :layout) by #'cddr
+                           collect key))
+                (again ()
+                  (with-current-buffer (agent-workspace--issues-buffer project) (agent-workspace-quit))
+                  (clrhash agent-workspace--talk)
+                  (clrhash agent-workspace--sources-off)
+                  (agent-workspace-open t)))
+        (agent-workspace-test-saved--write project older)
+        (agent-workspace-test-saved--write-project project older)
+        (agent-workspace-open t)
+        (should (eq (agent-workspace-talk-mode project) 'ask))
+        (agent-workspace-crew-save project)
+        (should (equal (messages) '(:talk "ask" :sources_off [["ci" "#all"]] :x :null)))
+        (should (equal (layout) '(:view :activity :selected :open :minimap)))
+        (should (equal (agent-workspace-test-saved--settings project) '(:telegram (:threads "on-demand"))))
+        ;; Changed in the app.
+        (with-current-buffer (agent-workspace--issues-buffer project) (agent-workspace-talk-cycle))
+        (agent-workspace-inbox-source-toggle project "ci" "#all")
+        (agent-workspace-inbox-source-toggle project "cal" "ada")
+        (should (equal (messages) '(:talk "on" :sources_off [["cal" "ada"]] :x :null)))
+        (again)
+        (should (eq (agent-workspace-talk-mode project) 'on))
+        (should (equal (agent-workspace-inbox-sources-off project) '(("cal" . "ada"))))
+        ;; By hand, then gR.
+        (agent-workspace-crew-save project)
+        (agent-workspace-test-saved--write
+         project (string-replace "\"talk\": \"on\", \"sources_off\": [[\"cal\", \"ada\"]]"
+                                 "\"talk\": \"off\", \"sources_off\": []"
+                                 (agent-workspace-test-saved--file project)))
+        (with-current-buffer (agent-workspace--issues-buffer project) (agent-workspace-crew-reload))
+        (should (eq (agent-workspace-talk-mode project) 'off))
+        (should-not (agent-workspace-inbox-sources-off project))
+        (agent-workspace-crew-save project)
+        (should (equal (messages) '(:talk "off" :sources_off [] :x :null)))
+        ;; Set as if a package's: the crew's own stays, written once.
+        (agent-workspace-crew-setting-set project 'messages 'talk "on")
+        (should (equal (messages) '(:talk "off" :sources_off [] :x :null)))
+        ;; The project's, only once saved there.
+        (should (equal (agent-workspace-test-saved--project-text project) older))
+        (agent-workspace-crew-save-project project)
+        (let ((text (agent-workspace-test-saved--project-text project)))
+          (should (equal (agent-workspace-test-saved--messages project text) '(:talk "off" :sources_off [] :x :null)))
+          (should (equal (layout text) '(:view :activity :minimap))))))))
+
+(ert-deftest agent-workspace-saved/messages-moved-while-it-doesn-t-run ()
+  "An older file written with its crew not running (a package's setting
+set): its talk and sources_off moved from its layout to its settings'
+messages, one there already kept, the rest as it was; nothing told but
+the setting.  An agent made with no app: the saved ones kept."
+  (agent-workspace-test-saved "messages-moved"
+    (let* ((told nil)
+           (agent-workspace-crew-setting-functions (list (lambda (_ package key) (push (list package key) told)))))
+      (agent-workspace-test-saved--write project "{\"version\": 2, \"agents\": [{\"name\": \"ada\", \"role\": \"builder\"}],
+ \"layout\": {\"view\": \"stage\", \"talk\": \"ask\", \"sources_off\": [[\"ci\", \"#all\"]]},
+ \"settings\": {\"messages\": {\"talk\": \"off\"}}}\n")
+      (agent-workspace-crew-setting-set project 'telegram 'threads "on-demand")
+      (should (equal (agent-workspace-test-saved--as-is project)
+                     '(:version 2 :agents [(:name "ada" :role "builder")] :layout (:view "stage")
+                       :settings (:messages (:talk "off" :sources_off [["ci" "#all"]])
+                                  :telegram (:threads "on-demand")))))
+      (should (equal told '((telegram threads))))
+      (agent-workspace-create :role "builder" :name "ken")
+      (should (equal (agent-workspace-test-saved--messages project) '(:talk "off" :sources_off [["ci" "#all"]]))))))
 
 ;; ====== THE PROJECT'S CREW ======
 
@@ -1869,8 +2013,8 @@ file left as it was."
                      '((:agents ((:name "lea" :role "lead" :colour "yellow")
                                  (:name "ada" :role "builder" :colour "cyan" :loop t)
                                  (:name "sam" :role "investigator" :colour "green" :model "opus" :mode "plan"))
-                        :layout (:view stage :activity folded :minimap nil :talk ask
-                                 :sources-off (("ci" . "#reviewer")))
+                        :layout (:view stage :activity folded :minimap nil)
+                        :messages (:talk ask :sources-off (("ci" . "#reviewer")))
                         :project-favourites ("sam" "ada")
                         :project-settings (:telegram (:threads "on-demand"))))))
       (should (equal (agent-workspace-crew-setting project 'telegram 'threads) "on-demand"))
@@ -1908,7 +2052,7 @@ file left as it was."
         (should (string-search "{\"name\": \"lea\", \"role\": \"lead\", \"colour\": \"blue\"}" local))
         ;; The project's favourites and settings: not copied there.
         (should-not (string-search "favourites" local))
-        (should-not (plist-member (agent-workspace-test-saved--as-is project) :settings))
+        (should-not (agent-workspace-test-saved--settings project))
         (should-not (plist-member (agent-workspace-test-saved--as-is project) :removed)))
       (should (equal (agent-workspace-test-saved--project-text project) text)))))
 
@@ -1940,7 +2084,8 @@ starts beside the others on a machine with a crew.json already."
       (should (equal (agent-workspace-crew-read project)
                      '((:agents ((:name "ada" :role "reviewer" :colour "cyan" :asleep t)
                                  (:name "ken" :role "builder" :colour "green"))
-                        :layout (:talk off :minimap nil)
+                        :layout (:minimap nil)
+                        :messages (:talk off)
                         :project-favourites ("ken")
                         :settings (:telegram (:threads "on-demand"))
                         :project-settings (:telegram (:threads "per-agent" :pin t) :other (:x 1))))))
@@ -1962,11 +2107,10 @@ starts beside the others on a machine with a crew.json already."
         (agent-workspace--favourite-set ada t)
         (should (equal (agent-workspace--favourites project) (list ken ada)))
         (should (string-search "\"favourites\": [\"ken\", \"ada\"]" (agent-workspace-test-saved--file project))))
-      (should (equal (plist-get (agent-workspace-test-saved--as-is project) :settings)
-                     '(:telegram (:threads "on-demand"))))
+      (should (equal (agent-workspace-test-saved--settings project) '(:telegram (:threads "on-demand"))))
       (agent-workspace-crew-setting-remove project 'telegram 'threads)
       (should (equal (agent-workspace-crew-setting project 'telegram 'threads) "per-agent"))
-      (should-not (plist-get (agent-workspace-test-saved--as-is project) :settings))
+      (should-not (agent-workspace-test-saved--settings project))
       (should (equal (agent-workspace-test-saved--project-text project) text))
       ;; sam added to the project file later, committed, pulled here.
       (agent-workspace-test-saved--write-project
@@ -2156,11 +2300,11 @@ crew running: refused."
   {\"name\": \"lea\", \"role\": \"lead\", \"colour\": \"yellow\"}
  ],
  \"favourites\": [\"lea\", \"ken\"],
- \"layout\": {\"view\": \"stage\", \"activity\": \"folded\", \"minimap\": true, \"talk\": \"on\", \"sources_off\": []}}
+ \"layout\": {\"view\": \"stage\", \"activity\": \"folded\", \"minimap\": true},
+ \"settings\": {\"messages\": {\"talk\": \"on\", \"sources_off\": []}, \"telegram\": {\"threads\": \"on-demand\", \"pin\": true}}}
 "))
               (should (equal (cl-loop for key in data by #'cddr collect key)
                              '(:version :agents :favourites :layout :settings)))
-              (should (equal (plist-get data :settings) '(:telegram (:threads "on-demand" :pin t))))
               ;; removed emptied, the rest of crew.json this machine's still.
               (let ((local (agent-workspace-test-saved--as-is project)))
                 (should-not (plist-member local :removed))
@@ -2193,7 +2337,7 @@ refused."
     (should-not (file-exists-p (agent-workspace-test-saved--project-path project)))
     (let ((reply (agent-workspace-test-saved--request "crew-save" "{\"agent\": \"lea\"}")))
       (should (equal reply (list :ok t :file (agent-workspace-test-saved--project-path project)
-                                 :agents ["ada" "lea"] :keys ["agents" "layout"] :changed t))))
+                                 :agents ["ada" "lea"] :keys ["agents" "layout" "settings"] :changed t))))
     (should (equal (plist-get (agent-workspace-test-saved--request "crew-save" "{}") :changed) nil))))
 
 (provide 'agent-workspace-saved-tests)

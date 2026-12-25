@@ -312,7 +312,7 @@ activity elsewhere (a chat, a notification) reads the same entries as they're po
 
 | Function | What it does |
 |---|---|
-| `(agent-workspace-crew-read PROJECT)` | Reads its `crew.json` (JSON, never evaluated) over [the project's crew](agents.md#the-projects-crew): `(CREW . PROBLEMS)`, CREW a plist (`:agents`, `:layout`, `:settings`), nil without a file or with a `crew.json` that isn't a crew. |
+| `(agent-workspace-crew-read PROJECT)` | Reads its `crew.json` (JSON, never evaluated) over [the project's crew](agents.md#the-projects-crew): `(CREW . PROBLEMS)`, CREW a plist (`:agents`, `:layout`, `:messages`, `:settings`), nil without a file or with a `crew.json` that isn't a crew. |
 | `(agent-workspace-crew-saved PROJECT)` | The agents of its saved crew not running, as `crew.json` keeps them. |
 | `(agent-workspace-crew-save &optional PROJECT)` | Writes its `crew.json` now, if it changed. |
 | `(agent-workspace-crew-save-project &optional PROJECT)` | Saves its crew as it is as [the project's crew](agents.md#the-projects-crew), in `.agent-workspace/crew.json`; a user error if it doesn't run, or if that file isn't JSON. That file's [options for scaling](agents.md#its-options-for-scaling) stay as they are. A command; returns what it wrote: `(:file FILE :agents NAMES :keys KEYS :changed BOOL)`. |
@@ -328,6 +328,9 @@ activity elsewhere (a chat, a notification) reads the same entries as they're po
 | `(agent-workspace-crew-resume PROJECT &optional BY)` | Resumes it: the names of the agents woken. A user error if it isn't paused. |
 | `(agent-workspace-crew-pause-state PROJECT)` | Its pause, or nil: `(:state STATE :since TIME :finishing NAMES)`, STATE `pausing` or `paused`, TIME a `float-time`. |
 | `(agent-workspace-paused-p PROJECT)` | Non-nil if its crew is paused, or pausing. |
+
+`messages` in the settings is the crew's own: its `talk` and `sources_off` are in CREW's `:messages`
+(`(:talk ask :sources-off (("ci" . "#reviewer")))`), not among the packages' settings.
 
 A package keeps its settings for a crew in the crew's `crew.json`, by package, beside what the crew keeps there. Set by
 hand, they're read again with `gR`; each change, yours or by hand, is said to `agent-workspace-crew-setting-functions`:

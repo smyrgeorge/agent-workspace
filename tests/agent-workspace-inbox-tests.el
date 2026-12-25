@@ -504,12 +504,11 @@ copies, each its own id."
     (agent-workspace-inbox-source-toggle project "ci" "#all")
     (should-not (agent-workspace-inbox-add project "#builder" "red" :from "ci"))
     (agent-workspace-crew-save project)
-    (should (equal (plist-get (plist-get (json-parse-string
-                                          (with-temp-buffer (insert-file-contents (agent-workspace--crew-path project))
-                                                            (buffer-string))
-                                          :object-type 'plist :array-type 'list)
-                                         :layout)
-                              :sources_off)
+    (should (equal (map-nested-elt (json-parse-string
+                                    (with-temp-buffer (insert-file-contents (agent-workspace--crew-path project))
+                                                      (buffer-string))
+                                    :object-type 'plist :array-type 'list)
+                                   '(:settings :messages :sources_off))
                    '(("ci" "#all") ("ci" "ada"))))
     (agent-workspace-inbox-source-toggle project "ci" "#all")
     (agent-workspace-inbox-source-toggle project "ci" "ada")

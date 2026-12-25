@@ -326,7 +326,7 @@ or to a role's first free agent (`#reviewer`). `T` in the app says whether agent
 | `TAB` (on a thread) | Fold it to its first line, or unfold it |
 | `x` (on a thread) | Stop it, or let it go again |
 
-`T`'s settings, kept in `crew.json`:
+`T`'s settings, kept in [`crew.json`](agents.md#the-saved-crew) (`"settings": {"messages": {"talk": "ask"}}`):
 
 - **On**, at first (`agent-workspace-talk`): a message is sent at once.
 - **Ask me**: each message waits in the Activity panel, `ada → ken`, for `[Send]`, `[Edit]` or `[Drop]`. A crew whose
@@ -533,7 +533,7 @@ In `E`'s list:
 - The agent's bar shows how many events wait for it: `✉2`.
 - `P` queues every event without delivering it, until `P` again.
 - An event from a source that's off is dropped as it comes, and the Activity panel says so. `crew.json` keeps the
-  sources you turned off.
+  sources you turned off, in its settings: `"messages": {"sources_off": [["ci", "#reviewer"]]}`.
 - During the quiet hours, no event is delivered: they wait for the end.
 - A source sends at most 20 events an hour, and an agent gets at most 100 a day: more are refused.
 - With `agent-workspace-outside-events` set to nil, `send` is refused, saying why. Events queued before then wait,

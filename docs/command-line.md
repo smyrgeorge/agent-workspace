@@ -197,9 +197,9 @@ as they are. You commit it. Its name can't be a crew file's: `crew NAME` takes t
  "changed": true}
 ```
 
-`keys` are those it wrote: `favourites` once there are some, `settings` once there are some. `changed` is false when the
-file held the crew as it is already. With no crew running, it's refused: `No crew runs in ~/src/demo to save: open its
-app (or make an agent), then save it`. So it is when that file isn't JSON.
+`keys` are those it wrote: `favourites` once there are some. `changed` is false when the file held the crew as it is
+already. With no crew running, it's refused: `No crew runs in ~/src/demo to save: open its app (or make an agent), then
+save it`. So it is when that file isn't JSON.
 
 ## send
 

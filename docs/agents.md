@@ -400,9 +400,12 @@ It keeps:
 - the agents of [the project's crew](#the-projects-crew) you forgot here, by name, while there's one
   (`"removed": ["ken"]`);
 - which agent is selected, whether the minimap is shown, whether the [Activity panel](the-app.md#the-activity-panel) is
-  open on the stage (`"open"`), full size (`"full"`) or folded (`"folded"`), whether its agents may message each other,
-  and the event sources you turned off. An older file's room under the stage (`"room"`) is read, and left out the next
-  time it's written;
+  open on the stage (`"open"`), full size (`"full"`) or folded (`"folded"`). An older file's room under the stage
+  (`"room"`) is read, and left out the next time it's written;
+- whether its agents may [message each other](working-together.md#agents-asking-each-other) (`talk`: `"on"`, `"ask"` or
+  `"off"`), and the event sources you turned off (`sources_off`, each with whom it's off for: `["ci", "#reviewer"]`), in
+  the settings, under `messages`. An older file has them in its layout: they're read there too, unless its settings say,
+  and moved the next time it's written;
 - other packages' settings for the crew, by package (`"settings": {"telegram": {"threads": "on-demand"}}`): set by
   hand or by the package ([Lisp](lisp.md#the-saved-crew)), read with the rest and written back as they are, never
   run. The [options for scaling](#its-options-for-scaling) are there too, under `scaling`.
@@ -439,11 +442,13 @@ again, its worktree is on the branch it was on.
     "activity": "folded",
     "selected": "ada",
     "open": true,
-    "minimap": true,
-    "talk": "on",
-    "sources_off": []
+    "minimap": true
   },
   "settings": {
+    "messages": {
+      "talk": "on",
+      "sources_off": []
+    },
     "telegram": {
       "threads": "on-demand"
     }
@@ -472,7 +477,7 @@ again, its worktree is on the branch it was on.
 - After you edit the file, `gR` reads it again. Until then, the crew changing doesn't overwrite your edit, and the
   Activity panel says so.
 - `gR` asks before it starts an agent, forgets one or turns a loop on. It applies a colour, the panels or a loop turned
-  off without asking, and packages' settings: each one changed is said to the package.
+  off without asking, `talk` and `sources_off`, and packages' settings: each one changed is said to the package.
 - A package's setting set while the crew isn't running, or once it's closed, is written at once, the rest of the file as
   it was. With no file yet, one is made, with no agents. A settings object that isn't one, or a package's, is reported
   and left out.
@@ -485,8 +490,9 @@ It's in `crew.json`'s format, with the project's keys only:
 - each agent's `name`, `role`, `colour`, `model`, `mode`, `kind`, `loop` and `pinned` (not of those
   [scaling](#scaling) added, unless you pinned them);
 - the `favourites`;
-- the layout's `view`, `activity`, `minimap`, `talk` and `sources_off`;
-- the `settings` ([scaling's options](#its-options-for-scaling) too, which only you write there).
+- the layout's `view`, `activity` and `minimap`;
+- the `settings`: `talk` and `sources_off` under `messages`, packages' own, and
+  [scaling's options](#its-options-for-scaling), which only you write there.
 
 An agent's `asleep`, `scaled` and `panels`, the monitors paused, and the layout's `selected` and `open` are each machine's: in
 the project's file, they're ignored.
@@ -500,7 +506,8 @@ Your `crew.json` is read over it:
 - An agent of the project's you forget, or rename, is added to your `crew.json`'s `removed` by the name it had, and
   doesn't start again here. Making an agent of that name takes it off.
 - Your favourites once you've marked or unmarked one here, else the project's.
-- The layout and the settings key by key (the settings by package, then key): yours, else the project's.
+- The layout and the settings key by key (the settings by package, then key): yours, else the project's. So are `talk`
+  and `sources_off`, whichever of the two places each file has them in.
 - With no `crew.json` of yours, the crew is the project's. Opening the app starts it as it would start yours: each agent
   in its worktree, made if it isn't there yet, looping agents taking ready issues as `agent-workspace-loop` allows.
 

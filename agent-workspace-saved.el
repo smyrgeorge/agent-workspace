@@ -55,9 +55,12 @@
 ;;     "layout": {
 ;;       "view": "stage",
 ;;       ...
-;;       "sources_off": []
 ;;     },
 ;;     "settings": {
+;;       "messages": {
+;;         "talk": "on",
+;;         "sources_off": []
+;;       },
 ;;       "telegram": {
 ;;         "threads": "on-demand"
 ;;       }
@@ -70,10 +73,13 @@
 ;; Claude Code; its open panels, by name, never their data), the favourites
 ;; (favourites.el: their names in the order marked, only once one was marked
 ;; or unmarked; no key, its lead), the monitors paused (monitors.el: no key,
-;; none), the layout, and other packages' settings for the crew, by package
-;; (`agent-workspace-crew-setting', -set: read with the rest, written back
-;; as they are, never evaluated; set while the crew doesn't run, or once it
-;; closed, written at once, the rest of the file as it was); never its
+;; none), the layout, whether its agents may message each other and the event
+;; sources that are off (the settings' messages; an older file's, in its
+;; layout, read, written there no more), and other packages' settings for the
+;; crew, by package (`agent-workspace-crew-setting', -set: read with the
+;; rest, written back as they are, never evaluated; set while the crew
+;; doesn't run, or once it closed, written at once, the rest of the file as
+;; it was); never its
 ;; session, its state, its issue or its branch (its worktree keeps the one
 ;; it's on: worktree.el).  Written when the crew changes
 ;; (debounced), in a stable order (role order, then name), only if it
@@ -97,10 +103,10 @@
 ;; .agent-workspace/crew.json (`agent-workspace-project-crew-file'),
 ;; committed: the crew a fresh clone starts, in crew.json's format with the
 ;; project's keys only (each agent's name, role, colour, model, mode, kind,
-;; loop and pin; the favourites; the layout's view, activity, minimap, talk
-;; and sources_off; the settings), without the agents scaling added that you
-;; didn't pin.  What's a machine's (an agent's asleep, scaled and panels, the
-;; monitors, the layout's selected and open) is ignored there.
+;; loop and pin; the favourites; the layout's view, activity and minimap; the
+;; settings, talk and sources_off in them), without the agents scaling added
+;; that you didn't pin.  What's a machine's (an agent's asleep, scaled and
+;; panels, the monitors, the layout's selected and open) is ignored there.
 ;; crew.json is read over it (`agent-workspace--crew-merge'): its agents
 ;; whole (one that says nothing of a pin is pinned as the project's is; one
 ;; you unpinned says "pinned": false), then the project's it lacks, unless
@@ -341,8 +347,9 @@ null, {}]}."
 \(CREW . PROBLEMS), CREW a plist (:agents, a list of agent plists that
 are right, :favourites if it says, a list of names, :paused-monitors,
 the monitors paused, :removed, the project's agents forgotten here,
-:layout) as the code takes them (symbols where it takes symbols, false
-and null nil); its :settings, other packages', as JSON has them
+:layout, :messages, its talk and sources_off if it says) as the code
+takes them (symbols where it takes symbols, false and null nil); its
+:settings, other packages', as JSON has them
 \(`agent-workspace--crew-json-as-is': written back unchanged,
 `agent-workspace-crew-setting' reads one); nil without a file or with
 one that isn't JSON or isn't a crew; PROBLEMS, each \"crew.json:
@@ -369,7 +376,7 @@ written)."
                     (t mine))
               (append mine-problems our-problems))))))
 
-(defconst agent-workspace--crew-shared-layout '(:view :activity :minimap :talk :sources-off)
+(defconst agent-workspace--crew-shared-layout '(:view :activity :minimap)
   "The layout's keys a project crew file holds, as read:
 the others (selected, open) are this machine's.")
 
@@ -388,6 +395,7 @@ removed, and its layout's selected and open, this machine's, are ignored."
          (paused nil)
          (removed nil)
          (layout nil)
+         (messages nil)
          (settings nil)
          ;; Not JSON: t, or the line where it isn't.
          (not-json nil)
@@ -462,7 +470,9 @@ removed, and its layout's selected and open, this machine's, are ignored."
           (cond ((null json))
                 ((not (and (consp json) (keywordp (car json))))
                  (problem "its layout isn't an object: ignored"))
-                (t (setq layout (agent-workspace--crew-layout-read json #'problem))
+                (t (setq layout (agent-workspace--crew-layout-read json #'problem)
+                         ;; An older file's: they were there.
+                         messages (agent-workspace--crew-messages-read json "its layout's" #'problem))
                    (when shared
                      (setq layout (cl-loop for (key value) on layout by #'cddr
                                            when (memq key agent-workspace--crew-shared-layout)
@@ -470,11 +480,17 @@ removed, and its layout's selected and open, this machine's, are ignored."
         ;; Read again as it is (false and null kept apart from {}), to
         ;; be written back unchanged.
         (when (plist-member data :settings)
-          (setq settings (list :settings (agent-workspace--crew-settings-read
-                                          (plist-get (agent-workspace--crew-json-as-is text) :settings)
-                                          #'problem)))))))
+          (let ((read (agent-workspace--crew-settings-read
+                       (plist-get (agent-workspace--crew-json-as-is text) :settings) #'problem)))
+            (setq messages (agent-workspace--crew-plist-over
+                            (agent-workspace--crew-messages-read
+                             (agent-workspace--crew-setting-lisp (plist-get read :messages))
+                             "its settings' messages'" #'problem)
+                            messages)
+                  settings (list :settings (agent-workspace--crew-settings-others read))))))))
     (cons (unless (eq layout :wrong)
             (append (list :agents (nreverse agents) :layout layout)
+                    (and messages (list :messages messages))
                     favourites
                     paused
                     removed
@@ -491,14 +507,15 @@ MINE, crew.json's crew, over OURS, its project crew file's
 crew.  Its agents MINE's, whole (one that says nothing of a pin is
 pinned if OURS's is), then those of OURS MINE has none of
 \(nor one left out) of that name, unless MINE's :removed names them;
-its layout MINE's, with OURS's keys MINE doesn't say; MINE's favourites,
-monitors, removed and settings, OURS's favourites and settings as
-:project-favourites and :project-settings.  MINE ada (builder, cyan),
-OURS ada (builder, blue) and ken (scribe): ada (cyan), then ken."
+its layout and its messages MINE's, with OURS's keys MINE doesn't say;
+MINE's favourites, monitors, removed and settings, OURS's favourites and
+settings as :project-favourites and :project-settings.  MINE ada
+\(builder, cyan), OURS ada (builder, blue) and ken (scribe): ada (cyan),
+then ken."
   (let* ((removed (plist-get mine :removed))
          (names (mapcar (lambda (entry) (and (consp entry) (keywordp (car entry)) (plist-get entry :name)))
                         (append (plist-get mine :agents) (plist-get mine :left-out))))
-         (layout (plist-get mine :layout)))
+         (messages (agent-workspace--crew-plist-over (plist-get mine :messages) (plist-get ours :messages))))
     (append (list :agents (append (mapcar (lambda (entry)
                                             (if (and (not (plist-member entry :pinned))
                                                      (seq-find (lambda (other)
@@ -511,9 +528,8 @@ OURS ada (builder, blue) and ken (scribe): ada (cyan), then ken."
                                   (seq-remove (lambda (entry) (or (member (plist-get entry :name) names)
                                                                   (member (plist-get entry :name) removed)))
                                               (plist-get ours :agents)))
-                  :layout (append layout
-                                  (cl-loop for (key value) on (plist-get ours :layout) by #'cddr
-                                           unless (plist-member layout key) append (list key value))))
+                  :layout (agent-workspace--crew-plist-over (plist-get mine :layout) (plist-get ours :layout)))
+            (and messages (list :messages messages))
             (and (plist-member mine :favourites) (list :favourites (plist-get mine :favourites)))
             (and (plist-member ours :favourites) (list :project-favourites (plist-get ours :favourites)))
             (and (plist-member mine :paused-monitors) (list :paused-monitors (plist-get mine :paused-monitors)))
@@ -605,16 +621,35 @@ over the project's), its kind a symbol, its panels a list."
 
 (defun agent-workspace--crew-layout-read (layout problem)
   "LAYOUT, crew.json's, as the code takes it:
-view, activity, talk and an older file's room symbols, sources_off an
-alist ((SOURCE . TARGET)...) under :sources-off; PROBLEM, a function as
-`format', said of what's wrong (left out)."
+view, activity and an older file's room symbols; an older file's talk
+and sources_off left out (`agent-workspace--crew-messages-read');
+PROBLEM, a function as `format', said of what's wrong (left out)."
   (cl-loop for (key value) on layout by #'cddr
            append (pcase key
-                    ((or :view :activity :room :talk)
+                    ((or :view :activity :room)
                      (if (stringp value)
                          (list key (intern value))
                        (funcall problem "its layout's %s %s isn't a name: ignored"
                                 (substring (symbol-name key) 1) (agent-workspace--crew-json value))
+                       nil))
+                    ((or :talk :sources_off) nil)
+                    (_ (list key value)))))
+
+(defun agent-workspace--crew-messages-read (json where problem)
+  "JSON's talk and sources_off, as the code takes them, only what it says.
+
+JSON's talk and sources_off (an object of crew.json's, its settings'
+messages or an older file's layout), as the code takes them, only what
+it says: {\"talk\": \"ask\", \"sources_off\": [[\"ci\", \"#all\"]]} is
+\(:talk ask :sources-off ((\"ci\" . \"#all\"))).  PROBLEM, a function as
+`format', said of what's wrong (left out), WHERE it is first (\"its
+layout's\")."
+  (cl-loop for (key value) on json by #'cddr
+           append (pcase key
+                    (:talk
+                     (if (stringp value)
+                         (list :talk (intern value))
+                       (funcall problem "%s talk %s isn't a name: ignored" where (agent-workspace--crew-json value))
                        nil))
                     (:sources_off
                      (if (and (or (null value) (vectorp value))
@@ -623,10 +658,14 @@ alist ((SOURCE . TARGET)...) under :sources-off; PROBLEM, a function as
                                                   (stringp (aref pair 0)) (stringp (aref pair 1))))
                                            value))
                          (list :sources-off (mapcar (lambda (pair) (cons (aref pair 0) (aref pair 1))) value))
-                       (funcall problem "its layout's sources_off %s isn't a list of [source, target]: ignored"
+                       (funcall problem "%s sources_off %s isn't a list of [source, target]: ignored" where
                                 (agent-workspace--crew-json value))
-                       nil))
-                    (_ (list key value)))))
+                       nil)))))
+
+(defun agent-workspace--crew-plist-over (mine ours)
+  "MINE, a plist, with OURS's keys it doesn't have after."
+  (append mine (cl-loop for (key value) on ours by #'cddr
+                        unless (plist-member mine key) append (list key value))))
 
 (defun agent-workspace--crew-json-object-p (value)
   "Non-nil if VALUE, JSON as it is, is an object: a plist, or nil ({})."
@@ -709,14 +748,7 @@ with no app, KEPT's (a kept crew's layout, as read) where it says."
                        :minimap (if (and (fboundp 'agent-workspace-minimap-shown-p)
                                          (agent-workspace-minimap-shown-p project))
                                     t
-                                  :false)
-                       ;; As it says, even while agents may not talk.
-                       :talk (symbol-name (if (fboundp 'agent-workspace--talk-switch)
-                                              (agent-workspace--talk-switch project)
-                                            'on))
-                       :sources_off (vconcat (mapcar (lambda (pair) (vector (car pair) (cdr pair)))
-                                                     (and (fboundp 'agent-workspace-inbox-sources-off)
-                                                          (agent-workspace-inbox-sources-off project)))))))
+                                  :false))))
     (when-let* (((not app))
                 (saved kept))
       (when (stringp (plist-get saved :selected))
@@ -725,14 +757,27 @@ with no app, KEPT's (a kept crew's layout, as read) where it says."
         (when (plist-member saved key)
           (setq layout (plist-put layout key (if (plist-get saved key) t :false)))))
       (when (memq (plist-get saved :activity) '(open folded full))
-        (setq layout (plist-put layout :activity (symbol-name (plist-get saved :activity)))))
-      (when (memq (plist-get saved :talk) '(off ask on))
-        (setq layout (plist-put layout :talk (symbol-name (plist-get saved :talk)))))
-      (when (plist-member saved :sources-off)
-        (setq layout (plist-put layout :sources_off
-                                (vconcat (mapcar (lambda (pair) (vector (car pair) (cdr pair)))
-                                                 (plist-get saved :sources-off)))))))
+        (setq layout (plist-put layout :activity (symbol-name (plist-get saved :activity))))))
     layout))
+
+(defun agent-workspace--crew-settings-full (project settings app kept)
+  "SETTINGS, PROJECT's crew's other packages', with its messages first.
+
+Its messages' talk and sources_off as they are now; with no APP, KEPT's
+\(a kept crew's messages, as read) where it says.  Any other key
+SETTINGS has in messages is kept after them."
+  (let* ((saved (and (not app) kept))
+         (talk (cond ((car (memq (plist-get saved :talk) '(off ask on))))
+                     ;; As it says, even while agents may not talk.
+                     ((fboundp 'agent-workspace--talk-switch) (agent-workspace--talk-switch project))
+                     (t 'on)))
+         (off (cond ((plist-member saved :sources-off) (plist-get saved :sources-off))
+                    ((fboundp 'agent-workspace-inbox-sources-off) (agent-workspace-inbox-sources-off project)))))
+    (append (list :messages
+                  (append (list :talk (symbol-name talk)
+                                :sources_off (vconcat (mapcar (lambda (pair) (vector (car pair) (cdr pair))) off)))
+                          (plist-get (agent-workspace--crew-settings-others settings) :messages)))
+            (agent-workspace--crew-plist-with settings :messages :remove))))
 
 (defun agent-workspace--crew-entries (project kept)
   "PROJECT's agents as crew.json has them, KEPT's not running beside them:
@@ -792,9 +837,11 @@ not running too."
                      (when paused
                        (list :monitors (list :paused (vconcat paused))))
                      (list :layout (agent-workspace--crew-layout project app (plist-get kept :layout)))
-                     ;; Other packages', as they are.
-                     (when-let* ((settings (agent-workspace--crew-settings project)))
-                       (list :settings (agent-workspace--crew-json-printed settings)))))
+                     ;; Its messages', then other packages', as they are.
+                     (list :settings (agent-workspace--crew-json-printed
+                                      (agent-workspace--crew-settings-full
+                                       project (agent-workspace--crew-settings project)
+                                       app (plist-get kept :messages))))))
             "\n")))
 
 (defun agent-workspace-crew-saved (project)
@@ -1012,8 +1059,9 @@ PROJECT's crew as it is now, as its project crew file
 those scaling added left out unless they're pinned, without asleep and
 panels, a pin only if they have it; its favourites
 if they're a list (marked here, else the project file's); its layout
-without selected and open; its settings, crew.json's over the project
-file's, but scaling's, as the project file has them on disk
+without selected and open; its settings, its messages' as they are now,
+the others crew.json's over the project file's, but scaling's, as the
+project file has them on disk
 \(`agent-workspace--crew-project-scaling'); no monitors, no removed."
   (let* ((root (agent-workspace--root project))
          (kept (gethash root agent-workspace--crew-kept))
@@ -1030,8 +1078,11 @@ file's, but scaling's, as the project file has them on disk
          (favourites (if (fboundp 'agent-workspace--favourite-list)
                          (agent-workspace--favourite-list project)
                        :lead))
-         (settings (agent-workspace--crew-plist-with (agent-workspace--crew-settings-all project) :scaling
-                                                     (agent-workspace--crew-project-scaling project))))
+         (settings (agent-workspace--crew-settings-full
+                    project
+                    (agent-workspace--crew-plist-with (agent-workspace--crew-settings-all project) :scaling
+                                                      (agent-workspace--crew-project-scaling project))
+                    app (plist-get kept :messages))))
     (concat (agent-workspace--crew-json-pretty
              (append (list :version 2
                            :agents (vconcat entries))
@@ -1042,7 +1093,7 @@ file's, but scaling's, as the project file has them on disk
                                             by #'cddr
                                             unless (memq key '(:selected :open))
                                             append (list key value)))
-                     (and settings (list :settings (agent-workspace--crew-json-printed settings)))))
+                     (list :settings (agent-workspace--crew-json-printed settings))))
             "\n")))
 
 (defun agent-workspace-crew-save-project (&optional project)
@@ -1053,10 +1104,11 @@ Save PROJECT's crew as it is now in its project crew file
 you to commit: what a fresh clone's crew starts as, under each machine's
 crew.json.  Only the project's keys: each agent's name, role, colour,
 model, mode, kind, loop and pin; the favourites; the layout's view,
-activity, minimap, talk and sources_off; the settings, but scaling's, left
-as that file has them (yours are this machine's).  Never its agents'
-asleep or panels, its monitors paused, its layout's selected or open, nor
-the agents scaling added that you didn't pin.  Its crew must run here.
+activity and minimap; the settings, whether its agents may talk and the
+sources off in them, but scaling's, left as that file has them (yours are
+this machine's).  Never its agents' asleep or panels, its monitors
+paused, its layout's selected or open, nor the agents scaling
+added that you didn't pin.  Its crew must run here.
 crew.json's removed, the project's agents forgotten here, emptied: none
 of them is in it now.  Return what it wrote: (:file FILE
 :agents (\"ada\" \"ken\") :keys (\"agents\" \"layout\") :changed t)."
@@ -1229,26 +1281,26 @@ app is next."
 
 (defun agent-workspace--crew-start-entries (project crew entries)
   "PROJECT's crew.json's ENTRIES (agents of CREW, as read)
-in its crew again, its layout's minimap, talk switch and sources off
-set."
+in its crew again, its layout's minimap, its talk switch and its sources
+off set."
   (dolist (entry entries)
     (agent-workspace--restore project entry))
   (when-let* ((layout (plist-get crew :layout))
               ((plist-member layout :minimap))
               ((fboundp 'agent-workspace--minimap-set)))
     (agent-workspace--minimap-set project (plist-get layout :minimap)))
-  (when-let* ((layout (plist-get crew :layout))
-              ((memq (plist-get layout :talk) '(off ask on)))
-              ((fboundp 'agent-workspace--talk-set)))
-    (agent-workspace--talk-set project (plist-get layout :talk)))
-  (when-let* ((layout (plist-get crew :layout))
-              (off (plist-get layout :sources-off))
-              ((and (proper-list-p off)
-                    (seq-every-p (lambda (pair) (and (consp pair) (stringp (car pair)) (stringp (cdr pair))))
-                                 off)))
-              ((fboundp 'agent-workspace--inbox-set-sources-off)))
-    (agent-workspace--inbox-set-sources-off project off)))
+  (agent-workspace--crew-messages-apply project crew))
 
+(defun agent-workspace--crew-messages-apply (project crew)
+  "PROJECT's talk switch and its sources off as CREW, as read, says.
+Each as it is where CREW doesn't say."
+  (let ((messages (plist-get crew :messages)))
+    (when (and (memq (plist-get messages :talk) '(off ask on))
+               (fboundp 'agent-workspace--talk-set))
+      (agent-workspace--talk-set project (plist-get messages :talk)))
+    (when (and (plist-member messages :sources-off)
+               (fboundp 'agent-workspace--inbox-set-sources-off))
+      (agent-workspace--inbox-set-sources-off project (plist-get messages :sources-off)))))
 
 (defun agent-workspace-crew-reload ()
   "Read crew.json again (after a hand edit):
@@ -1256,7 +1308,8 @@ an agent added there is started, one taken out forgotten (each asked
 first); a colour changed applied, its panels as listed (opened, closed;
 an asleep one's when it wakes), its pin, its loop turned off, or on
 \(asked first); its favourites as it says (none said: its lead), its
-monitors paused, and other packages' settings (each changed told to
+monitors paused, whether its agents may talk, its sources off, and other
+packages' settings (each changed told to
 `agent-workspace-crew-setting-functions')."
   (interactive)
   (let* ((app (agent-workspace--here-or-error))
@@ -1310,6 +1363,7 @@ monitors paused, and other packages' settings (each changed told to
         (agent-workspace--favourites-redraw project))
       (when (fboundp 'agent-workspace--monitors-load)
         (agent-workspace--monitors-load project crew))
+      (agent-workspace--crew-messages-apply project crew)
       (agent-workspace--crew-settings-load project crew)
       (agent-workspace--scaling-check project)
       (agent-workspace--crew-save-soon project))))
@@ -1469,6 +1523,33 @@ list, a symbol)."
          (cl-loop for (k v) on plist by #'cddr append (list k (if (eq k key) value v))))
         (t (append plist (list key value)))))
 
+(defun agent-workspace--crew-settings-others (settings)
+  "SETTINGS (as crew.json has them) without its messages' talk and sources_off.
+Those are the crew's own, kept by its parts (messages.el, inbox.el)."
+  (agent-workspace--crew-plist-with
+   settings :messages
+   (or (cl-loop for (key value) on (plist-get settings :messages) by #'cddr
+                unless (memq key '(:talk :sources_off)) append (list key value))
+       :remove)))
+
+(defun agent-workspace--crew-messages-moved (data)
+  "DATA, a crew file as JSON has it, with talk and sources_off in its settings.
+An older file's, in its layout, moved to its settings' messages, but one
+that's there already and right."
+  (let* ((layout (plist-get data :layout))
+         (layout (and (consp layout) (keywordp (car layout)) layout))
+         (settings (agent-workspace--crew-settings-read (plist-get data :settings) #'ignore))
+         (there (agent-workspace--crew-messages-read
+                 (agent-workspace--crew-setting-lisp (plist-get settings :messages)) "" #'ignore)))
+    (pcase-dolist (`(,key . ,read) '((:talk . :talk) (:sources_off . :sources-off)))
+      (when (plist-member layout key)
+        (unless (plist-member there read)
+          (setq settings (agent-workspace--crew-settings-with settings :messages key (plist-get layout key))))
+        (setq layout (agent-workspace--crew-plist-with layout key :remove)
+              data (agent-workspace--crew-plist-with
+                    (agent-workspace--crew-plist-with data :layout layout) :settings settings))))
+    data))
+
 (defun agent-workspace--crew-settings-with (settings package key value)
   "SETTINGS (as crew.json has them) with PACKAGE's KEY VALUE (keywords).
 VALUE as JSON has it; :remove, without it (PACKAGE gone with its last)."
@@ -1501,7 +1582,8 @@ crew.json written in a moment; else crew.json's settings changed now
   "PROJECT's crew.json's settings with PACKAGE's KEY VALUE, written now.
 
 PROJECT's crew.json's settings with PACKAGE's KEY VALUE (keywords; VALUE
-as JSON has it, or :remove), written now, the rest of it as it was: its
+as JSON has it, or :remove), written now, the rest of it as it was (an
+older file's talk and sources_off moved from its layout): its
 crew isn't running here, or was closed (crew.json not written as it
 changes).  Without one, one made, no agents in it.  A user error if it
 isn't a crew, or its crew runs in another Emacs."
@@ -1518,7 +1600,8 @@ isn't a crew, or its crew runs in another Emacs."
     (unless (and (consp data) (keywordp (car data)) (vectorp (plist-get data :agents)))
       (user-error "%s isn't a crew: mend it, then set %s's %s again" file
                   (substring (symbol-name package) 1) (substring (symbol-name key) 1)))
-    (let* ((settings (agent-workspace--crew-settings-read (plist-get data :settings) #'ignore))
+    (let* ((data (agent-workspace--crew-messages-moved data))
+           (settings (agent-workspace--crew-settings-read (plist-get data :settings) #'ignore))
            (new (agent-workspace--crew-settings-with settings package key value)))
       (unless (equal new (plist-get data :settings))
         (let ((text (concat (agent-workspace--crew-json-pretty
@@ -1531,7 +1614,7 @@ isn't a crew, or its crew runs in another Emacs."
           ;; As this Emacs last read or wrote it: as written now.
           (when (and there (equal there (gethash root agent-workspace--crew-seen)))
             (puthash root text agent-workspace--crew-seen))))
-      (puthash root new agent-workspace--crew-settings))))
+      (puthash root (agent-workspace--crew-settings-others new) agent-workspace--crew-settings))))
 
 (provide 'agent-workspace-saved)
 

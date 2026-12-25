@@ -126,7 +126,9 @@ An agent whose role has `spawns` may also make one for a single job: `agent-work
 
 A file replaces the one of the same name in the place before it, whole; the user's `crew.json` is read over the
 project's instead, its `settings` key by key. Its
-`settings.scaling` holds the crew's [options for scaling](../../docs/agents.md#its-options-for-scaling).
+`settings.scaling` holds the crew's [options for scaling](../../docs/agents.md#its-options-for-scaling), and
+`settings.messages` whether its agents may message each other (`talk`) and the event sources that are off
+(`sources_off`).
 
 Flows are the project's only: a starter flow is in force once the user adds it, which copies it there
 (`M-x agent-workspace-add-flow`, `gf` in the app).
