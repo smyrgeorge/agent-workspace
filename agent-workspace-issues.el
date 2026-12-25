@@ -61,6 +61,7 @@
 (require 'agent-workspace-look)
 
 ;; Defined in its other parts, loaded with it (agent-workspace-parts.el).
+(declare-function agent-workspace--flow-missing "agent-workspace-flows")
 (declare-function agent-workspace--project-role "agent-workspace-roles")
 (declare-function agent-workspace-roles "agent-workspace-roles")
 (declare-function agent-workspace-send "agent-workspace-session")
@@ -455,8 +456,10 @@ issue list\", of the epic \"Agent workspace: enhancements\"."
   "ANSWERS (bd's: :all, :ready, :done) as PROJECT's list's sections.
 Each issue knows its epic (:epic, see `agent-workspace--issue-epic') and
 the lead its title shares with it (:lead, `agent-workspace--issue-lead'),
-a ready one its role (:role).  Its role files checked once a second at
-most for them all (`agent-workspace--roles-checked')."
+a ready one its role (:role); an open one in no flow of a project with
+some, why (:no-flow, `agent-workspace--flow-missing').  Its role files
+checked once a second at most for them all
+\(`agent-workspace--roles-checked')."
   (if (seq-some (lambda (key) (eq (plist-get answers key) 'error)) '(:all :ready :done))
       (list :error "bd didn't answer: bd list, in the project, shows why.")
     (let* ((agent-workspace--roles-checked (or agent-workspace--roles-checked t))
@@ -470,7 +473,12 @@ most for them all (`agent-workspace--roles-checked')."
            (epic-and-lead (lambda (issue)
                             (let ((epic (agent-workspace--issue-epic issue all)))
                               (plist-put (plist-put issue :epic epic)
-                                         :lead (agent-workspace--issue-lead issue epic fetched))))))
+                                         :lead (agent-workspace--issue-lead issue epic fetched)))))
+           (no-flow (lambda (issue)
+                      (if-let* ((why (agent-workspace--flow-missing project issue)))
+                          (plist-put issue :no-flow why)
+                        issue)))
+           (listed (lambda (issue) (funcall epic-and-lead (funcall no-flow issue)))))
       (list :issues (mapcar #'agent-workspace--issue (append (plist-get answers :all) (plist-get answers :done)))
             ;; When each open one last changed: its history read again
             ;; (pulse.el). Out of the issues' plists, which the list
@@ -478,17 +486,17 @@ most for them all (`agent-workspace--roles-checked')."
             :updated (mapcar (lambda (alist) (cons (alist-get 'id alist)
                                                    (or (alist-get 'updated_at alist) (alist-get 'created_at alist))))
                              (plist-get answers :all))
-            :doing (mapcar epic-and-lead (seq-filter (lambda (issue) (eq (plist-get issue :status) 'in_progress)) all))
+            :doing (mapcar listed (seq-filter (lambda (issue) (eq (plist-get issue :status) 'in_progress)) all))
             :ready (funcall by-priority
                             (mapcar (lambda (issue)
-                                      (plist-put (plist-put (funcall epic-and-lead issue) :status 'ready)
+                                      (plist-put (plist-put (funcall listed issue) :status 'ready)
                                                  :role (agent-workspace--issue-role project (plist-get issue :labels))))
                                     (seq-filter (lambda (issue) (and (funcall work issue)
                                                                      (member (plist-get issue :id) ready-ids)
                                                                      (eq (plist-get issue :status) 'open)))
                                                 all)))
             :blocked (mapcar (lambda (issue)
-                               (plist-put (plist-put (funcall epic-and-lead issue) :status 'blocked)
+                               (plist-put (plist-put (funcall listed issue) :status 'blocked)
                                           :blocked-by (seq-filter (lambda (id) (member id open-ids))
                                                                   (plist-get issue :blocks))))
                              ;; Open but not ready (blocked by another), or
@@ -565,7 +573,9 @@ its agent's avatar (PROJECT's agent on it), its type
 \(`agent-workspace-type-glyph', a column of its own), its id (a link: a
 click reads it), its title without the lead it shares with its epic's
 \(:lead); on the right its agent's state, what blocks it (their ids
-links too), its priority, or when it was done; its title on
+links too), its priority, or when it was done, after the flow's glyph, in
+the warning face, if it's in none of its project's flows (:no-flow, why:
+said under the mouse); its title on
 `agent-workspace-issues-title-rows' rows at most, each after the first
 under its start.  DEEPER: that many columns further in (under
 its epic's heading), its other rows too.  PREFIX: the project's issue
@@ -589,7 +599,10 @@ prefix (\"doom-\"), left out of its id and its blockers'
                   (_ (propertize (concat (or (plist-get issue :assignee) "") " "
                                          (if (plist-get issue :closed) (agent-workspace--ago (plist-get issue :closed)) ""))
                                  'face 'shadow))))
-         (tail (agent-ui-even-glyphs (concat right " ")))
+         (no-flow (if-let* ((why (plist-get issue :no-flow)))
+                      (propertize (agent-workspace-glyph 'flow 'warning) 'help-echo (concat "in no flow: " why))
+                    ""))
+         (tail (agent-ui-even-glyphs (concat no-flow right " ")))
          (end (if (agent-workspace--graphic-p) (list (string-pixel-width tail)) (+ 2 (string-width tail))))
          (lead (make-string (1+ (or deeper 0)) ?\s))
          (indent (+ (length lead) 2 1 1 1 (string-width id) 1))

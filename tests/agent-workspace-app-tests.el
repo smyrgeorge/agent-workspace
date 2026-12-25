@@ -2272,6 +2272,43 @@ wide: (ID . FIRST-ROW) each, its first row (its type at column 4), in order."
   "ROW's type column: (GLYPH FACE HELP)."
   (list (substring-no-properties row 4 5) (get-text-property 4 'face row) (get-text-property 4 'help-echo row)))
 
+(ert-deftest agent-workspace-app/an-issue-in-no-flow-marked ()
+  "In a project with flows, an open issue for a role and in none of them is
+marked in every section, why under the mouse, still under its role; no
+other is, and without flows none is."
+  (agent-workspace-test-app "no-flow"
+    (agent-workspace-test-app--crew '("ada" "builder"))
+    (agent-workspace-open t)
+    (let ((data (list :all (json-parse-string
+                            "[{\"id\":\"t-1\",\"title\":\"One\",\"status\":\"in_progress\",\"assignee\":\"ada\",\"labels\":[\"build\"]},
+                              {\"id\":\"t-2\",\"title\":\"Two\",\"status\":\"open\",\"labels\":[\"build\"],\"priority\":1},
+                              {\"id\":\"t-3\",\"title\":\"Three\",\"status\":\"open\",\"labels\":[\"build\",\"flow:tikcet\"]},
+                              {\"id\":\"t-4\",\"title\":\"Four\",\"status\":\"open\",\"labels\":[\"build\",\"flow:ticket\"]},
+                              {\"id\":\"t-5\",\"title\":\"Five\",\"status\":\"open\",\"labels\":[\"urgent\"]},
+                              {\"id\":\"t-6\",\"title\":\"Six\",\"status\":\"blocked\",\"labels\":[\"build\"]}]"
+                            :object-type 'alist :array-type 'list)
+                      :ready (json-parse-string "[{\"id\":\"t-2\"},{\"id\":\"t-3\"},{\"id\":\"t-4\"},{\"id\":\"t-5\"}]"
+                                                :object-type 'alist :array-type 'list)
+                      :done (json-parse-string "[{\"id\":\"t-0\",\"title\":\"Zero\",\"status\":\"closed\",\"labels\":[\"build\"],\"closed_at\":\"2026-01-01T10:00:00Z\"}]"
+                                               :object-type 'alist :array-type 'list))))
+      (cl-flet ((marked ()
+                  (cl-loop for (id . row) in (agent-workspace-test-app--rows project data)
+                           for at = (string-search "⇶" row)
+                           when at collect (list id (get-text-property at 'face row) (get-text-property at 'help-echo row)))))
+        (should-not (marked))
+        (cl-letf (((symbol-function 'agent-workspace-flows)
+                   (lambda (&optional _) agent-workspace-test-flows--data)))
+          (let ((marked (marked)))
+            (should (equal (mapcar #'car marked) '("t-1" "t-2" "t-3" "t-6")))
+            (pcase-dolist (`(,id ,face ,why) marked)
+              (should (eq face 'warning))
+              (should (string-prefix-p (if (equal id "t-3") "in no flow: flow:tikcet: no such flow" "in no flow: no flow: label")
+                                       why))))
+          ;; Ready for its role as ever.
+          (let ((ready (plist-get (agent-workspace--issues-parse project data) :ready)))
+            (should (equal (mapcar (lambda (issue) (list (plist-get issue :id) (plist-get issue :role))) ready)
+                           '(("t-2" "builder") ("t-3" "builder") ("t-4" "builder") ("t-5" nil))))))))))
+
 (ert-deftest agent-workspace-app/the-issues-types ()
   "Each issue's type before its id, a column of its own lined up from row to
 row, in every section: in a terminal its first letter in the Beads panel's

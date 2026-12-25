@@ -35,7 +35,8 @@
 ;;
 ;; Whoever files an issue asks which labels it gets, and its status, at each
 ;; step where one may start (`agent-workspace-flow-starts'; from a shell,
-;; bin/agent-workspace flows).
+;; bin/agent-workspace flows).  One filed without its flow is marked in the
+;; issue list and the reader (`agent-workspace--flow-missing'), no more.
 ;;
 ;; An issue's labels say where it is: flow:NAME its flow, step:JOB its
 ;; step; without a step:, the flow's one step of its role.  Its role has
@@ -291,6 +292,21 @@ flow or a step there isn't, or several.  In a project without flows, none."
                            (format "step:%s: no such step in %s (%s)" (car steps) (car names)
                                    (string-join (mapcar #'car (plist-get flow :jobs)) ", "))))))
       (cons (unless problem flow) problem))))
+
+(defun agent-workspace--flow-missing (project issue)
+  "Why ISSUE (a plist) of PROJECT, which has flows, is in none, in words.
+Its labels name one there isn't (`agent-workspace--flow-of's problem), or
+it's an open issue for a role, not an epic, with no flow: label.  nil if
+it's in one, if none is missed, and in a project without flows."
+  (let ((labels (plist-get issue :labels)))
+    (if (agent-workspace--flow-labelled labels "flow")
+        (cdr (agent-workspace--flow-of project labels))
+      (and labels
+           (not (eq (plist-get issue :status) 'closed))
+           (not (equal (plist-get issue :type) "epic"))
+           (agent-workspace-flows project)
+           (agent-workspace--issue-role project labels)
+           "no flow: label"))))
 
 (defun agent-workspace--flow-place (project flow labels &optional last)
   "Where LABELS say an issue of PROJECT is in FLOW: (:job JOB :role ROLE).

@@ -89,7 +89,7 @@
 (declare-function agent-workspace--minimap-size "agent-workspace-minimap")
 (declare-function agent-workspace--reader-flow-again "agent-workspace-reader-flow")
 (declare-function agent-workspace--reader-flow-fetched "agent-workspace-reader-flow")
-(declare-function agent-workspace--reader-flow-named "agent-workspace-reader-flow")
+(declare-function agent-workspace--flow-missing "agent-workspace-flows")
 (declare-function agent-workspace--reader-flow-section "agent-workspace-reader-flow")
 
 (declare-function agent-ui-render "agent-ui-core")
@@ -946,7 +946,8 @@ closed first."
 (defun agent-workspace--reader-text (project id data width window)
   "Issue ID of PROJECT as the reader draws it from DATA, WIDTH wide: a string.
 Its title in full when WINDOW's header line cuts it; its labels, who
-holds it, the roles it went through (in a flow, its Flow section says it),
+holds it, the roles it went through (in a flow, its Flow section says it;
+in none of its project's, why under them),
 its epic; then its sections (see `agent-workspace--reader-section'), those
 folded as `agent-workspace--reader-folded' says."
   (let ((issue (plist-get data :issue))
@@ -974,8 +975,8 @@ folded as `agent-workspace--reader-folded' says."
                                   (propertize holder 'agent-workspace-reader-holder t))
                                 (unless flow (agent-workspace--reader-trail project issue events))
                                 (when-let* (((not flow))
-                                            (problem (cdr (agent-workspace--reader-flow-named project issue))))
-                                  (propertize (concat "in no flow: " problem) 'face 'warning))
+                                            (why (agent-workspace--flow-missing project (agent-workspace--issue issue))))
+                                  (propertize (concat "in no flow: " why) 'face 'warning))
                                 (agent-workspace--reader-epic-line project data prefix))))
               (sections nil))
          (cl-flet ((section (key title summary body)

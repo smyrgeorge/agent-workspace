@@ -71,6 +71,10 @@ is under them.
   (`RET`, `t`, `c`) uses its full id, as do the Activity panel, the status and what agents are told.
   `agent-workspace-issues-short-ids` nil shows every id in full. The prefix is asked of bd when the app opens, and
   again on `gr`.
+- In a project with [flows](working-together.md#flows), an open issue for a role that's in none of them, with no `flow:`
+  label or an unknown one, has the flow's icon (`⇶` in a terminal) in the warning colour on its right. Hovering over it
+  says why, and so does [the reader](#an-issue-below-the-list-or-in-the-stages-place). It's only shown: the issue goes
+  from role to role as [without a flow](working-together.md#work-handed-on-through-issues). Epics aren't marked.
 - A long title wraps at its words onto the rows under it, 3 at most (`agent-workspace-issues-title-rows`), then is
   cut with `…`.
 - A title that starts with its epic's lead (the epic's title up to its first `: `, 30 characters at most) is shown
@@ -120,8 +124,9 @@ its priority (`P1 high`) and its status (`◐ in progress`). A title too long fo
   when. A closed issue, who closed it and when.
 - The roles it went through, from `bd history`'s record of its labels: `investigator ✓ ─▶ maintainer ● ─▶ tester ○
   ─▶ closed ○`. The role it's for now is `●`, then where that role hands its work on next (the crew's first of its
-  `hands-to`), then closed. An issue in a [flow](working-together.md#flows) has its Flow section instead. One whose
-  labels name a flow or a step there isn't keeps this line, with what's wrong under it.
+  `hands-to`), then closed. An issue in a [flow](working-together.md#flows) has its Flow section instead. In
+  a project with flows, one in none keeps this line, with why under it: `in no flow: no flow: label`, or the flow or
+  the step its labels name that there isn't.
 - Its epic and the epic's progress: `epic pbk  Agent workspace: enhancements  ▰▰▰▱▱▱ 12 of 30`.
 
 **Its sections,** each with its heading, folding to it with `TAB` (`RET` on a heading too). The reader keeps what you

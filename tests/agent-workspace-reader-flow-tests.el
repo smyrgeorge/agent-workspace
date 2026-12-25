@@ -164,7 +164,13 @@ section; a flow there isn't, said."
              (text (agent-workspace-test-reader-flow--drawn plain 80)))
         (should-not (plist-get plain :flow))
         (should (string-search "builder ● ─▶" text))
-        (should-not (string-search "Flow ·" text)))
+        (should (string-search "in no flow: no flow: label" text))
+        (should-not (string-search "Flow ·" text))
+        ;; Closed, or its project without flows: none missed.
+        (should-not (string-search "in no flow" (agent-workspace-test-reader-flow--drawn
+                                                 (agent-workspace-test-reader-flow--data "closed" '("build") nil) 80)))
+        (cl-letf (((symbol-function 'agent-workspace-flows) #'ignore))
+          (should-not (string-search "in no flow" (agent-workspace-test-reader-flow--drawn plain 80)))))
       (let ((text (agent-workspace-test-reader-flow--drawn
                    (agent-workspace-test-reader-flow--data "open" '("build" "flow:chnge") nil) 80)))
         (should (string-search "builder ● ─▶" text))

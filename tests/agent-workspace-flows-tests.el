@@ -421,6 +421,24 @@ role's label doesn't say which, blocked at a step of the user's."
             (should (equal (list (plist-get at :flow) (plist-get at :job) (plist-get at :guess) (plist-get at :off))
                            (list name job nil nil)))))))))
 
+(ert-deftest agent-workspace-flows/an-issue-its-flow-missing ()
+  "An open issue for a role, with no flow: label or an unknown one: why; one
+in a flow, for no role, an epic or closed, and all without flows: nil."
+  (cl-flet ((missing (status type &rest labels)
+              (agent-workspace--flow-missing "/p/" (list :id "p-1" :status status :type type :labels labels))))
+    (agent-workspace-test-flows agent-workspace-test-flows--data
+      (dolist (status '(open in_progress blocked))
+        (should (equal (missing status "task" "build") "no flow: label")))
+      (should (string-prefix-p "flow:tikcet: no such flow (" (missing 'open "task" "build" "flow:tikcet")))
+      (should-not (missing 'open "task" "build" "flow:ticket"))
+      (should-not (missing 'open "task" "urgent"))
+      (should-not (missing 'open "task"))
+      (should-not (missing 'open "epic" "build"))
+      (should-not (missing 'closed "task" "build")))
+    (agent-workspace-test-flows nil
+      (should-not (missing 'open "task" "build"))
+      (should-not (missing 'open "task" "build" "flow:ticket")))))
+
 (ert-deftest agent-workspace-flows/without-agent-workflow ()
   "Flow files without Agent workflow, or one that reads none: no flows, no
 problem, nothing said; without flow files, it isn't even loaded."
