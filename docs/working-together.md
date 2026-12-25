@@ -209,7 +209,8 @@ merge, your step then:
   command that moves the issue there.
 
 [The flow's pane](the-app.md#the-flow), on the app's stage, shows the project's flows with every open issue on its step,
-and what waits for you first.
+and what waits for you first. `x` there [moves an issue on](the-app.md#moving-an-issue-on-from-a-step-of-yours) from a
+step of yours that no agent holds.
 
 ### A flow that can't be followed
 

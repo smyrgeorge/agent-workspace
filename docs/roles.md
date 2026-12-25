@@ -355,7 +355,8 @@ Unlike a starter role, a starter flow does nothing until you add it to a project
   role to role as before.
 
 The three build flows start at `open`, a step of yours, where a fix found by an investigation waits. An issue filed to
-be built starts at `build`. To open a fix, move it there:
+be built starts at `build`. To open a fix, press `x` on it in the app
+([Moving an issue on](the-app.md#moving-an-issue-on-from-a-step-of-yours)), or move it there from a shell:
 
 ```sh
 bd update demo-a1b --remove-label step:open --add-label build --status open

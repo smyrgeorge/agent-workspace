@@ -389,7 +389,7 @@ moves, and what of it waits for you. It opens like the pulse's pane: the flows, 
 
 | Part | What it shows |
 |---|---|
-| Waiting for you | The issues at a step of yours, across all the flows, the longest first: each its flow, its step, for how long, its title. It's there whether their flows are folded or not, and an issue leaves it once you act. Nothing waiting: no list |
+| Waiting for you | The issues at a step of yours, across all the flows, the longest first: each its flow, its step, for how long, its title. It's there whether their flows are folded or not, and an issue leaves it once you act (`x` [moves it on](#moving-an-issue-on-from-a-step-of-yours)). Nothing waiting: no list |
 | The flows | One graph: each flow a box with its count of issues, and the arrows from flow to flow. Unfolded, its steps, whose each is, the arrows between them named by their outcomes, and each issue under the step it's at. A step of yours is marked `◆`, in the warning colour. A step that's an Agent workflow workflow shows that workflow's jobs, from its file (not its runs) |
 | Issues in a flow | Each open issue in a flow, a row: its flow, its step and its round there (`review r2`; `?`: a guess), who has it, how long it's been there, its state (`moving`, with [the part of its step](working-together.md#whats-inside-a-step) it's in, `moving · suite`; `waits for you`, `sent back`, `queued`; stalled, for how long; off its path, why), its title |
 | In no flow | A line, how many open issues are in none; unfolded, they're listed, with why when their labels name a flow or a step there isn't. None: no line |
@@ -403,6 +403,7 @@ more.
 |---|---|
 | `RET` or a click on an issue | Read it in the [issue reader](#an-issue-below-the-list-or-in-the-stages-place), at its Flow section |
 | `RET` or a click on a flow, or on the line of the issues in none | Unfold it, or fold it: kept so while Emacs runs |
+| `x` on an issue at a step of yours | [Move it on](#moving-an-issue-on-from-a-step-of-yours) |
 | `TAB` | Fold the pane |
 | `gr` | Read it all again |
 
@@ -414,6 +415,31 @@ terminal it's text, and its own lines do.
   again the issue stays where it was; one not read yet shows `…` for how long.
 - It's drawn again as the issues are fetched, the agents' states change and its times go up, and only the parts that
   changed. Closed issues aren't shown.
+
+### Moving an issue on from a step of yours
+
+`x` follows an outcome of the issue's step, when that step is yours and no agent has the issue: a fix that waits at
+`open`, say. It works in the flow's pane, in the issue list and in the issue reader.
+
+| Its step has | `x` asks |
+|---|---|
+| One outcome | To confirm, saying where the issue goes: `Move a1b on to build, for the builders?` |
+| Several | Which one, each with where it leads: `changes: back to build, for ken, who did it` |
+
+- It then changes the issue in Beads, as you: its labels, its status and its assignee, as the flow says. The next role's
+  looping agent can take it.
+- Work sent back goes to the agent that did that step, if the crew still has it. You're asked for a note saying what it
+  needs; leave it empty for none.
+- An outcome that ends the flow closes the issue, with a reason you're asked for.
+- Where the next role has several labels and the issue has none of them, you pick one.
+- An issue that another open one blocks moves too, and the message says what still blocks it.
+
+It changes nothing, and says why, when:
+
+- the issue is at an agent's step, or in no flow;
+- an agent has it: that agent is asking you, so [answer it](#raised-hands);
+- the outcome leads to another flow: that takes another issue, filed or found, linked to this one;
+- the issue changed while you were asked.
 
 ## The monitors
 
@@ -582,6 +608,7 @@ and an agent's canvas have keys of their own only.
 | `o` / `q` | the issue | Move it to the stage's place, or back below the list / close it (in the stage's place, the stage again) |
 | `TAB` | the issues | Fold the section, or open it (on its heading); on an issue, fold its section |
 | `t` | the issues | Give the issue to an agent, on a [branch of its own](agents.md#its-branches), in a [fresh session](working-together.md#work-handed-on-through-issues) if its own had a turn: now if it's free, after its turn if it's working |
+| `x` | the issues, the issue, the flow | [Move the issue on](#moving-an-issue-on-from-a-step-of-yours) from a step of yours |
 | `gr` | the issues | Read the issues again |
 | `j` / `k` | a bar | The next / previous agent, the cursor in its pane; after the last, [the pulse](#the-pulse), [the flow](#the-flow), [the monitors](#the-monitors), then [the Activity panel](#the-activity-panel) |
 | `RET` / `TAB` | a bar | Its pane / open or fold it |
@@ -643,7 +670,7 @@ across the bottom of the app's frame, its full width, in columns.
 
 | Column | Its keys |
 |---|---|
-| Here | The view's own: `j` / `k`, `RET`, `TAB`, `t`, `gr` in the issues; `n` / `p`, `l` / `r`, `RET`, `TAB`, `c`, `t`, `#`, `e`, `d`, `gr`, `o`, `q` in the issue; `j` / `k`, `RET`, `o`, `d` in the minimap; `TAB`, `gr` in the pulse; `TAB`, `RET`, `gr` in the flow; `TAB`, `RET`, `x`, `p`, `gr` in the monitors |
+| Here | The view's own: `j` / `k`, `RET`, `TAB`, `t`, `x`, `gr` in the issues; `n` / `p`, `l` / `r`, `RET`, `TAB`, `c`, `t`, `x`, `#`, `e`, `d`, `gr`, `o`, `q` in the issue; `j` / `k`, `RET`, `o`, `d` in the minimap; `TAB`, `gr` in the pulse; `TAB`, `RET`, `x`, `gr` in the flow; `TAB`, `RET`, `x`, `p`, `gr` in the monitors |
 | The agent | `i`, `r`, `Z`, `K`, `X`, `e`, `d`, `M`, `I`, `L`, `*`, `v`, `V`, `#` |
 | Hands | `a`, `A` |
 | The app | `c`, `b`, `s`, `1` / `2`, `R`, `m`, `M-]` / `M-[`, `` M-` ``, `M-*`, `f`, `P`, `E`, `T`, `gr`, `gR`, `gf`, `q`, `Q` |

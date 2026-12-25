@@ -1048,9 +1048,10 @@ an --if- condition not met, its answer."
 (defun agent-workspace--bd-now (project actor args)
   "Run bd with ARGS in PROJECT as ACTOR (BEADS_ACTOR), waiting for it.
 
-Run bd with ARGS in PROJECT as ACTOR (BEADS_ACTOR), waiting for it, at
-most `agent-workspace-claim-timeout' seconds: (STATUS . OUTPUT), STATUS
-its exit status, or `timeout' (stopped); OUTPUT what it printed, only its
+Run bd with ARGS in PROJECT as ACTOR (BEADS_ACTOR; nil: as you, whoever
+bd takes you for), waiting for it, at most
+`agent-workspace-claim-timeout' seconds: (STATUS . OUTPUT), STATUS its
+exit status, or `timeout' (stopped); OUTPUT what it printed, only its
 standard output when it succeeded (its JSON, no warning of its mixed in),
 its errors first when it failed.  nil without bd or Beads there.
 Run again, a moment after, when it fails for a moment
@@ -1071,8 +1072,8 @@ false): the next bd that writes makes it."
                               ;; exits: 10 s and more for a crew's database,
                               ;; Emacs waiting (a claim written, its give
                               ;; refused at the deadline).
-                              (process-environment (append (list (concat "BEADS_ACTOR=" actor)
-                                                                 "BD_BACKUP_ENABLED=false")
+                              (process-environment (append (and actor (list (concat "BEADS_ACTOR=" actor)))
+                                                           '("BD_BACKUP_ENABLED=false")
                                                            process-environment))
                               (errors (generate-new-buffer " *agent-workspace-bd-errors*" t))
                               (stderr (make-pipe-process :name "agent-workspace-bd-now errors" :buffer errors

@@ -62,11 +62,11 @@ user's (`role: user`), or a workflow's (`workflow: NAME`). An issue's labels say
   user's or a workflow's.
 
 At a step of the user's, the agent that brought the issue there keeps it, asks them, and follows the outcome they
-choose. An issue that starts at one is `blocked`, nobody's, until they act on it: then they, or an agent they tell to,
-move it to the next step (its `step:` label off, the next role's label on, status `open`). A workflow's step is the
-user's to run. A step whose role the crew has no agent of isn't
-skipped: the issue waits there, and the agent tells the user. Nothing runs a flow: the agents move the issues,
-and the flow says where to.
+choose. An issue that starts at one is `blocked`, nobody's, until they act on it: then they (`x` on it in
+the app), or an agent they tell to, move it to the next step (its `step:` label off, the next role's label on, status
+`open`). A workflow's step is the user's to run. A step whose role the crew has no agent of isn't skipped: the issue
+waits there, and the agent tells the user. Nothing runs a flow: the agents and the user move the issues, and the flow
+says where to.
 
 When an issue's labels name a flow or a step there isn't, or several, or its flow's file has errors, the agent asks the
 user where the issue goes next, and merges, closes and hands on nothing before they answer.

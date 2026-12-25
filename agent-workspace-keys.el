@@ -105,7 +105,8 @@ an agent's session too (M-], M-[, M-\\=`, M-*)."
      ("RET" . agent-workspace-issue-open) ("<return>" . agent-workspace-issue-open)
      ("l" . agent-workspace-issue-open) ("o" . agent-workspace-issue-open)
      ("TAB" . agent-workspace-issue-fold) ("<tab>" . agent-workspace-issue-fold)
-     ("t" . agent-workspace-issue-give) ("gr" . agent-workspace-issues-refresh))
+     ("t" . agent-workspace-issue-give) ("x" . agent-workspace-flow-follow)
+     ("gr" . agent-workspace-issues-refresh))
     ;; An issue read below the list or in the stage's place (RET on one): o
     ;; moves it to the other place, q closes it.
     (agent-workspace-reader-mode-map
@@ -115,6 +116,7 @@ an agent's session too (M-], M-[, M-\\=`, M-*)."
      ("TAB" . agent-workspace-reader-fold) ("<tab>" . agent-workspace-reader-fold)
      ("c" . agent-workspace-reader-comment) ("t" . agent-workspace-reader-give)
      ("#" . agent-workspace-reader-ask) ("e" . agent-workspace-reader-edit)
+     ("x" . agent-workspace-flow-follow)
      ("d" . agent-workspace-reader-review) ("gr" . agent-workspace-reader-refresh)
      ("o" . agent-workspace-reader-move) ("q" . agent-workspace-reader-quit))
     ;; The minimap, under the issues: RET its agent, o the file it's in, d
@@ -134,11 +136,12 @@ an agent's session too (M-], M-[, M-\\=`, M-*)."
      app ("TAB" . agent-workspace-toggle) ("<tab>" . agent-workspace-toggle)
      ("gr" . agent-workspace-pulse-refresh))
     ;; The project's flow, its pane open on the stage: TAB folds it; RET
-    ;; reads the issue at point, or unfolds or folds the box.
+    ;; reads the issue at point, or unfolds or folds the box; x moves the
+    ;; issue on from a step of yours.
     (agent-workspace-flow-mode-map
      app ("TAB" . agent-workspace-toggle) ("<tab>" . agent-workspace-toggle)
      ("RET" . agent-workspace-flow-visit) ("<return>" . agent-workspace-flow-visit)
-     ("gr" . agent-workspace-flow-refresh))
+     ("x" . agent-workspace-flow-follow) ("gr" . agent-workspace-flow-refresh))
     ;; The crew's monitors, their pane open on the stage: TAB folds it; on
     ;; a monitor's row (else one picked), RET its file, x fires it, p
     ;; pauses or resumes it.

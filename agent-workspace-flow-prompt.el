@@ -53,6 +53,7 @@
 ;;; Code:
 
 (require 'cl-lib)
+(require 'map)
 (require 'seq)
 (require 'subr-x)
 (require 'agent-workspace)
@@ -91,11 +92,17 @@ role.  The ticket flow's build: (\"build\"), its publish: (\"review\" .
 \"open\"."
   (if (equal (plist-get (agent-workspace--flow-job flow job) :role) "user") "blocked" "open"))
 
+(defun agent-workspace--flow-relabel-args (removed added)
+  "Bd update's arguments for the labels REMOVED and ADDED, one of both left.
+\(\"review\") and (\"build\"):
+\(\"--remove-label\" \"review\" \"--add-label\" \"build\")."
+  (append (mapcan (lambda (label) (list "--remove-label" label)) (seq-uniq (seq-difference removed added)))
+          (mapcan (lambda (label) (list "--add-label" label)) added)))
+
 (defun agent-workspace--flow-relabel (removed added)
-  "Bd update's options for the labels REMOVED and ADDED, one of both left.
+  "Bd update's options for the labels REMOVED and ADDED, in words.
 \(\"review\") and (\"build\"): \" --remove-label review --add-label build\"."
-  (concat (mapconcat (lambda (label) (concat " --remove-label " label)) (seq-uniq (seq-difference removed added)) "")
-          (mapconcat (lambda (label) (concat " --add-label " label)) added "")))
+  (mapconcat (lambda (arg) (concat " " arg)) (agent-workspace--flow-relabel-args removed added) ""))
 
 (defun agent-workspace--flow-pick-told (project role)
   "What's told of the label of an issue of PROJECT that comes to ROLE.
@@ -175,26 +182,43 @@ they aren't in the crew)" role id)
        (format "to %s%s: bd update %s%s --status open --assignee %s --append-notes \"...\"%s"
                whose pick id relabel assignee (if role "" ". Tell the user that it waits for that workflow"))))))
 
+;; What the agents are told (below) and what your key does (flow-move.el) are
+;; both made from it: the two agree.
+(defun agent-workspace--flow-target (project flow from to back steps)
+  "What moves an issue of PROJECT from FLOW's step FROM to its step TO.
+BACK: it's sent back there.  STEPS: its steps so far
+\(`agent-workspace-issue-flow').  A plist:
+:role, TO's (nil: a workflow's); :left, the step: label it leaves; :labels,
+those of :role it gets, the ones it HAD there or its role's first; :had,
+non-nil if it had them; :step, its new step: label; :doer, sent back, who
+did TO (`agent-workspace--flow-doer').  Labels, lists of one or none.  From
+the ticket flow's open to its build: (:role \"builder\"
+:left (\"step:open\") :labels (\"build\") :had nil :step nil :doer nil)."
+  (pcase-let* ((role (plist-get (agent-workspace--flow-job flow to) :role))
+               (`(,label . ,step) (agent-workspace--flow-step-labels project flow to))
+               (had (and back (agent-workspace--flow-labels-had project to role steps))))
+    (list :role role
+          :left (delq nil (list (cdr (agent-workspace--flow-step-labels project flow from))))
+          :labels (or had (and label (list label)))
+          :had had
+          :step (and step (list step))
+          :doer (and back role (not (equal role "user"))
+                     (agent-workspace--flow-doer project to role steps)))))
+
 (defun agent-workspace--flow-target-told (agent id flow from to back at)
   "How AGENT moves issue ID from FLOW's step FROM to its step TO: (TEXT . KEPT).
 BACK: it's sent back there.  KEPT: non-nil if AGENT keeps the issue: TO is
 the user's, or of the role that has it.  AT: as
 `agent-workspace--flow-outcome-told' takes it."
   (pcase-let* ((project (agent-workspace-agent-project agent))
-               (role (plist-get (agent-workspace--flow-job flow to) :role))
-               (user (equal role "user"))
                (mine (plist-get at :mine))
-               (left (delq nil (list (cdr (agent-workspace--flow-step-labels project flow from)))))
-               (`(,label . ,step) (agent-workspace--flow-step-labels project flow to))
-               (had (and back (agent-workspace--flow-labels-had project to role (plist-get at :steps))))
-               (labels (or had (and label (list label))))
-               (pick (if had "" (agent-workspace--flow-pick-told project role)))
-               (doer (and back role (not user)
-                          (agent-workspace--flow-doer project to role (plist-get at :steps)))))
+               ((map :role :left :labels :had :step :doer)
+                (agent-workspace--flow-target project flow from to back (plist-get at :steps)))
+               (pick (if had "" (agent-workspace--flow-pick-told project role))))
     (cond
-     (user
+     ((equal role "user")
       (cons (format "the user's step, the issue still yours: bd update %s%s" id
-                    (agent-workspace--flow-relabel left (list step)))
+                    (agent-workspace--flow-relabel left step))
             t))
      ;; Not one sent back to the agent of its role that did it, another.
      ((and role (equal role (plist-get at :role))
@@ -202,11 +226,11 @@ the user's, or of the role that has it.  AT: as
       ;; One of its role's on it already: that stays.
       (let ((has (seq-intersection mine (plist-get at :labels))))
         (cons (format "yours too, you keep the issue%s: bd update %s%s" (if has "" pick) id
-                      (agent-workspace--flow-relabel left (append (unless has labels) (and step (list step)))))
+                      (agent-workspace--flow-relabel left (append (unless has labels) step)))
               t)))
      (t (list (agent-workspace--flow-handed-told
                id flow to doer back
-               (agent-workspace--flow-relabel (append mine left) (append labels (and step (list step))))
+               (agent-workspace--flow-relabel (append mine left) (append labels step))
                pick))))))
 
 (defun agent-workspace--flow-outcome-told (agent id flow from way at)
@@ -322,10 +346,11 @@ and assignee as they are, tell the user which outcome it is, who is next and its
 
 ;; ====== IN THE ISSUE'S PROMPT ======
 
-(defun agent-workspace--flow-bd (agent &rest args)
-  "Bd's JSON for ARGS, run as AGENT and waited for, or `error'.
-nil without bd or Beads in its project."
-  (pcase (agent-workspace--bd-now (agent-workspace-agent-project agent) (agent-workspace-agent-name agent) args)
+(defun agent-workspace--flow-bd (project actor &rest args)
+  "Bd's JSON for ARGS, run in PROJECT and waited for, or `error'.
+ACTOR: the agent's name it's run as; nil, you.  nil without bd or Beads
+there."
+  (pcase (agent-workspace--bd-now project actor args)
     ('nil nil)
     (`(0 . ,output)
      (condition-case nil
@@ -339,15 +364,16 @@ Its labels and its history are asked of bd now, only in a project with
 flows (files with errors too), its history only if it's in one.  bd not
 saying: that's said."
   (let* ((project (agent-workspace-agent-project agent))
+         (name (agent-workspace-agent-name agent))
          (flows (or (agent-workspace-flows project) (agent-workspace-flow-problems project)))
-         (shown (and flows (agent-workspace--flow-bd agent "show" id "--json")))
+         (shown (and flows (agent-workspace--flow-bd project name "show" id "--json")))
          (issue (and (consp shown) (agent-workspace--issue (car shown))))
          (told (cond
                 ((eq shown 'error)
                  (format "Its labels couldn't be read (bd show %s): if it has a flow: label, ask the user where it goes next \
 before you hand it on." id))
                 ((and issue (agent-workspace--flow-labelled (plist-get issue :labels) "flow"))
-                 (let ((events (agent-workspace--flow-bd agent "history" id "--events" "--json")))
+                 (let ((events (agent-workspace--flow-bd project name "history" id "--events" "--json")))
                    (agent-workspace--flow-told agent issue (and (consp events) events)))))))
     (if told (concat "\n\n" told) "")))
 
