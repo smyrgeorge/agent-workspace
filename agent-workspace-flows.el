@@ -392,16 +392,17 @@ in a project without flows."
 (defun agent-workspace--flow-place (project flow labels &optional last)
   "Where LABELS say an issue of PROJECT is in FLOW: (:job JOB :role ROLE).
 Its role alone, no :job, when FLOW is nil or has no step of that role; nil
-when they don't say.  :guess, non-nil when its role has several steps there
-and no step: label says which: the first that follows from LAST, the job it
-was at before (LAST itself if it's one of them)."
+when they don't say, or don't put it in FLOW.  :guess, non-nil when its role
+has several steps there and no step: label says which: the first that
+follows from LAST, the job it was at before (LAST itself if it's one of
+them)."
   (let ((role (agent-workspace--issue-role project labels))
         (step (car (agent-workspace--flow-labelled labels "step")))
         (name (car (agent-workspace--flow-labelled labels "flow"))))
     (cond
      ((null flow) (and role (list :role role)))
-     ;; Before it was put in this flow, it was in another.
-     ((and name (not (equal name (plist-get flow :name)))) nil)
+     ;; Before it was put in this flow, it was in another, or in none.
+     ((not (equal name (plist-get flow :name))) nil)
      (step (when-let* ((job (agent-workspace--flow-job flow step)))
              (list :job step :role (plist-get job :role))))
      (role
@@ -552,10 +553,21 @@ none does."
       (list nil (format "closed at %s, which leads to %s" job
                         (string-join (seq-uniq (seq-mapcat #'cddr ways)) ", "))))))
 
-(defun agent-workspace--flow-arrival (project flow place steps time)
+(defun agent-workspace--flow-led-p (flow before job)
+  "Non-nil if an issue put in FLOW at JOB came there as FLOW says.
+BEFORE: its steps from before (`agent-workspace--flow-before'): the last
+one leads to JOB, or is JOB, and on its path."
+  (when-let* ((last (car (last before)))
+              (from (plist-get last :job)))
+    (if (equal from job)
+        (not (plist-get last :off))
+      (not (nth 2 (agent-workspace--flow-move flow from job))))))
+
+(defun agent-workspace--flow-arrival (project flow place steps time &optional before)
   "The step begun by an issue of PROJECT coming to PLACE at TIME, and STEPS.
 STEPS, those before, the newest first; returned with the new one before
-them, the one it leaves ended.  FLOW: its flow, or nil."
+them, the one it leaves ended.  FLOW: its flow, or nil.  BEFORE: its steps
+from before it was put in FLOW (`agent-workspace--flow-before')."
   (let* ((job (plist-get place :job))
          (key (if flow :job :role))
          (name (plist-get place key))
@@ -576,7 +588,7 @@ them, the one it leaves ended.  FLOW: its flow, or nil."
       (pcase-setq `(,outcomes ,back ,off) (agent-workspace--flow-move flow from job)))
      ((and flow (not last))
       (let ((starts (agent-workspace--flow-starts flow (agent-workspace-flows project))))
-        (unless (member job starts)
+        (unless (or (member job starts) (agent-workspace--flow-led-p flow before job))
           (setq off (format "it started at %s: %s starts at %s" job (plist-get flow :name) (string-join starts ", "))))))
      ;; By its roles alone: to one that had it before the one it leaves.
      ((and last (not flow))
@@ -595,20 +607,42 @@ them, the one it leaves ended.  FLOW: its flow, or nil."
   (when-let* ((workflow (plist-get (agent-workspace--flow-job flow job) :workflow)))
     (list :workflow workflow)))
 
-(defun agent-workspace--flow-steps (project issue flow events)
+(defun agent-workspace--flow-before (project issue flow events)
+  "The steps of FLOW that ISSUE of PROJECT did before it was put in FLOW.
+By EVENTS, oldest first, as if it had been in FLOW: who did them, and with
+which labels, for the work sent back to one.  None if it was filed in FLOW,
+and without FLOW.  The last may be the one it was put in FLOW at."
+  (when-let* ((flow)
+              (label (concat "flow:" (plist-get flow :name)))
+              (changes (agent-workspace--flow-changes events))
+              ((not (member label (agent-workspace--flow-labels-before (plist-get issue :labels) changes))))
+              (put (seq-find (lambda (change) (member label (plist-get change :added))) changes))
+              ((not (eq (plist-get put :kind) 'created))))
+    (seq-filter (lambda (step) (< (or (plist-get step :since) 0) (plist-get put :time)))
+                (agent-workspace--flow-steps project issue flow events nil t))))
+
+(defun agent-workspace--flow-steps (project issue flow events &optional before unlabelled)
   "The steps ISSUE of PROJECT went through in FLOW, by EVENTS, oldest first.
 A plist each, as `agent-workspace-issue-flow' describes them, the last the
-one it's at.  FLOW nil: by its roles.  EVENTS nil (not read): only where
-its labels say it is."
+one it's at.  They begin as it gets FLOW's label; BEFORE, those from before
+it (`agent-workspace--flow-before').  UNLABELLED non-nil: in FLOW while it
+had no flow: label too.  FLOW nil: by its roles.  EVENTS nil (not read):
+only where its labels say it is."
   (let* ((changes (agent-workspace--flow-changes events))
          (labels (agent-workspace--flow-labels-before (plist-get issue :labels) changes))
          (status "open") (assignee nil) (steps nil))
     (cl-labels
         ((put (key value) (setcar steps (plist-put (car steps) key value)))
+         ;; Its labels, as they're followed.
+         (followed ()
+           (if (and unlabelled (not (agent-workspace--flow-labelled labels "flow")))
+               (cons (concat "flow:" (plist-get flow :name)) labels)
+             labels))
+         (away () (and flow (not (member (concat "flow:" (plist-get flow :name)) (followed)))))
          (held () (and assignee (not (string-empty-p assignee)) assignee))
          ;; Who has the step it's at, and since when they're on it.
          (take (time)
-           (when (and steps (not (plist-get (car steps) :closed)))
+           (when (and steps (not (plist-get (car steps) :closed)) (not (away)))
              (when (held) (put :agent (held)))
              (when (and (equal status "in_progress") (not (plist-get (car steps) :started)))
                (put :started time))))
@@ -616,16 +650,17 @@ its labels say it is."
          (label ()
            (when-let* ((steps)
                        ((not (plist-get (car steps) :closed)))
+                       ((not (away)))
                        (its (seq-intersection (agent-workspace--role-labels project (plist-get (car steps) :role))
                                               labels)))
              (put :labels its)))
          (arrive (time)
-           (when-let* ((place (agent-workspace--flow-place project flow labels (plist-get (car steps) :job)))
+           (when-let* ((place (agent-workspace--flow-place project flow (followed) (plist-get (car steps) :job)))
                        ((or (null steps)
                             (plist-get (car steps) :closed)
                             (not (equal (list (plist-get place :job) (plist-get place :role))
                                         (list (plist-get (car steps) :job) (plist-get (car steps) :role)))))))
-             (setq steps (agent-workspace--flow-arrival project flow place steps time))))
+             (setq steps (agent-workspace--flow-arrival project flow place steps time before))))
          ;; Its step done again: AGAIN, a note's (JOB WHY), in a flow that
          ;; says it may be; else a note as any other.
          (redo (again time)
@@ -786,7 +821,9 @@ step, taken again or not; :round, how many times it came to it;
 :ways, where its step's outcomes lead (`agent-workspace--flow-ways');
 :leads-to and :comes-from, the issues its flow's outcomes led to, and the
 one that led to it: (:id :title :status :flow :job :outcome :from), FROM
-the step whose OUTCOME it was.
+the step whose OUTCOME it was;
+:before, put in its flow after it was filed: the steps it did before that,
+of those its flow has, none of them in :steps.
 
 A step: :job, :role, :workflow, :round, :guess, :returned and :off, as
 above; :state, that of the issue, for the one it's at, else done, or back
@@ -799,7 +836,8 @@ note added to the issue as it did, if any; :tokens, :cost and :currency, if
 LOG has them; :parts, if its flow lists some: those it went through, in the
 order they ran, then those to come (`agent-workspace--flow-parts-put')."
   (pcase-let* ((`(,flow . ,problem) (agent-workspace--flow-of project (plist-get issue :labels)))
-               (steps (agent-workspace--flow-steps project issue flow events))
+               (before (agent-workspace--flow-before project issue flow events))
+               (steps (agent-workspace--flow-steps project issue flow events before))
                (steps (if log (agent-workspace--flow-costs (plist-get issue :id) steps log) steps))
                (closed (eq (plist-get issue :status) 'closed))
                (last (car (last steps)))
@@ -841,7 +879,14 @@ order they ran, then those to come (`agent-workspace--flow-parts-put')."
                      (when-let* ((next (car (agent-workspace-hands-to project (plist-get at :role)))))
                        (list (list :job nil :role next :round (funcall again :role next))))))
           :ways (and job (not closed) (agent-workspace--flow-ways flow job))
-          :leads-to leads :comes-from comes)))
+          :leads-to leads :comes-from comes
+          :before (seq-filter (lambda (step) (plist-get step :job)) before))))
+
+(defun agent-workspace--flow-done (at)
+  "The steps the issue AT its step (`agent-workspace-issue-flow') did.
+Oldest first, those from before it was put in its flow too: whose a step
+was, for the work sent back to it."
+  (append (plist-get at :before) (plist-get at :steps)))
 
 (defun agent-workspace-issue-flow-read (project id callback)
   "Issue ID of PROJECT read from bd, in the background, and its crew's log.

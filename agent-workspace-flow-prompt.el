@@ -80,6 +80,7 @@
 (declare-function agent-workspace-flow-problems "agent-workspace-flows")
 (declare-function agent-workspace-flows "agent-workspace-flows")
 (declare-function agent-workspace-issue-flow "agent-workspace-flows")
+(declare-function agent-workspace--flow-done "agent-workspace-flows")
 (declare-function agent-workspace-log-entries "agent-workspace-log")
 
 ;; ====== A STEP'S LABELS ======
@@ -315,7 +316,7 @@ The one it's at first, then those its outcomes lead to and it keeps."
                     ;; Left on, it would still say this step at the next.
                     :stray (remove (cdr (agent-workspace--flow-step-labels project flow now))
                                    (seq-filter (lambda (label) (string-prefix-p "step:" label)) labels))
-                    :steps (plist-get at :steps)))
+                    :steps (agent-workspace--flow-done at)))
          (queue (list now))
          (seen (list now))
          (told ""))

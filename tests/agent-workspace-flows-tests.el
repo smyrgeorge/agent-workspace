@@ -279,6 +279,60 @@ another note, nor one of a step it isn't at or that doesn't rerun itself."
     (should (equal (plist-get (agent-workspace-test-flows--issue 'open '("flow:audit")) :off)
                    "no label says its step in audit"))))
 
+;; ====== PUT IN ITS FLOW AFTER IT WAS FILED ======
+
+(ert-deftest agent-workspace-flows/triaged-into-its-flow ()
+  "Its steps begin as it gets its flow: label: the triage is none of them."
+  (agent-workspace-test-flows agent-workspace-test-flows--data
+    ;; The tester stands for the triager: a role the flow has no step of.
+    (let ((at (agent-workspace-test-flows--issue 'in_progress '("flow:ticket" "build")
+                                                 '(0 "sam" created "+test")
+                                                 '(5 "tess" claimed)
+                                                 '(10 "tess" ("open" "") "-test" "+build" "+flow:ticket")
+                                                 '(20 "ken" claimed))))
+      (should (equal (agent-workspace-test-flows--steps at :round :state :agent :since :off)
+                     `(("build" 1 working "ken" ,(agent-workspace-test-flows--at 10) nil))))
+      (should-not (or (plist-get at :off) (plist-get at :returned) (plist-get at :before))))))
+
+(ert-deftest agent-workspace-flows/put-in-its-flow-later ()
+  "Built and reviewed before its flow: label: not rounds of the flow's, but
+known, for the work sent back."
+  (agent-workspace-test-flows agent-workspace-test-flows--data
+    (let ((built '((0 "sam" created "+build")
+                   (5 "ken" claimed)
+                   (30 "ken" ("open" "") "+review" "-build")
+                   (40 "ada" claimed))))
+      ;; Sent back by its roles, then put in the flow at its second build.
+      (let ((at (apply #'agent-workspace-test-flows--issue 'open '("flow:ticket" "build")
+                       (append built '((50 "ada" ("open" "ken") "+build" "-review") (60 "sam" "+flow:ticket"))))))
+        (should (equal (agent-workspace-test-flows--steps at :round :state :agent :off)
+                       '(("build" 1 waiting "ken" nil))))
+        (should (equal (mapcar (lambda (step) (plist-get step :job)) (plist-get at :before)) '("build" "review" "build"))))
+      ;; Put in it at its review: a build led there, so it's on its path.
+      (let ((at (apply #'agent-workspace-test-flows--issue 'in_progress '("flow:ticket" "review")
+                       (append built '((50 "sam" "+flow:ticket"))))))
+        (should (equal (agent-workspace-test-flows--steps at :round :state :agent :off)
+                       '(("review" 1 working "ada" nil))))
+        (should-not (plist-get at :off))
+        (should (equal (mapcar (lambda (step) (plist-get step :agent)) (plist-get at :before)) '("ken" "ada"))))
+      ;; Put in it past the user's approval: off its path, as ever.
+      (let ((at (apply #'agent-workspace-test-flows--issue 'in_progress '("flow:ticket" "review" "step:publish")
+                       (append (butlast built) '((50 "sam" "+flow:ticket" "+step:publish"))))))
+        (should (string-prefix-p "it started at publish: " (plist-get at :off)))))))
+
+(ert-deftest agent-workspace-flows/out-of-its-flow-for-a-while ()
+  "Its flow: label taken off, then put on again: who had it meanwhile did
+none of its flow's steps."
+  (agent-workspace-test-flows agent-workspace-test-flows--data
+    (let ((at (apply #'agent-workspace-test-flows--issue 'open '("flow:ticket" "review")
+                     (append (butlast agent-workspace-test-flows--reviewed)
+                             '((50 "sam" ("open" "") "-flow:ticket" "-review" "+test")
+                               (55 "tess" claimed)
+                               (60 "tess" ("open" "") "+flow:ticket" "+review" "-test"))))))
+      (should (equal (agent-workspace-test-flows--steps at :round :agent :off)
+                     '(("build" 1 "ken" nil) ("review" 1 "ada" nil))))
+      (should-not (plist-get at :before)))))
+
 ;; ====== IN NO FLOW ======
 
 (ert-deftest agent-workspace-flows/unknown-labels ()

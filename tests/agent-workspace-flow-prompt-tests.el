@@ -153,6 +153,17 @@ out of the crew: any builder's; bd's history not read: to find out."
       (should (string-search "to the builder who did it (its notes or bd history demo-1 say who"
                              (agent-workspace--issue-prompt-to ada "demo-1"))))))
 
+(ert-deftest agent-workspace-flow-prompt/built-before-its-flow-label ()
+  "Put in its flow at the review: changes go to the one who built it before."
+  (agent-workspace-test-flow-prompt agent-workspace-test-flows--data
+    (agent-workspace-test-flow-prompt--built "build")
+    (agent-workspace-test-flow-prompt--bd "sam" "update" "demo-1" "--add-label" "flow:ticket")
+    (let ((told (agent-workspace--issue-prompt-to ada "demo-1")))
+      (should (string-search "- changes: back to build, to ken, who did it: " told))
+      (agent-workspace-test-flow-prompt--follow ada told "done")
+      (agent-workspace-test-flow-prompt--follow ada told "changes")
+      (should (equal (agent-workspace-test-flow-prompt--issue "demo-1") '("open" "ken" ("build" "flow:ticket")))))))
+
 (ert-deftest agent-workspace-flow-prompt/a-step-label-not-needed ()
   "Filed with a step: label its step doesn't need: gone as it's handed on,
 to a step with one of its own or without, and by the commands of the steps

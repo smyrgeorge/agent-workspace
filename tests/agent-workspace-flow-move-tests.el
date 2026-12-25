@@ -153,6 +153,20 @@ the one who built it, with a note, the reviewer's label gone."
     (agent-workspace-flow-follow)
     (should (equal (agent-workspace-test-flow-move--issue) '("open" nil ("flow:ticket" "review" "step:publish"))))))
 
+(ert-deftest agent-workspace-flow-move/built-before-its-flow-label ()
+  "Put in its flow at your step: changes go to the one who built it before."
+  (agent-workspace-test-flow-move agent-workspace-test-flows--data
+    (agent-workspace-test-flow-move--file "build" "open")
+    (agent-workspace-test-flow-move--bd "ken" "update" "demo-1" "--claim")
+    (agent-workspace-test-flow-move--bd "ken" "update" "demo-1" "--remove-label" "build" "--add-label" "review"
+                                        "--status" "open" "--assignee" "")
+    (agent-workspace-test-flow-move--bd "sam" "update" "demo-1" "--add-label" "flow:ticket,step:approve"
+                                        "--status" "blocked")
+    (setq pick "changes")
+    (agent-workspace-flow-follow)
+    (should (equal offered '("approved: on to publish, for the reviewers" "changes: back to build, for ken, who did it")))
+    (should (equal (agent-workspace-test-flow-move--issue) '("open" "ken" ("build" "flow:ticket"))))))
+
 (ert-deftest agent-workspace-flow-move/as-an-agent-s-command ()
   "The same labels as the command an agent is told for that outcome."
   (agent-workspace-test-flow-move agent-workspace-test-flows--data

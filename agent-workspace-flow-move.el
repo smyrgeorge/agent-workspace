@@ -74,6 +74,7 @@
 (declare-function agent-workspace--short-id "agent-workspace-issues")
 (declare-function agent-workspace-flows "agent-workspace-flows")
 (declare-function agent-workspace-issue-flow "agent-workspace-flows")
+(declare-function agent-workspace--flow-done "agent-workspace-flows")
 (defvar agent-workspace--flow-pane-of)
 (defvar agent-workspace--issues-project)
 (defvar agent-workspace--reader-id)
@@ -288,7 +289,7 @@ agent), or the outcome leads to another flow."
         (setq at (agent-workspace-issue-flow
                   project issue :events (agent-workspace--flow-move-asked project "history" full "--events" "--json"))))
       (if-let* ((choice (agent-workspace--flow-move-pick
-                         flow job (agent-workspace--flow-move-choices project flow job (plist-get at :steps)) id)))
+                         flow job (agent-workspace--flow-move-choices project flow job (agent-workspace--flow-done at)) id)))
           (progn
             (pcase (plist-get choice :does)
               ('flow (agent-workspace--flow-move-no-other id job choice))

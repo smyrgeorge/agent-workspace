@@ -251,6 +251,8 @@ Where an issue is, a plist:
   `(OUTCOME end)`.
 - `:leads-to` and `:comes-from`, the issues tied to it by a flow's outcome: each `:id`, `:title`, `:status`, `:flow`,
   `:job`, `:outcome` and `:from`, the step whose outcome it was.
+- `:before`, for an issue that got its `flow:` label after it was filed: the steps of that flow it did before, as in
+  `:steps`, which has none of them.
 
 ```elisp
 ;; Say where an issue is.

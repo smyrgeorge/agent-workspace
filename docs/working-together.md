@@ -166,6 +166,9 @@ Flow section:
 - **Its steps so far**, from Beads' history: who had each, when, for how long, and its round, counted each time the
   issue comes back to it, or its step is done again. What each cost comes from
   [the crew's log](the-app.md#the-crews-log), and is left out for a step begun before the log's oldest line.
+- They begin when the issue gets its `flow:` label. One put in its flow after it was filed, by a triager say, has no
+  step from before: the triage isn't off its path, and rounds count from there. Work sent back still goes to the agent
+  that did the step before the label, if the history says who.
 - **Where it is now:** waiting to be taken, being worked on, waiting for you (at a step of yours, whether an agent holds
   the issue or it's blocked), or sent back.
 - **What may come next**, and the issues its flow's outcomes led to, or came from, among those it's linked to.
