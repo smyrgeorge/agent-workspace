@@ -390,16 +390,19 @@ The crew's app has a bar for its monitors on the stage, after the pulse's: how m
 and its outcome, and what fires next. It opens into a pane with each monitor's status and its last firing, and the
 recent firings (a message one sent whole, every line), where `RET` opens a monitor's file (its last one), `x` fires it,
 `p` pauses or resumes it. Its From column says where each comes from (`starter, :when changed by project`), when some
-come from a starter or a local file; one turned off says `off`. A temporary one's When says how it ends, after the timer's glyph: `barbara at rest  ⏱ once, until 18:30`.
-See [The monitors](the-app.md#the-monitors).
+come from a starter or a local file; one turned off says `off`.
+
+The [temporary ones](#temporary-monitors) have a section of their own under the others, **Temporary monitors**, while
+there are some. Its Ends column says how each ends (`once, until 18:30`), and Made by who made it: the agent, or
+`shell`. The bar counts them with the others. See [The monitors](the-app.md#the-monitors).
 
 Buttons do the same with the mouse (a click, or `RET` on one):
 
 - Beside each monitor's status: **Pause** on one that's on, **Resume** on one paused, **Fire** on one that's on, and
   **Open** (its file) on each. One off, not trusted or refused has Open alone.
-- Above the table, a toolbar: **Pause all** (every monitor that's on) while one is on, **Resume all** (every one
-  paused) while one is paused, and **Reload** (their files read again, as `gr`). Monitors off, not trusted or refused
-  are left as they are.
+- Above the tables, a toolbar for the monitors of both: **Pause all** (every monitor that's on) while one is on,
+  **Resume all** (every one paused) while one is paused, and **Reload** (their files read again, as `gr`). Monitors off,
+  not trusted or refused are left as they are.
 
 Pressed, the pane is drawn again with the new statuses and the buttons that now apply.
 

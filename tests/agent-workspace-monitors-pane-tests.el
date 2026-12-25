@@ -707,14 +707,101 @@ that did on hover; the counts say how many are off."
     (should (equal (get-text-property 0 'help-echo off) "turned off by .agent-workspace/monitors/restart.el"))
     (should (equal (substring-no-properties (agent-workspace--monitors-counts figures)) "1 on · 1 off"))))
 
-(ert-deftest agent-workspace-monitors-pane/a-temporary-one-s-end ()
-  "A temporary monitor's When in its pane: its event, then the timer's
-glyph and how it ends, dimmed.  The project's own: its event alone."
-  (let ((cell (agent-workspace--monitors-when (list :when-text "barbara at rest" :temporary t
-                                                    :ends-text "once, until 18:30"))))
-    (should (equal (substring-no-properties cell) "barbara at rest  ⏱ once, until 18:30"))
-    (should (eq (get-text-property (string-search "once" cell) 'face cell) 'shadow)))
-  (should (equal (agent-workspace--monitors-when (list :when-text "stalled 20m")) "stalled 20m")))
+(ert-deftest agent-workspace-monitors-pane/temporary-ones-in-their-own-section ()
+  "The temporary monitors in a box of their own after the others', each
+monitor in one of them, each box counting its own: how each ends and who
+made it (its agent, or the shell) in columns of their own, its When its
+event alone, no From.  None temporary: no such box, the others' columns
+as they were.  All temporary: no box of the others.  Those of both not
+running in one box."
+  (let* ((stays (list :name "unstick" :status 'on :origin-text "project"
+                      :when-text "stalled 20m" :do-text "send: Say why."))
+         (hers (list :name "wait-barbara" :status 'on :origin-text "temporary" :temporary t
+                     :ends-text "once, until 18:30" :made-by "ada"
+                     :when-text "barbara at rest" :do-text "send to ada: She rests."))
+         (yours (list :name "wait-ci" :status 'paused :origin-text "temporary" :temporary t
+                      :ends-text "until 19:00" :when-text "every 5m" :do-text "tell you: CI"))
+         (later (list :name "later" :status 'untrusted :why "not trusted yet" :origin-text "temporary" :temporary t
+                      :ends-text "once" :when-text "stuck" :do-text "tell you"))
+         (boxes (lambda (&rest monitors)
+                  (mapcar (lambda (component) (or (plist-get component :title) (plist-get component :id)))
+                          (agent-workspace--monitors-components
+                           (append (list :monitors monitors) (agent-workspace--monitors-tally monitors)
+                                   (agent-workspace-test-monitors-pane--figures))
+                           nil))))
+         (figures (agent-workspace-test-monitors-pane--figures :monitors (list hers stays yours)))
+         (text (substring-no-properties
+                (agent-ui-render (agent-workspace--monitors-temporary-box figures nil) (list :width 180 :graphic nil))))
+         (cell (lambda (name column) (agent-workspace-test-monitors-pane--cell text name 1 column)))
+         (columns (lambda (box) (plist-get (car (plist-get box :children)) :columns))))
+    (should (equal (mapcar #'substring-no-properties (funcall boxes hers stays yours later))
+                   '("toolbar" "Monitors · 1 · 1 on" "Temporary monitors · 3 · 1 on · 1 paused · 1 not trusted"
+                     "Not running · 1" "Recent firings")))
+    (should (equal (mapcar #'substring-no-properties (funcall boxes stays))
+                   '("toolbar" "Monitors · 1 · 1 on" "Recent firings")))
+    (should (equal (mapcar #'substring-no-properties (funcall boxes hers))
+                   '("toolbar" "Temporary monitors · 1 · 1 on" "Recent firings")))
+    (should (equal (funcall columns (agent-workspace--monitors-table-box figures))
+                   '("Monitor" "Status" "" "When" "Do" "Last fired" "Outcome" "Next")))
+    (should (equal (funcall columns (agent-workspace--monitors-temporary-box figures nil))
+                   '("Monitor" "Status" "" "When" "Ends" "Made by" "Do" "Last fired" "Outcome" "Next")))
+    (should-not (string-search "unstick" text))
+    (should (equal (funcall cell "wait-barbara" 4) "barbara at rest"))
+    (should (equal (funcall cell "wait-barbara" 5) "once, until 18:30"))
+    (should (equal (funcall cell "wait-barbara" 6) "ada"))
+    (should (equal (funcall cell "wait-ci" 3) "⏵ Resume  ⏵ Open"))
+    (should (equal (funcall cell "wait-ci" 5) "until 19:00"))
+    (should (equal (funcall cell "wait-ci" 6) "shell"))))
+
+(ert-deftest agent-workspace-monitors-pane/temporary-ones-come-and-go ()
+  "With its pane open, the temporary monitors' box comes as one is made
+and goes as the last one ends; the bar counts both boxes'.  The keys and
+buttons act on its rows as on the others', Pause all and Resume all on
+both."
+  (agent-workspace-test-monitors-pane "temporary"
+    (agent-workspace-test-monitors-pane--crew '("ada" "builder"))
+    (agent-workspace-open t)
+    (let ((pane "*monitors · temporary*"))
+      (agent-workspace-test-monitors-pane--on " *bar · monitors · temporary*" "RET")
+      (cl-labels ((text () (with-current-buffer pane (substring-no-properties (buffer-string))))
+                  (line () (with-selected-window (get-buffer-window pane)
+                             (substring-no-properties (agent-workspace--monitors-header-line))))
+                  (paused () (sort (copy-sequence (agent-workspace--monitors-paused project)) #'string<))
+                  ;; KEY typed at TARGET, after AFTER.
+                  (on (after target key)
+                    (with-current-buffer pane
+                      (goto-char (point-min))
+                      (when after (search-forward after))
+                      (search-forward target)
+                      (set-window-point (get-buffer-window pane) (1- (point))))
+                    (agent-workspace-test-monitors-pane--on pane key)
+                    (agent-workspace-test-due-timers)))
+        (should-not (string-search "Temporary monitors" (text)))
+        (agent-workspace-monitor-add project "rest" :when '(:every 60) :do '(:send "Look." :to "ada")
+                                     :once t :made-by "ada")
+        (agent-workspace-test-due-timers)
+        (should (string-match-p "╭─ Monitors · 2 · 2 on\\(?:.\\|\n\\)*╭─ Temporary monitors · 1 · 1 on" (text)))
+        (should (string-match-p "monitors · 3 on" (line)))
+        (should (equal (agent-workspace-test-monitors-pane--whole-cell (text) "rest" 1 5) "once"))
+        (should (equal (agent-workspace-test-monitors-pane--whole-cell (text) "rest" 1 6) "▌Aada"))
+        ;; p on its row, then its Resume.
+        (on "Temporary monitors" " rest " "p")
+        (should (equal (paused) '("rest")))
+        (on " rest " "⏵ Resume" "RET")
+        (should-not (paused))
+        ;; Its toolbar's, on both.
+        (on nil "⏵ Pause all" "RET")
+        (should (equal (paused) '("rest" "standup" "unstick")))
+        (should (string-match-p "monitors · 0 on · 3 paused" (line)))
+        (on nil "⏵ Resume all" "RET")
+        (should-not (paused))
+        ;; Fired once, it ends: its box gone, its firing kept.
+        (on "Temporary monitors" " rest " "x")
+        (should (equal sent '(("ada" . "Look."))))
+        (agent-workspace-test-due-timers)
+        (should-not (string-search "Temporary monitors" (text)))
+        (should (string-search "╭─ Monitors · 2 · 2 on" (text)))
+        (should (string-match-p "monitors · 2 on" (line)))))))
 
 (ert-deftest agent-workspace-monitors-pane/each-line-of-a-wrapped-row-its-monitor-s ()
   "A row wrapped onto several lines (a long Why) is its monitor's on each

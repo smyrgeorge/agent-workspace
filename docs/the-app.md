@@ -517,12 +517,13 @@ Its pane, drawn with Agent UI's components as the pulse's is:
 | Part | What it shows |
 |---|---|
 | Toolbar | Its buttons: Pause all (while one is on), Resume all (while one is paused), Reload |
-| Monitors | Each monitor, a row: its name, its status (`on`, `off`, `paused`, `not trusted`, `refused`), its buttons (Pause or Resume, Fire, Open), when it fires (`stalled 20m`, `daily at 09:00`), what it does (`send to ada: ...` with its message whole, every line, wrapped onto as many lines as it needs), how long ago it last fired and its outcome (one waiting for it: `watching linus`), when it next fires, and where it comes from (`starter`, `starter, :when changed by project`: a column only when some come from a starter or a local file) |
-| Not running | Only when some don't run: each monitor not trusted or refused, and why |
+| Monitors | Each monitor but the temporary ones, a row: its name, its status (`on`, `off`, `paused`, `not trusted`, `refused`), its buttons (Pause or Resume, Fire, Open), when it fires (`stalled 20m`, `daily at 09:00`), what it does (`send to ada: ...` with its message whole, every line, wrapped onto as many lines as it needs), how long ago it last fired and its outcome (one waiting for it: `watching linus`), when it next fires, and where it comes from (`starter`, `starter, :when changed by project`: a column only when some come from a starter or a local file) |
+| Temporary monitors | Only while there are some: each [temporary monitor](monitors.md#temporary-monitors), a row as above, with how it ends (`once, until 18:30`) and who made it (the agent, or `shell`) after when it fires. With no other monitor, there's no Monitors part |
+| Not running | Only when some don't run: each monitor not trusted or refused, temporary or not, and why |
 | Recent firings | The last 15, the newest first: when, the monitor, its agent (its avatar and name), what it did (`by you:` before one you fired; a message it sent whole, every line, as the Monitors' Do has it; wrapped as it needs), its outcome. Those waiting for their outcome, then the crew's log's |
 
-On a monitor's row (in Recent firings too, on any of a wrapped row's lines), its keys act on it; elsewhere, they ask
-which.
+On a monitor's row (a temporary one's and in Recent firings too, on any of a wrapped row's lines), its keys act on it;
+elsewhere, they ask which.
 
 | Key | Action |
 |---|---|
