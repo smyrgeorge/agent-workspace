@@ -758,7 +758,7 @@ issues fetched again say so, and it stays."
       (delete-file file)
       (should (equal (agent-workspace-test-act--fewer project) '("lea" "ken")))
       (should-not (agent-workspace--scaling-get project :leaving))
-      (puthash ken 0 agent-workspace--scaling-kept)
+      (puthash ken (list 0) agent-workspace--scaling-kept)
       (should (equal (agent-workspace-test-act--fewer project) '("lea"))))))
 
 (ert-deftest agent-workspace-scaling-act/stays-with-changes-in-a-library ()

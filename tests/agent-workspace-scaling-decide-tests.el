@@ -383,6 +383,31 @@ more, never one fewer, each saying why; the same not left out does."
             (should (equal decided (list 'stay nil why)))
           (should (memq (car decided) '(add remove))))))))
 
+(ert-deftest agent-workspace-scaling-decide/until-when-it-waits ()
+  "What stays only for now says when that's over: a wait's end, by the role's
+own times too, a failure's next try; t where nobody knows; nil where it
+waits for nothing.  An idle role names who may go; a limit says itself."
+  (cl-flet ((one (row &rest options) (car (apply #'agent-workspace-test-decide--all (list row) options)))
+            (row (&rest keys) (apply #'agent-workspace-test-decide--row "builder" keys))
+            (in (minutes) (+ agent-workspace-test-decide--now (* 60 minutes))))
+    (let ((idle (one (row :agents 2 :idle 6 :going '("grace" "ken")))))
+      (should (equal (plist-get idle :until) (in 9)))
+      (should (equal (plist-get idle :agents) '("grace" "ken"))))
+    (should (equal (plist-get (one (row :agents 2 :idle 6) :roles '(("builder" :down-to-one-after-minutes 20))) :until)
+                   (in 14)))
+    (let ((issues (one (row :ready 2 :waited 4 :going '("ken")))))
+      (should (equal (plist-get issues :until) (in 6)))
+      (should-not (plist-get issues :agents)))
+    (should (equal (plist-get (one (row :agents 0 :ready 1 :tried-until (in 3))) :until) (in 3)))
+    (should (eq (plist-get (one (row :ready 2)) :until) t))
+    (should (eq (plist-get (one (row :ready 2 :waited 25 :starting 1)) :until) t))
+    (dolist (none (list (row) (row :ready 1 :free 1) (row :agents 1 :idle 6 :pinned 1) (row :agents 0)
+                        (row :idle 90 :going '("ken")) (row :leads t)))
+      (should-not (plist-get (one none) :until)))
+    (let ((held (one (row :agents 3 :ready 4 :waited 25))))
+      (should (equal (plist-get held :held) "the crew has 3 builders, and max_per_role is 3"))
+      (should-not (plist-get held :until)))))
+
 ;; ====== WHAT IT KNOWS ======
 
 (defconst agent-workspace-test-decide--roles

@@ -112,7 +112,8 @@ An agent to t.")
 
 (defvar agent-workspace--scaling-kept (make-hash-table :test #'eq :weakness 'key)
   "The agents their worktrees keep.
-An agent to when it's looked at again, a `float-time'.")
+An agent to when it's looked at again, a `float-time', and why it's kept,
+in words: (TIME . WHY).")
 
 (defvar agent-workspace--scaling-left (make-hash-table :test #'equal)
   "The agents scaling removed in this Emacs: a project's root to their names.
@@ -307,7 +308,7 @@ for, and nobody goes at this look."
                          append (cl-loop for name in (plist-get decision :agents)
                                          for agent = (agent-workspace-agent name project)
                                          when (and agent
-                                                   (<= (gethash agent agent-workspace--scaling-kept 0) now)
+                                                   (<= (or (car (gethash agent agent-workspace--scaling-kept)) 0) now)
                                                    (not (agent-workspace--scaling-stays agent data now)))
                                          collect (cons agent decision)))))
     (cond
@@ -317,8 +318,9 @@ for, and nobody goes at this look."
      ((and asked (>= (or (plist-get data :started) 0) asked))
       (agent-workspace--scaling-put project :leaving nil)
       (seq-some (pcase-lambda (`(,agent . ,decision))
-                  (if (agent-workspace--scaling-work agent)
-                      (progn (puthash agent (+ now agent-workspace--scaling-recheck) agent-workspace--scaling-kept)
+                  (if-let* ((why (agent-workspace--scaling-work agent)))
+                      (progn (puthash agent (cons (+ now agent-workspace--scaling-recheck) why)
+                                      agent-workspace--scaling-kept)
                              nil)
                     (agent-workspace--scaling-remove project agent decision)
                     t))
