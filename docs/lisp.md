@@ -12,8 +12,8 @@ internal `agent-workspace--` function, which changes without notice.
 ## Loading
 
 Only `agent-workspace.el` is loaded with Emacs. These are autoloaded from it, so calling one loads the rest: the
-commands `agent-workspace-open`, `agent-workspace-open-here`, `agent-workspace-new`, `agent-workspace-check-roles` and
-`agent-workspace-copy-role`, and the functions `agent-workspace-select` and `agent-workspace-request` (what
+commands `agent-workspace-open`, `agent-workspace-open-here`, `agent-workspace-new`, `agent-workspace-check-roles`,
+`agent-workspace-copy-role` and `agent-workspace-add-flow`, and the functions `agent-workspace-select` and `agent-workspace-request` (what
 `bin/agent-workspace` calls). `agent-workspace-mode`, the options in `agent-workspace.el`, `agent-workspace-command`
 and `agent-workspace-session-map` are there with Emacs.
 
@@ -195,7 +195,7 @@ raised), `done`, `waiting` (on its background work), `nap` (napping), `stuck`, `
 | `(agent-workspace-role-problems &optional PROJECT)` | What's wrong with its role files: `(error\|warning MESSAGE)` each. |
 | `(agent-workspace-role-read FILE)` | Reads the role FILE: `(ROLE . PROBLEMS)`, ROLE nil if it has errors. |
 | `(agent-workspace-role-count PROJECT ROLE &optional ALL)` | How many agents of ROLE run in its crew; ALL: asleep and gone home too. |
-| `(agent-workspace-crew-specs &optional PROJECT)` | Its crew files: an alist of a name and its crew (a plist, its `:agents` `((ROLE . COUNT)...)`). |
+| `(agent-workspace-crew-specs &optional PROJECT)` | Its crew files: an alist of a name and its crew (a plist, its `:agents` `((ROLE . COUNT)...)`, its `:flows` the names of those it works by). |
 | `(agent-workspace-crew-make PROJECT NAME)` | Makes what its crew lacks of the crew file NAME. Returns `(MADE FAILED TEXT)`: the agents made, those not made `((ROLE . WHY)...)`, and what the Activity panel was told. |
 | `(agent-workspace-check-roles &optional PROJECT)` | Reads every role, crew and flow file again and lists their problems in a buffer. A command; returns the problems. |
 
@@ -222,6 +222,8 @@ an issue's steps are its roles'.
 | `(agent-workspace-flow-problems &optional PROJECT)` | What's wrong with its flow files: `(error\|warning MESSAGE)` each. |
 | `(agent-workspace-flows-why-none &optional PROJECT)` | Why it has no flows, in words (`no flow files in .agent-workspace/flows/`), or nil if it has some. |
 | `(agent-workspace-flow-starts PROJECT NAME)` | How a new issue is filed in its flow NAME, for each step one may start at: `(JOB :labels LABELS :role-labels LABELS :status STATUS)`, as [`flows`](command-line.md#flows) says it. |
+| `(agent-workspace-starter-flows)` | The [starter flows](roles.md#the-starter-flows), as `agent-workspace-flows` gives a project's. None is a project's until added. |
+| `(agent-workspace-add-flow NAME &optional PROJECT)` | Shows the starter flow NAME, then copies it to PROJECT's flows if you agree. A command; returns its file, or nil if you declined. |
 | `(agent-workspace-issue-flow-read PROJECT ID CALLBACK)` | Reads issue ID from `bd`, in the background, then calls CALLBACK with where it is, as below, or with the symbol `error`. |
 | `(agent-workspace-issue-flow PROJECT ISSUE &key events linked log runs)` | The same from what you have: ISSUE, an issue plist; EVENTS, `bd history ID --events`' JSON (without it, only where it is now); LINKED, the issues it's linked to; LOG, `(agent-workspace-log-entries PROJECT)`, for what its steps cost; RUNS, `(agent-workspace-flow-part-runs PROJECT)`, for their parts. |
 | `(agent-workspace-flow-part-runs PROJECT)` | The [parts of its steps](working-together.md#whats-inside-a-step) its crew's commands were or are, the oldest first: plists, each its `:issue`, `:part`, `:state`, `:since` and `:until`, as in a step's `:parts`. |

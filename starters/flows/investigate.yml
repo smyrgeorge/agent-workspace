@@ -1,0 +1,9 @@
+name: investigate
+description: A fault to look into. Its cause is found, and its fix filed as an issue of its own.
+jobs:
+  investigate:
+    role: investigator
+    outcomes:
+      # The project's build flow, named as this one is added.
+      fix: flow build open
+      nothing: end

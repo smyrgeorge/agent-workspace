@@ -120,6 +120,9 @@ read by [Agent workflow](https://github.com/smyrgeorge/agent-workflow), a packag
 [its format](https://github.com/smyrgeorge/agent-workflow/blob/main/docs/workflows.md#flows). Without it, or without
 flow files, a project has no flows, and work is handed on by its roles alone, as above.
 
+Four flows ship with the package, to add to a project as they are or to start from: [The starter
+flows](roles.md#the-starter-flows).
+
 ```yaml
 # .agent-workspace/flows/change.yml
 name: change

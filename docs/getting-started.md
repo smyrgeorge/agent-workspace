@@ -159,6 +159,9 @@ In a git repository with a commit, whose issues Beads tracks (`bd init`):
    mode, the issues it takes), then the crews. Pick the crew `full`: a scribe, a builder and a reviewer are made at
    once, each named from `agent-workspace-names` (in a new project: the scribe `ada`, the builder `grace`, the
    reviewer `linus`), each in its own worktree. The builder and the reviewer loop: their roles have labels.
+   With [Agent workflow](https://github.com/smyrgeorge/agent-workflow) installed, you're then asked whether to add the
+   flow `build`, which says the way an issue goes from the builder to merged. Say yes, and commit its file, or no: the
+   crew works either way ([The starter flows](roles.md#the-starter-flows)).
 3. `#` opens the Activity panel on the stage, the cursor in its compose line, at its bottom:
    `#scribe we need string escapes in the lexer`. The scribe writes the issue with you, with `bd`, labelled for the
    builders.
@@ -174,7 +177,8 @@ In a git repository with a commit, whose issues Beads tracks (`bd init`):
 ![The crew's app: the issues and the minimap on the left; the stage beside them, ada's pane open, the other agents folded to bars, then the pulse's, the monitors' and the Activity panel's bars](images/app.png)
 
 With the crew `small` there's no reviewer: the builder tells you its work is ready. `d` shows its branch's changes, and
-`M` merges it into your checkout, closing its issue.
+`M` merges it into your checkout, closing its issue. To approve each change before the reviewer merges it, add the flow
+`build-with-approval` with `gf`.
 
 `q` leaves the app: the crew goes on, its lanes under treemacs and what needs you in the mode line. `Q` closes it at
 once: every agent exits. Its worktrees stay, and the crew is saved in `.agent-shell/agent-workspace/crew.json`:

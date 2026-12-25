@@ -36,6 +36,7 @@ too (gr); not its parent's (`special-mode-map')."
     (should (equal (assoc [?q] bindings) '([?q] . agent-workspace-branches-quit)))
     (should (equal (assoc [?g ?r] bindings) '([?g ?r] . agent-workspace-branches-refresh)))
     (should (equal (assoc [?c] bindings) '([?c] . agent-workspace-new-here)))
+    (should (equal (assoc [?g ?f] bindings) '([?g ?f] . agent-workspace-add-flow-here)))
     (should (= (seq-count (lambda (binding) (equal (car binding) [?q])) bindings) 1))
     ;; Each one the map's.
     (pcase-dolist (`(,keys . ,command) bindings)

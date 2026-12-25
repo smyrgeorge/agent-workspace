@@ -4,6 +4,9 @@ How agents follow one: [Flows](../../../docs/working-together.md#flows). Its for
 package that reads it: [its flows](https://github.com/smyrgeorge/agent-workflow/blob/main/docs/workflows.md#flows).
 Without that package, a project has no flows.
 
+Four ship with the package, in its `starters/flows/`: `build`, `build-with-approval`, `build-alone` and `investigate`.
+One may do, or be a start: ask the user to add it (`M-x agent-workspace-add-flow`).
+
 A file per kind of issue, `.agent-workspace/flows/NAME.yml`, committed:
 
 ```yaml

@@ -342,7 +342,7 @@ The user's documentation is in [docs/](docs/) and the [README](README.md). Keep 
 The README's and the docs' screenshots are made by `make media` (macOS; see `scripts/media.sh`), from the scenes in
 `scripts/media/media.el`. Don't edit them by hand.
 
-## Adding a starter role or crew
+## Adding a starter role, crew, monitor or flow
 
 1. `starters/roles/NAME.md`: its front matter, with `description`, `tools` (including `Bash(bd:*)`), `icon` (a nerd
    icon, then a glyph for a terminal), `colour` and `max`, and no `mode`; then its instructions.
@@ -358,6 +358,9 @@ The README's and the docs' screenshots are made by `make media` (macOS; see `scr
    its commentary saying why it's there and how a project turns it off; every crew has it, run without asking for
    trust, so it names roles (`"#lead"`), not agents. Its row in `docs/monitors.md`'s starters, the README's list,
    and `agent-workspace-monitors/the-starters`.
+7. A flow: `starters/flows/NAME.yml`, with the starter roles alone and a `description`; none is in force until it's
+   added to a project. Its row in `docs/roles.md`'s starter flows, the README's list, and
+   `agent-workspace-flow-starters/as-they-ship`.
 
 ## Adding a command-line operation
 

@@ -31,7 +31,8 @@
 ;; reads and checks it (`agent-workflow-flows').  Without that package, or
 ;; without the folder, a project has no flows and nothing here changes how
 ;; its crew works.  Nothing runs a flow: the agents take their issues as
-;; ever, and it says where one goes.
+;; ever, and it says where one goes.  Some ship with the package, to add to a
+;; project (flow-starters.el).
 ;;
 ;; Whoever files an issue asks which labels it gets, and its status, at each
 ;; step where one may start (`agent-workspace-flow-starts'; from a shell,
@@ -113,6 +114,14 @@ modification times.  TIME: when they were last checked.")
     (mapcar (lambda (file) (cons file (file-attribute-modification-time (file-attributes file))))
             (directory-files directory t "\\`[^.].*\\.ya?ml\\'"))))
 
+(defun agent-workspace--flows-reader-p ()
+  "Non-nil if Agent workflow is there, and reads flow files.
+Asked only when there's a flow file to read, or a crew's to check: its
+entry file is loaded for that."
+  (and (require 'agent-workflow nil t)
+       ;; One from before it read flows: no.
+       (fboundp 'agent-workflow-flows)))
+
 (defun agent-workspace--flows-read (project)
   "PROJECT's flows and their problems, read again if a file changed.
 \(FLOWS . PROBLEMS), as `agent-workflow-flows' gives them, checked against
@@ -127,9 +136,7 @@ warnings.  While lines are drawn, checked once a second at most
       (when-let* ((project)
                   (directory (expand-file-name agent-workspace-flows-directory project))
                   (files (agent-workspace--flow-files directory))
-                  ((require 'agent-workflow nil t))
-                  ;; One from before it read flows: none.
-                  ((fboundp 'agent-workflow-flows)))
+                  ((agent-workspace--flows-reader-p)))
         (let* ((roles (agent-workspace-roles project))
                (stamp (list files
                             (mapcar (lambda (folder)

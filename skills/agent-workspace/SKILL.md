@@ -110,11 +110,12 @@ An agent whose role has `spawns` may also make one for a single job: `agent-work
 
 | Place | Whose | What's there |
 |---|---|---|
-| `starters/` of the package | the package's | `roles/`, `crews/`, `monitors/` |
+| `starters/` of the package | the package's | `roles/`, `crews/`, `monitors/`, `flows/` |
 | `.agent-workspace/` | the project's, committed | `roles/`, `crews/`, `monitors/`, `flows/`, `crew.json` |
 | `.agent-shell/agent-workspace/` | the user's own, out of git | `roles/`, `crews/`, `monitors/`, and the crew's logs (`log.jsonl`, `room.jsonl`) |
 
-A file replaces the one of the same name in the place before it, whole. Flows are the project's only.
+A file replaces the one of the same name in the place before it, whole. Flows are the project's only: a
+starter flow is in force once the user adds it, which copies it there (`M-x agent-workspace-add-flow`, `gf` in the app).
 `M-x agent-workspace-check-roles` lists the problems of the roles, the crews and the flows.
 
 ## What to read when

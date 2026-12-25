@@ -167,7 +167,9 @@ codex...)."
 ;; CREWS
 ;; The agents a crew should have, made at once (agent-workspace-crews.el): a Markdown file each, NAME.md, its front matter as a role's: a
 ;; description and its agents (roles with counts: agents: scribe, builder 2,
-;; reviewer); its new agents loop as any new one does (see LOOPS).
+;; reviewer); its new agents loop as any new one does (see LOOPS). It may name
+;; the flows it works by (flows: build): picked, it offers to add those the
+;; project lacks (agent-workspace-flow-starters.el).
 ;; The starters ship in starters/crews/: small
 ;; (scribe, builder: you merge), full (scribe, builder, reviewer: it merges),
 ;; extended (full, with two builders); a project's own go in
@@ -572,7 +574,7 @@ Its references/ beside it: writing an issue, a role, a monitor, a flow.")
 (dolist (fn '(agent-workspace-request agent-workspace-select))
   (autoload fn "agent-workspace-parts"))
 (dolist (command '(agent-workspace-open agent-workspace-open-here agent-workspace-new
-                   agent-workspace-check-roles agent-workspace-copy-role))
+                   agent-workspace-check-roles agent-workspace-copy-role agent-workspace-add-flow))
   (autoload command "agent-workspace-parts" nil t))
 ;; Those this file calls, for the byte-compiler (the autoloads above are made
 ;; as it loads).

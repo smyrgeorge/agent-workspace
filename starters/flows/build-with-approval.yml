@@ -1,0 +1,29 @@
+name: build-with-approval
+description: A change that's built, reviewed, and approved by the user before it's merged.
+jobs:
+  # Yours: a fix found by an investigation waits here until you open it.
+  # An issue filed to be built starts at build.
+  open:
+    role: user
+  build:
+    needs: open
+    role: builder
+  review:
+    needs: build
+    role: reviewer
+    outcomes:
+      ok: continue
+      changes: rerun build
+  approve:
+    needs: review
+    role: user
+    outcomes:
+      approved: continue
+      changes: rerun build
+  merge:
+    needs: approve
+    role: reviewer
+    outcomes:
+      merged: end
+      # A conflict, or the suite failing on the merge.
+      failed: rerun build

@@ -1,0 +1,16 @@
+name: build
+description: A change to the project, built, then reviewed and merged by the reviewer.
+jobs:
+  # Yours: a fix found by an investigation waits here until you open it.
+  # An issue filed to be built starts at build.
+  open:
+    role: user
+  build:
+    needs: open
+    role: builder
+  review:
+    needs: build
+    role: reviewer
+    outcomes:
+      merged: end
+      changes: rerun build

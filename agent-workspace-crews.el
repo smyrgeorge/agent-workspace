@@ -39,6 +39,7 @@
 ;;   agents: scribe, builder 2, reviewer
 ;;                                   its roles, each with how many (none: 1);
 ;;                                   a YAML list too (  - builder 2)
+;;   flows: build                    the flows it works by, if any
 ;;   ---
 ;;   Anything after it: notes for you, not read.
 ;;
@@ -55,6 +56,10 @@
 ;; ("crew full: + builder ada, reviewer ken").  Not saved in crew.json:
 ;; the crew is still just its agents.
 ;;
+;; flows: names flows of the project or starters (flow-starters.el).  Picked
+;; in c's menu, those the project lacks are offered, once its agents are made;
+;; the command offers none.
+;;
 ;; A problem names the file and line: an error leaves the crew out (c's menu
 ;; lists it under left out, refused), a warning doesn't. Errors, as a role
 ;; file's: no front matter or not closed, a line not a key, no description
@@ -63,7 +68,8 @@
 ;; role that isn't one of the project's, a count that isn't a whole number
 ;; above 0, more agents of a role than its max: allows.  Warnings: an unknown
 ;; key (loop:, of crew files before: a new agent loops by itself now), a key
-;; or a role given twice.  M-x agent-workspace-check-roles lists them with the
+;; or a role given twice, a flow there isn't (without Agent workflow, there
+;; are none: not checked).  M-x agent-workspace-check-roles lists them with the
 ;; roles'.
 
 ;;; Code:
@@ -77,6 +83,8 @@
 ;; Defined in its other parts, loaded with it (agent-workspace-parts.el).
 (declare-function agent-workspace--front-matter-read "agent-workspace-roles")
 (declare-function agent-workspace--roles-read "agent-workspace-roles")
+(declare-function agent-workspace--flow-names "agent-workspace-flow-starters")
+(declare-function agent-workspace--flows-reader-p "agent-workspace-flows")
 (defvar agent-workspace--roles-quiet)
 
 ;; Their own parts', loaded after.
@@ -94,24 +102,26 @@
   (expand-file-name "starters/crews/" agent-workspace--directory)
   "The starter crews, shipped with the package.")
 
-(defconst agent-workspace--crew-keys '("name" "description" "agents")
+(defconst agent-workspace--crew-keys '("name" "description" "agents" "flows")
   "A crew file's keys.")
 
 (defvar agent-workspace--crew-specs-cache (make-hash-table :test #'equal)
   "A project's crew files, as last read: project to (STAMP (CREWS .
 PROBLEMS) LEFT-OUT), STAMP its roles as read then (`eq': read again, its
-crews are checked again) and the crew files with their modification
-times.")
+crews are checked again), the flows they may name, and the crew files with
+their modification times.")
 
 ;; ====== A CREW FILE ======
 
-(defun agent-workspace-crew-spec-read (file roles)
-  "Read the crew FILE, against ROLES.
+(defun agent-workspace-crew-spec-read (file roles &optional flows)
+  "Read the crew FILE, against ROLES and FLOWS.
 
 Read the crew FILE, against ROLES (its project's: an alist of a name and
 its role): (CREW . PROBLEMS).  CREW is a plist, :name, :file, :description,
-:agents ((ROLE . COUNT)..., in its file's order); nil if FILE has
-errors.  PROBLEMS, as `agent-workspace-role-read' gives them."
+:agents ((ROLE . COUNT)..., in its file's order), :flows (the names of
+those it works by); nil if FILE has errors.  FLOWS: the names of the flows
+there are; nil, those FILE names aren't checked.  PROBLEMS, as
+`agent-workspace-role-read' gives them."
   (let* ((name (file-name-sans-extension (file-name-nondirectory file)))
          (shown (abbreviate-file-name file))
          (case-fold-search nil)
@@ -132,7 +142,7 @@ errors.  PROBLEMS, as `agent-workspace-role-read' gives them."
             (agent-workspace--front-matter-read
              file
              :keys agent-workspace--crew-keys
-             :list-keys '("agents")
+             :list-keys '("agents" "flows")
              :problem #'problem
              :store
              (lambda (key value n)
@@ -144,6 +154,13 @@ errors.  PROBLEMS, as `agent-workspace-role-read' gives them."
                   (if (string-empty-p value)
                       (problem 'error n "description: empty: say what it's for")
                     (setq crew (plist-put crew :description value))))
+                 ("flows"
+                  (setq crew (plist-put crew :flows (seq-uniq (mapcar #'car value))))
+                  (when flows
+                    (pcase-dolist (`(,flow . ,n) value)
+                      (unless (member flow flows)
+                        (problem 'warning n "flows %s: no such flow (%s): not offered"
+                                 flow (string-join flows ", "))))))
                  ("agents"
                   (setq agents nil listed (length value))
                   ;; ROLE, ROLE N or ROLE: N.
@@ -217,9 +234,10 @@ project or local."
   "PROJECT's crews and their problems, read again if a file changed.
 
 PROJECT's crews and their problems, read again if a file changed, or its
-roles did: (CREWS . PROBLEMS), CREWS an alist of a name and its crew, the
-smallest first, whatever their origin (those of a size as they're read: the
-starters, the project's, your local ones; c's menu groups them by origin),
+roles or the names of its flows did: (CREWS . PROBLEMS), CREWS an alist of
+a name and its crew, the smallest first, whatever their origin (those of a
+size as they're read: the starters, the project's, your local ones; c's
+menu groups them by origin),
 each crew's :origin where its file is (starter, project, local), its
 :replaces the origin of the one of its name it replaced.  New
 problems are shown as warnings."
@@ -228,13 +246,15 @@ problems are shown as warnings."
          (times (mapcar (lambda (file)
                           (cons (cdr file) (file-attribute-modification-time (file-attributes (cdr file)))))
                         files))
+         (flows (and (agent-workspace--flows-reader-p) (agent-workspace--flow-names project)))
+         (stamp (cons flows times))
          (key (or project ""))
          (cached (gethash key agent-workspace--crew-specs-cache)))
-    (if (and cached (eq (car (car cached)) roles) (equal (cdr (car cached)) times))
+    (if (and cached (eq (car (car cached)) roles) (equal (cdr (car cached)) stamp))
         (cadr cached)
       (let (crews problems left-out)
         (dolist (file files)
-          (pcase-let ((`(,crew . ,found) (agent-workspace-crew-spec-read (cdr file) (car roles))))
+          (pcase-let ((`(,crew . ,found) (agent-workspace-crew-spec-read (cdr file) (car roles) flows)))
             (setq problems (append problems found))
             (if crew
                 (let* ((name (plist-get crew :name))
@@ -255,7 +275,7 @@ problems are shown as warnings."
             (unless (member problem (cdr (cadr cached)))
               (display-warning 'agent-workspace (cadr problem) (car problem)))))
         (let ((value (cons crews problems)))
-          (puthash key (list (cons roles times) value (nreverse left-out)) agent-workspace--crew-specs-cache)
+          (puthash key (list (cons roles stamp) value (nreverse left-out)) agent-workspace--crew-specs-cache)
           value)))))
 
 (defun agent-workspace-crew-specs (&optional project)

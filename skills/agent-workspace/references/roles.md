@@ -65,7 +65,11 @@ Its rules reach an agent as its session starts, so a running one keeps the old o
 ---
 description: write, build, review and merge
 agents: scribe, builder 2, reviewer
+flows: build
 ---
 ```
 
-`agent-workspace crew NAME` makes the agents that the crew lacks. It removes none.
+`flows`, optional, names the flows the crew works by, the project's or the package's starters. When the user picks the
+crew in the app, those the project lacks are offered.
+
+`agent-workspace crew NAME` makes the agents that the crew lacks. It removes none, and offers no flow.

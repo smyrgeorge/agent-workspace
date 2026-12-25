@@ -379,7 +379,7 @@ moves, and what of it waits for you. It opens like the pulse's pane: the flows, 
   at, and queued (at an agent's step, nobody on them yet); none, left out. Each issue is counted once. On its right, the
   one that has waited for you longest, if it fits.
 - It's always in view, after the pulse, before [the monitors](#the-monitors). A project with no flows has no such bar:
-  it comes with the first flow's file and goes with the last.
+  it comes with the first flow's file (`gf` adds a [starter](roles.md#the-starter-flows)) and goes with the last.
 - `RET`, `TAB` or a click on its bar opens its pane in place, its line as the pane's header line. `TAB` in it folds it
   again; selecting an agent, opening another of these panes or killing its buffer folds it too.
 - `j` and `k` on the bars reach it: after the pulse, before the monitors. `M-]` and `M-[` skip it.
@@ -616,6 +616,7 @@ and an agent's canvas have keys of their own only.
 | `T` | anywhere | May its agents message each other: off, ask me, on ([Agents asking each other](working-together.md#agents-asking-each-other)) |
 | `E` | anywhere | The events waiting, in the Activity panel's feed's place: reorder, drop, send now, steer into a turn, turn a source off |
 | `gr` / `gR` | anywhere | Lay the app out again / read `crew.json` again |
+| `gf` | anywhere | Add a [starter flow](roles.md#the-starter-flows) to the project |
 | `q` / `Q` | anywhere | Leave / close |
 | `?` | anywhere | [A menu of the keys of where you are](#the-keys-menu), a key in it running its command |
 
@@ -643,7 +644,7 @@ across the bottom of the app's frame, its full width, in columns.
 | Here | The view's own: `j` / `k`, `RET`, `TAB`, `t`, `gr` in the issues; `n` / `p`, `l` / `r`, `RET`, `TAB`, `c`, `t`, `#`, `e`, `d`, `gr`, `o`, `q` in the issue; `j` / `k`, `RET`, `o`, `d` in the minimap; `TAB`, `gr` in the pulse; `TAB`, `RET`, `gr` in the flow; `TAB`, `RET`, `x`, `p`, `gr` in the monitors |
 | The agent | `i`, `r`, `Z`, `K`, `X`, `e`, `d`, `M`, `I`, `L`, `*`, `v`, `V`, `#` |
 | Hands | `a`, `A` |
-| The app | `c`, `b`, `s`, `1` / `2`, `R`, `m`, `M-]` / `M-[`, `` M-` ``, `M-*`, `f`, `P`, `E`, `T`, `gr`, `gR`, `q`, `Q` |
+| The app | `c`, `b`, `s`, `1` / `2`, `R`, `m`, `M-]` / `M-[`, `` M-` ``, `M-*`, `f`, `P`, `E`, `T`, `gr`, `gR`, `gf`, `q`, `Q` |
 
 A key in it does what it does there, on the issue or agent you're on. `q`, `?` or `C-g` close it; `q` again then does
 what `q` does there (leave the app, the stage again in the branches, close the issue). Its keys are read from the view's

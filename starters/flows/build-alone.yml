@@ -1,0 +1,16 @@
+name: build-alone
+description: A change the builder builds, and the user reviews and merges.
+jobs:
+  # Yours: a fix found by an investigation waits here until you open it.
+  # An issue filed to be built starts at build.
+  open:
+    role: user
+  build:
+    needs: open
+    role: builder
+  review:
+    needs: build
+    role: user
+    outcomes:
+      merged: end
+      changes: rerun build

@@ -1940,6 +1940,12 @@ done): a plain one."
                              (get-text-property (point) 'agent-workspace-role))
                          (plist-get issue :id) (plist-get issue :title) (plist-get issue :type))))
 
+(defun agent-workspace-add-flow-here ()
+  "Add a starter flow to this crew's project (`agent-workspace-add-flow')."
+  (interactive)
+  (let ((default-directory (agent-workspace--app-project (agent-workspace--here-or-error))))
+    (call-interactively #'agent-workspace-add-flow)))
+
 (defun agent-workspace-edit ()
   "Change the agent: its name, colour, role, permission mode or model."
   (interactive)
@@ -2086,6 +2092,7 @@ its agent selected, the cursor on what it asks."
      (agent-workspace-talk-cycle . "may agents talk")
      (agent-workspace-layout . "lay the app out again")
      (agent-workspace-crew-reload . "read crew.json again")
+     (agent-workspace-add-flow-here . "add a starter flow")
      (agent-workspace-leave . "leave")
      (agent-workspace-quit . "close")))
   "?'s groups, in order: ((TITLE (COMMANDS . LABEL)...)...).

@@ -584,6 +584,29 @@ again. A crew file left out: refused, naming its file and line."
                                                 message))
                               messages))))))))
 
+(ert-deftest agent-workspace-new/a-crew-s-flows-offered ()
+  "A crew picked: the flows it works by offered once its agents are made;
+nothing for a crew's request from the shell."
+  (agent-workspace-test-with-four-starters
+    (agent-workspace-test-new "crew-flows"
+      (let ((own (expand-file-name ".agent-workspace/crews/" project))
+            (offered nil))
+        (make-directory own t)
+        (write-region "---\ndescription: d\nagents: builder\nflows: build\n---\n" nil (expand-file-name "solo.md" own) nil 'silent)
+        (cl-letf (((symbol-function 'agent-workspace--crew-flows-offer)
+                   (lambda (project crew)
+                     (push (list (length (agent-workspace-agents project)) (plist-get crew :flows)) offered))))
+          (agent-workspace-crew-make project "pair")
+          (should-not offered)
+          (agent-workspace-test-new--answering '("review")
+            (agent-workspace-new))
+          (should (equal offered '((4 nil))))
+          (mapc #'agent-workspace-forget (seq-filter (lambda (agent) (equal (agent-workspace-agent-role agent) "builder"))
+                                                     (agent-workspace-agents project)))
+          (agent-workspace-test-new--answering '("solo")
+            (should (= 1 (length (agent-workspace-new)))))
+          (should (equal (car offered) '(3 ("build")))))))))
+
 (ert-deftest agent-workspace-new/for-one-job ()
   "c, For one job picked: its role asked, its name, then its job (left empty,
 asked again), its first message; it's made for that job, by you.  With

@@ -271,23 +271,25 @@ the whole crew on an empty stage, only what's missing in a crew that has some, n
 
 | Key or command | Action |
 |---|---|
-| `c`, then a crew | Make the agents the crew lacks |
+| `c`, then a crew | Make the agents the crew lacks, then offer the [flows](#the-starter-flows) it works by |
 | `bin/agent-workspace crew full` | The same, from the shell ([The command line](command-line.md#crew)) |
 | `M-x agent-workspace-check-roles` | List the crew files' problems, with the roles' |
 
 These ship with the package, in `starters/crews/`:
 
-| Crew | Agents |
-|---|---|
-| small | scribe, builder: you review and merge, the builder telling you its work is ready |
-| full | scribe, builder, reviewer: the reviewer merges what it approves |
-| extended | scribe, two builders, reviewer |
+| Crew | Agents | Works by the flow |
+|---|---|---|
+| small | scribe, builder: you review and merge, the builder telling you its work is ready | `build-alone` |
+| full | scribe, builder, reviewer: the reviewer merges what it approves | `build` |
+| extended | scribe, two builders, reviewer | `build` |
 
 - For each role, it makes the file's count less the crew's agents of that role. Asleep and gone-home agents count, and,
   while the crew isn't running, those `crew.json` keeps.
 - Each agent is made as `c` makes one with its name left empty: a name from `agent-workspace-names`, its role's
   colour, model and mode, [looping](working-together.md#loops) if its role has labels. Nothing is asked, not even with
   `C-u`. They're made in the file's order.
+- Then, with [Agent workflow](https://github.com/smyrgeorge/agent-workflow) installed, each flow the crew works by that
+  the project lacks is offered. Declined, only the agents are made. Without Agent workflow, nothing is offered.
 - The Activity panel says who was made: `crew full: + builder ada, reviewer ken`.
 - It only adds. The crew's agents stay as they are (their loops too), including one beyond the file's count or of a role
   it doesn't list.
@@ -303,16 +305,18 @@ These ship with the package, in `starters/crews/`:
 ---
 description: write, build, review and merge
 agents: scribe, builder 2, reviewer
+flows: build
 ---
 Notes for you: not read.
 ```
 
 - `agents` are roles, each with how many (none: 1). A YAML list works too (`- builder 2`).
+- `flows`, if given, are the flows the crew works by: starters, or the project's own.
 - A crew file needs its front matter, with a `description` and `agents`. A file with a mistake is left out (the menu
   lists it, refused), and a warning names its file and line. Mistakes are those of a role file's front matter, and a
   role that isn't one of the project's, a count that isn't a whole number above 0, and more agents of a role than its
   `max` allows.
-- An unknown key, and a role given twice (the last is used), are only warned about.
+- An unknown key, a role given twice (the last is used), and a flow there isn't are only warned about.
 
 | Place | Folder | |
 |---|---|---|
@@ -322,3 +326,40 @@ Notes for you: not read.
 
 A crew replaces the one with the same name before it: a starter, then the project's, then yours. Its row in the menu
 says where it comes from.
+
+## The starter flows
+
+A [flow](working-together.md#flows) says how a kind of issue moves from step to step. These ship with the package, in
+`starters/flows/`, and use only the starter roles. They need
+[Agent workflow](https://github.com/smyrgeorge/agent-workflow), which reads them.
+
+| Flow | What happens | The crew it needs |
+|---|---|---|
+| `build` | The builder builds, the reviewer reviews and merges. Changes go back to the builder | `full`, `extended` |
+| `build-with-approval` | The same, but the reviewer asks you before it merges | `full`, `extended` |
+| `build-alone` | The builder builds, then you review and merge | `small` |
+| `investigate` | The investigator finds the cause and files a fix, which waits for you to open it | An investigator, and one of the three above |
+
+Unlike a starter role, a starter flow does nothing until you add it to a project:
+
+| Key or command | Action |
+|---|---|
+| `gf` in the app, `M-x agent-workspace-add-flow` | Pick one, see it, and add it to the project |
+| `c`, then a crew | Offers the flows the crew works by that the project lacks |
+
+- Adding one copies it to the project's `.agent-workspace/flows/`, yours to change and commit.
+- You see the file before it's written, and which roles it needs that the crew has no agent of. An issue waits at such a
+  step until the crew has one.
+- A flow of the same name that differs is replaced only if you say so.
+- Once a project has a flow, its open issues that are in none [are marked](the-app.md#the-issues). They still go from
+  role to role as before.
+
+The three build flows start at `open`, a step of yours, where a fix found by an investigation waits. An issue filed to
+be built starts at `build`. To open a fix, move it there:
+
+```sh
+bd update demo-a1b --remove-label step:open --add-label build --status open
+```
+
+`investigate` sends its fix to the project's build flow. Adding it writes that flow's name in the copy, asking which when
+there are several: any flow with a first step of yours that leads to a builder's. With none, it offers to add one first.

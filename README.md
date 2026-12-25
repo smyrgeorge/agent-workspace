@@ -142,8 +142,9 @@ Test what the builder built against its issue, then run the whole suite.
 Its front matter says what its agents may do, which issues they take (`labels`), and where they hand them when done.
 The text after it is their instructions. The package ships starters: the roles `scribe`, `investigator`, `builder`,
 `reviewer`, `tester`, `documenter`, `triager`, `planner`, `designer`, `security`, `profiler` and `lead`, the crews
-`small`, `full` and `extended`, and the monitors `unstick`, `restart-long-running` and `leftover-background`. Every key:
-[Roles and crews](docs/roles.md), [Monitors](docs/monitors.md#the-starters).
+`small`, `full` and `extended`, the monitors `unstick`, `restart-long-running` and `leftover-background`, and four
+[flows](docs/roles.md#the-starter-flows) to add to a project: `build`, `build-with-approval`, `build-alone` and
+`investigate`. Every key: [Roles and crews](docs/roles.md), [Monitors](docs/monitors.md#the-starters).
 
 ## Requirements
 

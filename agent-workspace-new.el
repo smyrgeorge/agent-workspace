@@ -34,7 +34,8 @@
 ;; colour too.  Then `agent-workspace-create' makes it: its worktree, its
 ;; session; given an issue, that issue is its first message (and no crews
 ;; offered).  A crew picked: the agents it lacks made at once
-;; (`agent-workspace-crew-make', crews.el), nothing more asked.  Last of the
+;; (`agent-workspace-crew-make', crews.el), nothing more asked but the flows it
+;; works by that the project lacks, to add (flow-starters.el).  Last of the
 ;; crews, while agents run: Save as the project's crew, the crew as it is
 ;; written to .agent-workspace/crew.json for you to commit
 ;; (`agent-workspace-crew-save-project', saved.el).
@@ -58,6 +59,8 @@
 (declare-function agent-workspace--worktree-agent-name "agent-workspace-worktree")
 (declare-function agent-workspace-branch "agent-workspace-worktree")
 (declare-function agent-workspace-crew-agents-text "agent-workspace-crews")
+(declare-function agent-workspace--crew-flows-offer "agent-workspace-flow-starters")
+(declare-function agent-workspace--crew-spec "agent-workspace-crews")
 (declare-function agent-workspace-crew-make "agent-workspace-crews")
 (declare-function agent-workspace-crew-missing "agent-workspace-crews")
 (declare-function agent-workspace-crew-specs "agent-workspace-crews")
@@ -651,8 +654,8 @@ issue it's for, its first message (no crews offered).  It gets its
 worktree, its session starts, then it waits for you.  Return it.  For one
 job picked: its role is asked, its name, then its job, its first message;
 it leaves once that's done (once.el).  A crew picked: the agents the crew
-lacks of it made, nothing more asked (`agent-workspace-crew-make'):
-return them.  Save as the project's crew
+lacks of it made (`agent-workspace-crew-make'), then the flows it works by
+that the project lacks offered: return the agents.  Save as the project's crew
 picked: the crew as it is saved in .agent-workspace/crew.json
 \(`agent-workspace-crew-save-project'): return what it wrote."
   (interactive "P")
@@ -667,6 +670,7 @@ picked: the crew as it is saved in .agent-workspace/crew.json
        ((eq (car-safe picked) 'crew)
         (pcase-let ((`(,made ,_ ,text) (agent-workspace-crew-make project (cdr picked))))
           (message "%s" text)
+          (agent-workspace--crew-flows-offer project (agent-workspace--crew-spec project (cdr picked)))
           made))
        (t
         (let* ((once (eq picked 'once))

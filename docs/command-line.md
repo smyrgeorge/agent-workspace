@@ -158,7 +158,8 @@ agent-workspace crew NAME
 ```
 
 Makes the agents the crew file NAME has that the crew lacks, as picking it in `c`'s menu does
-([Crews](roles.md#crews)): none if it lacks nothing.
+([Crews](roles.md#crews)): none if it lacks nothing. It asks nothing, so the [flows](roles.md#the-starter-flows) the
+crew works by aren't offered: `M-x agent-workspace-add-flow` adds one.
 
 ```json
 {"ok": true,
