@@ -44,10 +44,10 @@
 ;; if it holds nothing the repository's main branch hasn't.  The issue's
 ;; branch checked out in another agent's (the issue handed on), that agent
 ;; at rest or on another issue, with nothing uncommitted there and no
-;; command running in it: that worktree is removed first, its branch kept.  An agent that can't edit gets one only where the
-;; issue's branch is there already.  One that can't be had (its repository
-;; not there, changes not committed, its branch held): the issue isn't
-;; given, nothing changed.
+;; command running in it: that worktree is removed first, its branch kept.
+;; An agent that can't edit gets one only where the issue's branch is there
+;; already.  One that can't be had (its repository not there, changes not
+;; committed, its branch held): the issue isn't given, nothing changed.
 ;;
 ;; A label added to its issue since, naming another of them: its worktree
 ;; of it made as the crew's issues are next fetched, it told where; one
@@ -295,10 +295,13 @@ changes not committed there, or a command still running there."
 
 (defun agent-workspace--repositories-held (agent plan)
   "Why a branch of PLAN can't be taken from another agent for AGENT, or nil.
-PLAN: `agent-workspace--repositories-plan''s."
+PLAN: `agent-workspace--repositories-plan''s.  A repository not there:
+none, `agent-workspace--repositories-blocker' says so."
   (seq-some (lambda (item)
-              (pcase (agent-workspace--repository-holder agent item)
-                (`(,dir . ,(and other (pred identity))) (agent-workspace--repository-held item dir other))))
+              (when-let* (((file-exists-p (expand-file-name ".git" (plist-get item :path))))
+                          (holder (agent-workspace--repository-holder agent item))
+                          (other (cdr holder)))
+                (agent-workspace--repository-held item (car holder) other)))
             plan))
 
 (defun agent-workspace--repositories-blocker (agent plan)
