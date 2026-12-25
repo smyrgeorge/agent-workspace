@@ -309,6 +309,11 @@ the longest first: the order they go in."
                                                 #'< loose))))))
      (agent-workspace-roles project))))
 
+(defun agent-workspace--scaling-counted (project)
+  "PROJECT's agents max_agents counts: all of them but those gone home."
+  (seq-remove (lambda (agent) (eq (agent-workspace-agent-state agent) 'home))
+              (agent-workspace-agents project)))
+
 (defun agent-workspace--scaling-facts (project now)
   "What PROJECT's crew is decided on at NOW, a plist.
 :roles, `agent-workspace--scaling-rows'; :agents, how many the crew has,
@@ -316,8 +321,7 @@ all of them but those gone home, and :up, those of them that run
 \(`agent-workspace--scaling-up'); :unknown, why its queues aren't known, in
 words, nil if they are.  From what Emacs has already: nothing is run."
   (let ((unknown (agent-workspace--scaling-unknown project))
-        (agents (seq-remove (lambda (agent) (eq (agent-workspace-agent-state agent) 'home))
-                            (agent-workspace-agents project))))
+        (agents (agent-workspace--scaling-counted project)))
     (list :unknown unknown
           :agents (length agents)
           :up (agent-workspace--scaling-up agents (agent-workspace-issues-data project))

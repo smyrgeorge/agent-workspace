@@ -61,7 +61,9 @@
 
 ;; Defined in its other parts, loaded with it (agent-workspace-parts.el).
 (declare-function agent-workspace--app "agent-workspace-app")
-(declare-function agent-workspace--at-right "agent-workspace-look")
+(declare-function agent-workspace--at-right-first "agent-workspace-look")
+(declare-function agent-workspace--at-right-room "agent-workspace-look")
+(declare-function agent-workspace--fit "agent-workspace-look")
 (declare-function agent-workspace--lanes "agent-workspace-minimap")
 (declare-function agent-workspace--lanes-draw "agent-workspace-minimap")
 (declare-function agent-workspace--lanes-size "agent-workspace-minimap")
@@ -70,6 +72,7 @@
 (declare-function agent-workspace--percent-escaped "agent-workspace-look")
 (declare-function agent-workspace-tally "agent-workspace-look")
 (declare-function agent-workspace--pause-text "agent-workspace-pause")
+(declare-function agent-workspace--scaling-text "agent-workspace-scaling-act")
 (defvar agent-workspace--apps)
 (defvar agent-workspace--roles-checked)
 
@@ -118,17 +121,36 @@ drawn as their window is put back (a workspace's windows restored).")
 
 (defun agent-workspace--sidebar-header ()
   "The header line under treemacs: CREW · PROJECT, its tally at the right.
-Its crew paused: that, in its project's place."
+Its crew paused: that, in its project's place.  Its crew scaled: ⇅ and
+its agents of their limit, after CREW or the pause; too narrow for it all,
+the project's name is cut, then goes (the pause's own words, paused), then
+the tally."
   (when agent-workspace--sidebar-project
-    (agent-workspace--percent-escaped
-     (agent-workspace--at-right
-      (concat " " (propertize "CREW" 'face 'bold)
-              (if-let* ((pause (agent-workspace--pause-text agent-workspace--sidebar-project)))
-                  (concat " " pause)
-                (concat (propertize " · " 'face 'shadow)
-                        (file-name-nondirectory (directory-file-name agent-workspace--sidebar-project)))))
-      (concat (or (agent-workspace-tally (agent-workspace-agents agent-workspace--sidebar-project)) "") " ")
-      (window-total-width)))))
+    (let* ((root agent-workspace--sidebar-project)
+           (pause (agent-workspace--pause-text root))
+           (scaling (agent-workspace--scaling-text root))
+           (crew (concat " " (propertize "CREW" 'face 'bold)))
+           (dot (propertize " · " 'face 'shadow))
+           (name (file-name-nondirectory (directory-file-name root)))
+           (tally (concat (or (agent-workspace-tally (agent-workspace-agents root)) "") " "))
+           (width (window-total-width)))
+      (agent-workspace--percent-escaped
+       (agent-workspace--at-right-first
+        (cond ((and pause scaling)
+               (let ((short (concat crew " " (agent-workspace--pause-text root nil t) "  " scaling)))
+                 (list (cons (concat crew " " pause "  " scaling) tally)
+                       (cons short tally)
+                       (list short))))
+              (pause (list (cons (concat crew " " pause) tally)))
+              (scaling
+               (let* ((scaled (concat crew " " scaling))
+                      ;; A stub of its name under 4 columns says nothing.
+                      (room (max 4 (- (agent-workspace--at-right-room tally width) (string-width (concat scaled dot))))))
+                 (list (cons (concat scaled dot (agent-workspace--fit name room)) tally)
+                       (cons scaled tally)
+                       (list scaled))))
+              (t (list (cons (concat crew dot name) tally))))
+        width)))))
 
 ;; ====== ITS WINDOW ======
 

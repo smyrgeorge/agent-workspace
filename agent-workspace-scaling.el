@@ -287,6 +287,16 @@ Its settings as they're kept in Emacs: no file read, no mistake said."
   (eq t (or (agent-workspace--scaling-switch (agent-workspace--crew-settings project))
             (agent-workspace--scaling-switch (agent-workspace--crew-project-settings project)))))
 
+(defun agent-workspace--scaling-most (project)
+  "PROJECT's max_agents, as `agent-workspace-scaling-options' gives it.
+From what's kept in Emacs, as `agent-workspace--scaling-on-p': for a
+header line, drawn at each redisplay."
+  (seq-find (lambda (value) (agent-workspace--scaling-right-p 'count value))
+            (list (plist-get (plist-get (agent-workspace--crew-settings project) :scaling) :max_agents)
+                  (plist-get (plist-get (agent-workspace--crew-project-settings project) :scaling) :max_agents)
+                  agent-workspace-scaling-max-agents
+                  (eval (car (get 'agent-workspace-scaling-max-agents 'standard-value)) t))))
+
 ;; ====== ALL OF THEM ======
 
 (defun agent-workspace--scaling-merge (key layers)

@@ -818,6 +818,17 @@ order.
 - While [the crew is paused](working-together.md#pausing-the-crew), its header says so in place of `15 minutes` and
   `where now`: `CREW ⏸ pausing: 2 finishing`, then `CREW ⏸ paused 12m`. Hover it for since when and who still finishes;
   a click resumes the crew, asking first.
+- With [scaling](agents.md#scaling) on, its header shows `⇅` and how many agents the crew has of `max_agents`:
+
+  ```text
+   CREW ⇅ 5/8  15 minutes                     where now
+   CREW ⏸ paused 12m  ⇅ 5/8
+  ```
+
+  - The count is in the warning colour while a limit keeps issues waiting. While the crew is paused, `⇅` and the count
+    are dimmed: scaling is on, but does nothing until Resume.
+  - Hover it for the limits, what they hold back now, and the last thing scaling did, with why.
+  - In a narrow window `where now` goes first, then the minutes. The pause then says only `paused` or `pausing`.
 - A cell is a minute. It shows what the agent did most then: a magnifying glass when it read and searched, a pencil
   when it edited, a play when it ran a command, a hand when it asked you. In a terminal they're `≡`, `+`, `>` and `!`
   (as in the examples here). `·` means nothing.
@@ -886,6 +897,8 @@ and its state's glyph at the edge. Hover over a lane's cells or its glyph for wh
   it all.
 - While [the crew is paused](working-together.md#pausing-the-crew), its header says so in place of the project's name:
   `CREW ⏸ paused 12m`. A click there still opens the app.
+- With [scaling](agents.md#scaling) on, its header has the minimap's `⇅` and count too: `CREW ⇅ 5/8 · demo`, or
+  `CREW ⏸ paused 12m  ⇅ 5/8`. Too narrow for it all, the project's name is cut, then goes.
 - Meanwhile, the mode line of the frames not showing the crew says what needs you: hands raised, done, stuck (`!1 ✓1`).
   It says nothing while agents only work. While the crew is paused, a `⏸` comes first, in the crew's own frame too.
 

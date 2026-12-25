@@ -282,7 +282,7 @@ there (`agent-workspace--scaling-work'); one git doesn't remove is said by
          (root (agent-workspace--root project))
          (stay (append (mapcar #'car (plist-get (agent-workspace-worktree-work agent) :commits))
                        (agent-workspace--scaling-repositories-remove agent))))
-    (agent-workspace--scaling-say project name "removed by scaling: %s%s" (plist-get decision :why)
+    (agent-workspace--scaling-did project name "removed by scaling: %s%s" (plist-get decision :why)
                                   (if stay (format "; not merged yet, kept: %s" (string-join stay ", ")) ""))
     (push name (gethash root agent-workspace--scaling-left))
     (condition-case err

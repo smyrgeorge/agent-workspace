@@ -551,6 +551,9 @@ While [the crew is paused](working-together.md#pausing-the-crew), it adds, wakes
   again, not another one beside it.
 - **Turned off,** it stops at once. The agents it added stay, and nobody is removed.
 
+While scaling is on, the [minimap](the-app.md#the-minimap)'s header line shows `⇅` and the crew's agents of
+`max_agents`: `⇅ 5/8`. The count is in the warning colour while a limit keeps issues waiting.
+
 The Activity panel says each one, with why, and a limit that stops scaling while issues wait. The limit is said once,
 until the role has no issue ready, gets an agent, or meets another limit:
 

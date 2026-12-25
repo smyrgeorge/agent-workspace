@@ -80,6 +80,7 @@
 (declare-function agent-workspace-main-branch "agent-workspace-worktree")
 (declare-function agent-workspace-review "agent-workspace-worktree")
 (declare-function agent-workspace--pause-text "agent-workspace-pause")
+(declare-function agent-workspace--scaling-text "agent-workspace-scaling-act")
 (defvar agent-workspace-activity-minutes)
 
 (declare-function agent-ui-even-glyphs "agent-ui-core")
@@ -677,15 +678,27 @@ WIDTH wide."
   "The minimap's header line: its lanes' minutes, where now over their words.
 Too narrow for their words, the minutes they show instead, no where now
 \(`agent-workspace--minimap-cells').  Its crew paused: that, in their
-place; a click on it resumes the crew, asked first."
+place; a click on it resumes the crew, asked first.  Its crew scaled: ⇅
+and its agents of their limit, after CREW or the pause; too narrow for it
+all, where now goes, then the minutes (the pause's own words, paused)."
   (when agent-workspace--minimap-project
-    (let ((pause (agent-workspace--pause-text agent-workspace--minimap-project t))
-          (cells (agent-workspace--minimap-cells (agent-workspace--lanes-width (selected-window)))))
+    (let* ((project agent-workspace--minimap-project)
+           (pause (agent-workspace--pause-text project t))
+           (scaling (agent-workspace--scaling-text project))
+           (cells (agent-workspace--minimap-cells (agent-workspace--lanes-width (selected-window))))
+           (crew (concat " " (propertize "CREW" 'face 'bold)))
+           (minutes (propertize (format "  %d minutes" (car cells)) 'face 'shadow))
+           (where (if (cdr cells) (concat (propertize "where now" 'face 'shadow) " ") "")))
       (agent-workspace--percent-escaped
-       (agent-workspace--at-right
-        (concat " " (propertize "CREW" 'face 'bold) (if pause " " "  ")
-                (or pause (propertize (format "%d minutes" (car cells)) 'face 'shadow)))
-        (if (and (cdr cells) (not pause)) (concat (propertize "where now" 'face 'shadow) " ") "")
+       (agent-workspace--at-right-first
+        (cond ((and pause scaling)
+               (list (list (concat crew " " pause "  " scaling))
+                     (list (concat crew " " (agent-workspace--pause-text project t t) "  " scaling))))
+              (pause (list (list (concat crew " " pause))))
+              (scaling (list (cons (concat crew " " scaling minutes) where)
+                             (list (concat crew " " scaling minutes))
+                             (list (concat crew " " scaling))))
+              (t (list (cons (concat crew minutes) where))))
         (window-total-width))))))
 
 (defun agent-workspace--minimap-parts (project width &optional now)

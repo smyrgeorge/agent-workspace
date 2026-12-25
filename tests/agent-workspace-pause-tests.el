@@ -541,6 +541,37 @@ line in the app's own frame, the minimap hidden too."
         (should-not (string-search "⏸" (under)))
         (should (equal (mode-line) ""))))))
 
+(ert-deftest agent-workspace-pause/scaling-s-count-dimmed ()
+  "Scaling on, its count after the pause in both headers, dimmed, a limit
+holding issues back or not; its hover says it's held; resumed, as it was.
+Too narrow: the pause's own words go, the count stays."
+  (agent-workspace-test-pause "scaling-count"
+    (agent-workspace-test-pause--make "ken" :prompt "hold")
+    (let ((agent-workspace--scaling-every 3600)
+          (agent-workspace--scaling-moment 3600))
+      (agent-workspace-crew-setting-set project 'scaling 'enabled t)
+      (agent-workspace--scaling-put project :held '((:role "builder" :action stay :why "why" :limit max-agents)))
+      (cl-flet* ((header () (with-selected-window (agent-workspace--minimap-window project)
+                              (agent-workspace--minimap-header)))
+                 (under () (let ((agent-workspace--sidebar-project project)) (agent-workspace--sidebar-header)))
+                 (face (text part) (get-text-property (string-search part text) 'face text)))
+        (should (eq (face (header) "2/8") 'warning))
+        (agent-workspace-crew-pause project)
+        (should (string-match-p "\\` CREW ⏸ pausing: 1 finishing  ⇅ 2/8 *\\'" (header)))
+        (should (string-match-p "\\` CREW ⏸ pausing: 1 finishing  ⇅ 2/8 " (under)))
+        (dolist (text (list (header) (under)))
+          (should (eq (face text "2/8") 'shadow))
+          (should (eq (face text "⇅") 'shadow))
+          (should (eq (face text "pausing") 'warning)))
+        ;; The pause's click isn't the count's.
+        (should-not (get-text-property (string-search "2/8" (header)) 'local-map (header)))
+        (should (string-search "paused: it adds and removes nobody" (agent-workspace--scaling-hover project)))
+        (cl-letf (((symbol-function 'window-total-width) (lambda (&rest _) 30)))
+          (should (string-match-p "\\` CREW ⏸ pausing  ⇅ 2/8 *\\'" (header)))
+          (should (string-match-p "\\` CREW ⏸ pausing  ⇅ 2/8 " (under))))
+        (agent-workspace-crew-resume project)
+        (should (eq (face (header) "2/8") 'warning))))))
+
 (provide 'agent-workspace-pause-tests)
 
 ;;; agent-workspace-pause-tests.el ends here

@@ -127,6 +127,131 @@ A lead, lea, alone in its crew.  Its looks and its loops' only when called
                           (apply rows args)))))
        ,@body)))
 
+;; ====== WHAT YOU SEE ======
+
+(defun agent-workspace-test-act--header (project &optional under)
+  "PROJECT's minimap's header line; UNDER: the one under treemacs."
+  (if under
+      (let ((agent-workspace--sidebar-project project)) (agent-workspace--sidebar-header))
+    (with-current-buffer (agent-workspace--minimap-buffer project)
+      (agent-workspace--minimap-header))))
+
+(ert-deftest agent-workspace-scaling-act/the-headers-say-it ()
+  "Scaling on: ⇅ and the crew's agents of max_agents, in both headers, no
+face of its own; yours over the project's over Emacs's, a wrong one passed
+over; as agents come and go, one gone home not counted.  Off: the headers
+as they were, the lanes the same on and off."
+  (agent-workspace-test-act "headers"
+    (let* ((agent-workspace-scaling-max-agents 9)
+           (header (lambda (&optional under) (agent-workspace-test-act--header project under)))
+           (count (lambda (&optional under)
+                    (let ((text (funcall header under)))
+                      (and (string-match "CREW ⇅ \\([0-9]+/[0-9]+\\) " text) (match-string 1 text)))))
+           (lanes (lambda () (agent-workspace-minimap-text project 80))))
+      (should (equal (funcall count) "1/9"))
+      (should (equal (funcall count t) "1/9"))
+      (should (string-match-p "\\` CREW ⇅ 1/9  15 minutes +where now \\'" (funcall header)))
+      (should (string-match-p "\\` CREW ⇅ 1/9 · headers " (funcall header t)))
+      (should-not (get-text-property (string-search "1/9" (funcall header)) 'face (funcall header)))
+      ;; No role file read for it: it's drawn at each redisplay.
+      (cl-letf (((symbol-function 'agent-workspace-roles) (lambda (&rest _) (error "Read"))))
+        (should (agent-workspace--scaling-text project)))
+      (agent-workspace-crew-setting-set project 'scaling 'max_agents 6)
+      (should (equal (funcall count) "1/6"))
+      (agent-workspace-crew-setting-set project 'scaling 'max_agents "6")
+      (should (equal (funcall count) "1/9"))
+      (puthash project '(:scaling (:max_agents 7)) agent-workspace--crew-project-settings)
+      (should (equal (funcall count) "1/7"))
+      (let ((ken (agent-workspace-test-act--settled (agent-workspace-create :role "builder" :name "ken"))))
+        (should (equal (funcall count) "2/7"))
+        (setf (agent-workspace-agent-state ken) 'home)
+        (should (equal (funcall count t) "1/7"))
+        (setf (agent-workspace-agent-state ken) 'desk)
+        (agent-workspace-forget ken 'tidy))
+      (should (equal (funcall count) "1/7"))
+      (agent-workspace-test-act--settled (agent-workspace-create :role "builder" :name "sam"))
+      (let ((on (funcall lanes)) (updated nil))
+        (should (string-search "↻" (string-join on)))
+        (cl-letf (((symbol-function 'force-mode-line-update) (lambda (&rest _) (setq updated t))))
+          (agent-workspace-crew-setting-set project 'scaling 'enabled nil))
+        (should updated)
+        (should (equal-including-properties (funcall lanes) on)))
+      (should (string-match-p "\\` CREW  15 minutes +where now \\'" (funcall header)))
+      (should (string-match-p "\\` CREW · headers " (funcall header t))))))
+
+(ert-deftest agent-workspace-scaling-act/a-narrow-header ()
+  "Too narrow for all of it: where now goes first, then the minutes; under
+treemacs the project's name is cut, then goes, then the tally.  The count
+stays, never past the window's edge."
+  (agent-workspace-test-act "a-long-project-name"
+    (cl-letf* ((columns 0)
+               ((symbol-function 'window-total-width) (lambda (&rest _) columns))
+               ;; Wide lanes in it: where now is there to go.
+               ((symbol-function 'agent-workspace--lanes-width) (lambda (_window) 80))
+               ((symbol-function 'agent-workspace-tally) (lambda (_agents) "!1")))
+      (cl-flet ((at (width &optional under)
+                  (setq columns width)
+                  (let* ((text (substring-no-properties (agent-workspace-test-act--header project under))))
+                    (should (< (string-width text) (+ width (if (string-suffix-p " " text) 1 0))))
+                    (string-trim (replace-regexp-in-string "  +" "  " text)))))
+        (should (equal (at 60) "CREW ⇅ 1/8  15 minutes where now"))
+        (should (equal (at 30) "CREW ⇅ 1/8  15 minutes"))
+        (should (equal (at 20) "CREW ⇅ 1/8"))
+        (should (equal (at 14) "CREW ⇅ 1/8"))
+        (should (string-match-p "\\`CREW ⇅ 1/8 · a-long-project-name +!1\\'" (at 60 t)))
+        (should (string-match-p "\\`CREW ⇅ 1/8 · a-long[a-z-]*… +!1\\'" (at 30 t)))
+        (should (string-match-p "\\`CREW ⇅ 1/8 +!1\\'" (at 20 t)))
+        (should (equal (at 15 t) "CREW ⇅ 1/8"))
+        ;; A graphical frame: its nerd icon, a column of the window more.
+        (cl-letf (((symbol-function 'agent-workspace--graphic-p) #'always)
+                  ((symbol-function 'agent-workspace--nerd)
+                   (lambda (name) (and (equal name "nf-md-swap_vertical") "N"))))
+          (should (equal (at 60) "CREW N 1/8  15 minutes where now"))
+          (should (equal (at 13) "CREW N 1/8"))
+          (should (string-match-p "\\`CREW N 1/8 · a-long-project-name +!1\\'" (at 60 t))))))))
+
+(ert-deftest agent-workspace-scaling-act/its-count-while-a-limit-holds-issues ()
+  "The count in the warning colour while a limit keeps issues waiting, not
+before nor after; the headers drawn again as that changes.  Hovering it:
+the limits, a role's own, what's held back, the last thing scaling did."
+  (agent-workspace-test-act "held"
+    (let* ((updates 0)
+           (update (symbol-function 'force-mode-line-update))
+           (face (lambda () (let ((text (agent-workspace-test-act--header project)))
+                              (get-text-property (string-search "/8" text) 'face text))))
+           (hover (lambda () (let ((text (agent-workspace-test-act--header project)))
+                               (funcall (get-text-property (string-search "⇅" text) 'help-echo text) nil nil 0)))))
+      (should (equal (funcall hover) "Scaling is on: at most 8 agents, 3 of a role
+Nobody added or removed since it started"))
+      (agent-workspace-crew-setting-set project 'scaling 'roles '(:builder (:max 1)))
+      (dotimes (n 3) (agent-workspace-test-act--issue project (format "hold: %d" n) "build"))
+      (agent-workspace-test-act--fetch project)
+      (agent-workspace-test-act--look project)
+      (should-not (funcall face))
+      (agent-workspace-test-act--wait
+       (lambda () (seq-every-p #'agent-workspace-agent-issue (agent-workspace-test-act--crew project))))
+      (agent-workspace-test-act--fetch project)
+      (cl-letf (((symbol-function 'force-mode-line-update)
+                 (lambda (&rest args) (cl-incf updates) (apply update args))))
+        (agent-workspace-test-act--waited
+          (agent-workspace-test-act--look project)
+          (should (eq (funcall face) 'warning))
+          (should (> updates 0))
+          (let ((name (agent-workspace-agent-name (car (agent-workspace-test-act--crew project)))))
+            (should (string-match-p
+                     (concat "\\`Scaling is on: at most 8 agents, 3 of a role (builder 1)\n"
+                             "No builder added: 2 issues are ready, .*, and its max in roles is 1\n"
+                             "Last, <1m ago: " name " added by scaling: 3 issues are ready for it, .*\\'")
+                     (funcall hover))))
+          ;; The issues not known for a while: they wait all the same.
+          (cl-letf (((symbol-function 'agent-workspace--scaling-unknown) (lambda (_project) "bd failed")))
+            (agent-workspace-test-act--look project))
+          (should (eq (funcall face) 'warning))
+          (setq updates 0)
+          (let ((agent-workspace-scaling-add-after-minutes 60)) (agent-workspace-test-act--look project))
+          (should-not (funcall face))
+          (should (> updates 0)))))))
+
 ;; ====== ONE MORE ======
 
 (ert-deftest agent-workspace-scaling-act/a-ready-issue-brings-its-agent ()

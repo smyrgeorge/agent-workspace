@@ -741,16 +741,17 @@ there; else it's noted as the pause's, woken at Resume."
                 (concat ".  Still finishing: " (string-join finishing ", "))
               ""))))
 
-(defun agent-workspace--pause-text (project &optional click)
+(defun agent-workspace--pause-text (project &optional click short)
   "PROJECT's crew's pause as a header line says it, or nil if not paused.
-\"⏸ pausing: 2 finishing\", then \"⏸ paused 12m\".  CLICK: a click on it
-resumes the crew, asked first."
+\"⏸ pausing: 2 finishing\", then \"⏸ paused 12m\"; SHORT: \"⏸ pausing\",
+\"⏸ paused\".  CLICK: a click on it resumes the crew, asked first."
   (when-let* ((state (agent-workspace-crew-pause-state project))
               (finishing (length (plist-get state :finishing))))
     (let ((text (concat (agent-workspace-glyph 'pause 'warning)
-                        (propertize (if (> finishing 0)
-                                        (format "pausing: %d finishing" finishing)
-                                      (concat "paused " (agent-workspace--pause-lasted state)))
+                        (propertize (cond ((> finishing 0)
+                                           (if short "pausing" (format "pausing: %d finishing" finishing)))
+                                          (short "paused")
+                                          (t (concat "paused " (agent-workspace--pause-lasted state))))
                                     'face 'warning)))
           (hover (agent-workspace--pause-hover state)))
       (if click

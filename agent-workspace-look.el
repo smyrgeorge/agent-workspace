@@ -106,6 +106,7 @@
     (stalled      "nf-md-timer_sand_paused"         "⧗")
     (flow         "nf-md-sitemap_outline"           "⇶")
     (monitor      "nf-md-radar"                     "◎")
+    (scaling      "nf-md-swap_vertical"             "⇅")
     (activity     "nf-md-forum_outline"             "≡"))
   "Each glyph: a nerd icon (GUI) and its terminal glyph.
 A role's comes from its file (icon: NERD GLYPH).")
@@ -444,6 +445,21 @@ each % doubled as itself, its colour, hover and keys kept
       (setq start (1+ at)))
     (apply #'concat (nreverse (cons (substring text start) parts)))))
 
+(defun agent-workspace--at-right-room (right width)
+  "The columns `agent-workspace--at-right' has for its LEFT beside RIGHT.
+WIDTH: its line's."
+  (- width (string-width right) (if (agent-workspace--graphic-p) 2 3)))
+
+(defun agent-workspace--at-right-first (choices width)
+  "The first of CHOICES that fits whole in WIDTH columns, none cut.
+Each (LEFT . RIGHT), RIGHT nil for nothing there, drawn as
+`agent-workspace--at-right' does.  None fits: the last, cut."
+  (let ((choice (or (seq-find (pcase-lambda (`(,left . ,right))
+                                (<= (string-width left) (agent-workspace--at-right-room (or right "") width)))
+                              choices)
+                    (car (last choices)))))
+    (agent-workspace--at-right (car choice) (or (cdr choice) "") width)))
+
 (defun agent-workspace--at-right (left right width &optional fill)
   "LEFT, then RIGHT at the window's right edge.
 
@@ -462,7 +478,7 @@ too, makes the line a cut one to Emacs, its arrow in the right fringe."
          ;; last column is kept for a $: two short of it; LEFT a column
          ;; shorter still, a gap between them (the two columns aren't one).
          (end (if gui (list (string-pixel-width right)) (+ 2 (string-width right))))
-         (left (agent-workspace--fit left (max 10 (- width (string-width right) (if gui 2 3)))))
+         (left (agent-workspace--fit left (max 10 (agent-workspace--at-right-room right width))))
          ;; Where RIGHT's blanks at its end start, in the GUI: from there a
          ;; stretch, to the edge however RIGHT's width was measured (a
          ;; bar's icons drawn a few pixels narrower: its tint still to the

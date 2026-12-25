@@ -52,6 +52,9 @@
 ;; while issues wait, once, until the role has no issue ready, gets an agent
 ;; or meets another limit.
 ;;
+;; In the header lines of the minimap and of the crew under treemacs
+;; (`agent-workspace--scaling-text'): ⇅ and the crew's agents of max_agents.
+;;
 ;; A FAILURE
 ;; An agent that can't be made, or one started that's stuck (its loop's own
 ;; tries over) or gone before it took an issue or napped: said, and the
@@ -65,7 +68,9 @@
 (require 'subr-x)
 (require 'agent-workspace)
 (require 'agent-workspace-core)
+(require 'agent-workspace-look)
 (require 'agent-workspace-app)
+(require 'agent-workspace-roles)
 (require 'agent-workspace-pulse)
 (require 'agent-workspace-scaling)
 (require 'agent-workspace-scaling-decide)
@@ -99,11 +104,13 @@
 (defvar agent-workspace--scaling-runs (make-hash-table :test #'equal)
   "The projects whose crews are scaled: a project's root to a plist.
 :timer, its next look; :soon, non-nil if that comes from a change; :said,
-the limits said, ((ROLE . LIMIT)...); :tries, ((ROLE . TRY)...), TRY a
-plist: :agent, the one started and not known to work yet, :failures, in a
-row, :until, when its next may be; :leaving, when the issues were asked
-for before one goes, and :passed, ((ID . TIME)...), the issues of agents
-that left passed on and when each may be again (scaling-remove.el).")
+the limits said, ((ROLE . LIMIT)...); :held, the decisions a limit stops
+now, issues waiting; :did, the last thing it did, (TIME . TEXT); :tries,
+((ROLE . TRY)...), TRY a plist: :agent, the one started and not known to
+work yet, :failures, in a row, :until, when its next may be; :leaving, when
+the issues were asked for before one goes, and :passed, ((ID . TIME)...),
+the issues of agents that left passed on and when each may be again
+\(scaling-remove.el).")
 
 (defvar agent-workspace--scaling-adding nil
   "Non-nil while scaling makes an agent: marked as it's made.")
@@ -133,6 +140,13 @@ that left passed on and when each may be again (scaling-remove.el).")
   "FORMAT with ARGS said in PROJECT's room, of the agent NAME (nil: none)."
   (apply #'agent-workspace-room-post project :kind 'note :text (apply #'format format args)
          (and name (list :agent name))))
+
+(defun agent-workspace--scaling-did (project name format &rest args)
+  "FORMAT with ARGS, what scaling just did to NAME in PROJECT: said, and kept.
+The last one is what hovering its count says."
+  (let ((text (apply #'format format args)))
+    (agent-workspace--scaling-put project :did (cons (float-time) (concat name " " text)))
+    (agent-workspace--scaling-say project name "%s" text)))
 
 ;; ====== ITS TRIES ======
 
@@ -213,7 +227,7 @@ added whose session ended.  Not made: a failure."
           (agent-workspace--scaling-role-put
            project :tries role
            (list :agent agent :failures (plist-get (agent-workspace--scaling-try project role) :failures)))
-          (agent-workspace--scaling-say project (agent-workspace-agent-name agent) "%s by scaling: %s"
+          (agent-workspace--scaling-did project (agent-workspace-agent-name agent) "%s by scaling: %s"
                                         (cond (asleep "woken") (there "started again") (t "added"))
                                         (plist-get decision :why))
           (when there
@@ -235,6 +249,14 @@ another limit stopped it."
        ((not (eq limit (cdr (assoc role (agent-workspace--scaling-get project :said)))))
         (agent-workspace--scaling-role-put project :said role limit)
         (agent-workspace--scaling-say project nil "scaling adds no %s: %s" role (plist-get decision :why)))))))
+
+(defun agent-workspace--scaling-hold (project decisions)
+  "Those of PROJECT's DECISIONS a limit stops kept: its count says so."
+  (let ((held (seq-filter (lambda (decision) (plist-get decision :limit)) decisions))
+        (was (agent-workspace--scaling-get project :held)))
+    (agent-workspace--scaling-put project :held held)
+    (unless (eq (null held) (null was))
+      (force-mode-line-update t))))
 
 ;; ====== ITS LOOKS ======
 
@@ -286,6 +308,7 @@ until a look after Resume."
          (facts (agent-workspace--scaling-facts project now))
          (decisions (agent-workspace--scaling-decide facts options now)))
     (unless (plist-get facts :unknown)
+      (agent-workspace--scaling-hold project decisions)
       (agent-workspace--scaling-say-limits project (plist-get facts :roles) decisions)
       (agent-workspace--scaling-pass-on project now)
       (if-let* ((decision (seq-find (lambda (decision) (memq (plist-get decision :action) '(add wake))) decisions)))
@@ -318,12 +341,61 @@ In `agent-workspace-crew-setting-functions'."
   (when (eq package 'scaling)
     (if (agent-workspace--scaling-active-p project)
         (agent-workspace--scaling-soon project)
-      (agent-workspace--scaling-stop project))))
+      (agent-workspace--scaling-stop project))
+    ;; The header lines that say it's on, its limit.
+    (force-mode-line-update t)))
 
 (defun agent-workspace--scaling-closing-h (project)
   "PROJECT's crew closing: no longer looked at.
 In `agent-workspace-closing-functions'."
   (agent-workspace--scaling-stop project))
+
+;; ====== WHAT YOU SEE ======
+
+(defun agent-workspace--scaling-hover-limits (project)
+  "PROJECT's limits for scaling, in words.
+\"at most 8 agents, 3 of a role (reviewer 2)\": those of a role of its
+own, in the options or its file, named."
+  (let* ((options (car (agent-workspace--scaling-read project)))
+         (most (plist-get options :max-per-role))
+         (own (cl-loop for (role . spec) in (agent-workspace-roles project)
+                       for limit = (or (plist-get (cdr (assoc role (plist-get options :roles))) :max) most)
+                       for max = (min limit (or (plist-get spec :max) limit))
+                       unless (or (= max most) (agent-workspace--scaling-out (append (list :role role) spec) options))
+                       collect (format "%s %d" role max))))
+    (format "at most %d agents, %d of a role%s" (plist-get options :max-agents) most
+            (if own (format " (%s)" (string-join own ", ")) ""))))
+
+(defun agent-workspace--scaling-hover (project)
+  "What hovering PROJECT's scaling says, a line each.
+Its limits, what they hold back now, the last thing it did."
+  (let ((did (agent-workspace--scaling-get project :did)))
+    (string-join
+     (append (list (concat "Scaling is on: " (agent-workspace--scaling-hover-limits project)))
+             (if (agent-workspace-paused-p project)
+                 (list "The crew is paused: it adds and removes nobody until Resume")
+               (mapcar (lambda (decision)
+                         (format "No %s added: %s" (plist-get decision :role) (plist-get decision :why)))
+                       (agent-workspace--scaling-get project :held)))
+             (list (if did
+                       (format "Last, %s ago: %s" (agent-workspace--pulse-duration (- (float-time) (car did))) (cdr did))
+                     "Nobody added or removed since it started")))
+     "\n")))
+
+(defun agent-workspace--scaling-text (project)
+  "PROJECT's scaling as a header line says it, or nil if it's off: \"⇅ 5/8\".
+The crew's agents of max_agents: in the warning colour while a limit
+keeps issues waiting, all of it dimmed while the crew is paused.  Its
+hover worked out only once it's shown.  No file is read."
+  (when (agent-workspace--scaling-on-p project)
+    (let ((paused (agent-workspace-paused-p project)))
+      (propertize
+       (concat (agent-workspace-glyph 'scaling (and paused 'shadow))
+               (propertize (format "%d/%d" (length (agent-workspace--scaling-counted project))
+                                   (agent-workspace--scaling-most project))
+                           'face (cond (paused 'shadow)
+                                       ((agent-workspace--scaling-get project :held) 'warning))))
+       'help-echo (lambda (&rest _) (agent-workspace--scaling-hover project))))))
 
 (provide 'agent-workspace-scaling-act)
 
