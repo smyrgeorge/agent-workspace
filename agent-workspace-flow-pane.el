@@ -774,11 +774,15 @@ that wraps, or a graph's, whose arrows name other boxes."
 (defun agent-workspace--flow-pane-put (parts look ctx)
   "PARTS put in the current buffer, only those that changed drawn, for CTX.
 LOOK: what they're drawn for, one drawn for another drawn again.  The
-others' text isn't touched, so a cursor there stays."
+others' text isn't touched, so a cursor there stays.  Above them a blank
+line, of no part, as the pulse's pane has."
   (let ((inhibit-read-only t)
         (before agent-workspace--flow-pane-drawn)
         (drawn nil))
     (goto-char (point-min))
+    (if (or (eobp) (get-text-property (point) 'agent-workspace-flow-part))
+        (insert "\n")
+      (forward-line 1))
     (cl-flet ((cut ()
                 (delete-region (point) (next-single-property-change (point) 'agent-workspace-flow-part nil (point-max)))
                 (pop before)))

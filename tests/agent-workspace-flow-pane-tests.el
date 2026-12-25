@@ -174,6 +174,14 @@ UNFOLDED, what's unfolded in it."
       (buffer-substring-no-properties
        start (next-single-property-change start 'agent-workspace-flow-part nil (point-max))))))
 
+(defun agent-workspace-test-flow-pane--first (pane)
+  "PANE's first part's key, one blank line above it, or nil if there isn't."
+  (with-current-buffer pane
+    (save-excursion
+      (goto-char (point-min))
+      (when (and (looking-at-p "\n[^\n]") (not (get-text-property (point) 'agent-workspace-flow-part)))
+        (get-text-property (1+ (point)) 'agent-workspace-flow-part)))))
+
 (defun agent-workspace-test-flow-pane--rows (pane key)
   "The issues in PANE's part KEY's table, their short ids, in order."
   (let ((ids nil))
@@ -272,7 +280,7 @@ box folded; gone from it once you act; nothing waiting, no list."
     (let* ((pane (agent-workspace-test-flow-pane--open project))
            (issues (agent-workspace-test-flow-pane--issues))
            (waiting (agent-workspace-test-flow-pane--part pane 'waiting)))
-      (should (eq (with-current-buffer pane (get-text-property (point-min) 'agent-workspace-flow-part)) 'waiting))
+      (should (eq (agent-workspace-test-flow-pane--first pane) 'waiting))
       (should (equal (agent-workspace-test-flow-pane--rows pane 'waiting) '("4" "3")))
       (should (string-match-p "4 .*workspace-change .*◆ decide .*2h .*Title of p-4" waiting))
       (should (string-match-p "3 .*ticket .*◆ approve .*1h .*Title of p-3" waiting))
@@ -311,6 +319,30 @@ scrolled down, the cursor's row stays where it was."
       (agent-workspace-test-flow-pane--fetched project (seq-remove (lambda (issue) (equal (alist-get 'id issue) "p-4")) issues))
       (should (equal (get-text-property (window-point window) 'agent-workspace-flow-spot) '(issue "p-5")))
       (should (= (count-lines (window-start window) (pos-bol)) 3)))))
+
+(ert-deftest agent-workspace-flow-pane/a-blank-line-at-its-top ()
+  "One above its first part, the graph or what waits for you: still one as
+the list comes and goes, a box is unfolded and folded.  At its top, it
+stays there; the cursor stays on its box."
+  (agent-workspace-test-flow-pane "blank"
+    (agent-workspace-test-flow-pane--crew)
+    (agent-workspace--flow-pane-open (agent-workspace-open t) t)
+    (let* ((pane (agent-workspace--flow-pane-buffer project))
+           (window (get-buffer-window pane))
+           (issues (agent-workspace-test-flow-pane--issues)))
+      (should (eq (agent-workspace-test-flow-pane--first pane) 'graph))
+      (agent-workspace-test-flow-pane--fetched project issues)
+      (should (eq (agent-workspace-test-flow-pane--first pane) 'waiting))
+      (agent-workspace-test-flow-pane--fetched project (list (car issues)))
+      (should (eq (agent-workspace-test-flow-pane--first pane) 'graph))
+      (should (equal (list (window-start window) (window-point window)) '(1 1)))
+      (dotimes (_ 2)
+        (agent-workspace-test-flow-pane--goto pane 'graph '(fold "ticket"))
+        (set-window-start window 1 t)
+        (agent-workspace-test-flow-pane--on pane "RET")
+        (should (eq (agent-workspace-test-flow-pane--first pane) 'graph))
+        (should (= (window-start window) 1))
+        (should (equal (get-text-property (window-point window) 'agent-workspace-flow-spot) '(fold "ticket")))))))
 
 ;; ====== ITS GRAPH ======
 
