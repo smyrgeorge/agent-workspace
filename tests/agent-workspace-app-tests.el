@@ -3644,8 +3644,8 @@ stays on it; c makes an agent for it, t gives it."
 (ert-deftest agent-workspace-app/an-issue-s-id-is-its-link ()
   "In the issue list, an id is the only part of an issue's rows a click
 reads: highlighted under the mouse, its hover its full id and what a
-click does; a click on it reads its issue, an issue in progress's
-selecting its agent first.  An epic's heading's id reads the epic, a
+click does; a click on it reads its issue, an issue in progress's too,
+its agent not selected.  An epic's heading's id reads the epic, a
 blocker's that issue.  A section's ▾ or ▸ a link too, folding or opening
 it.  A click on a title, an avatar, a type, a state or the blank space of
 a row only moves the cursor there.  RET, l and o read the issue from
@@ -3678,8 +3678,9 @@ anywhere on its rows; RET on a blocker's id, that one."
                      ;; A click at POS: what Emacs runs for it there, then
                      ;; the hook after a command, in the buffer it left.
                      (click (pos)
-                       (funcall (key-binding [mouse-1] nil nil pos) (agent-workspace-test-app--click list pos))
-                       (run-hooks 'post-command-hook)))
+                       (let ((last-command-event (agent-workspace-test-app--click list pos)))
+                         (funcall (key-binding [mouse-1] nil nil pos) last-command-event)
+                         (run-hooks 'post-command-hook))))
             ;; An issue's id: each of its characters, nothing else of its rows.
             (let ((id (at "pbk.196")))
               (dotimes (i (length "pbk.196"))
@@ -3711,22 +3712,22 @@ anywhere on its rows; RET on a blocker's id, that one."
             (agent-workspace-issue-click (agent-workspace-test-app--click list (at "next")))
             (should (= (point) (at "next")))
             (should-not read)
-            ;; On an issue in progress's title, another agent selected: its
-            ;; agent selected, as moving onto it does; nothing read.
+            ;; On an issue in progress's title, another agent selected: that
+            ;; one still; nothing read.
             (agent-workspace-select ken)
             (click (at "on it"))
-            (should (eq (agent-workspace--app-selected app) ada))
+            (should (eq (agent-workspace--app-selected app) ken))
             (should (equal (plist-get (get-text-property (point) 'agent-workspace-issue) :id) "doom-pbk.196"))
             ;; Its blank space, its state, its avatar: the cursor there.
             (dolist (pos (list (+ (at "on it") (length "on it")) (at "○" "on it") (at "▌A")))
               (click pos)
-              (should (= (point) pos)))
+              (should (= (point) pos))
+              (should (eq (agent-workspace--app-selected app) ken)))
             (should-not read)
-            ;; On its id: its agent selected first, then it read.
-            (agent-workspace-select ken)
+            ;; On its id: it read, ken still selected.
             (click (+ 2 (at "pbk.196")))
-            (should (equal read '(("doom-pbk.196" "ada"))))
-            (should (eq (agent-workspace--app-selected app) ada))
+            (should (equal read '(("doom-pbk.196" "ken"))))
+            (should (eq (agent-workspace--app-selected app) ken))
             ;; The epic's id, the epic; a blocker's, that one.
             (click (at "pbk Agent"))
             (click (1+ (at "other-x1" "Waits")))
@@ -3803,6 +3804,121 @@ back to the blocked issue its cursor is on)."
                      (lambda () (not (or (buffer-local-value 'agent-workspace--reader-fetch buffer)
                                          (buffer-local-value 'agent-workspace--reader-soon buffer))))))
             (should (equal (shown) "c-1"))))))))
+
+(ert-deftest agent-workspace-app/a-click-on-an-issue-in-progress-selects-nobody ()
+  "A click on an issue in progress (its avatar, its title, its id), the
+button's press a command before it, leaves the agent selected and the
+stage as they were; its issue highlighted, the reader, shown, on it.  Its
+agent isn't selected after it either: not by a key that leaves the cursor
+there, a refresh, or q in the reader.  A command there still acts on its
+agent.  Moving onto it with j or k selects its agent, one clicked before
+too."
+  (agent-workspace-test-with-stand-in-bd
+    (agent-workspace-test-app "click-stays"
+      (pcase-let ((`(,ada ,ken) (agent-workspace-test-app--crew '("ada" "builder") '("ken" "builder")))
+                  (app (agent-workspace-open t))
+                  (issues '((:id "c-1" :title "Lexer" :status "in_progress" :assignee "ada" :priority 1
+                             :issue_type "task")
+                            (:id "c-2" :title "Parser" :status "in_progress" :assignee "ken" :priority 2
+                             :issue_type "task")
+                            (:id "c-3" :title "Printer" :status "open" :priority 3 :issue_type "task"))))
+        (agent-workspace-test-app--stand-in-issues issues)
+        (with-current-buffer "*issues · click-stays*"
+          (setq agent-workspace--issues-data
+                (agent-workspace--issues-parse project
+                                               (list :all (apply #'agent-workspace-test-app--bd-json issues)
+                                                     :ready (agent-workspace-test-app--bd-json '(:id "c-3"))
+                                                     :done nil)))
+          (agent-workspace--issues-redraw project))
+        (cl-labels ((to-list ()
+                      (select-window (agent-workspace-test-app--list project))
+                      (set-buffer (window-buffer (selected-window))))
+                    (at (text)
+                      (save-excursion
+                        (goto-char (point-min))
+                        (search-forward text)
+                        (match-beginning 0)))
+                    (click (text)
+                      ;; As Emacs runs one: the press puts the cursor there,
+                      ;; then the click, the hook after each.
+                      (to-list)
+                      (let* ((window (selected-window))
+                             (pos (at text))
+                             (last-command-event (list 'down-mouse-1 (list window pos '(0 . 0) 0))))
+                        (goto-char pos)
+                        (run-hooks 'post-command-hook)
+                        (setq last-command-event (agent-workspace-test-app--click window pos))
+                        (funcall (key-binding [mouse-1] nil nil pos) last-command-event)
+                        (run-hooks 'post-command-hook)))
+                    (key (key)
+                      ;; KEY pressed where the cursor is, the hook after it
+                      ;; in the buffer it left selected.
+                      (let ((last-command-event (aref (kbd key) 0)))
+                        (call-interactively (key-binding (kbd key)))
+                        (set-buffer (window-buffer (selected-window)))
+                        (run-hooks 'post-command-hook)))
+                    (here ()
+                      (plist-get (get-text-property (point) 'agent-workspace-issue) :id))
+                    (highlighted ()
+                      (plist-get (get-text-property (overlay-start agent-workspace--issues-hl)
+                                                    'agent-workspace-issue)
+                                 :id))
+                    (stage ()
+                      (list (agent-workspace--app-selected app) (agent-workspace--app-view app)
+                            (and (get-buffer-window (agent-workspace-agent-buffer ken)) t)
+                            (and (get-buffer-window (agent-workspace-agent-buffer ada)) t))))
+          (agent-workspace-select ken)
+          (let ((stage (stage))
+                (reader (agent-workspace--reader-buffer project)))
+            (should (equal stage (list ken 'stage t nil)))
+            ;; Its avatar, its title: the cursor and the highlight there.
+            (dolist (text '("▌A" "Lexer"))
+              (agent-workspace--issues-goto-agent ken)
+              (click text)
+              (should (equal (list (here) (highlighted)) '("c-1" "c-1")))
+              (should (equal (stage) stage)))
+            ;; A command there acts on its agent; a key that leaves the
+            ;; cursor there, the list drawn again: ken still selected.
+            (should (eq (agent-workspace--current) ada))
+            (let ((last-command-event ?g))
+              (run-hooks 'post-command-hook)
+              (agent-workspace--issues-redraw project)
+              (run-hooks 'post-command-hook))
+            (should (equal (here) "c-1"))
+            (should (equal (stage) stage))
+            ;; j and k select: onto ken's, back onto the one clicked.
+            (key "j")
+            (should (equal (here) "c-2"))
+            (key "k")
+            (should (equal (here) "c-1"))
+            (should (eq (agent-workspace--app-selected app) ada))
+            ;; One clicked, then ken selected elsewhere (the cursor on its
+            ;; issue): k onto it selects its agent.
+            (agent-workspace-select ken)
+            (click "Lexer")
+            (agent-workspace-select ken)
+            (to-list)
+            (should (equal (here) "c-2"))
+            (key "k")
+            (should (eq (agent-workspace--app-selected app) ada))
+            ;; Its id: it read, the cursor in it; q: back on it in the list.
+            (agent-workspace-select ken)
+            (click "c-1")
+            (should (eq (window-buffer (selected-window)) reader))
+            (should (equal (buffer-local-value 'agent-workspace--reader-id reader) "c-1"))
+            (should (equal (stage) stage))
+            (key "q")
+            (should-not (get-buffer-window reader))
+            (should (equal (buffer-name (window-buffer (selected-window))) "*issues · click-stays*"))
+            (should (equal (here) "c-1"))
+            (should (equal (stage) stage))
+            ;; The reader shown, another's title clicked: that one shown,
+            ;; the cursor in the list.
+            (click "c-3")
+            (click "Lexer")
+            (should (equal (buffer-local-value 'agent-workspace--reader-id reader) "c-1"))
+            (should (eq (selected-window) (agent-workspace-test-app--list project)))
+            (should (equal (stage) stage))))))))
 
 (ert-deftest agent-workspace-app/the-issues-deferred ()
   "Deferred issues (bd's status) in a section of their own, by priority,

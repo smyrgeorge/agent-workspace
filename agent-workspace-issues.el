@@ -38,10 +38,12 @@
 ;; stop on a folded one's heading.  A title on rows of its own when long,
 ;; `agent-workspace-issues-title-rows' (3) at most, cut with … past them,
 ;; without the lead it shares with its epic's ("Agent workspace: ").
-;; Moving onto an issue in progress selects its agent.  RET on an issue (a
-;; click on its id too: an id is the only link of its rows) reads it below
-;; the list, or in the stage's place (reader.el: o moves it); while it's
-;; shown, moving onto another issue shows that one.
+;; Moving onto an issue in progress with a key selects its agent; a click
+;; on its rows doesn't, then or later (the cursor and the highlight go
+;; there, the stage stays).  RET on an issue (a click on its id too: an id
+;; is the only link of its rows) reads it below the list, or in the stage's
+;; place (reader.el: o moves it); while it's shown, moving onto another
+;; issue, or a click on it, shows that one.
 ;; Fetched again when the app opens, gr, after an agent's bd command (that
 ;; agent noted with what's fetched: the room says what it did, room.el), at
 ;; the end of each of its turns, and when the project's .beads changes, by
@@ -121,6 +123,10 @@ the agent whose bd command asks for the next fetch, its name.")
   "In the issue list: drawn again once a window shows it.
 Non-nil when it was to be drawn while no window showed it.")
 (defvar-local agent-workspace--issues-hl nil "In the issue list: its highlight.")
+(defvar-local agent-workspace--issues-clicked nil
+  "In the issue list: the issue a click put the cursor on, its id, or nil.
+Its agent isn't selected while the cursor stays on it; nil again once
+the cursor is elsewhere (`agent-workspace--issues-highlight').")
 (defvar-local agent-workspace--issues-timer nil "In the issue list: a fetch to come.")
 (defvar-local agent-workspace--issues-prefix nil
   "In the issue list: its project's issue prefix, as bd has it.
@@ -922,9 +928,14 @@ SECTION: `doing', `ready', `blocked', `deferred' or `done'."
           nil)))))
 
 (defun agent-workspace--issues-highlight ()
-  "The issue at point highlighted: its rows; a section's heading, its row."
+  "The issue at point highlighted: its rows; a section's heading, its row.
+Called wherever the cursor is put: off the issue clicked, that click is
+forgotten (`agent-workspace--issues-clicked')."
   (let* ((window (get-buffer-window (current-buffer) t))
          (pos (if window (window-point window) (point))))
+    (unless (equal agent-workspace--issues-clicked
+                   (plist-get (get-text-property pos 'agent-workspace-issue) :id))
+      (setq agent-workspace--issues-clicked nil))
     (unless (overlayp agent-workspace--issues-hl)
       (setq agent-workspace--issues-hl (make-overlay 1 1))
       (overlay-put agent-workspace--issues-hl 'face 'hl-line))
@@ -945,12 +956,21 @@ SECTION: `doing', `ready', `blocked', `deferred' or `done'."
 
 (defun agent-workspace--issues-moved ()
   "After a command in the issue list:
-on an issue in progress, its agent selected (its pane opens); the issue
-reader, shown, follows it (`agent-workspace--reader-follow-list').  The
-highlight follows."
-  (let ((agent (get-text-property (point) 'agent-workspace-agent)))
-    (when (and agent (not (eq agent (agent-workspace--app-selected
-                                     (agent-workspace--app agent-workspace--issues-project)))))
+on an issue in progress, its agent selected (its pane opens), but not
+when a click put the cursor there, nor by a later command that leaves it
+there (`agent-workspace--issues-clicked'); the issue reader, shown,
+follows it (`agent-workspace--reader-follow-list').  The highlight
+follows."
+  (let ((agent (get-text-property (point) 'agent-workspace-agent))
+        (id (plist-get (get-text-property (point) 'agent-workspace-issue) :id)))
+    ;; The button's press too (down-mouse-1): it moves the cursor, a
+    ;; command of its own before the click's.
+    (when (mouse-event-p last-command-event)
+      (setq agent-workspace--issues-clicked id))
+    (when (and agent
+               (not (equal id agent-workspace--issues-clicked))
+               (not (eq agent (agent-workspace--app-selected
+                               (agent-workspace--app agent-workspace--issues-project)))))
       (agent-workspace-select agent)))
   (when-let* ((issue (or (get-text-property (point) 'agent-workspace-issue)
                          (get-text-property (point) 'agent-workspace-epic)))
@@ -1025,18 +1045,20 @@ nil, not on one: what RET does (`agent-workspace-issue-open')."
 
 (defun agent-workspace-issue-click (event)
   "A click on a link in the issue list (EVENT): the cursor there, it followed.
-On an id, its issue read below the list, as RET reads it; an issue in
-progress's, its agent selected first, as moving onto it does.  On a
+On an id, its issue read below the list, as RET reads it.  On a
 section's ▾ or ▸, it folded or opened.  Elsewhere in the list (bound
 over all of it: a map's bindings copied before ids were its only links)
-only the cursor there, as Emacs's own `mouse-set-point'."
+only the cursor there, as Emacs's own `mouse-set-point'.  On an issue in
+progress, wherever on its rows, its agent isn't selected: only moving
+onto it with a key selects it."
   (interactive "e")
   (mouse-set-point event)
   (with-current-buffer (window-buffer (posn-window (event-end event)))
-    ;; Its link read first: selecting its agent moves the cursor to the
-    ;; start of its issue's rows.
     (when-let* ((link (get-text-property (point) 'agent-workspace-issues-link)))
-      (agent-workspace--issues-moved)
+      ;; Here, not by the list's `post-command-hook', which may not run
+      ;; (below): the issue clicked noted, for when the cursor is back.
+      (let ((last-command-event event))
+        (agent-workspace--issues-moved))
       (agent-workspace--issues-follow link)))
   ;; The issue read, the cursor in it: its buffer current as the command
   ;; ends, as after RET, so the list's `post-command-hook' doesn't take
