@@ -335,6 +335,32 @@ saying its labels, said. An issue in no flow: the prompt as ever."
         (should (string-search "Its labels couldn't be read (bd show demo-9)"
                                (agent-workspace--issue-prompt-to ada "demo-9")))))))
 
+(ert-deftest agent-workspace-flow-prompt/another-flow-s-file-with-errors ()
+  "An outcome leading to a flow whose file has errors, alone or with others:
+the error told, and to ask, no issue filed nor this one closed, whether
+agents may talk or not. The step's other outcomes: as ever."
+  (agent-workspace-test-flow-prompt agent-workspace-test-flows--data
+    (agent-workspace-test-flow-prompt--bd "sam" "create" "--title" "Alert" "--labels" "flow:alert,investigation")
+    (let ((ivy (agent-workspace-test-flow-prompt--agent project "ivy" "investigator"))
+          (left (assoc-delete-all "ticket" (copy-sequence agent-workspace-test-flows--data)))
+          (line (lambda (outcome told)
+                  (and (string-match (format "^- %s: .*$" outcome) told) (match-string 0 told)))))
+      (dolist (agent-workspace-agents-talk '(t nil))
+        (let ((before (agent-workspace--issue-prompt-to ivy "demo-1"))
+              (told (cl-letf (((symbol-function 'agent-workspace-flows) (lambda (&optional _project) left)))
+                      (agent-workspace-test-flows-broken "ticket" (agent-workspace--issue-prompt-to ivy "demo-1")))))
+          (dolist (outcome '("fix" "both"))
+            (let ((text (funcall line outcome told)))
+              (should (string-search "flow:ticket: its file has errors (.agent-workspace/flows/ticket.yml:7: role bulder:" text))
+              (should (string-search "ask them" text))
+              (should (string-search "Until they answer, file no issue for it and don't close this one" text))
+              (should-not (string-match-p "bd \\(?:create\\|update\\|close\\|dep\\)" text))))
+          ;; The one without errors named too, for when they answer.
+          (should (string-search "reproduce of the flow verify" (funcall line "both" told)))
+          (dolist (outcome '("verify" "nothing"))
+            (should (funcall line outcome before))
+            (should (equal (funcall line outcome told) (funcall line outcome before)))))))))
+
 (ert-deftest agent-workspace-flow-prompt/agents-may-not-talk ()
   "`agent-workspace-agents-talk' nil: nothing handed on, each outcome that
 does the user's; what it keeps, its own still."

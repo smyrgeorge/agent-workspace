@@ -69,7 +69,8 @@ waits there, and the agent tells the user. Nothing runs a flow: the agents and t
 says where to.
 
 When an issue's labels name a flow or a step there isn't, or several, or its flow's file has errors, the agent asks the
-user where the issue goes next, and merges, closes and hands on nothing before they answer.
+user where the issue goes next, and merges, closes and hands on nothing before they answer. When it's the file of
+another flow, one an outcome leads to, the agent asks before it follows that outcome; the others are as ever.
 
 ## The command
 

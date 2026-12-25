@@ -205,7 +205,8 @@ merge, your step then:
 - Where the next role has several labels, on to it or in another flow, the agent is told all of them and picks the one
   that fits; the command has the first. The same for work sent back when Beads' history doesn't say which it had.
 - An outcome that leads to another flow (`flow ticket check`) gives the other issue's labels, to file it or to find it
-  filed already. The two are linked, and this one is closed. An issue at a step of yours waits `blocked`.
+  filed already. The two are linked, and this one is closed. An issue at a step of yours waits `blocked`. If the other
+  flow's file has errors, [it asks you first](#a-flow-that-cant-be-followed).
 - A step that's a workflow (`workflow: scan`) goes to no agent: the issue waits there, and you're told to run it.
 - The flow comes before the role's `hands-to` and `returns-to`, which still say where an issue in no flow goes. In a
   project with flows, an agent whose role hands on is told so as its session starts.
@@ -228,6 +229,9 @@ Its issues don't move on without those steps:
 
 - An agent given such an issue is told what's wrong: the first error's file and line, or the label, with those there
   are. It asks you where the issue goes next, and merges, closes and hands on nothing before you answer.
+- An agent whose issue is in a flow without errors, but with an outcome that leads to one with some, is told so for
+  that outcome alone: the first error's file and line. It asks you before it files the other issue or closes its own.
+  The step's other outcomes are told as ever.
 - [The issue list](the-app.md#the-issues) and the reader mark the issue, with the same problem.
 - It's the same whether the project has other flows or not. Once the file or the labels are right, the next agent given
   the issue is told its step as ever. One already told isn't told again: say so to it, or restart

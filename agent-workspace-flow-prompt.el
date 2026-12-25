@@ -46,7 +46,9 @@
 ;; a step there isn't, or several): where it is isn't known, nor whether a
 ;; step of yours comes before the merge.  It's told so, and to ask you where
 ;; the issue goes next, doing nothing with it before
-;; (`agent-workspace--flow-problem-told').
+;; (`agent-workspace--flow-problem-told').  An outcome that leads to such a
+;; flow: the same of that outcome alone, the step's others as ever
+;; (`agent-workspace--flow-others-told').
 ;;
 ;; An issue in no flow: nothing is said, its role's hands-to and returns-to
 ;; say (handover.el); in a project without flows, bd isn't even asked.  While
@@ -66,6 +68,7 @@
 (declare-function agent-workspace--bd-now "agent-workspace-issues")
 (declare-function agent-workspace--flow-job "agent-workspace-flows")
 (declare-function agent-workspace--flow-labelled "agent-workspace-flows")
+(declare-function agent-workspace--flow-of "agent-workspace-flows")
 (declare-function agent-workspace--flow-ways "agent-workspace-flows")
 (declare-function agent-workspace--issue "agent-workspace-issues")
 (declare-function agent-workspace--issue-role "agent-workspace-issues")
@@ -162,6 +165,26 @@ bd dep add OTHER %s --type related"
             id name (string-join labels ",") (if (equal status "blocked") " --status blocked" "") id
             (agent-workspace--flow-relabel nil labels) status id id)))
 
+(defun agent-workspace--flow-others-told (project id targets)
+  "How issue ID of PROJECT goes on as others, at TARGETS, a (FLOW JOB) each.
+How each is filed, then ID closed.  One of their flows can't be followed
+\(its file has errors): its labels and its status aren't known, so why, and
+to ask the user first, with no command."
+  (if-let* ((problems (seq-uniq (seq-keep (pcase-lambda (`(,name . ,_))
+                                            (cdr (agent-workspace--flow-of project (list (concat "flow:" name)))))
+                                          targets))))
+      (format "it goes on as %s, which can't be filed now: %s. Tell the user of the problem, and ask them how it goes on. \
+Until they answer, file no issue for it and don't close this one."
+              (mapconcat (pcase-lambda (`(,name ,job))
+                           (format "an issue %s the flow %s" (if job (format "at %s of" job) "in") name))
+                         targets " and ")
+              (string-join problems "; "))
+    (format "%s; then this one is finished: bd close %s --reason \"...\""
+            (agent-workspace--flow-theirs
+             (mapconcat (lambda (target) (concat "it goes on as " (agent-workspace--flow-other-told project id target)))
+                        targets "; and "))
+            id)))
+
 (defun agent-workspace--flow-theirs (text)
   "TEXT, how work is handed on; while agents may not talk, the user's to do."
   (if agent-workspace-agents-talk text (concat "the user's to hand on, not yours: " text)))
@@ -244,18 +267,12 @@ WAY: one of `agent-workspace--flow-ways''.  AT: (:mine LABELS :role ROLE
 the issue, its name, the issue's own, those of them that are a step: label
 its step doesn't need, and its steps so far.  (TEXT . KEPT): a line for each
 step it leads to, and those of them where AGENT keeps the issue."
-  (pcase-let ((`(,outcome ,does . ,targets) way)
-              (close (format "bd close %s --reason \"...\"" id)))
+  (pcase-let ((`(,outcome ,does . ,targets) way))
     (pcase does
-      ('end (list (format "\n- %s: the issue is finished: %s" outcome close)))
+      ('end (list (format "\n- %s: the issue is finished: bd close %s --reason \"...\"" outcome id)))
       ('flow
-       (list (format "\n- %s: %s; then this one is finished: %s" outcome
-                     (agent-workspace--flow-theirs
-                      (mapconcat (lambda (target)
-                                   (concat "it goes on as " (agent-workspace--flow-other-told
-                                                             (agent-workspace-agent-project agent) id target)))
-                                 targets "; and "))
-                     close)))
+       (list (format "\n- %s: %s" outcome
+                     (agent-workspace--flow-others-told (agent-workspace-agent-project agent) id targets))))
       (_
        (let* ((back (eq does 'back))
               (told (mapcar (lambda (to) (cons to (agent-workspace--flow-target-told agent id flow from to back at)))
