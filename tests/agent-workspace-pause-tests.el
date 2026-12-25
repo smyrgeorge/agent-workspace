@@ -145,7 +145,12 @@ though both loop; the lead left alone.  Then Resume: both awake, their
 loops as they were, the ready issue taken."
   (agent-workspace-test-pause "finish"
     (let* ((lea (agent-workspace-agent "lea" project))
-           (ken (agent-workspace-test-pause--make "ken" :prompt "slow"))
+           ;; Its turn ended below, not by time: a loaded machine takes long
+           ;; to start ada.
+           (over (expand-file-name "awps/finish-over" agent-workspace-test-tmp))
+           (prompt (progn (when (file-exists-p over) (delete-file over))
+                          (concat "until " over)))
+           (ken (agent-workspace-test-pause--make "ken" :prompt prompt))
            (ada (agent-workspace-test-pause--make "ada"))
            (agent-workspace-loop t)
            id)
@@ -157,9 +162,11 @@ loops as they were, the ready issue taken."
         (agent-workspace-loop-set agent t))
       (setq id (agent-workspace-test-pause--issue project "close: next"))
       (agent-workspace--loop-look-all project)
+      (should (eq (agent-workspace-agent-state ken) 'working))
+      (write-region "" nil over nil 'silent)
       (agent-workspace-test-pause--state '(asleep) ken)
       (should (equal (agent-workspace-test-pause--state-of project) '(paused)))
-      (should (equal (agent-workspace-test-pause--prompts "ken") '("slow")))
+      (should (equal (agent-workspace-test-pause--prompts "ken") (list prompt)))
       (agent-workspace-test-sleep 0.5)
       (should (equal (agent-workspace-test-pause--bd project id) '("open")))
       (should (eq (agent-workspace-agent-state lea) 'desk))

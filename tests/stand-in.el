@@ -48,6 +48,9 @@
 ;;                 (_meta's claudeCode.parentToolUseId), its step a second
 ;;                 long, then a second later its Task tool call completes
 ;;   "slow"        says so, works a second and a half, ends its turn
+;;   "until FILE"  (at its start) says so, works until FILE is there (a
+;;                 minute at most), ends its turn: a turn a test ends, however
+;;                 slow the machine
 ;;   "read FILE"   reads FILE (a tool call of kind read, at its line 3), ends
 ;;   "edit FILE"   edits FILE (a tool call of kind edit; agent-shell writes it,
 ;;                 fs/write_text_file), ends its turn
@@ -279,6 +282,13 @@ batch (the stand-in would exit)."
       (send-string-to-terminal "")
       (sleep-for 1)
       (mock-acp--update session '(:sessionUpdate "tool_call_update" :toolCallId "task1" :status "completed")))
+     ((string-match "\\`until \\(.+\\)" text)
+      (let ((file (expand-file-name (string-trim (match-string 1 text))))
+            (end (+ (float-time) 60)))
+        (mock-acp--say session "working until told")
+        (while (and (not (file-exists-p file)) (< (float-time) end))
+          (sleep-for 0.05))
+        (mock-acp--result id '(:stopReason "end_turn"))))
      ((string-match-p "slow" text)
       (mock-acp--say session "slowly")
       (sleep-for 1.5)

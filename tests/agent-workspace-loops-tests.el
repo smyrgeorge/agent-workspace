@@ -1053,11 +1053,13 @@ issue noted (doom-pbk.55)."
 
 (defun agent-workspace-test-loops--stop-turn (agent)
   "AGENT's turn on the issue it holds (the stand-in's) interrupted:
-wait for it at rest, its loop with nothing running."
+wait for it at rest, its loop with nothing running, nor its look at its
+background work: its session ready for another issue."
   (should (agent-workspace-test-loops--wait (lambda () (eq (agent-workspace-agent-state agent) 'working))))
   (agent-workspace-interrupt agent)
   (should (agent-workspace-test-loops--wait (lambda () (memq (agent-workspace-agent-state agent) '(desk done)))))
-  (agent-workspace-test-loops--quiet agent))
+  (agent-workspace-test-loops--quiet agent)
+  (should (agent-workspace-test-loops--wait (lambda () (agent-workspace--loop-give-ready-p agent)))))
 
 (ert-deftest agent-workspace-loops/an-issue-you-give-gets-a-fresh-session ()
   "An issue you give an agent whose session had a turn: its session starts
