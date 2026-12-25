@@ -25,7 +25,8 @@
 
 ;; Whether each role of a crew gets an agent, loses one or stays as it is,
 ;; and why, by its queues and its options for scaling (scaling.el).  Only
-;; decided here: nobody is started or removed (scaling-act.el does).
+;; decided here: nobody is started or removed (scaling-act.el and
+;; scaling-remove.el do).
 ;;
 ;; THE RULES, a role at a time (`agent-workspace--scaling-judge')
 ;; - Never: a role that leads, one without labels, one of exclude_roles.
@@ -35,7 +36,8 @@
 ;;   no role its work goes on to holds the work up, and one more clears its
 ;;   issues clearly sooner (`agent-workspace--scaling-sooner-p').
 ;; - One fewer: idle for down_to_one_after_minutes, with several agents, or
-;;   for down_to_zero_after_minutes, with one.
+;;   for down_to_zero_after_minutes, with one.  Never a pinned one (pins.el);
+;;   the one idle the longest first.
 ;;
 ;; Then all of them together (`agent-workspace--scaling-decide'): the first
 ;; agents before one more of a role, those whose issues have waited longest
@@ -78,6 +80,7 @@
 (declare-function agent-workspace--scaling-tried-until "agent-workspace-scaling-act")
 (declare-function agent-workspace-flows "agent-workspace-flows")
 (declare-function agent-workspace-once-p "agent-workspace-once")
+(declare-function agent-workspace-pinned-p "agent-workspace-pins")
 (declare-function agent-workspace-roles "agent-workspace-roles")
 (defvar agent-workspace--roles-checked)
 
@@ -243,7 +246,9 @@ a `float-time', nil while no history says; :left, those ready and in
 progress, an agent running that isn't free on one too, whatever it does (a
 talk with you, its loop off); :pace, the seconds one takes, or nil
 \(`agent-workspace--pulse-roles'); :idle-since, when it became idle, or nil
-\(`agent-workspace--scaling-idle-since')."
+\(`agent-workspace--scaling-idle-since'); :pinned, how many of :agents are
+pinned, and :going, the names of the others while it's idle, the one idle
+the longest first: the order they go in."
   (let* ((agent-workspace--roles-checked (or agent-workspace--roles-checked t))
          (lasting (seq-remove #'agent-workspace-once-p agents))
          (names (mapcar #'agent-workspace-agent-name lasting))
@@ -275,6 +280,8 @@ talk with you, its loop off); :pace, the seconds one takes, or nil
               (ready (or (plist-get row :ready) 0))
               (startable (seq-filter (lambda (agent) (agent-workspace--scaling-startable-p agent data)) mine))
               (running (agent-workspace--scaling-up mine data))
+              (idle-since (agent-workspace--scaling-idle-since mine data now))
+              (loose (seq-remove #'agent-workspace-pinned-p mine))
               (free (seq-count (lambda (agent) (agent-workspace--scaling-free-p agent data)) mine))
               (since (seq-keep (pcase-lambda (`(,id . ,time)) (and (funcall read-p id) time)) (plist-get row :since))))
          (list :role role :labels (plist-get spec :labels) :leads (plist-get spec :leads) :max (plist-get spec :max)
@@ -294,7 +301,12 @@ talk with you, its loop off); :pace, the seconds one takes, or nil
                :since (and since (apply #'min since))
                :left (+ ready (max (or (plist-get row :working) 0) (- running free)))
                :pace (plist-get row :pace)
-               :idle-since (agent-workspace--scaling-idle-since mine data now))))
+               :idle-since idle-since
+               :pinned (- (length mine) (length loose))
+               :going (and idle-since
+                           (mapcar #'agent-workspace-agent-name
+                                   (seq-sort-by (lambda (agent) (agent-workspace--scaling-rested-since agent now))
+                                                #'< loose))))))
      (agent-workspace-roles project))))
 
 (defun agent-workspace--scaling-facts (project now)
@@ -455,6 +467,8 @@ As `agent-workspace--scaling-judge': remove or stay."
     (cond
      ((= agents 0) (cons 'stay "no issue is ready for it, and it has no agent"))
      ((not idle) (cons 'stay "no issue is ready for it, but its agents aren't all idle"))
+     ((>= (or (plist-get row :pinned) 0) agents)
+      (cons 'stay (format "no issue is ready for it, but %s pinned" (if (= agents 1) "its agent is" "its agents are all"))))
      ((>= idle (* 60 (cdr after)))
       (cons 'remove (format "it has been idle for %s, and one goes after %s"
                             (agent-workspace--pulse-duration idle) limit)))
@@ -535,7 +549,8 @@ at."
               decided)))
     (mapcar (pcase-lambda (`(,row . (,action . ,why)))
               (or (seq-find (lambda (decision) (equal (plist-get decision :role) (plist-get row :role))) decided)
-                  (list :role (plist-get row :role) :action action :why why :limit nil)))
+                  (append (list :role (plist-get row :role) :action action :why why :limit nil)
+                          (and (eq action 'remove) (list :agents (plist-get row :going))))))
             judged)))
 
 (defun agent-workspace-scaling-decisions (&optional project)
@@ -548,9 +563,10 @@ started or removed.
 
 A plist for each role, in the roles' order: :role, its name; :action, add
 \(a new agent), wake (:agent, the name of one of its, not running, to start
-again), remove (one agent) or stay; :why, in words; :limit, the limit that stops
-an agent it needs, or nil: max (its role file's), roles (its own in the
-options), max-per-role or max-agents:
+again), remove (one agent, one of :agents, the names of those that may go,
+the one idle the longest first) or stay; :why, in words; :limit, the
+limit that stops an agent it needs, or nil: max (its role file's), roles
+\(its own in the options), max-per-role or max-agents:
 
   (:role \"reviewer\" :action stay :limit max-per-role
    :why \"4 issues are ready, the oldest for 25m, and they clear in ~40m

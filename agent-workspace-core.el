@@ -40,6 +40,7 @@
 (require 'agent-workspace)
 
 ;; Defined in its other parts, loaded with it (agent-workspace-parts.el).
+(declare-function agent-workspace--worktree-tidy "agent-workspace-worktree")
 (declare-function agent-workspace--project-role "agent-workspace-roles")
 
 ;; worktree.el and session.el, loaded after.
@@ -227,7 +228,8 @@ for each request, a second one while the first still waits too.")
     agent-workspace--reader-changed-h agent-workspace--log-changed-h
     agent-workspace--changed-h agent-workspace--loop-created-h
     agent-workspace--repositories-changed-h agent-workspace--monitors-changed-h
-    agent-workspace--once-changed-h agent-workspace--scaling-changed-h)
+    agent-workspace--once-changed-h agent-workspace--scaling-changed-h
+    agent-workspace--scaling-remove-changed-h)
   "Its parts' own handlers:
 called first where `agent-workspace-change-functions' runs.")
 
@@ -1353,8 +1355,9 @@ didn't start (AGENT stuck, saying why)."
 
 (defun agent-workspace-forget (agent &optional worktree)
   "Take AGENT out of its crew, its session stopped first.
-Its worktree and branch: WORKTREE (`keep' or `remove'), or if nil,
-removed when they hold nothing the main checkout hasn't, else you're
+Its worktree and branches: WORKTREE (`keep', `remove', or `tidy': the
+worktree removed, the branches with work the main one hasn't kept), or if
+nil, removed when they hold nothing the main checkout hasn't, else you're
 shown what they hold and asked: no work is lost without asking.  The
 issue you gave it goes back, as when it's killed
 \(`agent-workspace--give-back')."
@@ -1369,8 +1372,9 @@ issue you gave it goes back, as when it's killed
     ;; Out of the crew, said so whatever its worktree's removal does (its
     ;; bar, crew.json): that failing is said after.
     (unwind-protect
-        (when (eq how 'remove)
-          (agent-workspace-worktree-remove agent))
+        (pcase how
+          ('remove (agent-workspace-worktree-remove agent))
+          ('tidy (agent-workspace--worktree-tidy agent)))
       (agent-workspace--changed agent 'forgotten))))
 
 (defun agent-workspace-recolour (agent colour)

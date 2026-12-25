@@ -24,9 +24,10 @@
 
 ;; The options a crew is scaled by its queues with: how long its issues
 ;; wait before an agent is added, how long a role is idle before its agents
-;; go, and how many there may be.  Only read here: scaling-decide.el and
-;; scaling-act.el use them.  max_test_suites is bin/agent-workspace suite's
-;; (request.el), scaling on or off.
+;; go, and how many there may be.  Only read here: scaling-decide.el
+;; decides by them, scaling-act.el and scaling-remove.el change the crew.
+;; max_test_suites is bin/agent-workspace suite's (request.el), scaling on
+;; or off.
 ;;
 ;; THE SWITCH
 ;; Off, unless crew.json's settings say so, for its project alone:
@@ -67,7 +68,7 @@
 ;; THE AGENTS IT ADDED
 ;; Marked (`agent-workspace-scaled-p'), in your crew.json too ("scaled":
 ;; true), so they're known after a restart; never in the project's committed
-;; crew: they come and go with the queues.
+;; crew, unless you pin one (pins.el): they come and go with the queues.
 
 ;;; Code:
 

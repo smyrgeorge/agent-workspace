@@ -329,6 +329,7 @@ it. Forgetting it takes it out of the crew.
 | `r` | Restart it fresh |
 | `Z` | Put it to sleep, or wake it |
 | `e` | Change its name, colour, role, permission mode or model |
+| `p` | Pin it, or unpin it: [scaling](#pinning-one) never removes a pinned one |
 | `X`, or its `mouse-3` menu | Forget it: out of the crew (asked first) |
 
 - Renaming it moves its worktree and `agent/ada` too. The branches of its work keep their names. It can't take the name
@@ -391,7 +392,7 @@ It keeps:
 
 - each agent's name, role and colour, its model and permission mode when they aren't its role's, and its kind when it
   isn't Claude Code;
-- whether it's asleep, and whether it [loops](working-together.md#loops);
+- whether it's asleep, whether it [loops](working-together.md#loops), and whether it's [pinned](#pinning-one);
 - the [panels](#its-panels) it has open, by name, never their data;
 - your [favourites](the-app.md#favourites), by name, in the order you marked them, once you've marked or unmarked one.
   Without them, an older file's too, the crew's lead is a favourite. An empty list means none, the lead included;
@@ -481,7 +482,8 @@ again, its worktree is on the branch it was on.
 `.agent-workspace/crew.json` is the project's crew, committed: a fresh clone starts the same crew on another machine.
 It's in `crew.json`'s format, with the project's keys only:
 
-- each agent's `name`, `role`, `colour`, `model`, `mode`, `kind` and `loop` (not of those [scaling](#scaling) added);
+- each agent's `name`, `role`, `colour`, `model`, `mode`, `kind`, `loop` and `pinned` (not of those
+  [scaling](#scaling) added, unless you pinned them);
 - the `favourites`;
 - the layout's `view`, `activity`, `minimap`, `talk` and `sources_off`;
 - the `settings`.
@@ -493,6 +495,8 @@ Your `crew.json` is read over it:
 
 - An agent your `crew.json` has is yours, whole. One of the project's it doesn't have is added, so an agent added to
   the project's crew later starts here too.
+- An agent the project pins is pinned here too, unless your `crew.json` says `"pinned": false` for it: unpinning it here
+  writes that.
 - An agent of the project's you forget, or rename, is added to your `crew.json`'s `removed` by the name it had, and
   doesn't start again here. Making an agent of that name takes it off.
 - Your favourites once you've marked or unmarked one here, else the project's.
@@ -515,9 +519,9 @@ picked with `c` to add agents. The project's `crew.json` is the crew itself, its
 
 ## Scaling
 
-With scaling on, a crew grows by its queues, without asking you: with the lead alone in it, an issue ready for a builder
-starts a builder, which takes it. Agents are only added for now. None is removed: the
-[decision](#what-scaling-decides) that one may go changes nothing yet.
+With scaling on, a crew grows and shrinks by its queues, without asking you: with the lead alone in it, an issue ready
+for a builder starts a builder, which takes it. With no more issues for it, the builder goes again, nothing of its work
+lost. [Pin](#pinning-one) an agent to keep it.
 
 ### What it adds
 
@@ -534,7 +538,7 @@ starts a builder, which takes it. Agents are only added for now. None is removed
 - **An agent that doesn't start** isn't tried again and again. Its loop's own tries over, the Activity panel says why,
   and the role's next try comes 10 minutes later, then 20, 40, and an hour at most. It's the same agent that's started
   again, not another one beside it.
-- **Turned off,** it stops at once. The agents it added stay.
+- **Turned off,** it stops at once. The agents it added stay, and nobody is removed.
 
 The Activity panel says each one, with why, and a limit that stops scaling while issues wait. The limit is said once,
 until the role has no issue ready, gets an agent, or meets another limit:
@@ -547,8 +551,48 @@ ada  woken by scaling: 2 issues are ready for it, and none of its agents runs
 ```
 
 An agent it added has `"scaled": true` in your `crew.json`, and [`status`](command-line.md#status) says so. It's never
-in the project's committed crew: Save as the project's crew leaves it out. To keep one there, take its `scaled` out of
-`crew.json`, then `gR`.
+in the project's committed crew: Save as the project's crew leaves it out. To keep one there, pin it (`p`).
+
+### What it removes
+
+Every agent but the lead, those you added too, once its role is [idle](#what-scaling-decides) for long enough: down to
+one, then to none. The one idle the longest goes first, one at a time. The crew's last agent stays, whatever its role.
+
+An agent stays while anything of its is unfinished:
+
+- it holds an issue, or is taking one, its hand is raised, or its background work runs;
+- a prompt, an event or a message waits for it, a message of its waits for your OK, or it waits for another agent's
+  answer;
+- an agent it made for one job is at work, or a temporary monitor it made runs;
+- its worktree, or its [worktree of another repository](#its-worktrees-of-other-repositories), has uncommitted changes,
+  a commit no other branch holds, or a command running;
+- you're in a conversation with it: the cursor is in its session, text is typed at its prompt, or you wrote to it since
+  its last issue, and haven't seen its answer yet or its turn ended less than an hour ago.
+
+The next one of its role goes instead. Right before one goes, the issues are read again and all of it is checked again:
+an agent given an issue meanwhile stays.
+
+Its worktrees and its own `agent/ada` go. Its branches with work that isn't merged stay, and the Activity panel names
+them:
+
+```
+ken  removed by scaling: it has been idle for 1h, and one goes after down_to_zero_after_minutes (60); not merged yet,
+     kept: feat/demo-a1b-lexer-string-escapes
+     demo-a1b was sent back to ken, who left the crew: any builder takes it
+```
+
+Work sent back to an agent that left the crew is unassigned, so any agent of its role takes it: an issue open and ready,
+with a role's label, assigned to a name the crew's log has. An issue of somebody who never was in the crew stays theirs.
+
+### Pinning one
+
+A pinned agent is never removed. `p` on its bar, anywhere in the app or in its session after your prefix, pins it, and
+again unpins it; [`agent-workspace pin ada on`](command-line.md#pin) does from a shell. A pin follows its name on its
+bar (`⚲` in a terminal). It counts in the limits as any agent, and is woken as any other.
+
+It's kept in your `crew.json`, `"pinned": true` on the agent, across a restart of Emacs. The project's committed crew
+may pin one too, for every clone: yours wins, its `false` too. The lead needs no pin, and an agent
+[made for one job](#made-for-one-job) can't have one: it leaves once that's done.
 
 ### Its options for scaling
 
@@ -601,13 +645,15 @@ key optional and over your Emacs setting. That file doesn't turn scaling on.
 
 From the queues, the options and the time, each role gets one more agent, loses one, or stays as it is, with the reason
 in a sentence. Lisp can ask for it, scaling on or off
-([`agent-workspace-scaling-decisions`](lisp.md#the-saved-crew)): asking starts and removes nobody.
+([`agent-workspace-scaling-decisions`](lisp.md#the-saved-crew)): asking starts and removes nobody. One that loses an
+agent names those that may go. Which one does is up to [what each has unfinished](#what-it-removes).
 
 | A role | When |
 |---|---|
 | Gets its first agent | An issue is ready for it, and none of its agents runs: it has none, or they're asleep. No wait |
 | Gets one more | Its oldest ready issue has waited longer than `add_after_minutes`, none of its agents is free or starting, it's the bottleneck, and one more clears its issues clearly sooner. A short burst adds nobody |
 | Loses one | It has several, and has been idle for `down_to_one_after_minutes`; or it has one, and has been idle for `down_to_zero_after_minutes` |
+| Loses none | Its agents are all [pinned](#pinning-one) |
 | Never changes | It leads the crew, it has no labels, or `exclude_roles` names it |
 
 - **Ready issues** are those a new agent could take: one assigned to somebody (handed back to its agent, or yours)

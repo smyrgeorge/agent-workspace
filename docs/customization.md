@@ -85,7 +85,7 @@ hands, usage and commands' times, for [the pulse](the-app.md#the-pulse)) in `.ag
 ## Scaling
 
 How a crew is scaled by its queues, once its `crew.json` turns it on ([Scaling](agents.md#scaling)): agents are added,
-none removed yet. A project's `.agent-workspace/scaling.json` goes over them, key by key.
+and removed once idle. A project's `.agent-workspace/scaling.json` goes over them, key by key.
 `agent-workspace-scaling-max-test-suites` acts with scaling off too ([suite](command-line.md#suite)).
 
 | Option | Default | What it does |

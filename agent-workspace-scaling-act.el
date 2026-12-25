@@ -24,7 +24,8 @@
 ;;; Commentary:
 
 ;; With scaling on (scaling.el), the agents its decisions ask for
-;; (scaling-decide.el) added to the crew, nobody asked.
+;; (scaling-decide.el) added to the crew, nobody asked; with none to add, one
+;; it no longer needs removed (scaling-remove.el).
 ;;
 ;; WHEN IT LOOKS
 ;; While the crew runs, its app open and its switch on: a moment after its
@@ -71,6 +72,8 @@
 
 ;; Defined in its other parts, loaded with it (agent-workspace-parts.el).
 (declare-function agent-workspace--loop-get "agent-workspace-loops")
+(declare-function agent-workspace--scaling-leave "agent-workspace-scaling-remove")
+(declare-function agent-workspace--scaling-pass-on "agent-workspace-scaling-remove")
 (declare-function agent-workspace--start "agent-workspace-session")
 (declare-function agent-workspace-crew-save "agent-workspace-saved")
 (declare-function agent-workspace-loop-set "agent-workspace-loops")
@@ -97,7 +100,9 @@
 :timer, its next look; :soon, non-nil if that comes from a change; :said,
 the limits said, ((ROLE . LIMIT)...); :tries, ((ROLE . TRY)...), TRY a
 plist: :agent, the one started and not known to work yet, :failures, in a
-row, :until, when its next may be.")
+row, :until, when its next may be; :leaving, when the issues were asked
+for before one goes, and :passed, ((ID . TIME)...), the issues of agents
+that left passed on and when each may be again (scaling-remove.el).")
 
 (defvar agent-workspace--scaling-adding nil
   "Non-nil while scaling makes an agent: marked as it's made.")
@@ -262,7 +267,8 @@ SOON: for a change."
 
 (defun agent-workspace--scaling-look (project)
   "Look at PROJECT's queues: one agent started if they need it; then again.
-In a moment if one was, else in a minute.  No longer scaled: stopped."
+None started: one removed if they don't need it.  In a moment if one was,
+else in a minute.  No longer scaled: stopped."
   (if (not (agent-workspace--scaling-active-p project))
       (agent-workspace--scaling-stop project)
     ;; Before anything else: an error doesn't end its looks.
@@ -274,10 +280,13 @@ In a moment if one was, else in a minute.  No longer scaled: stopped."
            (decisions (agent-workspace--scaling-decide facts options now)))
       (unless (plist-get facts :unknown)
         (agent-workspace--scaling-say-limits project (plist-get facts :roles) decisions)
+        (agent-workspace--scaling-pass-on project now)
         (if-let* ((decision (seq-find (lambda (decision) (memq (plist-get decision :action) '(add wake))) decisions)))
             (progn
               (agent-workspace--scaling-start project decision now)
               (agent-workspace--scaling-next project agent-workspace--scaling-moment t))
+          (when (agent-workspace--scaling-leave project decisions now)
+            (agent-workspace--scaling-next project agent-workspace--scaling-moment t))
           (when (seq-some (lambda (row) (> (plist-get row :ready) 0)) (plist-get facts :roles))
             (agent-workspace--pulse-read-ready project)))))))
 

@@ -88,7 +88,7 @@ raised), `done`, `waiting` (on its background work), `nap` (napping), `stuck`, `
 | `(agent-workspace-restart AGENT &optional WHY)` | Starts it again, with a fresh session: its buffer, or nil if it didn't start. WHY is said with it in the Activity panel: `ada started again, fresh: 10m idle` |
 | `(agent-workspace-sleep AGENT)` | Puts it to sleep: its session stopped, it stays in the crew. |
 | `(agent-workspace-wake AGENT)` | Wakes it (asleep, gone home or stuck): a fresh session. A user error if it's awake, or its role has no room. |
-| `(agent-workspace-forget AGENT &optional WORKTREE)` | Takes it out of its crew. Its worktree and branches: WORKTREE `keep` or `remove`; nil: removed when they hold nothing the main checkout hasn't, else you're asked. |
+| `(agent-workspace-forget AGENT &optional WORKTREE)` | Takes it out of its crew. Its worktree and branches: WORKTREE `keep`, `remove`, or `tidy` (the worktree removed, the branches with work not merged kept); nil: removed when they hold nothing the main checkout hasn't, else you're asked. |
 | `(agent-workspace-recolour AGENT COLOUR)` | Gives it COLOUR, one of `agent-workspace-colours`. |
 | `(agent-workspace-colour-face COLOUR)` | COLOUR's face, its foreground the colour: `agent-workspace-colour-orange` for one of the agent workspace's own, else the theme's ANSI face (`ansi-color-blue`). `(agent-workspace-agent-face AGENT)`: an agent's. |
 | `(agent-workspace-rename AGENT NAME)` | Renames it: its session, its worktree and its rest branch too. Not while it works. |
@@ -320,8 +320,10 @@ activity elsewhere (a chat, a notification) reads the same entries as they're po
 | `(agent-workspace-crew-setting-set PROJECT PACKAGE KEY VALUE)` | Sets it: a string, a number, `t`, nil (`false`), a vector or a plist. Written with the crew while it runs (in a moment, only if it changed); else at once, the rest of the file as it was. |
 | `(agent-workspace-crew-setting-remove PROJECT PACKAGE KEY)` | Removes it from `crew.json`: the project's crew's again, else its default. A package left without a setting goes from the file. |
 | `(agent-workspace-scaling-options &optional PROJECT)` | Its [options for scaling](agents.md#its-options-for-scaling), all layers merged: a plist, `:enabled` (non-nil if scaling is on), `:add-after-minutes`, `:max-agents`..., `:exclude-roles` (names) and `:roles` (`(("reviewer" :max 2))`). What's wrong in them is shown as warnings. |
-| `(agent-workspace-scaling-decisions &optional PROJECT)` | Which of its roles need one more agent, or one fewer, now ([What scaling decides](agents.md#what-scaling-decides)), scaling on or off: a plist a role, `:role`, `:action` (`add` a new one, `wake` the one `:agent` names, `remove` or `stay`), `:why` (in words) and `:limit` (the limit that stops an agent it needs: `max`, `roles`, `max-per-role` or `max-agents`, else nil). Starts and removes nobody, runs nothing. |
+| `(agent-workspace-scaling-decisions &optional PROJECT)` | Which of its roles need one more agent, or one fewer, now ([What scaling decides](agents.md#what-scaling-decides)), scaling on or off: a plist a role, `:role`, `:action` (`add` a new one, `wake` the one `:agent` names, `remove` one of those `:agents` names, or `stay`), `:why` (in words) and `:limit` (the limit that stops an agent it needs: `max`, `roles`, `max-per-role` or `max-agents`, else nil). Starts and removes nobody, runs nothing. |
 | `(agent-workspace-scaled-p AGENT)` | Non-nil if [scaling](agents.md#scaling) added it to its crew. |
+| `(agent-workspace-pin AGENT ON)` | [Pins](agents.md#pinning-one) it (ON non-nil) or unpins it. A user error for one made for one job. |
+| `(agent-workspace-pinned-p AGENT)` | Non-nil if it's pinned: scaling never removes it. |
 
 A package keeps its settings for a crew in the crew's `crew.json`, by package, beside what the crew keeps there. Set by
 hand, they're read again with `gR`; each change, yours or by hand, is said to `agent-workspace-crew-setting-functions`:
@@ -409,7 +411,7 @@ These hooks are yours: the agent workspace's own handlers aren't on them, and ru
 
 | Hook | Called |
 |---|---|
-| `agent-workspace-change-functions` | With an agent and what changed, a symbol: `created`, `state`, `renamed`, `role`, `unmoved` (a rename or role change failed), `colour`, `settings` (its model or mode), `issue`, `branch`, `held` (resting behind the main branch, unable to follow it, or no longer), `panels`, `canvas` (one closed or emptied), `loop`, `session` (a new one started), `usage`, `activity`, `part` (a command of its [that's a part of its step](working-together.md#whats-inside-a-step) began or ended), `favourite` (marked or unmarked), `forgotten`, `closed` (its crew closed). |
+| `agent-workspace-change-functions` | With an agent and what changed, a symbol: `created`, `state`, `renamed`, `role`, `unmoved` (a rename or role change failed), `colour`, `settings` (its model or mode), `issue`, `branch`, `held` (resting behind the main branch, unable to follow it, or no longer), `panels`, `canvas` (one closed or emptied), `loop`, `session` (a new one started), `usage`, `activity`, `part` (a command of its [that's a part of its step](working-together.md#whats-inside-a-step) began or ended), `favourite` (marked or unmarked), `pinned` (or unpinned), `forgotten`, `closed` (its crew closed). |
 | `agent-workspace-state-change-functions` | With an agent, its old state and its new one, when its state changes (before `agent-workspace-change-functions`). |
 | `agent-workspace-hand-functions` | With an agent that raised its hand, its `ask` set: for each request, a second one while the first still waits too. |
 | `agent-workspace-session-functions` | With an agent and its session's buffer, once its session started. |

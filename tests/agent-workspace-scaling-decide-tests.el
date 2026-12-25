@@ -161,6 +161,14 @@ nobody."
                    '(remove nil "it has been idle for 1h, and one goes after down_to_zero_after_minutes (60)")))
     (should (equal (one 2 nil) '(stay nil "no issue is ready for it, but its agents aren't all idle")))
     (should (eq (car (one 3 90 :ready 1 :free 3)) 'stay))
+    ;; All pinned: nobody; one that isn't among them, that one.
+    (should (equal (one 1 90 :pinned 1) '(stay nil "no issue is ready for it, but its agent is pinned")))
+    (should (equal (one 2 90 :pinned 2) '(stay nil "no issue is ready for it, but its agents are all pinned")))
+    (should (equal (plist-get (car (agent-workspace-test-decide--all
+                                    (list (agent-workspace-test-decide--row
+                                           "builder" :agents 3 :idle 90 :pinned 1 :going '("ken" "ada")))))
+                              :agents)
+                   '("ken" "ada")))
     ;; To 0 set before to 1: it holds for several too.
     (should (eq (car (agent-workspace-test-decide--one
                       (agent-workspace-test-decide--row "builder" :agents 2 :idle 6) :down-to-zero-after-minutes 5))

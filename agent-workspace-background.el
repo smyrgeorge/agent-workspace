@@ -332,11 +332,11 @@ your own processes, none without either."
          (member (string-remove-prefix "-" (file-name-nondirectory program)) agent-workspace--background-shells)
          (seq-every-p (lambda (word) (string-prefix-p "-" word)) words))))
 
-(defun agent-workspace--folder-command (dir)
+(defun agent-workspace--folder-command (dir &optional but)
   "A command at work in the folder DIR, in words, or nil.
 \"process 4242: make test\": a process whose folder is DIR or one in it
 \(not a terminal's shell, idle), or a shell running a command that names
-DIR (\"zsh -c git -C ~/dev/ui gc\")."
+DIR (\"zsh -c git -C ~/dev/ui gc\").  BUT: the pids of those not counted."
   (let* ((folder (file-name-as-directory (file-truename dir)))
          (named (concat (regexp-opt (delete-dups (mapcar #'directory-file-name
                                                          (list folder (expand-file-name dir)
@@ -345,7 +345,7 @@ DIR (\"zsh -c git -C ~/dev/ui gc\")."
          (inside (seq-keep (lambda (process)
                              (and (string-prefix-p folder (file-name-as-directory (cdr process))) (car process)))
                            (agent-workspace--process-folders))))
-    (cl-loop for pid in (remq (emacs-pid) (list-system-processes))
+    (cl-loop for pid in (seq-difference (list-system-processes) (cons (emacs-pid) but))
              for attributes = (process-attributes pid)
              for args = (or (alist-get 'args attributes) "")
              when (and attributes

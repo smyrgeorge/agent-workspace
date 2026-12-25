@@ -993,9 +993,23 @@ Ask whether to keep AGENT's worktree, which holds WORK (see
             'keep))
       (kill-buffer buffer))))
 
+(defun agent-workspace--worktree-tidy (agent)
+  "AGENT's worktree removed, none of its work.
+Not one with changes not committed: an error, git's.  Its branches that
+hold nothing the main branch hasn't are deleted, the others stay."
+  (let* ((project (agent-workspace-agent-project agent))
+         (dir (agent-workspace-agent-worktree agent))
+         (branches (agent-workspace-agent-branches agent))
+         (default-directory project))
+    (when (and dir (agent-workspace--worktree-entry project dir))
+      (agent-workspace--worktree-unlock project dir)
+      (agent-workspace--git "worktree" "remove" (directory-file-name dir)))
+    (dolist (branch branches)
+      (agent-workspace--branch-drop project branch))))
+
 (defun agent-workspace-worktree-fate (agent &optional how)
   "What becomes of AGENT's worktree as AGENT is forgotten:
-HOW (`keep' or `remove'), or if nil, `remove' when it holds nothing the
+HOW (`keep', `remove' or `tidy'), or if nil, `remove' when it holds nothing the
 main checkout hasn't, else what you choose, shown what it holds."
   (or how
       (let ((work (agent-workspace-worktree-work agent)))
