@@ -556,6 +556,9 @@ While scaling is on, the [minimap](the-app.md#the-minimap)'s header line shows `
 `max_agents`: `⇅ 5/8`. The count is in the warning colour while a limit keeps issues waiting, or keeps a role below its
 [`min`](#a-roles-own-options).
 
+[Scaling's bar](the-app.md#scaling), on the app's stage while scaling is on, says why it hasn't acted yet: each wait
+with when it ends, each limit that holds. Below that it lists the last 20 things scaling did.
+
 The Activity panel says each one, with why, and a limit that stops scaling while issues wait, or below a role's `min`.
 The limit is said once, until the role has no issue ready, gets an agent, or meets another limit:
 
@@ -620,7 +623,8 @@ time. You can list it after Emacs restarts, for the days the log keeps:
 | `held` | A limit stops scaling. Written once, as the Activity panel says it |
 
 `agent` is left out when there is none: a limit, or an agent that couldn't be made. A look that changes nothing writes
-no line. In Lisp, [`agent-workspace-log-entries`](lisp.md#the-app) returns them.
+no line. In Lisp, [`agent-workspace-log-entries`](lisp.md#the-app) returns them. [Scaling's pane](the-app.md#scaling)
+lists the last 20.
 
 ### Pinning one
 

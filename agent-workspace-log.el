@@ -73,6 +73,7 @@
 (declare-function agent-workspace--flow-pane-log-read "agent-workspace-flow-pane")
 (declare-function agent-workspace--pulse-changed "agent-workspace-pulse")
 (declare-function agent-workspace--monitors-log-read "agent-workspace-monitors")
+(declare-function agent-workspace--scaling-pane-update "agent-workspace-scaling-pane")
 (defvar agent-shell--state)
 
 ;; ====== VARIABLES ======
@@ -257,6 +258,9 @@ again."
           ;; Its flow's parts done are here too.
           (when (fboundp 'agent-workspace--flow-pane-log-read)
             (agent-workspace--flow-pane-log-read root))
+          ;; What scaling did last.
+          (when (fboundp 'agent-workspace--scaling-pane-update)
+            (agent-workspace--scaling-pane-update root))
           ;; Its monitors were read before it was: their last firings are here.
           (when (fboundp 'agent-workspace--monitors-log-read)
             (agent-workspace--monitors-log-read root)))))))

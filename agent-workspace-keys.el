@@ -54,6 +54,7 @@
 (require 'agent-workspace-minimap)
 (require 'agent-workspace-pulse)
 (require 'agent-workspace-flow-pane)
+(require 'agent-workspace-scaling-pane)
 (require 'agent-workspace-monitors-pane)
 (require 'agent-workspace-activity-pane)
 (require 'agent-workspace-sidebar)
@@ -147,6 +148,11 @@ an agent's session too (M-], M-[, M-\\=`, M-*)."
      ("RET" . agent-workspace-flow-visit) ("<return>" . agent-workspace-flow-visit)
      ("o" . agent-workspace-flow-chain)
      ("x" . agent-workspace-flow-follow) ("gr" . agent-workspace-flow-refresh))
+    ;; What scaling waits for and did, its pane open on the stage: TAB folds
+    ;; it; RET opens the agent of the line at point.
+    (agent-workspace-scaling-mode-map
+     app ("TAB" . agent-workspace-toggle) ("<tab>" . agent-workspace-toggle)
+     ("RET" . agent-workspace-scaling-visit) ("<return>" . agent-workspace-scaling-visit))
     ;; The crew's monitors, their pane open on the stage: TAB folds it; on
     ;; a monitor's row (else one picked), RET its file, x fires it, p
     ;; pauses or resumes it.

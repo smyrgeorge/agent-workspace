@@ -58,6 +58,9 @@
 ;; In the header lines of the minimap and of the crew under treemacs
 ;; (`agent-workspace--scaling-text'): ⇅ and the crew's agents of max_agents.
 ;;
+;; On the app's stage, a bar of its own that opens (scaling-pane.el): what the
+;; last look decided, and the crew's log's last scaling lines.
+;;
 ;; A FAILURE
 ;; An agent that can't be made, or one started that's stuck (its loop's own
 ;; tries over) or gone before it took an issue or napped: said, and the
@@ -82,6 +85,7 @@
 (declare-function agent-workspace--log-write "agent-workspace-log")
 (declare-function agent-workspace--loop-get "agent-workspace-loops")
 (declare-function agent-workspace--scaling-leave "agent-workspace-scaling-remove")
+(declare-function agent-workspace--scaling-pane-update "agent-workspace-scaling-pane")
 (declare-function agent-workspace--scaling-pass-on "agent-workspace-scaling-remove")
 (declare-function agent-workspace--start "agent-workspace-session")
 (declare-function agent-workspace-crew-save "agent-workspace-saved")
@@ -108,7 +112,9 @@
 (defvar agent-workspace--scaling-runs (make-hash-table :test #'equal)
   "The projects whose crews are scaled: a project's root to a plist.
 :timer, its next look; :soon, non-nil if that comes from a change; :said,
-the limits said, ((ROLE . LIMIT)...); :held, the decisions a limit stops
+the limits said, ((ROLE . LIMIT)...); :decisions, the last look's, and
+:unknown, why the queues weren't known then, or nil: what its pane says
+\(scaling-pane.el); :held, the decisions a limit stops
 now, issues waiting; :did, the last thing it did, (TIME . TEXT); :tries,
 \((ROLE . TRY)...), TRY a plist: :agent, the one started and not known to
 work yet, :failures, in a row, :until, when its next may be; :leaving, when
@@ -312,7 +318,8 @@ until a look after Resume."
     ;; Before anything else: an error doesn't end its looks.
     (agent-workspace--scaling-next project agent-workspace--scaling-every nil)
     (unless (agent-workspace-paused-p project)
-      (agent-workspace--scaling-look-1 project))))
+      (agent-workspace--scaling-look-1 project))
+    (agent-workspace--scaling-pane-update project)))
 
 (defun agent-workspace--scaling-look-1 (project)
   "`agent-workspace--scaling-look' at PROJECT's queues, its crew scaled."
@@ -321,6 +328,8 @@ until a look after Resume."
          (_ (agent-workspace--scaling-tries-look project now))
          (facts (agent-workspace--scaling-facts project now))
          (decisions (agent-workspace--scaling-decide facts options now)))
+    (agent-workspace--scaling-put project :decisions decisions)
+    (agent-workspace--scaling-put project :unknown (plist-get facts :unknown))
     (unless (plist-get facts :unknown)
       (agent-workspace--scaling-hold project decisions)
       (agent-workspace--scaling-say-limits project (plist-get facts :roles) decisions)
@@ -356,7 +365,8 @@ In `agent-workspace-crew-setting-functions'."
     (if (agent-workspace--scaling-active-p project)
         (agent-workspace--scaling-soon project)
       (agent-workspace--scaling-stop project))
-    ;; The header lines that say it's on, its limit.
+    ;; Its bar, come or gone; the header lines that say it's on, its limit.
+    (agent-workspace--scaling-pane-update project)
     (force-mode-line-update t)))
 
 (defun agent-workspace--scaling-closing-h (project)

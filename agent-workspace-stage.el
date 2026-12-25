@@ -79,12 +79,15 @@
 (declare-function agent-workspace--pulse-show "agent-workspace-pulse")
 (declare-function agent-workspace--flow-pane-line-of "agent-workspace-flow-pane")
 (declare-function agent-workspace--flow-pane-show "agent-workspace-flow-pane")
+(declare-function agent-workspace--scaling-pane-line-of "agent-workspace-scaling-pane")
+(declare-function agent-workspace--scaling-pane-show "agent-workspace-scaling-pane")
 (declare-function agent-workspace--monitors-line-of "agent-workspace-monitors-pane")
 (declare-function agent-workspace--monitors-show "agent-workspace-monitors-pane")
 (declare-function agent-workspace--activity-pane-line-of "agent-workspace-activity-pane")
 (declare-function agent-workspace--activity-pane-show "agent-workspace-activity-pane")
 (defvar agent-workspace--pulse-help)
 (defvar agent-workspace--flow-pane-help)
+(defvar agent-workspace--scaling-pane-help)
 (defvar agent-workspace--monitors-help)
 (defvar agent-workspace--activity-pane-help)
 (defvar agent-ui-focus-questions)
@@ -169,8 +172,8 @@ keys, never in their place."
 
 (defun agent-workspace--bar-draw (window)
   "WINDOW's bar drawn again, as wide as WINDOW.
-Its agent's, the pulse's, the flow's, the monitors' or the Activity
-panel's."
+Its agent's, the pulse's, the flow's, scaling's, the monitors' or the
+Activity panel's."
   (with-current-buffer (window-buffer window)
     (agent-workspace--in-drawing-frame
       (when-let* ((line (cond (agent-workspace--bar-of
@@ -187,6 +190,11 @@ panel's."
                                 (agent-workspace--flow-pane-line-of agent-workspace--flow-pane-of
                                                                     (window-body-width window) nil t)
                                 agent-workspace-line-map nil agent-workspace--flow-pane-help))
+                              (agent-workspace--scaling-pane-of
+                               (agent-workspace--clickable
+                                (agent-workspace--scaling-pane-line-of agent-workspace--scaling-pane-of
+                                                                       (window-body-width window) nil t)
+                                agent-workspace-line-map nil agent-workspace--scaling-pane-help))
                               (agent-workspace--monitors-of
                                (agent-workspace--clickable
                                 (agent-workspace--monitors-line-of agent-workspace--monitors-of
@@ -382,15 +390,17 @@ the window had (a window's wins over its buffer's)."
 
 (defun agent-workspace--stack-entries (agents rows)
   "What the stage stacks in ROWS rows: AGENTS, then its project's panels.
-:pulse, :flow, :monitors and :activity, each if it's on, always in view:
-AGENTS more than fit with them, those past the rows left out (a crew of
-30 in 25 rows, no flows: its first 22, then the pulse, the monitors, the
-Activity panel).  None on (`agent-workspace--pulse-on-p',
-`agent-workspace--flow-pane-on-p', `agent-workspace--monitors-on-p',
-`agent-workspace--activity-pane-on-p'): AGENTS."
+:pulse, :flow, :scaling, :monitors and :activity, each if it's on, always in
+view: AGENTS more than fit with them, those past the rows left out (a crew
+of 30 in 25 rows, no flows nor scaling: its first 22, then the pulse, the
+monitors, the Activity panel).  None on (`agent-workspace--pulse-on-p',
+`agent-workspace--flow-pane-on-p', `agent-workspace--scaling-pane-on-p',
+`agent-workspace--monitors-on-p', `agent-workspace--activity-pane-on-p'):
+AGENTS."
   (if-let* ((project (and agents (agent-workspace-agent-project (car agents))))
             (last (append (and (agent-workspace--pulse-on-p project) (list :pulse))
                           (and (agent-workspace--flow-pane-on-p project) (list :flow))
+                          (and (agent-workspace--scaling-pane-on-p project) (list :scaling))
                           (and (agent-workspace--monitors-on-p project) (list :monitors))
                           (and (agent-workspace--activity-pane-on-p project) (list :activity)))))
       (append (seq-take agents (max 0 (- rows (length last)))) last)
@@ -405,12 +415,13 @@ Activity panel).  None on (`agent-workspace--pulse-on-p',
   "AGENTS' panes stacked in window AREA, all folded but OPEN's.
 
 AGENTS' panes stacked in window AREA, all folded but OPEN's (its side
-area in it, or full size): their windows.  The pulse's, the flow's, the
-monitors' and the Activity panel last, if they're on
-\(`agent-workspace--stack-entries'): OPEN :pulse, :flow, :monitors or
-:activity, its pane (the Activity panel's two windows, its feed and its compose
-line).  A folded pane's window has its `agent-workspace-bar' parameter: a
-row, kept one (`agent-workspace--bars-fit')."
+area in it, or full size): their windows.  The pulse's, the flow's,
+scaling's, the monitors' and the Activity panel last, if they're on
+\(`agent-workspace--stack-entries'): OPEN :pulse, :flow, :scaling,
+:monitors or :activity, its pane (the Activity panel's two windows, its
+feed and its compose line).  A folded pane's window has its
+`agent-workspace-bar' parameter: a row, kept one
+\(`agent-workspace--bars-fit')."
   (let* ((window-min-height 1)
          (window-resize-pixelwise t)       ; else a split's pixels round to lines
          (entries (agent-workspace--stack-entries agents (window-total-height area)))
@@ -449,6 +460,9 @@ row, kept one (`agent-workspace--bars-fit')."
                         ((eq agent :flow)
                          (agent-workspace--flow-pane-show w (agent-workspace-agent-project (car agents))
                                                           (> rows agent-workspace--folded-rows)))
+                        ((eq agent :scaling)
+                         (agent-workspace--scaling-pane-show w (agent-workspace-agent-project (car agents))
+                                                             (> rows agent-workspace--folded-rows)))
                         ((eq agent :monitors)
                          (agent-workspace--monitors-show w (agent-workspace-agent-project (car agents))
                                                          (> rows agent-workspace--folded-rows)))
