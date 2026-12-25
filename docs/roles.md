@@ -34,8 +34,7 @@ These ship with the package, in `starters/roles/`:
 - The designer's Agent UI tools are named as Claude Code names an MCP server's tools (`mcp__agent-ui`).
 - The triager runs on Claude Code's `haiku`. Another agent keeps its own default model: a Claude Code model is set for
   Claude Code only.
-- Their colours, icons and maximums are in their files: four builders at most, two reviewers, two testers, two
-  investigators, one of each other.
+- Their colours and icons are in their files. None has a `max`: a crew has as many agents of a role as you add.
 
 ## A role file
 
@@ -66,7 +65,7 @@ Write the tests first, then run them.
 | `model` | Claude Code's `fable`, `opus`, `sonnet`, `haiku`, or a model's id (`claude-...`); another agent's own. None, or `inherit`: your default model | Claude Code's not one of `agent-workspace-models`, another's not one of its `:models`: a warning |
 | `mode` | Its permission mode: Claude Code's `default`, `acceptEdits` (or `accept-edits`), `plan`, `auto`, `dontAsk`, `bypassPermissions`; another agent's own (Codex's `read-only`...). None: `agent-workspace-permission-mode` (`auto`) for Claude Code; another kind's mode that asks if the role has `deny` it doesn't hold, else its own default | Claude Code's not one: an error; another's not one of its `:modes`: a warning |
 | `labels` | The issues it's for: their Beads labels. Its agents loop on them | |
-| `max` | How many of it may run at once | Not a whole number above 0: an error |
+| `max` | How many of it may run at once. None: as many as you add | Not a whole number above 0: an error |
 | `talks-to` | The roles it may [message](working-together.md#agents-asking-each-other) without your OK while the crew asks | Naming no role of the project's, or its own: a warning |
 | `spawns` | The roles it may make agents of, each [for one job](working-together.md#an-agent-for-one-job) (`spawns: investigator, tester`). None: it makes none. A lead needs none. No starter has it: a project adds it in its own copy | The same |
 | `hands-to` | Where its finished issues [go](working-together.md#work-handed-on-through-issues): roles in order, the first the crew has an agent of; `any`: every role with labels, the agent choosing. An issue in a [flow](working-together.md#flows) follows its flow instead | The same |

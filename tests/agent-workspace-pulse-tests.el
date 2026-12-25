@@ -368,8 +368,8 @@ at 22:00, 1h 30m: the oldest."
 (ert-deftest agent-workspace-pulse/when-a-role-s-issues-clear ()
   "When a role's ready and in-progress issues clear at its pace (its median
 claimed → closed over the week), its agents running each on one at a
-time: 4 issues, 1 builder, 18m each, ~1h 10m, ~35m with 2 (under its
-max, its issues waiting).  At its max, no more; none running, with one
+time: 4 issues, 1 builder, 18m each, ~1h 10m, ~35m with 2 (no max, its
+issues waiting).  At its max, no more; none running, with one
 alone; fewer than 3 claimed and closed over the week, \"–\".  The
 bottleneck's text on the bar says it."
   (should (= (agent-workspace--pulse-clears 4 1 1080) 4320))
@@ -377,7 +377,11 @@ bottleneck's text on the bar says it."
   (should (equal (mapcar #'agent-workspace--pulse-estimate '(4320 2160 60 5400 90000))
                  '("~1h 10m" "~35m" "~5m" "~1h 30m" "~1d 1h")))
   (with-temp-buffer
-    (let* ((project (agent-workspace-test-pulse--project "clears"))
+    (let* ((project (let ((dir (agent-workspace-test-pulse--project "clears")))
+                      (make-directory (expand-file-name ".agent-workspace/roles/" dir) t)
+                      (write-region "---\ndescription: tests\nlabels: test\nmax: 2\n---\nTest.\n" nil
+                                    (expand-file-name ".agent-workspace/roles/tester.md" dir))
+                      dir))
            (now (agent-workspace-test-pulse--time "2026-12-18 18:00"))
            (closed (list
                     ;; The builders: 18m, 18m, 30m, 10m: 18m; one never claimed.
@@ -411,7 +415,7 @@ bottleneck's text on the bar says it."
                                     (funcall ready "r-3" "reviewer" "review"))
                        :doing (list (list :id "b-10" :labels '("build"))
                                     (list :id "t-5" :labels '("test")) (list :id "t-6" :labels '("test")))))
-           ;; One builder running, one asleep; two testers, the starter's max.
+           ;; One builder running, one asleep; two testers, their max here.
            (agents (list (agent-workspace-test-pulse--agent "linus" "builder" 'working)
                          (agent-workspace-test-pulse--agent "sam" "builder" 'asleep)
                          (agent-workspace-test-pulse--agent "tess" "tester" 'working)

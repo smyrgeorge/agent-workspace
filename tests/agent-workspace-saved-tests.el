@@ -757,10 +757,13 @@ keeps it; a new agent's colour is none of theirs while one is free."
       (should (string-search "{\"name\": \"tim\", \"role\": \"builder\", \"colour\": \"green\"}" text)))))
 
 (ert-deftest agent-workspace-saved/no-more-than-its-role-allows ()
-  "Five builders in crew.json (a builder's max 4): four start, the fifth
-stays asleep, said; r on it is refused as s is, until one stops
-\(doom-pbk.41)."
+  "Five builders in crew.json, the project's builder with a max of 4: four
+start, the fifth stays asleep, said; r on it is refused as s is, until one
+stops (doom-pbk.41)."
   (agent-workspace-test-saved "max"
+    (make-directory (expand-file-name ".agent-workspace/roles/" project) t)
+    (write-region "---\ndescription: builds\nlabels: build\nmax: 4\n---\nBuild.\n" nil
+                  (expand-file-name ".agent-workspace/roles/builder.md" project))
     (agent-workspace-test-saved--write project "{\"version\": 2,
  \"agents\": [
   {\"name\": \"ada\", \"role\": \"builder\"},

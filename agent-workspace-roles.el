@@ -57,7 +57,8 @@
 ;;                                   role the crew has; any: every role
 ;;                                   with labels, the agent choosing
 ;;   returns-to: builder             where work goes back (changes asked)
-;;   max: 4                          how many of it may run at once
+;;   max: 4                          how many of it may run at once; none:
+;;                                   as many as you add
 ;;   leads: true                     it runs the crew from its shell
 ;;                                   (bin/agent-workspace give, wake, sleep,
 ;;                                   loop): true or false (default)

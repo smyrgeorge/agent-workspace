@@ -5,7 +5,6 @@ tools: Read, Grep, Glob, Bash(bd:*), Bash(git log:*), Bash(ls:*), mcp__agent-ui
 deny: Edit, Write, NotebookEdit
 labels: design
 hands-to: builder
-max: 1
 icon: md-palette ◐
 colour: magenta
 ---

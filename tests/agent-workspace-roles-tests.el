@@ -466,9 +466,9 @@ builder anything but push, the reviewer merging what it approves (git -C
 but never pushing; no merger (doom-pbk.163); no git rule with a * before
 its subcommand; what each does alone is allowed (bd). The triager on
 haiku, the others on your default; the reviewer handing nothing on (it
-merges), its changes back to the builders. Only the lead leads: one per
-crew, no labels (no issue its, no loop), handing nothing on, adding no
-agent by itself: none of a role free for a change you gave it, it asks.
+merges), its changes back to the builders. None limits how many of it a
+crew has. Only the lead leads: no labels (no issue its, no loop), handing
+nothing on, adding no agent by itself: none of a role free for a change you gave it, it asks.
 On the unstick monitor's reports alone, it acts by itself: checks the
 agent, nudges it, stops its hung command, tells you."
   (let ((dir agent-workspace-starter-roles-directory))
@@ -479,8 +479,10 @@ agent, nudges it, stops its hung command, tells you."
       (pcase-let ((`(,role . ,problems) (agent-workspace-role-read file))
                   (`(,_ ,denied ,allowed ,not-allowed) (assoc (file-name-base file) agent-workspace-test-roles--starters)))
         (should-not problems)
-        (dolist (key '(:description :icon :glyph :colour :max :instructions :tools))
+        (dolist (key '(:description :icon :glyph :colour :instructions :tools))
           (should (plist-get role key)))
+        ;; How many of a role a crew has is yours to choose.
+        (should-not (plist-get role :max))
         ;; None has a mode: each agent starts in agent-workspace-permission-mode's (auto).
         (should-not (plist-get role :mode))
         (should (member "Bash(bd:*)" (plist-get role :tools)))
@@ -502,7 +504,6 @@ agent, nudges it, stops its hung command, tells you."
       (should (equal (plist-get reviewer :returns-to) '("builder")))
       (should (equal (plist-get reviewer :labels) '("review"))))
     (let ((lead (car (agent-workspace-role-read (expand-file-name "lead.md" dir)))))
-      (should (eql (plist-get lead :max) 1))
       (dolist (key '(:labels :hands-to :returns-to :talks-to))
         (should-not (plist-get lead key)))
       ;; It added one by itself when none was free, the user's change its

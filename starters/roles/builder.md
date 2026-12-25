@@ -5,7 +5,6 @@ tools: Read, Grep, Glob, Edit, Write, Bash(git status:*), Bash(git diff:*), Bash
 deny: Bash(git push:*)
 labels: build
 hands-to: tester, documenter, reviewer
-max: 4
 icon: md-hammer ⚙
 colour: blue
 ---

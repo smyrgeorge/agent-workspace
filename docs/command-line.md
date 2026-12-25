@@ -119,9 +119,9 @@ out, one is made for it from `agent-workspace-names`. TEXT, if given, is its fir
  "worktree": "/home/you/src/demo/.agent-shell/worktrees/builder-ada", "branch": "agent/ada", "state": "waking"}
 ```
 
-It's refused for a role that isn't one of the project's, or that's at its `max`, and for a name the crew has. If its
-worktree can't be made, nothing is made. If its session doesn't start, it's made, and stuck: `"state": "stuck"`.
-`branch` is null when none is checked out.
+It's refused for a role that isn't one of the project's, or that's at its `max` (if its file sets one), and for a
+name the crew has. If its worktree can't be made, nothing is made. If its session doesn't start, it's made, and stuck:
+`"state": "stuck"`. `branch` is null when none is checked out.
 
 With `--once`, it's made for one job, TEXT, whatever its role: it doesn't loop, it returns its result with
 [`done`](#done), and leaves the crew ([Made for one job](agents.md#made-for-one-job)). `--once` without `--prompt` is
@@ -456,7 +456,7 @@ agent-workspace sleep NAME   # -> {"ok": true, "name": "linus", "role": "reviewe
 ```
 
 - `wake` wakes an agent asleep or gone home, with a fresh session, as `Z` does. It's refused for an awake agent, and
-  when its role is at its `max`.
+  when its role is at its `max`, if it has one.
 - `sleep` stops an awake agent's session, as `Z` does: it stays in the crew. It's refused for one not running, and for
   the lead asking it of itself (its session would end with its command).
 

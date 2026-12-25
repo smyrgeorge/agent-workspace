@@ -5,7 +5,6 @@ tools: Read, Grep, Glob, Bash(git log:*), Bash(git show:*), Bash(git diff:*), Ba
 deny: Edit, Write, NotebookEdit, Bash(git push:*), Bash(git -C * push), Bash(git -C * push *), Bash(git reset --hard:*), Bash(git branch -D:*)
 labels: review
 returns-to: builder
-max: 2
 icon: md-eye_outline ◎
 colour: green
 ---

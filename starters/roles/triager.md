@@ -6,7 +6,6 @@ deny: Edit, Write, NotebookEdit
 model: haiku
 labels: triage
 hands-to: any
-max: 1
 icon: md-sort ⇅
 colour: red
 ---

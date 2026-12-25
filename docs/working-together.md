@@ -378,8 +378,8 @@ spawns: investigator, tester
 - Without `spawns`, a role's agents make none. With it, only those roles, and only for one job: an agent to stay, a
   crew, and `give`, `wake`, `sleep` and `loop` are [the lead](#the-lead)'s.
 - An agent made for one job never makes another, whatever its role, a lead's too.
-- An agent has at most 2 running at once (`agent-workspace-spawn-limit`), a lead too. The role's `max` counts them
-  too. Refused, it's told which limit it met. Those you make aren't limited so.
+- An agent has at most 2 running at once (`agent-workspace-spawn-limit`), a lead too. The role's `max`, if it has one,
+  counts them too. Refused, it's told which limit it met. Those you make aren't limited so.
 - With `T` off, or `agent-workspace-agents-talk` nil, only a lead makes one, and another agent is told so. While `T`
   asks, `spawns` is the permission: nothing waits for your OK.
 - An agent whose role has `spawns` is told which roles it may make, and how.
@@ -390,11 +390,11 @@ spawns: investigator, tester
 
 ## The lead
 
-The lead answers your questions about the crew, and runs it when you tell it to. A crew has one at most.
+The lead answers your questions about the crew, and runs it when you tell it to. A crew needs only one.
 
 | Key | Action |
 |---|---|
-| `c`, then lead | Add the crew's lead |
+| `c`, then lead | Add a lead |
 | `#` and its name, in the Activity panel | Ask it something, or tell it what to do |
 
 - Ask it why linus takes no review, why the agents sleep, or what the minimap's ⚠ means. It reads `bin/agent-workspace

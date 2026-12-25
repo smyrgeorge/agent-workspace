@@ -5,7 +5,6 @@ tools: Read, Grep, Glob, Edit(docs/**), Write(docs/**), Edit(**/*.md), Write(**/
 deny: Bash(git push:*)
 labels: docs
 hands-to: reviewer
-max: 1
 icon: md-book_open_page_variant ¶
 colour: white
 ---

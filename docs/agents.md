@@ -20,20 +20,20 @@ issue of its role.
 | `bin/agent-workspace new --role builder --once --prompt TEXT` | An agent [made for one job](#made-for-one-job) |
 
 1. **Its role, or a crew** (`Role or crew:`). Each role is a row, its columns lined up: its icon in its colour, its
-   name, what it does, how many of it run against its maximum, its model (`your default` if it has none), its permission
-   mode (`auto` if it has none), the issues it takes (its labels, then how many the app's issue list has ready for it),
-   the role it hands them to, and the one it replaced. The roles are grouped by where they come from, each group under a
-   divider: [yours, the project's, the starters](roles.md#where-roles-live), then For one job
-   ([Made for one job](#made-for-one-job)), then the [crews](roles.md#crews), then,
-   while agents run, Save as the project's crew ([The project's crew](#the-projects-crew)), then the role and crew
-   files left out for a mistake.
+   name, what it does, how many of it run (`2 of 2` if its file sets a [`max`](roles.md#a-role-file)), its model
+   (`your default` if it has none), its permission mode (`auto` if it has none), the issues it takes (its labels, then
+   how many the app's issue list has ready for it), the role it hands them to, and the one it replaced. The roles are
+   grouped by where they come from, each group under a divider: [yours, the project's, the
+   starters](roles.md#where-roles-live), then For one job ([Made for one job](#made-for-one-job)), then the
+   [crews](roles.md#crews), then, while agents run, Save as the project's crew ([The project's
+   crew](#the-projects-crew)), then the role and crew files left out for a mistake.
 
    ```
    ──── local · .agent-shell/agent-workspace/roles ────────────────────────────────────────────────
-   ⚗ tester        my own tests                      2 of 2  your default  auto  test  replaces the project's
+   ⚗ tester        my own tests                      2 of 2  at its max
    ──── starters ──────────────────────────────────────────────────────────────────────────────────
-   ⚙ builder       builds what you give it           1 of 4  your default  auto  build ·3 ready  → tester, documenter, reviewer
-   ✎ scribe        writes issues with you            1 of 1  at its max
+   ⚙ builder       builds what you give it           1       your default  auto  build ·3 ready  → tester, documenter, reviewer
+   ✎ scribe        writes issues with you            1       your default  auto
    ──── one job ───────────────────────────────────────────────────────────────────────────────────
    ➀ For one job   an agent that does one job, returns its result and leaves: its role, then its job
    ──── crews ─────────────────────────────────────────────────────────────────────────────────────
@@ -46,8 +46,8 @@ issue of its role.
    ✗ helper        line 3: mode autoo: not one of default, acceptEdits, plan, auto, dontAsk, bypassPermissions
    ```
 
-   - A role at its maximum is dimmed, says `at its max`, and is refused. So is a crew with nothing to add, and a file
-     left out, which names its file and line.
+   - A role whose file sets a `max` is dimmed at that many, says `at its max`, and is refused. So is a crew with nothing
+     to add, and a file left out, which names its file and line.
    - The role offered first (an issue's) is selected, in its group.
    - In a narrower minibuffer, the columns on the right go first: the role it replaced, the role it hands to, its
      labels, its mode, its model. Then what it does is cut. A crew's row loses where it comes from, then its agents;
@@ -80,7 +80,7 @@ its first message ("Work on demo-a1b: ..."):
 `agent-workspace new --role investigator --once --prompt "Why is the lexer slow?"` makes an agent for that job alone,
 whatever its role: it does it, returns its result, and leaves the crew. A lead makes one from its session, and so
 does an agent whose role [allows it](working-together.md#an-agent-for-one-job). You make one from your shell, or with
-`c`, For one job: it asks for its role, its name, then its job. It counts towards its role's `max`.
+`c`, For one job: it asks for its role, its name, then its job. It counts towards its role's `max`, if it has one.
 
 - It's told it has one job, who made it, and to end it with [`agent-workspace done RESULT`](command-line.md#done). The
   end of a turn doesn't end its job: it can wait on its background work, or ask you.
@@ -337,7 +337,7 @@ it. Forgetting it takes it out of the crew.
   worktree.
 - Restarted, or put to sleep and woken, it keeps its issue. If that's in a flow, its new session is told
   [the issue's step](working-together.md#flows), and waits for your word to go on.
-- Waking it, or restarting one that isn't running, needs room in its role (its `max`).
+- Waking it, or restarting one that isn't running, needs room in its role (its `max`, if it has one).
 - Killing it gives back the issue you gave it, if that issue is still in progress and assigned to the agent: open and
   unassigned again.
 - Forgetting it ends its session, gives back the issue you gave it as killing does, and selects the next agent. Its

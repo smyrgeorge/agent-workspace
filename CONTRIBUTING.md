@@ -345,7 +345,8 @@ The README's and the docs' screenshots are made by `make media` (macOS; see `scr
 ## Adding a starter role, crew, monitor or flow
 
 1. `starters/roles/NAME.md`: its front matter, with `description`, `tools` (including `Bash(bd:*)`), `icon` (a nerd
-   icon, then a glyph for a terminal), `colour` and `max`, and no `mode`; then its instructions.
+   icon, then a glyph for a terminal), `colour`, and no `mode` or `max` (how many of a role a crew has is its
+   user's choice); then its instructions.
 2. `tests/agent-workspace-roles-tests.el`: its entry in `agent-workspace-test-roles--starters` (its name, what it's
    denied, what it must and mustn't be allowed). `agent-workspace-roles/the-starters` checks that the folder has exactly
    these, each read without a problem, with what every starter needs.

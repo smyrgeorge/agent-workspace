@@ -320,9 +320,9 @@ offered first, where it is in its group; an empty answer is it."
       (agent-workspace-test-new--answering '("")
         (should (equal (agent-workspace-read-role project "reviewer") "reviewer"))))))
 
-(ert-deftest agent-workspace-new/the-lead-one-per-crew ()
-  "c's menu offers the starter lead, one per crew: with one in it, a second
-is refused and asked again."
+(ert-deftest agent-workspace-new/a-starter-as-many-as-you-add ()
+  "No starter has a max: with five agents of each at the desk, c's menu dims
+none of them, a sixth of any is taken as it's answered, the lead too."
   (let ((agent-workspace--roles-cache (make-hash-table :test #'equal)))
     (agent-workspace-test-new "lead"
       (let ((collection nil))
@@ -330,10 +330,20 @@ is refused and asked again."
                    (lambda (_prompt roles &rest _) (setq collection roles) "lead")))
           (should (equal (agent-workspace-read-role project) "lead")))
         (should (member "lead" collection)))
-      (agent-workspace-test-new--agent project "max" "lead")
-      (agent-workspace-test-new--answering '("lead" "scribe")
-        (should (equal (agent-workspace-read-role project) "scribe"))
-        (should (= (length asked) 2))))))
+      (let ((roles (mapcar #'car (agent-workspace-roles project))))
+        (dolist (role roles)
+          (dotimes (n 5)
+            (agent-workspace-test-new--agent project (format "%s-%d" role n) role)))
+        (pcase-dolist (`(,name ,_ ,_ ,suffix ,dim)
+                       (agent-workspace--role-rows (agent-workspace--role-facts project roles) 200))
+          (ert-info (name)
+            (should-not dim)
+            (should-not (string-search "at its max" suffix))))
+        (dolist (role roles)
+          (ert-info (role)
+            (agent-workspace-test-new--answering (list role)
+              (should (equal (agent-workspace-read-role project) role))
+              (should (= (length asked) 1)))))))))
 
 (defun agent-workspace-test-new--four-kinds (project)
   "PROJECT's roles of all four kinds: a local one of its own (mine), a local

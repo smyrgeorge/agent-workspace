@@ -6,7 +6,6 @@ deny: Bash(git push:*)
 labels: test
 hands-to: documenter, reviewer
 returns-to: builder
-max: 2
 icon: md-flask ⚗
 colour: yellow
 ---

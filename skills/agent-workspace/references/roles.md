@@ -34,10 +34,10 @@ You're a tester: you write and run the tests of the issue you're given, in your 
 | `tools`, `deny` | Allowed without asking, and never allowed: `Tool` or `Tool(pattern)`, in Claude Code's syntax. Anything else asks the user |
 | `labels` | The issues its agents take. None: it takes no issues, and never loops |
 | `hands-to`, `returns-to` | Roles in order: where finished work goes, and where work goes back. `hands-to: any`: the agent chooses. An issue in a flow follows its flow instead |
-| `max` | How many of it at once |
+| `max` | How many of it at once. Left out: no limit. Set it only when the user wants one |
 | `model`, `mode`, `kind` | Its model, its permission mode, which agent runs it. Left out: the user's defaults |
 | `talks-to`, `spawns` | The roles it may message without the user's OK, and those it may make an agent of for one job |
-| `leads` | `true`: its agents run the crew, on the user's word. A crew has one lead at most |
+| `leads` | `true`: its agents run the crew, on the user's word. A crew needs only one lead |
 | `repositories` | Other repositories it changes, each `LABEL: PATH` |
 | `icon`, `colour` | How its agents look |
 

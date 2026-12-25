@@ -5,7 +5,6 @@ tools: Read, Grep, Glob, Bash(bd:*), Bash(git log:*), Bash(git show:*), Bash(ls:
 deny: Edit, Write, NotebookEdit
 labels: plan
 hands-to: any
-max: 1
 icon: md-map_outline ◇
 colour: cyan
 ---

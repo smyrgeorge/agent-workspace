@@ -5,7 +5,6 @@ tools: Read, Grep, Glob, Bash(bd:*), Bash(git log:*), Bash(git show:*), Bash(git
 deny: Edit, Write, NotebookEdit
 labels: perf
 hands-to: builder
-max: 1
 icon: md-speedometer ◔
 colour: yellow
 ---

@@ -5,7 +5,6 @@ tools: Read, Grep, Glob, WebSearch, WebFetch, Bash(bd:*), Bash(git log:*), Bash(
 deny: Edit, Write, NotebookEdit
 labels: security
 hands-to: builder
-max: 1
 icon: md-shield_lock_outline ⛨
 colour: red
 ---

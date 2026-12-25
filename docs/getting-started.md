@@ -155,7 +155,7 @@ In a git repository with a commit, whose issues Beads tracks (`bd init`):
 
 1. `M-x agent-workspace-open`. The app opens, in a workspace of its own named `crew · demo` with persp-mode, else in
    the selected frame. The issues are on the left. The stage is empty, and says so.
-2. `c`. "Role or crew:" lists the roles, a row each (what it does, how many run against its maximum, its model, its
+2. `c`. "Role or crew:" lists the roles, a row each (what it does, how many run, its model, its
    mode, the issues it takes), then the crews. Pick the crew `full`: a scribe, a builder and a reviewer are made at
    once, each named from `agent-workspace-names` (in a new project: the scribe `ada`, the builder `grace`, the
    reviewer `linus`), each in its own worktree. The builder and the reviewer loop: their roles have labels.
