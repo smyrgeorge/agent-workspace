@@ -634,8 +634,8 @@ one nobody has; then that one (doom-pbk.58)."
 (ert-deftest agent-workspace-loops/the-branch-held-by-one-at-work ()
   "ada hands her issue on to the reviewers while her turn still runs (on its
 branch): looping rex claims it, finds its branch hers at work, gives it
-back and waits, said once, no failure counted; her turn over, he takes it,
-on its branch (doom-pbk.59)."
+back and leaves it for later, said once, no failure counted, not napping;
+her turn over, he takes it, on its branch (doom-pbk.59)."
   (agent-workspace-test-loops--with-crew "held"
     (let* ((issue (agent-workspace-test-loops--issue project "the lexer" "build" 1))
            (ada (agent-workspace-test-loops--create "ada"))
@@ -651,14 +651,17 @@ on its branch (doom-pbk.59)."
           (agent-workspace-test-loops--run "bd" "update" issue "--remove-label" "build" "--add-label" "review"
                           "--status" "open" "--assignee" ""))
         (agent-workspace-loop-set rex t)
-        (should (agent-workspace-test-loops--wait (lambda () (member (cons "note" (format "waits for ada to finish with %s" issue))
+        (should (agent-workspace-test-loops--wait (lambda () (member (cons "note" (format-message "leaves %s for later: %s is ada's: it's working on it"
+                                                                              issue branch))
                                                     (agent-workspace-test-loops--room project "rex")))))
         (agent-workspace-test-loops--quiet rex)
         (agent-workspace-test-loops--changed (agent-workspace-agent-project rex) rex)
         (should-not (agent-workspace--loop-get rex :failures))
         (should-not (agent-workspace--loop-get rex :stopped))
         (should-not (agent-workspace-test-loops--prompts "rex"))
-        (should (= (seq-count (lambda (entry) (string-prefix-p "waits for ada" (cdr entry)))
+        (should (equal (agent-workspace-test-loops--status project issue) "open"))
+        (should (eq (agent-workspace-agent-state rex) 'desk))
+        (should (= (seq-count (lambda (entry) (string-prefix-p "leaves " (cdr entry)))
                               (agent-workspace-test-loops--room project "rex"))
                    1))
         ;; Her turn over: he takes it, on its branch.
@@ -741,6 +744,109 @@ where; the issue closed with nothing committed there, it's removed, said."
           (should (member (cons "note" (format "removed its worktree of other-repository-lib: %s holds nothing main hasn't"
                                                (agent-workspace-issue-branch one "task" "close: the lexer")))
                           (agent-workspace-test-loops--room project "tia"))))))))
+
+(defmacro agent-workspace-test-loops--with-library (name &rest body)
+  "BODY in a crew's project NAME whose testers have another repository, lib.
+Its folder is `lib'.  ken, a tester at work on an issue of his own (`his'),
+still has the worktree of lib (`dir') on the branch (`branch') of the
+issue he finished (`done'), ready for a tester; tia, a tester, at rest,
+not looping yet."
+  (declare (indent 1))
+  `(agent-workspace-test-with-four-starters
+     (agent-workspace-test-loops--with-crew ,name
+       (let ((lib (file-name-as-directory (expand-file-name (concat "awl/" ,name "-lib") agent-workspace-test-tmp)))
+             (file (expand-file-name ".agent-workspace/roles/tester.md" project)))
+         (when (file-exists-p lib) (delete-directory lib t))
+         (make-directory lib t)
+         (let ((default-directory lib)) (agent-workspace-test-loops--repository))
+         (setq lib (file-name-as-directory (file-truename lib)))
+         (make-directory (file-name-directory file) t)
+         (write-region (format "---\nname: tester\ndescription: tests\nlabels: test\nrepositories: lib: %s\n---\nTest.\n" lib)
+                       nil file)
+         (let* ((done (agent-workspace-test-loops--issue project "close: the lexer" "test,lib" 1))
+                (his (agent-workspace-test-loops--issue project "the printer" "build" 1))
+                (branch (agent-workspace-issue-branch done "task" "close: the lexer"))
+                (ken (agent-workspace-create :role "tester" :name "ken" :kind 'mock))
+                (tia (agent-workspace-create :role "tester" :name "tia" :kind 'mock))
+                (dir (agent-workspace-repository-worktree ken (file-name-nondirectory (directory-file-name lib)))))
+           (agent-workspace-test-loops--all-in (list ken tia) 'desk)
+           (agent-workspace-give ken done "close: the lexer" "task")
+           (let ((default-directory dir))
+             (write-region "strings\n" nil "lexer")
+             (agent-workspace-test-loops--run "git" "add" "lexer")
+             (agent-workspace-test-loops--run "git" "commit" "-q" "-m" "lexer"))
+           (agent-workspace-give ken his "the printer" "task")
+           (agent-workspace-send ken "hold, please" :submit t)
+           (agent-workspace-test-loops--all-in (list ken) 'working)
+           (should (equal (agent-workspace--worktree-head dir) branch))
+           ,@body)))))
+
+(defun agent-workspace-test-loops--left (project name id)
+  "What PROJECT's room said as the agent NAME left issue ID for later, each."
+  (cl-loop for (_ . text) in (agent-workspace-test-loops--room project name)
+           when (string-prefix-p (format "leaves %s for later: " id) text) collect text))
+
+(ert-deftest agent-workspace-loops/a-library-s-branch-its-builder-is-done-with ()
+  "The issue's branch in another repository still in the worktree of ken, at
+work on another issue, nothing uncommitted there: looping tia takes it,
+his worktree of it gone."
+  (agent-workspace-test-loops--with-library "done-with"
+    (agent-workspace-loop-set tia t)
+    (should (equal (agent-workspace-test-loops--closed project done) "closed"))
+    (should (eq (agent-workspace-agent-state ken) 'working))
+    (should-not (file-exists-p dir))
+    (should-not (agent-workspace-test-loops--left project "tia" done))
+    (should-not (agent-workspace--loop-get tia :failures))))
+
+(ert-deftest agent-workspace-loops/a-library-s-branch-in-use-left-for-later ()
+  "Changes not committed in ken's worktree of the library: tia leaves that
+issue for later, said once however often she looks, no failure, and takes
+the next ready one; then waits, not napping.  Committed, ken's turn over:
+she takes it."
+  (agent-workspace-test-loops--with-library "in-use"
+    (let ((next (agent-workspace-test-loops--issue project "close: the parser" "test" 2)))
+      (write-region "half\n" nil (expand-file-name "wip" dir))
+      (agent-workspace-loop-set tia t)
+      (should (equal (agent-workspace-test-loops--closed project next) "closed"))
+      (agent-workspace-test-loops--all-in (list tia) 'done)
+      (dotimes (_ (1+ agent-workspace-loop-failures))
+        (agent-workspace-test-loops--changed (agent-workspace-agent-project tia) tia))
+      (should (equal (agent-workspace-test-loops--left project "tia" done)
+                     (list (format "leaves %s for later: %s of in-use-lib is ken's: its worktree has changes not committed"
+                                   done branch))))
+      (should (equal (agent-workspace-test-loops--status project done) "open"))
+      (should-not (agent-workspace--loop-get tia :failures))
+      (should-not (agent-workspace--loop-get tia :stopped))
+      (should (zerop (agent-workspace-test-loops--naps project "tia")))
+      (should (file-exists-p (expand-file-name "wip" dir)))
+      (delete-file (expand-file-name "wip" dir))
+      (agent-workspace-interrupt ken)
+      (should (equal (agent-workspace-test-loops--closed project done) "closed"))
+      (agent-workspace-test-loops--all-in (list tia) 'nap))))
+
+(ert-deftest agent-workspace-loops/one-left-for-later-claimed-by-another ()
+  "With an issue left for later, the next one ready is claimed by its id;
+another agent claiming it first is no failure: she looks again."
+  (agent-workspace-test-loops--with-library "raced"
+    (let ((next (agent-workspace-test-loops--issue project "close: the parser" "test" 2))
+          (bd (symbol-function 'agent-workspace--loop-bd))
+          (raced nil))
+      (write-region "half\n" nil (expand-file-name "wip" dir))
+      (cl-letf (((symbol-function 'agent-workspace--loop-bd)
+                 (lambda (agent args callback)
+                   (when (and (not raced) (equal (seq-take args 3) (list "update" next "--claim")))
+                     (setq raced t)
+                     (let ((default-directory project)
+                           (process-environment (cons "BEADS_ACTOR=zoe" process-environment)))
+                       (agent-workspace-test-loops--run "bd" "update" next "--claim")))
+                   (funcall bd agent args callback))))
+        (agent-workspace-loop-set tia t)
+        (should (agent-workspace-test-loops--wait (lambda () raced)))
+        (agent-workspace-test-loops--quiet tia)
+        (agent-workspace-test-loops--changed (agent-workspace-agent-project tia) tia))
+      (should-not (agent-workspace--loop-get tia :failures))
+      (should-not (agent-workspace-test-loops--prompts "tia"))
+      (should (equal (agent-workspace-test-loops--status project next) "in_progress")))))
 
 ;; ====== AN ISSUE YOU GIVE ======
 

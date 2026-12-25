@@ -69,6 +69,14 @@
 ;; A napping agent is free: a message to it starts a turn, and it naps
 ;; again after, quietly, if nothing came.
 ;;
+;; Its branch still used by another agent (its turn on the issue not over,
+;; changes not committed there, a command running in its worktree of another
+;; repository: `agent-workspace--issue-held'): no failure.  The issue is
+;; given back and left for later, said once, and it takes the next ready one.
+;; Each look after (.beads changing, an agent's turn or background work
+;; ending, every few minutes) asks again whether it's free, without claiming
+;; it; with none but such issues left, it doesn't nap.
+;;
 ;; A failure: its turn stopped on an error, its session didn't start, its
 ;; worktree had changes not committed (no branch for the issue), or bd
 ;; failed.  It tries again `agent-workspace-loop-retry' seconds later: the same
@@ -98,7 +106,7 @@
 (declare-function agent-workspace--issues-refresh-soon "agent-workspace-issues")
 (declare-function agent-workspace--start "agent-workspace-session")
 (declare-function agent-workspace-once-p "agent-workspace-once")
-(declare-function agent-workspace-issue-branch-busy "agent-workspace-worktree")
+(declare-function agent-workspace--issue-held "agent-workspace-worktree")
 (declare-function agent-workspace-room-post "agent-workspace-room")
 (declare-function agent-workspace-send "agent-workspace-session")
 
@@ -141,8 +149,8 @@ when its looping agents look (a burst of changes: one look).")
 :failures (in a row), :busy (its bd command running), :again (a look
 asked for meanwhile), :timer (its next try, after a failure), :stopped
 \(too many failures), :napped (its nap said), :paused (its role without
-labels: said), :waiting (the agent at work on the branch of the issue it
-claimed: it looks again once that agent's turn ends).")
+labels: said), :held (the issues left for later, their branch used by
+another agent: (ID TYPE TITLE LABELS) each).")
 
 (defvar agent-workspace--loop-turned (make-hash-table :test #'eq :weakness 'key)
   "An agent to its session that had a turn, and the issues it had one on.
@@ -193,7 +201,7 @@ its run goes on (one you start begins it again).")
 (defun agent-workspace--loop-reset (agent)
   "AGENT's run begun again: no failures, not stopped, its nap to be said."
   (agent-workspace--loop-cancel agent)
-  (dolist (key '(:failures :stopped :napped :waiting :paused))
+  (dolist (key '(:failures :stopped :napped :held :paused))
     (agent-workspace--loop-put agent key nil)))
 
 (defun agent-workspace--loop-active-p (agent)
@@ -365,12 +373,6 @@ command runs."
     (unless poll (agent-workspace--loop-put agent :again t)))
    ;; A try again to come, after a failure: it waits for it.
    ((agent-workspace--loop-get agent :timer))
-   ;; Its issue's branch held by an agent at work: it waits for its turn's
-   ;; end (that agent gone, or at rest: no longer).
-   ((when-let* ((holder (agent-workspace--loop-get agent :waiting)))
-      (or (and (memq holder (agent-workspace-agents (agent-workspace-agent-project agent)))
-               (memq (agent-workspace-agent-state holder) '(working hand)))
-          (progn (agent-workspace--loop-put agent :waiting nil) nil))))
    ((eq (agent-workspace-agent-state agent) 'nap) (agent-workspace--loop-claim agent))
    (t
     (agent-workspace--loop-put agent :busy t)
@@ -406,23 +408,50 @@ command runs."
          (unless (agent-workspace--loop-get agent :busy)
            (agent-workspace--loop-answered agent))))))))
 
+(defun agent-workspace--loop-held (agent)
+  "The issues AGENT left for later whose branch is still used, or nil.
+Those free now are forgotten: ready for it again.  One it can't ask
+about (git failing) stays."
+  (agent-workspace--loop-put
+   agent :held
+   (seq-filter (lambda (held)
+                 (condition-case nil
+                     (apply #'agent-workspace--issue-held agent held)
+                   (error t)))
+               (agent-workspace--loop-get agent :held)))
+  (agent-workspace--loop-get agent :held))
+
+(defun agent-workspace--loop-next (agent issues)
+  "The first of ISSUES, ready (bd's), AGENT can claim, none left for later.
+One handed back to it first, else one nobody has.  Those left for later
+that are no longer ready (closed, taken) are forgotten."
+  (let* ((held (seq-filter (lambda (held) (seq-some (lambda (issue) (equal (alist-get 'id issue) (car held))) issues))
+                           (agent-workspace--loop-get agent :held)))
+         (free (seq-remove (lambda (issue) (assoc (alist-get 'id issue) held)) issues)))
+    (agent-workspace--loop-put agent :held held)
+    (or (seq-find (lambda (issue) (equal (alist-get 'assignee issue) (agent-workspace-agent-name agent))) free)
+        (seq-find (lambda (issue) (member (alist-get 'assignee issue) '(nil ""))) free))))
+
 (defun agent-workspace--loop-claim (agent)
   "AGENT, free, claims the next ready issue of its role's labels.
 
 AGENT, free, claims the next ready issue of its role's labels (bd, as
 itself): one handed back to it first (open, assigned to it: bd ready
 --claim skips those), else the first nobody has; takes it, or naps if
-there's none.  Its worktree with changes not committed (no branch for an
-issue there): found as it takes one (its branch not opened), the issue
-given back, a failure; not before each look (git status on Emacs's
-thread, for every napping agent at each change)."
+there's none.  With issues left for later (`agent-workspace--loop-held'),
+the ready ones listed and the first other claimed by its id: bd ready
+--claim can't leave one out.  Its worktree with changes not committed (no
+branch for an issue there): found as it takes one (its branch not
+opened), the issue given back, a failure; not before each look (git
+status on Emacs's thread, for every napping agent at each change)."
   (if-let* ((labels (agent-workspace--loop-labels agent)))
       (progn
         (when (agent-workspace--loop-get agent :paused)
           (agent-workspace--loop-put agent :paused nil)
           (agent-workspace--loop-say agent 'note (format "▶ goes on: its role, %s, has labels again"
                                                          (agent-workspace-agent-role agent))))
-        (let* ((filters (list "--label-any" (string-join labels ",") "--exclude-type" "epic" "--json"))
+        (let* ((held (agent-workspace--loop-held agent))
+               (filters (list "--label-any" (string-join labels ",") "--exclude-type" "epic" "--json"))
                (claimed
                 (lambda (answer)
                   (unwind-protect
@@ -436,22 +465,31 @@ thread, for every napping agent at each change)."
                              ;; put to sleep, its crew closed): the issue claimed for
                              ;; it given back.
                              (when issue (agent-workspace--bd-give-back agent (alist-get 'id issue))))
+                            ;; Listed, then claimed by another first: the next.
+                            ((and held (eq (car answer) 'error) (string-search "already claimed" (cdr answer)))
+                             (agent-workspace--loop-put agent :again t))
                             ((eq (car answer) 'error) (agent-workspace--loop-failed agent (cdr answer)))
                             (issue (agent-workspace--loop-take agent (alist-get 'id issue) (alist-get 'title issue)
-                                                               (alist-get 'issue_type issue)))
+                                                               (alist-get 'issue_type issue) (alist-get 'labels issue)))
                             (t (agent-workspace--loop-nap agent))))))
                     (agent-workspace--loop-answered agent)))))
           (agent-workspace--loop-put agent :busy t)
           (agent-workspace--loop-bd
-           agent (append (list "ready" "--assignee" (agent-workspace-agent-name agent)) filters)
+           agent (append (if held
+                             (list "ready" "--limit" "0")
+                           (list "ready" "--assignee" (agent-workspace-agent-name agent)))
+                         filters)
            (lambda (answer)
-             (let ((back (and (eq (car answer) 'ok) (car (cdr answer)))))
+             (let ((next (and (eq (car answer) 'ok)
+                              (if held (agent-workspace--loop-next agent (cdr answer)) (cadr answer)))))
                (condition-case err
                    (cond
                     ((eq (car answer) 'error) (funcall claimed answer))
-                    ;; Handed back to it: claimed (in progress, its).
-                    (back (agent-workspace--loop-bd
-                           agent (list "update" (alist-get 'id back) "--claim" "--json") claimed))
+                    ;; Handed back to it, or the first not left for later:
+                    ;; claimed (in progress, its).
+                    (next (agent-workspace--loop-bd
+                           agent (list "update" (alist-get 'id next) "--claim" "--json") claimed))
+                    (held (funcall claimed '(ok)))
                     (t (agent-workspace--loop-bd agent (append (list "ready" "--claim") filters) claimed)))
                  (error (funcall claimed (cons 'error (error-message-string err))))))))))
     ;; Its role without labels now (its file being edited, broken, gone from
@@ -469,36 +507,45 @@ its next look, its role's labels back, goes on
     (agent-workspace--loop-say agent 'note (format "⏸ paused: its role, %s, has no labels now; goes on once it has"
                                                    (agent-workspace-agent-role agent)))))
 
-(defun agent-workspace--loop-take (agent id title &optional type)
-  "AGENT takes issue ID (its TITLE, TYPE), claimed for it:
+(defun agent-workspace--loop-take (agent id title &optional type labels)
+  "AGENT takes issue ID (its TITLE, TYPE, LABELS), claimed for it:
 its branch for it, its session fresh (if it had a turn), then given it
 as t gives one.  Its branch not opened (changes there since): the issue
-given back, a failure.  Its branch held by an agent at work (one handing
-the issue on, its turn not over yet): the issue given back, no failure:
-it waits for that turn's end, said once, then looks again."
-  (if-let* ((holder (agent-workspace-issue-branch-busy agent id type title)))
+given back, a failure.  Its branch still used by another agent (one
+handing the issue on, its turn not over yet): the issue given back, no
+failure: left for later, said once, and it looks for the next one."
+  (if-let* ((why (agent-workspace--loop-or-back
+                  agent id (lambda () (agent-workspace--issue-held agent id type title labels)))))
       (progn
-        (agent-workspace--bd-give-back agent id)
-        (agent-workspace--loop-put agent :waiting holder)
-        (agent-workspace--loop-say agent 'note (format "waits for %s to finish with %s"
-                                                       (agent-workspace-agent-name holder) id)))
+        (agent-workspace--loop-back agent id)
+        (agent-workspace--loop-put agent :held (cons (list id type title labels) (agent-workspace--loop-get agent :held)))
+        (agent-workspace--loop-say agent 'note (format "leaves %s for later: %s" id why))
+        ;; Once this claim's answer is done with (`agent-workspace--loop-answered').
+        (agent-workspace--loop-put agent :again t))
     (agent-workspace--loop-take-1 agent id title type)))
+
+(defun agent-workspace--loop-back (agent id)
+  "Issue ID, claimed for AGENT, given back before anything else is done.
+Its next look finds it ready: given back in the background, it could find
+nothing and nap, its failures never adding up, or take ID as no longer
+ready (`agent-workspace--loop-next')."
+  (let ((name (agent-workspace-agent-name agent)))
+    (agent-workspace--bd-now (agent-workspace-agent-project agent) name
+                             (list "update" id (concat "--if-assignee=" name) "--if-status=in_progress"
+                                   "--status=open" "--assignee="))))
+
+(defun agent-workspace--loop-or-back (agent id function)
+  "FUNCTION's value; an error in it: issue ID, AGENT's, given back, then it."
+  (condition-case err
+      (funcall function)
+    (error (agent-workspace--loop-back agent id)
+           (signal (car err) (cdr err)))))
 
 (defun agent-workspace--loop-take-1 (agent id title &optional type)
   "`agent-workspace--loop-take' (AGENT, ID, TITLE, TYPE), its branch free."
   (let ((woke (eq (agent-workspace-agent-state agent) 'nap)))
     (agent-workspace--loop-put agent :napped nil)
-    (condition-case err
-        (agent-workspace-give agent id title type)
-      (user-error
-       ;; Given back before the failure's counted and its try again timed:
-       ;; that try finds it ready (given back in the background, it could
-       ;; find nothing and nap, the failures never adding up).
-       (let ((name (agent-workspace-agent-name agent)))
-         (agent-workspace--bd-now (agent-workspace-agent-project agent) name
-                                  (list "update" id (concat "--if-assignee=" name) "--if-status=in_progress"
-                                        "--status=open" "--assignee=")))
-       (signal (car err) (cdr err))))
+    (agent-workspace--loop-or-back agent id (lambda () (agent-workspace-give agent id title type)))
     (agent-workspace--loop-say agent 'issue (format "%s %s: %s" (if woke "woke up, took" "took") id title))
     (when (agent-workspace--loop-used-p agent)
       (let ((agent-workspace--loop-starting t)
@@ -518,13 +565,15 @@ Not sent, a failure."
     (error (agent-workspace--loop-failed agent (concat "its prompt: " (error-message-string err))))))
 
 (defun agent-workspace--loop-nap (agent)
-  "AGENT, free, found no issue for it: it naps, said once."
-  (unless (eq (agent-workspace-agent-state agent) 'nap)
-    (agent-workspace--set-state agent 'nap))
-  (unless (agent-workspace--loop-get agent :napped)
-    (agent-workspace--loop-put agent :napped t)
-    (agent-workspace--loop-say agent 'note (concat "☾ " (agent-workspace-state-text agent)))
-    (run-hook-with-args 'agent-workspace-nap-functions agent)))
+  "AGENT, free, found no issue for it: it naps, said once.
+One left for later: there's something to do still, it stays as it is."
+  (unless (agent-workspace--loop-get agent :held)
+    (unless (eq (agent-workspace-agent-state agent) 'nap)
+      (agent-workspace--set-state agent 'nap))
+    (unless (agent-workspace--loop-get agent :napped)
+      (agent-workspace--loop-put agent :napped t)
+      (agent-workspace--loop-say agent 'note (concat "☾ " (agent-workspace-state-text agent)))
+      (run-hook-with-args 'agent-workspace-nap-functions agent))))
 
 ;; ====== AN ISSUE YOU GIVE ======
 
@@ -766,13 +815,13 @@ not watched."
 
 (defun agent-workspace--loop-state-h (agent old new)
   "AGENT's state changed from OLD to NEW:
-its turn's end, a look (and one for the looping agents waiting for it:
-`agent-workspace--loop-take'); stuck, a failure.  In
+its turn's end, a look (that or its background work's end, one for the
+looping agents that left an issue for later too: it may have let go of its
+branch); stuck, a failure.  In
 `agent-workspace-state-change-functions'."
-  (when (and (memq old '(working hand)) (not (memq new '(working hand))))
-    (dolist (other (agent-workspace-agents (agent-workspace-agent-project agent)))
-      (when (eq (agent-workspace--loop-get other :waiting) agent)
-        (agent-workspace--loop-put other :waiting nil)
+  (when (and (memq old '(working hand waiting)) (not (memq new '(working hand))))
+    (dolist (other (remq agent (agent-workspace-agents (agent-workspace-agent-project agent))))
+      (when (agent-workspace--loop-get other :held)
         (agent-workspace--loop-soon other))))
   (when (eq new 'working)
     (agent-workspace--loop-turn agent))

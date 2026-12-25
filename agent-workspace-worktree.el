@@ -51,8 +51,10 @@
 (declare-function agent-workspace-send "agent-workspace-session")
 (declare-function agent-workspace--repositories-given "agent-workspace-repositories")
 (declare-function agent-workspace--repositories-go "agent-workspace-repositories")
+(declare-function agent-workspace--repositories-held "agent-workspace-repositories")
 (declare-function agent-workspace--repositories-move "agent-workspace-repositories")
 (declare-function agent-workspace--repositories-move-blocker "agent-workspace-repositories")
+(declare-function agent-workspace--repositories-plan "agent-workspace-repositories")
 
 ;; ====== VARIABLES ======
 
@@ -585,23 +587,43 @@ before, kept).  Its worktree must have nothing uncommitted."
         (agent-workspace--branch-switch agent rest)
       (agent-workspace--branch-switch agent rest main t))))
 
-(defun agent-workspace-issue-branch-busy (agent issue &optional type title)
-  "The agent at work (working, its hand raised)
-whose worktree holds the branch AGENT would get for ISSUE (of TYPE,
-titled TITLE: see `agent-workspace-issue-branch-open'), or nil: AGENT
-can't have it until that agent's turn ends."
+(defun agent-workspace--branch-elsewhere (agent branch)
+  "Where BRANCH is checked out, if not in AGENT's worktree.
+\(DIR . OTHER), OTHER the agent of AGENT's crew whose worktree DIR is, or
+nil (your own, the main checkout); nil if nowhere else."
+  (let ((project (agent-workspace-agent-project agent))
+        (its (lambda (other)
+               (when-let* ((worktree (agent-workspace-agent-worktree other)))
+                 (file-name-as-directory (file-truename worktree))))))
+    (when-let* ((holder (agent-workspace--branch-holder project branch))
+                ((not (equal holder (funcall its agent)))))
+      (cons holder (seq-find (lambda (other) (equal (funcall its other) holder))
+                             (agent-workspace-agents project))))))
+
+(defun agent-workspace--branch-held (other branch)
+  "Why BRANCH can't be taken from OTHER, whose worktree is on it, or nil.
+OTHER at work (working, its hand raised), whatever its issue: that's the
+folder its session works in; or changes not committed there."
+  (if (memq (agent-workspace-agent-state other) '(working hand))
+      (format-message "%s is %s's: it's working on it" branch (agent-workspace-agent-name other))
+    (when-let* ((why (agent-workspace-branch-blocker other)))
+      (format-message "%s is %s's: %s" branch (agent-workspace-agent-name other) why))))
+
+(defun agent-workspace--issue-held (agent issue &optional type title labels)
+  "Why AGENT can't have ISSUE's branch yet, another of its crew using it.
+nil if none does.  ISSUE of TYPE, titled TITLE, with LABELS (see
+`agent-workspace-issue-branch-open'): its branch in the project
+\(`agent-workspace--branch-held'), then in the other repositories LABELS
+name (`agent-workspace--repositories-held').  It passes by itself, once
+that agent is done there: no failure of AGENT's."
   (when (agent-workspace--worktree-live agent)
-    (let* ((project (agent-workspace-agent-project agent))
-           (type (or type (and (fboundp 'agent-workspace-issue-type) (agent-workspace-issue-type project issue))))
-           (branch (agent-workspace--issue-branch-there project issue type title))
-           (here (file-name-as-directory (file-truename (agent-workspace-agent-worktree agent))))
-           (holder (agent-workspace--branch-holder project branch)))
-      (when (and holder (not (equal holder here)))
-        (seq-find (lambda (other)
-                    (and (memq (agent-workspace-agent-state other) '(working hand))
-                         (when-let* ((worktree (agent-workspace-agent-worktree other)))
-                           (equal (file-name-as-directory (file-truename worktree)) holder))))
-                  (agent-workspace-agents project))))))
+    (let* ((type (or type (and (fboundp 'agent-workspace-issue-type)
+                               (agent-workspace-issue-type (agent-workspace-agent-project agent) issue))))
+           (branch (agent-workspace--issue-branch-for agent issue type title))
+           (other (and branch (cdr (agent-workspace--branch-elsewhere agent branch)))))
+      (or (and other (agent-workspace--branch-held other branch))
+          (agent-workspace--repositories-held
+           agent (agent-workspace--repositories-plan agent issue type title labels))))))
 
 (defun agent-workspace-branch-open (agent branch &optional start)
   "AGENT's worktree on BRANCH, for its next work:
@@ -610,26 +632,17 @@ in another agent's worktree, that agent at rest (not working, nothing
 uncommitted there), it's taken from it: that agent rests
 \(`agent-workspace-rest').  A user error, nothing changed, if it can't
 be: AGENT's worktree has changes not committed, or BRANCH is held."
-  (let* ((project (agent-workspace-agent-project agent))
-         (dir (file-name-as-directory (file-truename (agent-workspace-agent-worktree agent)))))
-    (unless (equal (agent-workspace--worktree-head dir) branch)
-      (when-let* ((why (agent-workspace-branch-blocker agent branch)))
-        (user-error "%s" why))
-      (when-let* ((holder (agent-workspace--branch-holder project branch))
-                  ((not (equal holder dir))))
-        (let ((other (seq-find (lambda (other)
-                                 (when-let* ((worktree (agent-workspace-agent-worktree other)))
-                                   (equal (file-name-as-directory (file-truename worktree)) holder)))
-                               (agent-workspace-agents project))))
-          (cond
-           ((not other)
-            (user-error "%s is checked out in %s" branch (abbreviate-file-name (directory-file-name holder))))
-           ((memq (agent-workspace-agent-state other) '(working hand))
-            (user-error "%s is %s's: it's working on it" branch (agent-workspace-agent-name other)))
-           ((when-let* ((why (agent-workspace-branch-blocker other)))
-              (user-error "%s is %s's: %s" branch (agent-workspace-agent-name other) why))))
-          (agent-workspace-rest other)))
-      (agent-workspace--branch-switch agent branch start))))
+  (unless (equal (agent-workspace--worktree-head (agent-workspace-agent-worktree agent)) branch)
+    (when-let* ((why (agent-workspace-branch-blocker agent branch)))
+      (user-error "%s" why))
+    (pcase (agent-workspace--branch-elsewhere agent branch)
+      ('nil)
+      (`(,holder) (user-error "%s is checked out in %s" branch (abbreviate-file-name (directory-file-name holder))))
+      (`(,_ . ,other)
+       (when-let* ((why (agent-workspace--branch-held other branch)))
+         (user-error "%s" why))
+       (agent-workspace-rest other)))
+    (agent-workspace--branch-switch agent branch start)))
 
 (defun agent-workspace--issue-branch-there (project issue type &optional title)
   "The branch of PROJECT for ISSUE of TYPE, titled TITLE:

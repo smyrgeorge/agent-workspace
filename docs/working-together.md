@@ -36,6 +36,12 @@ loops from the start, in a project whose issues Beads tracks. An agent whose rol
   turn, and it naps again after, quietly, if nothing came.
 - It tries again 30 seconds later, with the same issue in its session, if its turn stops on an error, its session
   doesn't start, `bd` fails, or its worktree has uncommitted changes (no issue is claimed then).
+- An issue whose branch another agent still uses is no failure. That agent's turn on it isn't over, it has uncommitted
+  changes there, or a command of it still runs in its [worktree of another
+  repository](agents.md#its-worktrees-of-other-repositories). The issue is left for later and the next ready one taken,
+  the Activity panel saying so once: `leaves demo-a1b for later: feat/demo-a1b-… of agent-ui is ken's: it's working on
+  it`. It's looked at again as an agent's turn or background work ends, `.beads` changes, and every 5 minutes. With only
+  such issues left, the agent doesn't nap.
 - After 3 failures in a row it stops: stuck, saying why. A turn that ends without an error resets the count. `r`, `Z` or
   `L` start it again.
 - Its loop is kept in the [saved crew](agents.md#the-saved-crew). A crew started again brings a looping agent back

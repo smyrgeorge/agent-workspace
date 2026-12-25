@@ -226,7 +226,8 @@ the starters of the same name."
 ;; `agent-workspace-loop-check' minutes). A failure (its turn's error, its
 ;; session not started, bd failing, changes not committed in its worktree:
 ;; nothing claimed) is tried again
-;; `agent-workspace-loop-retry' seconds later; after
+;; `agent-workspace-loop-retry' seconds later (not an issue whose branch
+;; another agent still uses: left for later, the next one taken); after
 ;; `agent-workspace-loop-failures' in a row it stops, stuck, saying why. A
 ;; crew started again brings a looping agent back awake: it takes the next
 ;; ready issue (one you put to sleep stays asleep).
