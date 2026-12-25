@@ -502,7 +502,7 @@ make test
 - The limit is read from Emacs as a suite asks, and again every 30 seconds while it waits. With no Emacs, it's the last
   one read, or 2. A lower limit stops no suite that runs.
 - Call it from the script itself, not in `$(...)` or in parentheses: the place would be that subshell's, and free as it
-  ends.
+  ends. Nor as a command of its own from an agent's session: it holds a place for what called it.
 
 ```json
 {"ok": true, "held": true, "waited": 42}
@@ -522,8 +522,8 @@ Emacs knows a request from an agent's session by its processes: the agent whose 
 command's, whatever its shell's `AGENT_WORKSPACE_AGENT` says. Elsewhere (your shell, a script, your terminal in an
 agent's worktree), that variable's word is taken. Such an agent:
 
-- may run `status`, `flows`, `monitors` and `suite`, `send` (its own message), and `monitor add` and `monitor remove` (its own temporary
-  monitors; one with a check, or another's, only if its role leads);
+- may run `status`, `flows`, `monitors` and `suite`, `send` (its own message), and `monitor add` and `monitor remove`
+  (its own temporary monitors; one with a check, or another's, only if its role leads);
 - may run `done` if it was made for one job, and only then. Its processes alone say so, never `AGENT_WORKSPACE_AGENT`;
 - may run `new --once` for a role its own names (`spawns: tester`), within its limits ([new](#new));
 - is refused `new` and `crew` if it was made for one job, whatever its role: `sam was made for one job: it can't make an
@@ -546,6 +546,7 @@ On Linux, run outside a desktop session (cron: no `XDG_RUNTIME_DIR`, no `EMACS_S
 server in `/run/user/UID/emacs/server`, where `emacsclient` alone wouldn't look.
 
 Emacs answers each request through its server, so it must run one (`M-x server-start`). Without one, the command (but
-`suite`) fails with exit status 3 and says so; it says so too when Emacs runs but the agent workspace isn't loaded. The request is
+`suite`) fails with exit status 3 and says so; it says so too when Emacs runs but the agent workspace isn't loaded. The
+request is
 written to a temporary folder that Emacs reads, so nothing of it is quoted into Lisp. The first request loads the agent
 workspace's parts.

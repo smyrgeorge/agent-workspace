@@ -271,7 +271,10 @@ tickets_before() {
   done
 }
 
-holds_one() {  # holds_one PID: PID or an ancestor of it has a place already (a suite run by another)
+# holds_one PID: PID or an ancestor of it has a place already (a suite run by
+# another). A ticket of PID's still waiting, whose command was killed, is
+# removed: it waits for nobody, before the one it asks for now.
+holds_one() {
   local pids file pid
   pids=" $(ps -A -o pid=,ppid= 2>/dev/null |
              awk -v pid="$1" '{ parent[$1] = $2 }
@@ -280,7 +283,10 @@ holds_one() {  # holds_one PID: PID or an ancestor of it has a place already (a 
   for file in "$suites"/*.*.*; do
     [ -e "$file" ] || continue
     pid=$(ticket_pid "$file")
-    case "$pids" in *" $pid "*) ticket_held "$file" && return 0 ;; esac
+    case "$pids" in *" $pid "*) ;; *) continue ;; esac
+    ticket_held "$file" || continue
+    [ -z "$t_running" ] || return 0
+    [ "$pid" != "$1" ] || rm -f "$file"
   done
   return 1
 }

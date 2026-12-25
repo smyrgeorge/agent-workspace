@@ -1212,6 +1212,25 @@ more."
         (signal-process ken 'TERM)
         (should (agent-workspace-test-request--suite-says ada "started"))))))
 
+(ert-deftest agent-workspace-request/a-suite-s-wait-killed ()
+  "A script whose command waiting for a place was killed (SIGKILL) has none:
+asking again, it waits, for the suite that runs alone, then starts."
+  (agent-workspace-test-request--with-suites "suites-killed" 1
+    (let ((ken (agent-workspace-test-request--suite "ken" "first")) ada)
+      (should (agent-workspace-test-request--suite-says ken "started"))
+      (setq ada (let ((process-environment (cons "AGENT_WORKSPACE_AGENT=ada" process-environment)))
+                  (make-process :name "ada" :buffer (generate-new-buffer " *suite*") :noquery t
+                                :connection-type 'pipe :sentinel #'ignore
+                                :command (list "bash" "-c"
+                                               "\"$1\" suite >/dev/null 2>&1 & sleep 1.5; kill -9 $!; wait
+echo again; \"$1\" suite --name second 2>&1 && echo started; exec sleep 60"
+                                               "suite" agent-workspace-test-awq-script))))
+      (push ada agent-workspace-test-request--suites)
+      (should (agent-workspace-test-request--suite-says ada "(1 at once): ken runs first (since "))
+      (should-not (with-current-buffer (process-buffer ada) (string-match-p "ada waits\\|started" (buffer-string))))
+      (signal-process ken 'KILL)
+      (should (agent-workspace-test-request--suite-says ada "started")))))
+
 (ert-deftest agent-workspace-request/a-suite-without-emacs-or-a-crew ()
   "With no Emacs to ask, the last limit it said holds, 2 before any.
 Outside an agent's shell, a suite takes no place and never waits."
