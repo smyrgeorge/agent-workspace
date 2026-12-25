@@ -684,7 +684,9 @@ with its agents running (not asleep, not gone home) at its pace, its
 median, nil without `agent-workspace--pulse-paced' issues claimed and
 closed over the week (`agent-workspace--pulse-clears'); :clears-with,
 \(N . SECONDS) with one more, N agents, if its ready ones wait and it
-runs fewer than its max.  A role with none of these left out."
+runs fewer than its max; :running, its agents running, and :pace, both as
+these count them; :since, when each ready issue became ready, ((ID .
+TIME)...).  A role with none of these left out."
   (let (;; Each issue's role worked out once, not once a role.
         (roles (make-hash-table :test #'eq))
         (closes (make-hash-table :test #'equal)))
@@ -703,12 +705,12 @@ runs fewer than its max.  A role with none of these left out."
               (done (seq-count (lambda (issue) (and (funcall of-role issue)
                                                     (equal (agent-workspace--pulse-day (plist-get issue :closed)) today)))
                                closed))
-              (waits (seq-keep (lambda (issue)
-                                 (when-let* ((since (agent-workspace--pulse-ready-since
-                                                     issue (plist-get spec :labels) closes
-                                                     (and history
-                                                          (plist-get (gethash (plist-get issue :id) history) :ready)))))
-                                   (max 0 (- now since))))
+              (since (seq-keep (lambda (issue)
+                                 (when-let* ((time (agent-workspace--pulse-ready-since
+                                                    issue (plist-get spec :labels) closes
+                                                    (and history
+                                                         (plist-get (gethash (plist-get issue :id) history) :ready)))))
+                                   (cons (plist-get issue :id) time)))
                                ready))
               ;; Its pace: those claimed and closed over the week.
               (paced (seq-filter (lambda (issue) (and (funcall of-role issue) (plist-get issue :started)
@@ -726,7 +728,8 @@ runs fewer than its max.  A role with none of these left out."
                  :clears-with (and pace ready
                                    (< running (or (plist-get spec :max) most-positive-fixnum))
                                    (cons (1+ running) (agent-workspace--pulse-clears left (1+ running) pace)))
-                 :oldest (and waits (apply #'max waits))
+                 :running running :pace pace :since since
+                 :oldest (and since (max 0 (- now (apply #'min (mapcar #'cdr since)))))
                  :waiting (and ready mine
                                (not (seq-some (lambda (state) (memq state agent-workspace--pulse-free)) states))
                                t)))))
@@ -949,9 +952,10 @@ once its closed issues are fetched; :working, :nap, :hand, how many
 agents are so (working: waiting on its background work too); :roles,
 the flow by role, a plist each, in its roles' order (:role, :spec,
 :members, :agents, :busy, :ready, :working, :done, :median, :oldest,
-:waiting, :clears, :clears-with); :bottleneck, the worst of them
-waiting, or nil; :stalls, the agents stalled, the longest first (:agent,
-:issue, :on, :seconds, :command, :usual); :you, (:hands N :longest
+:waiting, :clears, :clears-with, :running, :pace, :since); :bottleneck,
+the worst of them waiting, or nil; :stalls, the agents stalled, the
+longest first (:agent, :issue, :on, :seconds, :command, :usual); :you,
+\(:hands N :longest
 SECONDS); :raised, the hands raised now, ((AGENT . SECONDS)...), the
 longest waiting first; :agents, the crew; :crew, its rows of the agents
 table, those that need you first (:agent, :issues, :closed, :seconds,

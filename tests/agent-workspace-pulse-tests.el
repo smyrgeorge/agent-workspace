@@ -249,6 +249,11 @@ newest first."
         (should (equal (mapcar (lambda (key) (plist-get (funcall row "reviewer") key))
                                '(:agents :busy :ready :working :done :waiting))
                        '(2 2 2 0 0 t)))
+        ;; Each since when; no pace, two claimed and closed.
+        (should (equal (plist-get (funcall row "reviewer") :since)
+                       (list (cons "r-1" (agent-workspace-test-pulse--time "2026-12-18 16:00"))
+                             (cons "r-2" (agent-workspace-test-pulse--time "2026-12-18 12:00")))))
+        (should (equal (mapcar (lambda (key) (plist-get (funcall row "reviewer") key)) '(:running :pace)) '(2 nil)))
         ;; r-2 filed at 12:00 waits longest: 6h; r-1 since its handover.
         (should (= (plist-get (funcall row "reviewer") :oldest) (* 6 3600.0)))
         (should (= (plist-get (funcall row "builder") :median) (* 30 60.0)))
