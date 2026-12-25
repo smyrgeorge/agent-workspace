@@ -69,7 +69,8 @@
 
 ;; Defined in its other parts, loaded with it (agent-workspace-parts.el).
 (declare-function agent-workspace--app "agent-workspace-app")
-(declare-function agent-workspace--app-project "agent-workspace-app")
+;; A struct slot, no defun to find.
+(declare-function agent-workspace--app-project "agent-workspace-app" t t)
 (declare-function agent-workspace--background-p "agent-workspace-background")
 (declare-function agent-workspace--flow-bd "agent-workspace-flow-prompt")
 (declare-function agent-workspace--here "agent-workspace-app")
