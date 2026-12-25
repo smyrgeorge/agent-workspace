@@ -73,6 +73,7 @@
 (declare-function agent-workspace--session-process "agent-workspace-session")
 (declare-function agent-workspace--loop-rested "agent-workspace-loops")
 (declare-function agent-workspace--once-rested "agent-workspace-once")
+(declare-function agent-workspace--flow-parts-none-left "agent-workspace-flow-parts")
 
 ;; ====== VARIABLES ======
 
@@ -407,6 +408,8 @@ EVERYONE non-nil: every followed agent asks
 It waits while any of them or of its sub-agents is at work."
   (when-let* ((entry (gethash agent agent-workspace--background)))
     (plist-put entry :commands commands)
+    (when (zerop commands)
+      (agent-workspace--flow-parts-none-left agent))
     (agent-workspace--background-update agent)))
 
 (defun agent-workspace--background-subagent (agent event)

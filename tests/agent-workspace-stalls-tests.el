@@ -287,6 +287,13 @@ answered keeps it.  agent-shell's events reach it through activity.el."
          ada '((:event . permission-response) (:data . ((:tool-call-id . "c5")))))
         (should (equal (mapcar #'cadr (plist-get (agent-workspace--stalls-get ada) :commands)) '("make deps")))))))
 
+(ert-deftest agent-workspace-stalls/a-parts-short-runs-left-out ()
+  "A part of a flow's step is logged whatever its time: its runs under 10
+seconds don't make what it usually takes."
+  (agent-workspace-test-stalls
+    (setq entries (agent-workspace-test-stalls--history '("make test" 2 1) '("make test" 600 1) '("make test" 3 2)))
+    (should (= (agent-workspace--stall-usual "/nowhere/" "make test" agent-workspace-test-stalls--now) 600))))
+
 (ert-deftest agent-workspace-stalls/when-they-next-change ()
   "Seconds until the stalls change: one becoming stalled (the set time
 after its last progress; a command at 5 minutes, then at its limit), a

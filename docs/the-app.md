@@ -134,6 +134,9 @@ folded for the issues after it, while the app is open.
   - Each round is a step of its own: `build`, then `build r2`. A step that sent the work back is `↩` in the graph, with
     the reason on its arrow: the note its agent added to the issue in the same command, or the outcome's name without
     one. The checklist has the note's whole first paragraph.
+  - A step whose flow names [its parts](working-together.md#whats-inside-a-step) has them under it, in the checklist:
+    its own name until the first, then each time one ran, for how long, and whether it failed (`suite`, `suite r2`),
+    then those to come. Folded, its line names the one it's in: `● build · ken · suite`.
   - A step that waits for you is `◆`, in the warning colour, with the agent that asks.
   - `a guess` means no `step:` label says which of its role's steps it's at. `off its path` says why the flow doesn't
     allow where it went.
@@ -347,7 +350,8 @@ machine:
 - What it keeps: the crew opening (its first agent in this Emacs) and closing (Emacs quitting too); each agent's state
   as it changes, with its role and issue; an agent renamed; each turn's tokens (agent-shell's, at its end) and what its
   session's cost rose by, with the issue the turn was on; each command an agent ran that took 10 seconds or more, and
-  how long, for [its stalls](#stalls).
+  how long, for [its stalls](#stalls); each one that's [a part of its step](working-together.md#whats-inside-a-step),
+  whatever its time, with the part and whether it failed.
 - Closed time: when Emacs stopped without closing the crew (it crashed, it was killed), the crew counts as closed from
   the log's last line before it opened again. Closed time is its own colour in the hours, never idle, and a hand open
   as the crew closed isn't counted as answered.
@@ -380,12 +384,13 @@ moves, and what of it waits for you. It opens like the pulse's pane: the flows, 
 |---|---|
 | Waiting for you | The issues at a step of yours, across all the flows, the longest first: each its flow, its step, for how long, its title. It's there whether their flows are folded or not, and an issue leaves it once you act. Nothing waiting: no list |
 | The flows | One graph: each flow a box with its count of issues, and the arrows from flow to flow. Unfolded, its steps, whose each is, the arrows between them named by their outcomes, and each issue under the step it's at. A step of yours is marked `◆`, in the warning colour. A step that's an Agent workflow workflow shows that workflow's jobs, from its file (not its runs) |
-| Issues in a flow | Each open issue in a flow, a row: its flow, its step and its round there (`review r2`; `?`: a guess), who has it, how long it's been there, its state (`moving`, `waits for you`, `sent back`, `queued`; stalled, for how long; off its path, why), its title |
+| Issues in a flow | Each open issue in a flow, a row: its flow, its step and its round there (`review r2`; `?`: a guess), who has it, how long it's been there, its state (`moving`, with [the part of its step](working-together.md#whats-inside-a-step) it's in, `moving · suite`; `waits for you`, `sent back`, `queued`; stalled, for how long; off its path, why), its title |
 | In no flow | A line, how many open issues are in none; unfolded, they're listed, with why when their labels name a flow or a step there isn't. None: no line |
 
-On the graph, an issue is its id, who has it and how long it's been at its step, after a mark: `●` moving, `◆` waiting
-for you, `↩` sent back, `○` queued. One whose agent's work has [stalled](#stalls) says so, as on the pulse, in the
-warning colour. A step shows 8 issues at most, then how many more.
+On the graph, an issue is its id, who has it, the part of its step it's in (`● a1b · ada · suite · 2h`) and how long
+it's been at its step, after a mark: `●` moving, `◆` waiting for you, `↩` sent back, `○` queued. One whose agent's work
+has [stalled](#stalls) says so, as on the pulse, in the warning colour. A step shows 8 issues at most, then how many
+more.
 
 | Key | Action |
 |---|---|

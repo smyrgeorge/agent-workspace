@@ -198,6 +198,35 @@ merge, your step then:
 [The flow's pane](the-app.md#the-flow), on the app's stage, shows the project's flows with every open issue on its step,
 and what waits for you first.
 
+### What's inside a step
+
+A builder's step may be an hour of writing, a suite run twice, then a merge. A flow can name these, in order, each by
+the commands that are it:
+
+```yaml
+  build:
+    role: builder
+    parts:
+      suite: '^make test'      # a regexp (Emacs's), matched in each command its agent runs
+      merge: '^git merge '
+```
+
+The agent reports nothing: Emacs sees its commands as they run, and never stops, changes or approves one.
+
+- A part runs while its command does. It's done or failed as the command ends, or stopped with it. Until the first one,
+  the step has its own name.
+- A part that runs again is another round of it: `suite`, failed, then `suite r2`.
+- A command that matches no part changes nothing.
+- One left running in the background counts until it ends, and Claude Code says how it did. If nothing says so, it's
+  `over` once its processes are gone: how it ended isn't known.
+- A part refused its permission never ran.
+- The parts come from [the crew's log](the-app.md#the-crews-log), so they're those of its days, on this machine. With
+  `agent-workspace-log-days` at 0, only one running now is shown.
+
+[The issue reader](the-app.md#an-issue-below-the-list-or-in-the-stages-place) lists them under their step, and the
+flow's pane names the one an issue is in beside its agent. How to write them, and what's an error:
+[Agent workflow's flows](https://github.com/smyrgeorge/agent-workflow/blob/main/docs/workflows.md#flows).
+
 Nothing runs a flow: agents take their issues as they do without one. `M-x agent-workspace-check-roles` lists the flow
 files' problems, with the roles'; a flow with an error is left out. From Lisp, see
 [Flows](lisp.md#flows).

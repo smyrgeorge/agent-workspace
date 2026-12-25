@@ -38,7 +38,9 @@
 ;;   session reported since it last did (its running cost's rise), each with
 ;;   the issue the turn was on.
 ;; - command: a command an agent ran that took 10 seconds or more, and how
-;;   long (stalls.el: how long it usually takes).
+;;   long (stalls.el: how long it usually takes); one that's a part of its
+;;   flow's step (flow-parts.el), whatever its time, with its part and how it
+;;   ended, unless it was done (ended: failed, stopped, unknown).
 ;;
 ;; Written a moment later, its new lines appended at once, never holding
 ;; Emacs; at once as the crew closes.  Nothing ticks: a crew at rest writes
@@ -64,6 +66,7 @@
 (require 'agent-workspace-core)
 
 (declare-function agent-shell-subscribe-to "agent-shell")
+(declare-function agent-workspace--flow-pane-log-read "agent-workspace-flow-pane")
 (declare-function agent-workspace--pulse-changed "agent-workspace-pulse")
 (declare-function agent-workspace--monitors-log-read "agent-workspace-monitors")
 (defvar agent-shell--state)
@@ -192,8 +195,8 @@ written again without them."
   "PROJECT's log's entries, the newest first: plists.
 Each its :time (seconds) and :kind (open, close, state, renamed, usage,
 command), then its keys: :agent, :role, :state, :issue; :from (a name
-before); :tokens, :cost, :currency; :command, :seconds.  While it's
-read, those read so far."
+before); :tokens, :cost, :currency; :command, :seconds, :part, :ended.
+While it's read, those read so far."
   (let ((log (agent-workspace--log-get project)))
     (if (plist-get log :reading)
         (append (plist-get log :fresh) (plist-get log :entries))
@@ -243,6 +246,9 @@ again."
                                     :fresh nil :reading nil :figures nil)
           (when (fboundp 'agent-workspace--pulse-changed)
             (agent-workspace--pulse-changed root))
+          ;; Its flow's parts done are here too.
+          (when (fboundp 'agent-workspace--flow-pane-log-read)
+            (agent-workspace--flow-pane-log-read root))
           ;; Its monitors were read before it was: their last firings are here.
           (when (fboundp 'agent-workspace--monitors-log-read)
             (agent-workspace--monitors-log-read root)))))))

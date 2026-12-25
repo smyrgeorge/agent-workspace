@@ -61,6 +61,7 @@
 (require 'agent-workspace-issues)
 (require 'agent-workspace-reader)
 (require 'agent-workspace-flows)
+(require 'agent-workspace-flow-parts)
 (require 'agent-workspace-stalls)
 (require 'agent-workspace-pulse)
 
@@ -287,19 +288,40 @@ moving, an agent on it; queued, nobody yet."
         ((eq (plist-get at :state) 'working) 'moving)
         (t 'queued)))
 
-(defun agent-workspace--flow-pane-row (project issue at stalls)
+(defun agent-workspace--flow-pane-runs (project flows)
+  "What PROJECT's crew's commands were of its steps' parts.
+\(`agent-workspace-flow-part-runs'); nil, its log not looked at, if none of
+FLOWS lists any."
+  (when (seq-some (lambda (flow) (seq-some (lambda (job) (plist-get (cdr job) :parts)) (plist-get (cdr flow) :jobs)))
+                  flows)
+    (agent-workspace-flow-part-runs project)))
+
+(defun agent-workspace--flow-pane-part (flows issue at runs)
+  "The part ISSUE, AT its step in its flow, is in, in words, or nil.
+\"suite\", \"suite failed\" (`agent-workspace--flow-part-words'), while an
+agent is on it.  FLOWS, the project's; RUNS, its parts' runs."
+  (when (memq (plist-get at :state) '(working returned))
+    (agent-workspace--flow-part-words
+     (car (last (agent-workspace--flow-parts-put
+                 (cdr (assoc (plist-get at :flow) flows)) (plist-get at :steps)
+                 (seq-filter (lambda (run) (equal (plist-get run :issue) (plist-get issue :id))) runs)
+                 nil))))))
+
+(defun agent-workspace--flow-pane-row (project issue at stalls &optional part)
   "ISSUE of PROJECT, AT its step in its flow, as its pane shows it: a plist.
 :id, :title, :flow, :job (nil: at none of its flow's), :kind
 \(`agent-workspace--flow-pane-kind'), :agent, the name of who has it, or
-nil, :since, when it came to the step (nil: not known, or not yet),
-:round, :guess, :off (nil until its history is read), and :stalled, for
-how many seconds its agent's work has, among STALLS, or nil."
+nil, :part, the part of the step it's in, PART, :since, when it came to the
+step (nil: not known, or not yet), :round, :guess, :off (nil until its
+history is read), and :stalled, for how many seconds its agent's work has,
+among STALLS, or nil."
   (list :id (plist-get issue :id) :title (plist-get issue :title)
         :flow (plist-get at :flow) :job (plist-get at :job)
         :kind (agent-workspace--flow-pane-kind at)
         :agent (if-let* ((agent (agent-workspace--issue-agent project issue)))
                    (agent-workspace-agent-name agent)
                  (and (not (string-empty-p (or (plist-get issue :assignee) ""))) (plist-get issue :assignee)))
+        :part part
         :since (plist-get (car (last (plist-get at :steps))) :since)
         :round (plist-get at :round) :guess (plist-get at :guess)
         ;; Its history not read yet, how it came there isn't known.
@@ -324,17 +346,17 @@ flow's pane."
          (flows (agent-workspace-flows project))
          (now (float-time))
          (stalls (agent-workspace--stalls project now))
+         (runs (agent-workspace--flow-pane-runs project flows))
          (rows nil) (outside nil))
     (dolist (issue (agent-workspace--flow-pane-open-issues data))
       (let ((of (agent-workspace--flow-of project (plist-get issue :labels))))
         (if (not (car of))
             (push (cons issue (cdr of)) outside)
-          (push (agent-workspace--flow-pane-row
-                 project issue
-                 (agent-workspace--flow-pane-place
-                  project issue (agent-workspace--flow-pane-stamp data issue) flows)
-                 stalls)
-                rows))))
+          (let ((at (agent-workspace--flow-pane-place
+                     project issue (agent-workspace--flow-pane-stamp data issue) flows)))
+            (push (agent-workspace--flow-pane-row project issue at stalls
+                                                  (and runs (agent-workspace--flow-pane-part flows issue at runs)))
+                  rows)))))
     (let* ((rows (agent-workspace--flow-pane-longest-first (nreverse rows)))
            (count (lambda (kind) (seq-count (lambda (row) (eq (plist-get row :kind) kind)) rows))))
       (list :flows flows
@@ -444,8 +466,9 @@ HELP, what hovering it says."
 
 (defun agent-workspace--flow-pane-node (row now prefix)
   "ROW's issue as a node of the graph, by NOW, PREFIX left out of its id.
-\"● a1b · ada · 2h\": ● an agent on it, ◆ waiting for you, ↩ sent back, ○
-nobody on it; its agent's work stalled, ⧗ and for how long after it."
+\"● a1b · ada · suite · 2h\" (the part of the step it's in, if any): ● an
+agent on it, ◆ waiting for you, ↩ sent back, ○ nobody on it; its agent's
+work stalled, ⧗ and for how long after it."
   (pcase-let ((`(,mark ,status) (pcase (plist-get row :kind)
                                   ('yours '("◆" "warning")) ('back '("↩" "warning")) ('moving '("●" "active"))
                                   (_ '("○" "none"))))
@@ -455,6 +478,7 @@ nobody on it; its agent's work stalled, ⧗ and for how long after it."
                   (string-join
                    (delq nil (list (concat mark " " (substring-no-properties (agent-workspace--short-id id prefix)))
                                    (plist-get row :agent)
+                                   (plist-get row :part)
                                    (and (plist-get row :since) (agent-workspace--flow-pane-for row now t))
                                    (when-let* ((stalled (plist-get row :stalled)))
                                      (concat "⧗ stalled " (agent-workspace--pulse-duration stalled)))))
@@ -621,12 +645,13 @@ picture, one character to the keyboard."
     (propertize "none" 'face 'warning)))
 
 (defun agent-workspace--flow-pane-state (row)
-  "ROW's state in words: \"moving\", \"waits for you\", \"stalled 22m\"..."
+  "ROW's state in words: \"moving · suite\", \"waits for you\", \"stalled 22m\"..."
   (concat (pcase (plist-get row :kind)
             ('yours (propertize "waits for you" 'face 'warning))
             ('back (propertize "sent back" 'face 'warning))
             ('moving "moving")
             (_ (propertize "queued" 'face 'shadow)))
+          (if (plist-get row :part) (concat " · " (plist-get row :part)) "")
           (if-let* ((stalled (plist-get row :stalled)))
               (propertize (concat " · " (string-trim-right (agent-workspace-glyph 'stalled 'warning))
                                   " stalled " (agent-workspace--pulse-duration stalled))
@@ -900,6 +925,11 @@ as a time it shows changes.  Called as APP is drawn again (app.el's
                (force-mode-line-update))
               ((equal (buffer-local-value 'agent-workspace--flow-pane-of buffer) (agent-workspace--root project))
                (agent-workspace--bar-draw window)))))))
+
+(defun agent-workspace--flow-pane-log-read (project)
+  "PROJECT's crew's log all read: its flow drawn again, its parts done in it."
+  (when-let* ((app (agent-workspace--app project)))
+    (agent-workspace--flow-pane-redraw app)))
 
 (defun agent-workspace--flow-pane-fetched-h (project data)
   "PROJECT's issues just fetched (DATA): its flow drawn again, or its bar put up.

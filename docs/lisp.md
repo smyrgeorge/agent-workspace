@@ -175,7 +175,7 @@ raised), `done`, `waiting` (on its background work), `nap` (napping), `stuck`, `
 | `(agent-workspace-mode-line)` | In a buffer of an agent's worktree, the agent for its mode line: `"▌A ada · builder"`; else nil. The mode adds it to `mode-line-misc-info`. |
 | `(agent-workspace-tab-prefix BUFFER)` | BUFFER's tab's start, if it visits a file of an agent's worktree: its avatar and a space; else nil. For a tab bar of yours. |
 | `(agent-workspace-project-name ROOT)` | ROOT's project name if it's an agent's worktree: `"demo · ada"`. |
-| `(agent-workspace-log-entries PROJECT)` | Its crew's log ([the pulse's](the-app.md#the-crews-log)), the newest first: plists, each its `:time` (seconds) and `:kind` (`open`, `close`, `state`, `renamed`, `usage`), then `:agent`, `:role`, `:state`, `:issue`, `:from`, `:tokens`, `:cost`, `:currency`. While it's read, what's read so far. |
+| `(agent-workspace-log-entries PROJECT)` | Its crew's log ([the pulse's](the-app.md#the-crews-log)), the newest first: plists, each its `:time` (seconds) and `:kind` (`open`, `close`, `state`, `renamed`, `usage`, `command`), then `:agent`, `:role`, `:state`, `:issue`, `:from`, `:tokens`, `:cost`, `:currency`; a command's `:command`, `:seconds`, and, if it was a part of a step, `:part` and how it `:ended` (`failed`, `stopped`, `unknown`; nil, done). While it's read, what's read so far. |
 | `(agent-workspace-keymap-bindings MAP)` | MAP's own keys, a prefix's too, not its parent's nor evil's states': `(([113] . agent-workspace-branches-quit) ...)`. To bind in Vim's states ([With evil](the-app.md#with-evil)). |
 
 ```elisp
@@ -221,7 +221,8 @@ an issue's steps are its roles'.
 | `(agent-workspace-flows &optional PROJECT)` | PROJECT's flows: an alist of a name and its flow, a plist as [Agent workflow gives it](https://github.com/smyrgeorge/agent-workflow/blob/main/docs/lisp.md#flows). Read again once a file changed. |
 | `(agent-workspace-flow-problems &optional PROJECT)` | What's wrong with its flow files: `(error\|warning MESSAGE)` each. |
 | `(agent-workspace-issue-flow-read PROJECT ID CALLBACK)` | Reads issue ID from `bd`, in the background, then calls CALLBACK with where it is, as below, or with the symbol `error`. |
-| `(agent-workspace-issue-flow PROJECT ISSUE &key events linked log)` | The same from what you have: ISSUE, an issue plist; EVENTS, `bd history ID --events`' JSON (without it, only where it is now); LINKED, the issues it's linked to; LOG, `(agent-workspace-log-entries PROJECT)`, for what its steps cost. |
+| `(agent-workspace-issue-flow PROJECT ISSUE &key events linked log runs)` | The same from what you have: ISSUE, an issue plist; EVENTS, `bd history ID --events`' JSON (without it, only where it is now); LINKED, the issues it's linked to; LOG, `(agent-workspace-log-entries PROJECT)`, for what its steps cost; RUNS, `(agent-workspace-flow-part-runs PROJECT)`, for their parts. |
+| `(agent-workspace-flow-part-runs PROJECT)` | The [parts of its steps](working-together.md#whats-inside-a-step) its crew's commands were or are, the oldest first: plists, each its `:issue`, `:part`, `:state`, `:since` and `:until`, as in a step's `:parts`. |
 
 Where an issue is, a plist:
 
@@ -235,6 +236,9 @@ Where an issue is, a plist:
   `:state` (`done`, `back` if it sent the work back, or the issue's for the last), `:agent`, `:since`, `:started` (taken),
   `:until`, `:outcomes` (the names of those leading where it went), `:reason` (of one that sent the work back: the note
   added to the issue in the same change), `:returned`, `:off`, `:tokens`, `:cost` and `:currency`.
+- A step whose flow names [its parts](working-together.md#whats-inside-a-step) has `:parts`, each time one ran, then
+  those to come: `:part`, `:state` (`running`, `done`, `failed`, `stopped`, `unknown`: over, how not known; `to-come`),
+  `:round`, `:since` and `:until`.
 - `:to-come`, the steps that may follow, each `:job`, `:role`, `:workflow` and `:round`. In no flow, the role it's handed
   to next.
 - `:ways`, where its step's outcomes lead: `(OUTCOME on|back JOB...)`, `(OUTCOME flow (FLOW JOB)...)` or
@@ -393,7 +397,7 @@ These hooks are yours: the agent workspace's own handlers aren't on them, and ru
 
 | Hook | Called |
 |---|---|
-| `agent-workspace-change-functions` | With an agent and what changed, a symbol: `created`, `state`, `renamed`, `role`, `unmoved` (a rename or role change failed), `colour`, `settings` (its model or mode), `issue`, `branch`, `held` (resting behind the main branch, unable to follow it, or no longer), `panels`, `canvas` (one closed or emptied), `loop`, `session` (a new one started), `usage`, `activity`, `favourite` (marked or unmarked), `forgotten`, `closed` (its crew closed). |
+| `agent-workspace-change-functions` | With an agent and what changed, a symbol: `created`, `state`, `renamed`, `role`, `unmoved` (a rename or role change failed), `colour`, `settings` (its model or mode), `issue`, `branch`, `held` (resting behind the main branch, unable to follow it, or no longer), `panels`, `canvas` (one closed or emptied), `loop`, `session` (a new one started), `usage`, `activity`, `part` (a command of its [that's a part of its step](working-together.md#whats-inside-a-step) began or ended), `favourite` (marked or unmarked), `forgotten`, `closed` (its crew closed). |
 | `agent-workspace-state-change-functions` | With an agent, its old state and its new one, when its state changes (before `agent-workspace-change-functions`). |
 | `agent-workspace-hand-functions` | With an agent that raised its hand, its `ask` set: for each request, a second one while the first still waits too. |
 | `agent-workspace-session-functions` | With an agent and its session's buffer, once its session started. |

@@ -34,6 +34,11 @@
 ;; that waits for the user is ◆, in the warning colour.  Those that may
 ;; follow are dimmed.
 ;;
+;; A step whose flow lists its parts has them under it, on the checklist, as
+;; its agent's commands said (flow-parts.el): first the step's own name, until
+;; the first of them, then each time one ran, for how long and whether it
+;; failed, then those to come.
+;;
 ;; Worked out once all of bd's answers are in: labels just changed with the
 ;; history from before them would put the issue off its path for a moment.
 ;; An issue in no flow has no such section: the line of its roles stays.
@@ -48,6 +53,8 @@
 
 ;; Defined in its other parts, loaded with it (agent-workspace-parts.el).
 (declare-function agent-workspace--flow-of "agent-workspace-flows")
+(declare-function agent-workspace-flow-part-runs "agent-workspace-flow-parts")
+(declare-function agent-workspace--flow-part-words "agent-workspace-flow-parts")
 (declare-function agent-workspace--flow-ways "agent-workspace-flows")
 (declare-function agent-workspace--graphic-p "agent-workspace-look")
 (declare-function agent-workspace--issue "agent-workspace-issues")
@@ -95,7 +102,8 @@ PROJECT's crew's log."
     (when (agent-workspace--reader-flow-named project issue)
       (agent-workspace-issue-flow project (agent-workspace--issue issue)
                                   :events (and (consp events) events)
-                                  :log (agent-workspace-log-entries project)))))
+                                  :log (agent-workspace-log-entries project)
+                                  :runs (agent-workspace-flow-part-runs project)))))
 
 (defun agent-workspace--reader-flow-again (buffer project id)
   "Issue ID's flow in BUFFER, PROJECT's reader, worked out and drawn again.
@@ -156,6 +164,38 @@ note: the outcome's name (\"changes\"), if only one leads there."
         ((plist-get step :workflow) (concat "workflow " (plist-get step :workflow)))
         (t (plist-get step :role))))
 
+(defun agent-workspace--reader-flow-parts (step)
+  "STEP's parts as its own steps to draw, plists like a job's, or nil.
+First STEP's own name, from when it was taken to its first part, or since
+then; then each time a part ran, \"suite\", then \"suite r2\"; then those to
+come, pending."
+  (when-let* ((parts (plist-get step :parts))
+              (from (or (plist-get step :started) (plist-get step :since))))
+    (let ((first (seq-find (lambda (part) (plist-get part :since)) parts))
+          (since (lambda (time) (concat "since " (agent-workspace--reader-flow-time time)))))
+      (append
+       (cond (first (list (list :name (agent-workspace--reader-flow-name step) :status 'done
+                                :started from :ended (max from (plist-get first :since)))))
+             ((eq (plist-get step :state) 'working)
+              (list (list :name (agent-workspace--reader-flow-name step) :status 'running :detail (funcall since from)))))
+       (mapcar (lambda (part)
+                 (let ((round (plist-get part :round))
+                       (state (plist-get part :state)))
+                   (append
+                    (list :name (if (> (or round 1) 1) (format "%s r%d" (plist-get part :part) round) (plist-get part :part))
+                          :status (pcase state
+                                    ((or 'done 'failed 'running) state) ('to-come 'pending) (_ 'cancelled)))
+                    (pcase state
+                      ('to-come nil)
+                      ('running (list :detail (funcall since (plist-get part :since))))
+                      ((or 'done 'failed)
+                       (list :started (plist-get part :since) :ended (plist-get part :until)
+                             :detail (concat (if (eq state 'failed) "failed · " "")
+                                             (agent-workspace--reader-flow-time (plist-get part :since)))))
+                      (_ (list :detail (concat (if (eq state 'stopped) "stopped" "over, how isn't known") " · "
+                                               (agent-workspace--reader-flow-time (plist-get part :since)))))))))
+               parts)))))
+
 (defun agent-workspace--reader-flow-job (step before after)
   "STEP, one the issue went through or is at, as a job to draw.
 A plist, `agent-workflow-jobs-components's.  BEFORE and AFTER, the steps
@@ -187,6 +227,7 @@ around it, or nil."
                                 (and (plist-get step :off) (concat "off its path: " (plist-get step :off)))))
                     " · "))
      (and before (list :needs (list (agent-workspace--reader-flow-name before))))
+     (when-let* ((parts (agent-workspace--reader-flow-parts step))) (list :steps parts))
      (and over from (plist-get step :until) (list :started from :ended (plist-get step :until)))
      (and (eq state 'back) after
           (list :to (agent-workspace--reader-flow-name after)
@@ -220,7 +261,7 @@ each after those whose outcomes lead to it."
 
 (defun agent-workspace--reader-flow-summary (at)
   "Where AT's issue is, on a line.
-\"● review r2 · ada\", \"◆ approve · waits for you\"."
+\"● review r2 · ada\", \"● build · ken · suite\", \"◆ approve · waits for you\"."
   (let* ((step (car (last (plist-get at :steps))))
          (round (plist-get at :round))
          (sep (propertize " · " 'face 'shadow)))
@@ -235,7 +276,8 @@ each after those whose outcomes lead to it."
               sep
               (pcase (plist-get at :state)
                 ('user (propertize "waits for you" 'face 'warning))
-                ('working (or (plist-get step :agent) "working"))
+                ('working (concat (or (plist-get step :agent) "working")
+                                  (if-let* ((part (agent-workspace--flow-part-words step))) (concat sep part) "")))
                 ('returned (propertize "sent back, not taken yet" 'face 'warning))
                 (_ "not taken yet")))))))
 

@@ -44,6 +44,8 @@
 ;; last.  A command left running in the background (Claude Code's
 ;; run_in_background) has its tool call over at once, its time unknown:
 ;; it's what its agent is on while it waits on it, stalled by the set time.
+;; A command that's a part of its flow's step (flow-parts.el) is written
+;; there, whatever its time.
 ;;
 ;; From agent-shell's events (activity.el passes on its tool calls and
 ;; permissions' answers) and the agents' state changes, never polled.  The
@@ -63,6 +65,8 @@
 ;; Defined in its other parts, loaded with it (agent-workspace-parts.el).
 (declare-function agent-workspace--worktree-git-path "agent-workspace-worktree")
 (declare-function agent-workspace--background-words "agent-workspace-background")
+(declare-function agent-workspace--flow-parts-answered "agent-workspace-flow-parts")
+(declare-function agent-workspace--flow-parts-tool-call "agent-workspace-flow-parts")
 
 ;; ====== VARIABLES ======
 
@@ -150,13 +154,16 @@ any tool call's update."
                 ((equal (map-elt tool-call :kind) "execute"))
                 (command (agent-workspace--stall-command tool-call)))
       (let* ((commands (plist-get progress :commands))
-             (running (assoc id commands)))
+             (running (assoc id commands))
+             ;; A part of its flow's step over: in the log already.
+             (logged (agent-workspace--flow-parts-tool-call agent data now)))
         (cond ((agent-workspace--stall-background-p tool-call)
                (setq progress (plist-put (plist-put progress :commands (remq running commands))
                                          :left (cons command (if running (nth 2 running) now)))))
               ((member (map-elt tool-call :status) '("completed" "failed"))
                (setq progress (plist-put progress :commands (remq running commands)))
                (when-let* ((running)
+                           ((not logged))
                            (seconds (- now (nth 2 running)))
                            ((>= seconds agent-workspace--stall-logged))
                            ((agent-workspace--log-member-p agent)))
@@ -172,6 +179,7 @@ any tool call's update."
 The command its tool call (DATA's :tool-call-id) runs, if it's one, from
 NOW (a `float-time', default now): the time it waited for your answer
 isn't its own.  Called by activity.el."
+  (agent-workspace--flow-parts-answered agent data (or now (float-time)))
   (when-let* ((running (assoc (alist-get :tool-call-id data)
                               (plist-get (agent-workspace--stalls-get agent now) :commands))))
     (setf (nth 2 running) (or now (float-time)))))
@@ -221,7 +229,9 @@ Its median over the `agent-workspace--stall-days' days up to NOW (a
                    when (and (eq (plist-get entry :kind) 'command)
                              (>= (plist-get entry :time) since)
                              (equal (plist-get entry :command) command)
-                             (numberp (plist-get entry :seconds)))
+                             (numberp (plist-get entry :seconds))
+                             ;; A part of a flow's step is logged whatever its time.
+                             (>= (plist-get entry :seconds) agent-workspace--stall-logged))
                    collect (plist-get entry :seconds))))))
 
 (defun agent-workspace--stall-limit (usual)

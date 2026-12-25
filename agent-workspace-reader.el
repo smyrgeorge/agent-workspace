@@ -87,6 +87,7 @@
 (declare-function agent-workspace-room-compose "agent-workspace-room")
 (declare-function agent-workspace--minimap-window "agent-workspace-minimap")
 (declare-function agent-workspace--minimap-size "agent-workspace-minimap")
+(declare-function agent-workspace--reader-flow-again "agent-workspace-reader-flow")
 (declare-function agent-workspace--reader-flow-fetched "agent-workspace-reader-flow")
 (declare-function agent-workspace--reader-flow-named "agent-workspace-reader-flow")
 (declare-function agent-workspace--reader-flow-section "agent-workspace-reader-flow")
@@ -1209,7 +1210,14 @@ Nothing else of it drawn."
 
 (defun agent-workspace--reader-changed-h (agent what)
   "AGENT's WHAT changed: its crew's reader's holder line drawn again.
-If it's AGENT's.  In `agent-workspace-change-functions'."
+If it's AGENT's.  A part of its flow's step started or over (`part'): the
+flow of the issue read worked out again.  In
+`agent-workspace-change-functions'."
+  (when-let* (((eq what 'part))
+              (project (agent-workspace-agent-project agent))
+              (buffer (agent-workspace--reader-find project))
+              ((plist-get (buffer-local-value 'agent-workspace--reader-data buffer) :flow)))
+    (agent-workspace--reader-flow-again buffer project (buffer-local-value 'agent-workspace--reader-id buffer)))
   (when (memq what '(state issue renamed colour activity forgotten))
     (agent-workspace--reader-holder-update (agent-workspace-agent-project agent) agent)))
 

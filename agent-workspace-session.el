@@ -627,11 +627,27 @@ aren't given: in a mode that asks, its requests are answered by them."
 (defun agent-workspace--claude-code-rules (config rules)
   "CONFIG, agent-shell's for a Claude Code agent, holding RULES.
 RULES, (:tools RULES :deny RULES) in Claude Code's syntax, go to its
-session meta's options (`agent-workspace--claude-options').  Claude
-Code's :rules (`agent-workspace--claude-code-kind')."
+session meta's options (`agent-workspace--claude-options'), with what its
+adapter is asked to pass on (`agent-workspace--claude-raw-messages').
+Claude Code's :rules (`agent-workspace--claude-code-kind')."
   (setf (alist-get :session-meta config)
-        (agent-workspace--claude-options (alist-get :session-meta config) rules))
+        (agent-workspace--claude-raw-messages
+         (agent-workspace--claude-options (alist-get :session-meta config) rules)))
   config)
+
+(defun agent-workspace--claude-raw-messages (meta)
+  "META, Claude Code's session meta, asking for its background tasks' ends.
+Its SDK's task_notification messages, which claude-agent-acp passes on as
+they are (emitRawSDKMessages): ACP itself says nothing of a command left
+running in the background.  flow-parts.el reads them.  A META that asks for
+some already: these too; for all of them (t): as it is."
+  (let* ((claude (alist-get 'claudeCode meta))
+         (asked (alist-get 'emitRawSDKMessages claude)))
+    (unless (eq asked t)
+      (setf (alist-get 'emitRawSDKMessages claude)
+            (vconcat (and (sequencep asked) asked) '(((type . "system") (subtype . "task_notification"))))
+            (alist-get 'claudeCode meta) claude))
+    meta))
 
 (defun agent-workspace--claude-options (meta role)
   "META, Claude Code's session meta.

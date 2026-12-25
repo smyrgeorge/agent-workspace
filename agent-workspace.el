@@ -639,7 +639,8 @@ named after it, trusted as its project, shown in its pane on the stage.
 Each falls back to Agent UI's for anything else.")
 
 (defconst agent-workspace--mode-hooks
-  '((agent-ui-canvas-hook agent-workspace--canvas-made-h)
+  '((agent-shell-incoming-notification-functions agent-workspace--flow-parts-notified)
+    (agent-ui-canvas-hook agent-workspace--canvas-made-h)
     (agent-ui-canvas-hook agent-workspace--canvas-no-focus-h 90)
     (agent-ui-changed-hook agent-workspace--canvas-emptied-h)
     (agent-ui-display-functions agent-workspace--display-canvas-h)

@@ -380,6 +380,23 @@ their problems listed with the roles'."
    (with-current-buffer "*agent-workspace roles*"
      (should (string-search ".agent-workspace/flows/broken.yml:4: error: role painter" (buffer-string))))))
 
+(ert-deftest agent-workspace-flows/its-steps-parts-read ()
+  "A step's parts, in order, its commands' regexps; a wrong one, a problem
+with its line, its flow left out."
+  (skip-unless (and (locate-library "agent-workflow") (locate-library "yaml")))
+  (agent-workspace-test-flows--project
+   (let ((text (concat "description: A change.\njobs:\n  build:\n    role: builder\n"
+                       "    parts:\n      suite: %s\n      merge: ^git merge\n")))
+     (agent-workspace-test-flows--write project "change" (format text "make (check|test)"))
+     (should (equal (mapcar #'car (plist-get (agent-workspace--flow-job
+                                              (cdr (assoc "change" (agent-workspace-flows project))) "build")
+                                             :parts))
+                    '("suite" "merge")))
+     (should-not (agent-workspace-flow-problems project))
+     (agent-workspace-test-flows--write project "change" (format text "'make \\(test'"))
+     (should-not (assoc "change" (agent-workspace-flows project)))
+     (should (string-search "change.yml:6: " (format "%S" (agent-workspace-flow-problems project)))))))
+
 (ert-deftest agent-workspace-flows/without-agent-workflow ()
   "Flow files without Agent workflow, or one that reads none: no flows, no
 problem, nothing said; without flow files, it isn't even loaded."

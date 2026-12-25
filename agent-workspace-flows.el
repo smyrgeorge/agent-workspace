@@ -65,6 +65,8 @@
 (declare-function agent-workspace--bd "agent-workspace-issues")
 (declare-function agent-workspace--issue "agent-workspace-issues")
 (declare-function agent-workspace--issue-role "agent-workspace-issues")
+(declare-function agent-workspace-flow-part-runs "agent-workspace-flow-parts")
+(declare-function agent-workspace--flow-parts-put "agent-workspace-flow-parts")
 (declare-function agent-workspace--log-names "agent-workspace-log")
 (declare-function agent-workspace--log-reading-p "agent-workspace-log")
 (declare-function agent-workspace-hands-to "agent-workspace-handover")
@@ -560,7 +562,7 @@ them."
 
 ;; ====== AN ISSUE IN ITS FLOW ======
 
-(cl-defun agent-workspace-issue-flow (project issue &key events linked log)
+(cl-defun agent-workspace-issue-flow (project issue &key events linked log runs)
   "Where ISSUE of PROJECT is in its flow, how it came there, what's next.
 
 ISSUE: an issue plist (:id, :status, :assignee, :labels, :created), as
@@ -568,6 +570,8 @@ ISSUE: an issue plist (:id, :status, :assignee, :labels, :created), as
 history, bd's JSON (bd history ID --events); without it, only where it is
 now.  LINKED: the issues it's linked to, issue plists.  LOG: its crew's
 log's entries (`agent-workspace-log-entries'), for what its steps cost.
+RUNS: what its crew's commands were of its steps' parts
+\(`agent-workspace-flow-part-runs').
 
 A plist:
 :flow, its flow's name; nil in none: its steps are its roles' then;
@@ -593,7 +597,8 @@ agent that asked); :since, when the issue came to it, :started, when it was
 taken, :until, when it was left (`float-time's); :outcomes, the names of
 those that lead where it went; :reason, of one that sent the work back, the
 note added to the issue as it did, if any; :tokens, :cost and :currency, if
-LOG has them."
+LOG has them; :parts, if its flow lists some: those it went through, in the
+order they ran, then those to come (`agent-workspace--flow-parts-put')."
   (pcase-let* ((`(,flow . ,problem) (agent-workspace--flow-of project (plist-get issue :labels)))
                (steps (agent-workspace--flow-steps project issue flow events))
                (steps (if log (agent-workspace--flow-costs (plist-get issue :id) steps log) steps))
@@ -611,6 +616,11 @@ LOG has them."
                             (t 'waiting)))
                (`(,leads ,comes) (and flow (agent-workspace--flow-links project flow steps linked)))
                (again (lambda (key name) (1+ (seq-count (lambda (step) (equal (plist-get step key) name)) steps)))))
+    (when flow
+      (setq steps (agent-workspace--flow-parts-put
+                   flow steps (seq-filter (lambda (run) (equal (plist-get run :issue) (plist-get issue :id))) runs)
+                   closed)
+            last (car (last steps))))
     (when (and at (not closed))
       (setq steps (append (butlast steps) (list (append (list :state state) last)))))
     (list :flow (plist-get flow :name) :problem problem
@@ -662,7 +672,8 @@ failed.  Return bd's processes: deleted, CALLBACK gets `error'."
                                                        (equal (alist-get 'dependency_type other) "parent-child"))
                                                      (append (alist-get 'dependencies issue)
                                                              (plist-get answers :dependents))))
-                         :log (agent-workspace-log-entries project))))))))
+                         :log (agent-workspace-log-entries project)
+                         :runs (agent-workspace-flow-part-runs project))))))))
       (list (agent-workspace--bd project (list "show" id "--json") (got :issue))
             (agent-workspace--bd project (list "history" id "--events" "--json") (got :events))
             (agent-workspace--bd project (list "dep" "list" id "--direction" "up" "--json") (got :dependents))))))

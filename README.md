@@ -79,7 +79,8 @@ ready issues by themselves, hand work on to each other through the issues, and w
 
 - **The flow**: in a project with [flows](docs/working-together.md#flows), a bar after the pulse's with the issues
   moving, waiting for you and sent back; its pane what waits for you first, then the flows as a graph, each open issue
-  on the step it's at, with its agent and how long it's been there.
+  on the step it's at, with its agent and how long it's been there. A step can name what's inside it (its suite, its
+  merge), shown as its agent's commands run.
 
 ### Monitors
 

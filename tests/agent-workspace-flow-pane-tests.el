@@ -182,6 +182,14 @@ UNFOLDED, what's unfolded in it."
         (push (match-string 1 line) ids)))
     (nreverse ids)))
 
+(defun agent-workspace-test-flow-pane--make-test (agent id status at)
+  "AGENT's tool call ID, `make test', updated with STATUS, AT a time."
+  (agent-workspace--stalls-tool-call
+   agent `((:tool-call-id . ,id)
+           (:tool-call . ((:kind . "execute") (:status . ,status) (:title . "make test")
+                          (:raw-input . ((command . "make test"))))))
+   at))
+
 (defun agent-workspace-test-flow-pane--goto (pane key spot)
   "The cursor on SPOT in PANE's part KEY, its window selected."
   (select-window (get-buffer-window pane))
@@ -672,6 +680,35 @@ once its fetch is in."
         (agent-workspace--reader-sought nil)
         (should-not agent-workspace--reader-seek)
         (should (bobp))))))
+
+(ert-deftest agent-workspace-flow-pane/the-part-its-agent-is-in ()
+  "A step's part beside its agent, in the graph and the table: as its command
+runs, once it failed; none for an issue nobody's on, or with no such command."
+  (agent-workspace-test-flow-pane "parts"
+    (let* ((ken (car (agent-workspace-test-flow-pane--crew)))
+           (agent-workspace--flow-parts (make-hash-table :test #'eq :weakness 'key))
+           (agent-workspace--flow-parts-over (make-hash-table :test #'eq :weakness 'key))
+           (now (float-time))
+           (pane nil))
+      (setq flows (copy-tree flows))
+      (let ((build (assoc "build" (plist-get (cdr (assoc "ticket" flows)) :jobs))))
+        (setcdr build (append (cdr build) '(:parts (("suite" . "^make test"))))))
+      (setf (agent-workspace-agent-issue ken) "p-1")
+      (setq pane (agent-workspace-test-flow-pane--open project '(flow . "ticket")))
+      (cl-flet ((row (id) (seq-find (lambda (row) (equal (plist-get row :id) id))
+                                    (plist-get (agent-workspace--flow-pane-figures-of project) :rows))))
+        (should-not (plist-get (row "p-1") :part))
+        (should (string-search "· moving" (concat "· " (agent-workspace--flow-pane-state (row "p-1")))))
+        (agent-workspace-test-flow-pane--make-test ken "t1" "pending" (- now 60))
+        (agent-workspace-test-flow-pane--fetched project (agent-workspace-test-flow-pane--issues))
+        (should (equal (plist-get (row "p-1") :part) "suite"))
+        (should-not (plist-get (row "p-2") :part))
+        (should (string-search "moving · suite" (agent-workspace-test-flow-pane--part pane 'issues)))
+        (should (string-match-p "● 1 · ken · suite · "
+                                (plist-get (agent-workspace--flow-pane-node (row "p-1") now "p-") :label)))
+        (agent-workspace-test-flow-pane--make-test ken "t1" "failed" now)
+        (agent-workspace-test-flow-pane--fetched project (agent-workspace-test-flow-pane--issues))
+        (should (equal (plist-get (row "p-1") :part) "suite failed"))))))
 
 (ert-deftest agent-workspace-flow-pane/gr-reads-it-again ()
   "gr: the issues fetched, and every history read again."
