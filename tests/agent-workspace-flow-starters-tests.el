@@ -255,14 +255,28 @@ its file is there, read again."
 
 ;; ====== FOLLOWED ======
 
+(defvar agent-workspace-test-flow-starters--minute 0 "The minutes past 9:00 of the last bd command run.")
+
+(defun agent-workspace-test-flow-starters--bd (actor &rest args)
+  "Bd run with ARGS as ACTOR, a minute after the one before.
+Its history says the second: in one, who did which step isn't told."
+  (let ((process-environment
+         (append (list (concat "BEADS_ACTOR=" actor)
+                       (format-time-string "STAND_IN_BD_NOW=%FT%TZ"
+                                           (+ (float-time (date-to-time "2026-12-24T09:00:00Z"))
+                                              (* 60 (cl-incf agent-workspace-test-flow-starters--minute)))
+                                           t))
+                 process-environment)))
+    (apply #'agent-workspace-test--call "bd" args)))
+
 (defun agent-workspace-test-flow-starters--follow (agent id outcome)
   "AGENT claims issue ID, and does what it's told for OUTCOME.
 Return what it was told."
-  (let ((process-environment (cons (concat "BEADS_ACTOR=" (agent-workspace-agent-name agent)) process-environment)))
-    (agent-workspace-test--call "bd" "update" id "--claim")
+  (let ((name (agent-workspace-agent-name agent)))
+    (agent-workspace-test-flow-starters--bd name "update" id "--claim")
     (let ((told (agent-workspace--issue-prompt-to agent id)))
       (should (string-match (format "^- %s: .*?: bd \\(\\(?:update\\|close\\) .*\\)$" (regexp-quote outcome)) told))
-      (apply #'agent-workspace-test--call "bd" (split-string-and-unquote (match-string 1 told)))
+      (apply #'agent-workspace-test-flow-starters--bd name (split-string-and-unquote (match-string 1 told)))
       told)))
 
 (defun agent-workspace-test-flow-starters--issue (id)
@@ -284,7 +298,7 @@ reviewers, back once for changes, then merged and closed by the reviewer."
         (agent-workspace--crew-flows-offer project (agent-workspace--crew-spec project "full"))
         (let ((start (cdr (assoc "build" (agent-workspace-flow-starts project "build")))))
           (should (equal (plist-get start :status) "open"))
-          (agent-workspace-test--call "bd" "create" "--title" "Lexer" "--labels" (string-join (plist-get start :labels) ",")))
+          (agent-workspace-test-flow-starters--bd "sam" "create" "--title" "Lexer" "--labels" (string-join (plist-get start :labels) ",")))
         (agent-workspace-test-flow-starters--follow ken "demo-1" "done")
         (should (equal (agent-workspace-test-flow-starters--issue "demo-1") '("open" nil ("flow:build" "review"))))
         (agent-workspace-test-flow-starters--follow ada "demo-1" "changes")
@@ -302,7 +316,7 @@ to the merge; it's told to merge nothing before, and its role gives way."
       (agent-workspace-test-stand-in-bd-init)
       (let ((ada (agent-workspace-test-flow-starters--agent project "ada" "reviewer")))
         (agent-workspace-add-flow "build-with-approval" project)
-        (agent-workspace-test--call "bd" "create" "--title" "Lexer" "--labels" "review,flow:build-with-approval,step:review")
+        (agent-workspace-test-flow-starters--bd "sam" "create" "--title" "Lexer" "--labels" "review,flow:build-with-approval,step:review")
         (let ((told (agent-workspace-test-flow-starters--follow ada "demo-1" "ok")))
           (should (string-search "\n- ok: on to approve, the user's step, the issue still yours" told))
           (should (string-search "\n\napprove, the user's step: ask them which outcome it is" told))
