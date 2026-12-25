@@ -42,6 +42,24 @@ ready issues by themselves, hand work on to each other through the issues, and w
   <img src="docs/images/stage.png" width="480" alt="The stage: ada's session at work on her issue, her plan on her canvas below it, ken's bar, sam's bar with its hand raised and its buttons, then the pulse's, the monitors' and the Activity panel's bars">
 </p>
 
+### Flows
+
+- **A flow is the path one kind of issue takes**, written in a file of the project's: its steps, whose each one is, and
+  where each outcome leads. A change is built, then reviewed, then merged; one the reviewer sends back returns to its
+  builder. A project has [as many flows as it needs](docs/working-together.md#flows).
+- **Steps of your own**: put one where you want a say, before the merge for example. The work waits there for your
+  approval, and goes on once you give it.
+- **Every issue on its step**: a bar on the stage counts the issues moving, waiting for you and sent back. Its pane has
+  what waits for you first, then the flows as a graph, each open issue on the step it's at, with its agent and how long
+  it's been there. A step can name what's inside it (its suite, its merge), shown as its agent's commands run.
+- **Four to start with**: [the starter flows](docs/roles.md#the-starter-flows) build a change (with your approval before
+  the merge, or with you as the reviewer, if you like) or investigate a problem. Add one to the project and change it as
+  you like. [Agent workflow](https://github.com/smyrgeorge/agent-workflow), a package of its own, reads them.
+
+<p align="center">
+  <img src="docs/images/flow.png" width="480" alt="The flow's pane on the stage: its bar's figures; the issues waiting for you; the flows as a graph, two unfolded, their steps with the issues at them and the arrows between, one folded to a box with its count; then each issue in a flow, its step, its agent, for how long and its state">
+</p>
+
 ### The issues
 
 - **The project's issues beside the agents**: in progress, ready by role and epic, blocked, deferred, done today. `t`
@@ -76,11 +94,6 @@ ready issues by themselves, hand work on to each other through the issues, and w
 <p align="center">
   <img src="docs/images/pulse.png" width="480" alt="The pulse's pane on the stage: the issues closed today, how long they take, the hands waiting on you and today's cost as tiles, then the agent stalled, the flow by role, each agent and the hands waiting">
 </p>
-
-- **The flow**: in a project with [flows](docs/working-together.md#flows), a bar after the pulse's with the issues
-  moving, waiting for you and sent back; its pane what waits for you first, then the flows as a graph, each open issue
-  on the step it's at, with its agent and how long it's been there. A step can name what's inside it (its suite, its
-  merge), shown as its agent's commands run.
 
 ### Monitors
 
