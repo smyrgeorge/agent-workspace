@@ -178,8 +178,10 @@ Each until its callback runs: one that ended may not have been yet.")
 (defvar-local agent-workspace--pulse-total 0
   "In the pulse's pane: the histories this reading has to read, all told.")
 (defvar-local agent-workspace--pulse-all nil
-  "In the pulse's pane: non-nil while `agent-workspace-pulse-read' reads.
-Every history it lacks read, its app shown or not, its pane folded or not.")
+  "In the pulse's pane: t while `agent-workspace-pulse-read' reads.
+Every history it lacks read, its app shown or not, its pane folded or not.
+`ready' while `agent-workspace--pulse-read-ready' does: as t, but with its
+pane folded the ready issues' alone.")
 (defvar-local agent-workspace--pulse-waiters nil
   "In the pulse's pane: what to call once its histories are in.
 \((FUNCTION . N)...), N how many came in since it was asked for, the
@@ -512,7 +514,7 @@ called (`agent-workspace--pulse-read-done')."
     (when-let* ((project agent-workspace--pulse-of)
                 (app (agent-workspace--app project))
                 ((or agent-workspace--pulse-all (agent-workspace--shown-p app))))
-      (unless (or agent-workspace--pulse-all (agent-workspace--pulse-shown project))
+      (unless (or (eq agent-workspace--pulse-all t) (agent-workspace--pulse-shown project))
         (let ((ready (agent-workspace--pulse-waiting
                       (buffer-local-value 'agent-workspace--issues-data (agent-workspace--issues-buffer project)))))
           (setq agent-workspace--pulse-queue
@@ -593,6 +595,19 @@ or PROJECT has no pulse (`agent-workspace-no-pulse-reason')."
           (when callback
             (push (cons callback 0) agent-workspace--pulse-waiters))
           t)))))
+
+(defun agent-workspace--pulse-read-ready (project)
+  "The histories of PROJECT's ready issues of a role read, its app shown or not.
+Those alone, not read since they last changed, in the background: since
+when each is ready.  Nothing without a pulse."
+  (unless (agent-workspace-no-pulse-reason project)
+    (let ((pane (agent-workspace--pulse-buffer project)))
+      (with-current-buffer pane
+        (unless agent-workspace--pulse-all
+          (setq agent-workspace--pulse-all 'ready))
+        (agent-workspace--pulse-read pane)
+        (unless (agent-workspace--pulse-reading-p pane)
+          (setq agent-workspace--pulse-all nil))))))
 
 ;; ====== ITS FIGURES ======
 
