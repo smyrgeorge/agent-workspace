@@ -34,7 +34,7 @@ In short, before a change is done:
 - Tests run with `make test`, in `emacs -Q --batch`. Don't load the test files into a running Emacs: the test helper
   points `user-emacs-directory` at a temp folder, empties git's global config and turns file watches off.
 - A change to what agents are told, to role or crew files, or to the command line updates [docs/](docs/) with it, and
-  the starters (`starters/`) when they're affected. The tests check the starters as they ship.
+  the skill (`skills/agent-workspace/`) and the starters (`starters/`) when they're affected. The tests check the starters as they ship.
 - An agent is a struct (`agent-workspace-agent`); other records are plists (`plist-get`). JSON from `bd` is read as
   alists and turned into plists where it comes in.
 - Agent UI is used only through its public functions, never an `agent-ui--` one.

@@ -307,7 +307,8 @@ bd create --title "Lex the escapes" --labels build,flow:ticket
 - In a project without flows, or without agent-workflow, which reads them, it's done all the same: `"flows": []`, and
   `why` says why: `"no flow files in .agent-workspace/flows/"`. An issue then takes its role's label alone.
 - A NAME there isn't among the project's flows is refused, naming those there are.
-- It only reads, so every role's agents run it without asking for your OK, whatever their `tools`.
+- It only reads, so every role's agents run it without asking for your OK, whatever their `tools`. How they file an
+  issue with it: [the skill](getting-started.md#the-skill)'s `writing-issues.md`.
 
 ## monitors
 

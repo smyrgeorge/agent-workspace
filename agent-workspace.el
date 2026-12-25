@@ -549,13 +549,18 @@ of the agent workspace is loaded (agent-workspace-keys.el).")
 
 (defconst agent-workspace--directory
   (file-name-directory (or load-file-name buffer-file-name))
-  "Agent workspace's folder, this file's: its command's and starters'.")
+  "Agent workspace's folder, this file's: its command's, skill's and starters'.")
 
 (defconst agent-workspace-command
   (expand-file-name "bin/agent-workspace" agent-workspace--directory)
   "The command bin/agent-workspace, its full path.
 What you and your scripts run from the shell, and what a crew's agent
 runs to see its crew and message another.")
+
+(defconst agent-workspace-skill
+  (expand-file-name "skills/agent-workspace/SKILL.md" agent-workspace--directory)
+  "The agent-workspace skill: how a crew works, for its agents.
+Its references/ beside it: writing an issue, a role, a monitor, a flow.")
 
 ;; ====== ITS PARTS, LOADED WHEN NEEDED ======
 

@@ -33,7 +33,7 @@ PORT=${AGENT_UI_PORT:-8765}
 if [ -z "${AGENT_UI_HOST:-}" ]; then
   if [ "$(uname)" = Darwin ]; then AGENT_UI_HOST=host.docker.internal; else AGENT_UI_HOST=172.17.0.1; fi
 fi
-RECIPE=${RECIPE:-'(agent-workspace :fetcher github :repo "smyrgeorge/agent-workspace" :files (:defaults "bin" "starters"))'}
+RECIPE=${RECIPE:-'(agent-workspace :fetcher github :repo "smyrgeorge/agent-workspace" :files (:defaults "bin" "skills" "docs" "starters"))'}
 
 case "${1:-}" in
   -h|--help) sed -n '2,/^$/{s/^# \{0,1\}//;p;}' "$0"; exit 0 ;;

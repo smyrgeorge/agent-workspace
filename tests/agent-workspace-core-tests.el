@@ -827,10 +827,9 @@ role itself untouched; the main branch asked once."
              (options (alist-get 'options (alist-get 'claudeCode meta))))
         ;; A path with a space: quoted, as the command the agent runs has it.
         (should (equal (alist-get 'allowedTools options)
-                       (vector "Read" "Bash(git -C /tmp/my\\ project merge --no-ff *)"
-                               "Bash(git -C /tmp/merge-my\\ project-ken merge --no-ff *)" "Bash(ls {other}:*)"
-                               ;; Every role's.
-                               (format "Bash(%s flows:*)" agent-workspace-command))))
+                       (vconcat (list "Read" "Bash(git -C /tmp/my\\ project merge --no-ff *)"
+                                      "Bash(git -C /tmp/merge-my\\ project-ken merge --no-ff *)" "Bash(ls {other}:*)")
+                                (agent-workspace--every-role-tools))))
         (should (equal (alist-get 'disallowedTools options)
                        ["Bash(git -C * push)" "Bash(git -C /tmp/my\\ project reset:*)"]))
         (should (string-suffix-p "git -C /tmp/my\\ project merge --no-ff BRANCH, into main (main); {NAME}."
@@ -932,7 +931,7 @@ it's told as it starts; the maker's own config untouched."
           (should (equal (agent-workspace-mode-of agent) "auto")))
         (should (equal (alist-get :mcp-servers config) '(((name . "agent-ui")) ((name . "role-server")))))
         (should (equal (alist-get 'allowedTools options)
-                       (vector "Read" "Bash(git:*)" (format "Bash(%s flows:*)" agent-workspace-command))))
+                       (vconcat '("Read" "Bash(git:*)") (agent-workspace--every-role-tools))))
         (should (equal (alist-get 'disallowedTools options) ["WebFetch"]))
         ;; agent-shell's own options kept.
         (should (alist-get 'thinking options))

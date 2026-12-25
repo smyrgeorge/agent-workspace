@@ -348,10 +348,38 @@ naming one with no value left out."
       (setq role (plist-put role :instructions (funcall fill (plist-get role :instructions)))))
     role))
 
+(defun agent-workspace--skill-context (_agent)
+  "Where the skill on how a crew works is, for every agent, in one line.
+nil if the package was installed without it (a recipe with no skills).
+In `agent-workspace-context-functions'."
+  (when (file-exists-p agent-workspace-skill)
+    (format "How this crew works (its roles, loops, hand-overs, flows and monitors), and how to write one of \
+their files: the agent-workspace skill, %s. Before you file an issue, or route one, read its writing-issues.md, %s."
+            agent-workspace-skill
+            (expand-file-name "references/writing-issues.md" (file-name-directory agent-workspace-skill)))))
+
+(defun agent-workspace--skill-tools ()
+  "Rules to read the skill, and the docs and starters it points to.
+Claude Code's syntax: a path from the home folder is ~/PATH, any other
+//PATH.  A file that's a link (straight.el's build folder) is read only if
+where it leads is allowed too: that folder's as well.  nil without the
+skill."
+  (when (file-exists-p agent-workspace-skill)
+    (let ((folders (delete-dups
+                    (mapcar (lambda (skill) (expand-file-name "../../" (file-name-directory skill)))
+                            (list agent-workspace-skill (file-truename agent-workspace-skill))))))
+      (cl-loop for folder in folders
+               for path = (abbreviate-file-name folder)
+               append (mapcar (lambda (name)
+                                (format "Read(%s%s%s/**)" (if (string-prefix-p "~/" path) "" "/") path name))
+                              '("skills" "docs" "starters"))))))
+
 (defun agent-workspace--every-role-tools ()
-  "What every role may run without asking, as rules: the command's flows.
-It only reads: a new issue's labels, for whoever files one."
-  (list (format "Bash(%s flows:*)" (agent-workspace--shell-quote agent-workspace-command))))
+  "What every role may do without asking, as rules: it all only reads.
+The command's flows, a new issue's labels for whoever files one, and the
+skill (`agent-workspace--skill-tools')."
+  (cons (format "Bash(%s flows:*)" (agent-workspace--shell-quote agent-workspace-command))
+        (agent-workspace--skill-tools)))
 
 (defun agent-workspace--session-rules (role)
   "ROLE's rules, filled in, as its sessions hold them: (:tools T :deny D).

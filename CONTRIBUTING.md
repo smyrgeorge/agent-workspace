@@ -333,6 +333,8 @@ The user's documentation is in [docs/](docs/) and the [README](README.md). Keep 
 - What a crew's agents are told (`agent-workspace-agent-context`, `agent-workspace-context-functions`, the starter
   roles' instructions): [docs/getting-started.md](docs/getting-started.md#what-an-agent-is-told) and
   [docs/lisp.md](docs/lisp.md#what-agents-are-told).
+- How a crew works, a file's keys, the command: the skill its agents read ([skills/agent-workspace/](skills/agent-workspace/SKILL.md))
+  too. A test checks that what it names exists.
 - A role or crew file's keys, and what the check refuses: [docs/roles.md](docs/roles.md).
 - The command line: the usage at the top of `bin/agent-workspace` and [docs/command-line.md](docs/command-line.md).
 - Options: [docs/customization.md](docs/customization.md). Public functions and hooks: [docs/lisp.md](docs/lisp.md).

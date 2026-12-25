@@ -20,3 +20,5 @@ Work through it in this order:
 5. Propose a fix.
 
 Write what you found into the issue (bd update ID: --notes for the evidence and the timeline, --design for the cause and the fix). Then hand it to the builders, as you're told, and tell the user what you found.
+
+What you found that's work of its own (another bug, a follow-up): propose it to the user as an issue, and file it once they agree, or when your issue's flow says to. Its flow, labels, status and links: as the agent-workspace skill's writing-issues.md says (your instructions above say where it is). Read it before you file one.

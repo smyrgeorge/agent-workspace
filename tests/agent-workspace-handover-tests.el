@@ -214,7 +214,7 @@ before how it hands on, and the scribe's own words name no labels."
         (should (< (string-search "The project's roles" text) (string-search "Work moves between roles" text))))
       (let ((text (let ((agent-workspace--starting liz)) (agent-workspace-agent-context))))
         (should (string-search "\n- mine, my own: mine, also" text))
-        (should (string-search "Label it for the role that takes it" text))
+        (should (string-search "Its flow, labels, status and links: as the agent-workspace skill's writing-issues.md says" text))
         (should-not (string-search "investigation, incident, build or review" text))))))
 
 (ert-deftest agent-workspace-handover/said-in-the-room ()

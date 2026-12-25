@@ -85,7 +85,7 @@ With [straight.el](https://github.com/radian-software/straight.el):
             :files (:defaults "bin" "assets" "skills")))
 (straight-use-package
  '(agent-workspace :type git :host github :repo "smyrgeorge/agent-workspace"
-                   :files (:defaults "bin" "starters")))
+                   :files (:defaults "bin" "skills" "docs" "starters")))
 ```
 
 With Doom Emacs, in `packages.el`:
@@ -96,7 +96,7 @@ With Doom Emacs, in `packages.el`:
            :files (:defaults "bin" "assets" "skills")))
 (package! agent-workspace
   :recipe (:host github :repo "smyrgeorge/agent-workspace"
-           :files (:defaults "bin" "starters")))
+           :files (:defaults "bin" "skills" "docs" "starters")))
 ```
 
 ## Setting it up
@@ -213,6 +213,7 @@ A crew's agent is told, in its system prompt, after agent-shell's (`agent-shell-
   so, in its answer or with its hand raised: it finishes the one it holds or hands it back, and the crew gives it the
   next, in a fresh session on a branch of its own. The Activity panel says it when an agent holds two anyway;
 - the project's roles and the labels of the issues each is for;
+- where [the agent-workspace skill](#the-skill) is, and to read its part on issues before it files one;
 - how it hands an issue on, if its role does ([Work handed on through issues](working-together.md#work-handed-on-through-issues)),
   and, in a project with [flows](working-together.md#flows), that an issue in one follows it instead (its step and what
   comes next are told with the issue);
@@ -231,6 +232,22 @@ the project's issues (`BEADS_DIR`: it works in a worktree).
 first in its first message, the one the crew sends it or the one you type, as a block of its own. Set it to nil to tell
 agents yourself, with `(agent-workspace-agent-context)`, called while an agent's session starts
 ([Emacs Lisp interface](lisp.md#what-agents-are-told)).
+
+### The skill
+
+`skills/agent-workspace/SKILL.md` in the package's folder (`agent-workspace-skill`) explains to agents how a crew works:
+roles, loops, how an issue moves from role to role, flows, and the command. So you can ask any agent of a crew how it
+works. An agent reads the rest only when it needs it:
+
+| Its reference | For |
+|---|---|
+| `references/writing-issues.md` | Filing an issue: its flow, its labels and status, its links. The starters that file issues follow it |
+| `references/roles.md` | Writing a role or a crew file |
+| `references/monitors.md` | Writing a monitor, or making a temporary one |
+| `references/flows.md` | Writing a flow |
+
+Every role's agents read it, and the docs and starters it points to, without asking for your OK, whatever their `tools`.
+A package installed without its `skills/` folder tells them nothing of it: keep it in your recipe's `:files`.
 
 ## Next steps
 

@@ -25,6 +25,10 @@ These ship with the package, in `starters/roles/`:
 
 - The tester edits only `tests/` without asking, and the documenter only `docs/` and Markdown files. A project whose
   tests or docs are elsewhere changes that in its copy (`M-x agent-workspace-copy-role`).
+- The scribe, planner, triager, lead and investigator file issues as [the agent-workspace
+  skill](getting-started.md#the-skill)'s `writing-issues.md` says: in a project with
+  [flows](working-together.md#flows), with the labels and status `agent-workspace flows` gives, else with the role's
+  label alone. A role of your own that files issues can point to it too, and say only what's particular to the project.
 - The starters name no `kind`, so they run on `agent-workspace-kind` (Claude Code). They're written for Claude Code:
   their `tools` and `deny` use its syntax.
 - The designer's Agent UI tools are named as Claude Code names an MCP server's tools (`mcp__agent-ui`).
@@ -94,7 +98,8 @@ the front matter, are added to its agents' system prompt, after what every crew'
 They're filled in shell-quoted, so a rule names the exact command, as the reviewer's do:
 `Bash(git -C {main} merge --no-ff *)`. The lead's `Bash({command}:*)` lets it run the crew's command without asking,
 and its `Bash({agent-workflow}:*)` agent-workflow's. Every role's agents may run `{command} flows` so, whatever their
-`tools`: it only reads ([The command line](command-line.md#flows)).
+`tools`: it only reads ([The command line](command-line.md#flows)). They may read [the agent-workspace
+skill](getting-started.md#the-skill) too, with the docs and starters it points to.
 
 A placeholder with no value, `{agent-workflow}` without agent-workflow, leaves out a `tools` or `deny` entry naming
 it; the instructions keep it as it is. A package adds its own to `agent-workspace-role-placeholders`: a name, and a

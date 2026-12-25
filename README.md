@@ -186,7 +186,7 @@ With [straight.el](https://github.com/radian-software/straight.el):
             :files (:defaults "bin" "skills" "assets")))
 (straight-use-package
  '(agent-workspace :host github :repo "smyrgeorge/agent-workspace"
-                   :files (:defaults "bin" "starters")))
+                   :files (:defaults "bin" "skills" "docs" "starters")))
 ```
 
 With Doom Emacs, in `packages.el`:
@@ -197,10 +197,11 @@ With Doom Emacs, in `packages.el`:
            :files (:defaults "bin" "skills" "assets")))
 (package! agent-workspace
   :recipe (:host github :repo "smyrgeorge/agent-workspace"
-           :files (:defaults "bin" "starters")))
+           :files (:defaults "bin" "skills" "docs" "starters")))
 ```
 
-The package needs its `bin/` and `starters/` folders, not only its Lisp files: keep them in your recipe's `:files`.
+The package needs its `bin/`, `skills/`, `docs/` and `starters/` folders, not only its Lisp files: keep them in your
+recipe's `:files`. `skills/` and `docs/` are what its agents read to know how a crew works.
 
 ## Setup
 
