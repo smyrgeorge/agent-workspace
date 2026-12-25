@@ -499,7 +499,8 @@ reopening never starts work by itself, waking one does."
 ;;                Agent UI (the cursor there; again: the next view), V
 ;;                Agent UI full size (again: back), I its issue, L its
 ;;                loop on or off, * mark or unmark a favourite (first on the
-;;                stage), a the next raised hand, A answer it, f + a
+;;                stage), p pin or unpin it (scaling never removes a pinned
+;;                one), a the next raised hand, A answer it, f + a
 ;;                letter the agent whose name starts with it, gr lay the app
 ;;                out again, gR read crew.json again, q leave, Q close, ? the
 ;;                keys of where you are (its own first), then the app's

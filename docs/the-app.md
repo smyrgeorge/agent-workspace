@@ -223,7 +223,7 @@ the others in role order. The selected agent's pane is open, and the others are 
   is its role's icon, then its issue: `⚙ demo-1` (the icon alone on no issue). While it
   [waits on its background work](agents.md#waiting-on-its-background-work), what on: `⧖ 2 commands`. It shows `↻`
   while it loops, `➀` if it was [made for one job](agents.md#made-for-one-job) (hover it for who made it and the job's
-  first line), `✉2` while two events wait for it, and `◫2` when it has two panels open.
+  first line), `⚲` if it's [pinned](agents.md#pinning-one), `✉2` while two events wait for it, and `◫2` when it has two panels open.
 - A `⚠` after its name means it rests on `agent/ada` behind your branch, which it can't follow: it holds commits your
   branch hasn't, or uncommitted changes ([Its branches](agents.md#its-branches)). Hover it for why: `stays on
   agent/ada, behind main: it holds commits main hasn't`. It goes once the agent is free to follow again.
@@ -673,6 +673,7 @@ and an agent's canvas have keys of their own only.
 | `I` | anywhere | Its issue |
 | `L` | anywhere | Its [loop](working-together.md#loops) on or off: once free, it takes the next ready issue by itself |
 | `*` | anywhere | Mark it a [favourite](#favourites), first on the stage, or unmark it |
+| `p` | anywhere | [Pin it](agents.md#pinning-one), so that scaling never removes it, or unpin it. In the issue read and on the monitors, `p` is their own |
 | `a` / `A` | anywhere | The next [raised hand](#raised-hands) / answer it |
 | `f` + a letter | anywhere | The agent whose name starts with it |
 | `M-]` / `M-[` | everywhere | The next / previous agent on the stage, from the selected one, in its bars' order, the cursor in its session |
@@ -711,7 +712,7 @@ across the bottom of the app's frame, its full width, in columns.
 | Column | Its keys |
 |---|---|
 | Here | The view's own: `j` / `k`, `RET`, `TAB`, `t`, `x`, `gr` in the issues; `n` / `p`, `l` / `r`, `RET`, `TAB`, `c`, `t`, `x`, `#`, `e`, `d`, `gr`, `o`, `q` in the issue; `j` / `k`, `RET`, `o`, `d` in the minimap; `TAB`, `gr` in the pulse; `TAB`, `RET`, `o`, `x`, `gr` in the flow; `TAB`, `RET`, `x`, `p`, `gr` in the monitors |
-| The agent | `i`, `r`, `Z`, `K`, `X`, `e`, `d`, `M`, `I`, `L`, `*`, `v`, `V`, `#` |
+| The agent | `i`, `r`, `Z`, `K`, `X`, `e`, `d`, `M`, `I`, `L`, `*`, `p`, `v`, `V`, `#` |
 | Hands | `a`, `A` |
 | The app | `c`, `b`, `s`, `1` / `2`, `R`, `m`, `M-]` / `M-[`, `` M-` ``, `M-*`, `f`, `P`, `E`, `T`, `gr`, `gR`, `gf`, `q`, `Q` |
 

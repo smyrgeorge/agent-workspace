@@ -170,7 +170,8 @@ or mode), `issue', `branch' (the one its worktree is on), `held' (at
 rest, held behind the main branch, or no longer), `panels' (one opened
 or closed), `canvas' (one of its Agent UI canvases closed or emptied),
 `loop' (turned on or off), `session' (a new one started), `favourite'
-\(marked or unmarked), `forgotten', `closed' (its crew closed).")
+\(marked or unmarked), `pinned' (or unpinned), `forgotten', `closed' (its
+crew closed).")
 
 (defvar agent-workspace-closing-functions nil
   "Called with a project as its crew closes, before any agent stops.")

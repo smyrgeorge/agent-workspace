@@ -71,6 +71,7 @@
 (declare-function agent-workspace--background-words "agent-workspace-background")
 (declare-function agent-workspace--favourite-mark "agent-workspace-favourites")
 (declare-function agent-workspace--held "agent-workspace-worktree")
+(declare-function agent-workspace--pin-mark "agent-workspace-pins")
 (declare-function agent-workspace-once-mark "agent-workspace-once")
 ;; agent-shell's own, internal: guarded.
 (declare-function agent-shell-subscribe-to "agent-shell")
@@ -92,6 +93,7 @@
     (loop         "nf-md-autorenew"                 "↻")
     (once         "nf-md-numeric_1_circle_outline"  "➀")
     (favourite    "nf-md-star"                      "★")
+    (pin          "nf-md-pin"                       "⚲")
     (asleep       "nf-md-power_sleep"               "⏻")
     (stuck        "nf-md-alert_outline"             "⚠")
     (home         "nf-md-home_outline"              "×")
@@ -486,10 +488,11 @@ too, makes the line a cut one to Emacs, its arrow in the right fringe."
 its pane's header line (OPEN: its pane is the open one, tinted brighter)
 or its bar (FOLDED: ▸).  A star before its name if it's a favourite, a
 blank as wide if another is (`agent-workspace--favourite-mark'); after
-it, a ➀ if it was made for one job (`agent-workspace-once-mark'), a ⚠
-while it's held at rest (`agent-workspace-held-mark').  TABS
-\(its canvas and panels', one shown full size in its pane) at its right,
-for its mode, model and branch."
+it, a ⚲ if it's pinned (`agent-workspace--pin-mark'), a ➀ if it was
+made for one job (`agent-workspace-once-mark'), a ⚠ while it's held at
+rest (`agent-workspace-held-mark').  TABS (its canvas and panels', one
+shown full size in its pane) at its right, for its mode, model and
+branch."
   (let* ((hand (eq (agent-workspace-agent-state agent) 'hand))
          (sep (propertize " · " 'face 'agent-workspace-label))
          (narrow (< width 90))
@@ -502,6 +505,7 @@ for its mode, model and branch."
                            (concat " " (propertize (string-trim-right (agent-workspace-glyph 'loop))
                                                    'help-echo agent-workspace--loop-echo))
                          "")
+                       (if-let* ((pin (agent-workspace--pin-mark agent))) (concat " " (string-trim-right pin)) "")
                        ;; Made for one job, it never loops.
                        (if-let* ((once (agent-workspace-once-mark agent))) (concat " " (string-trim-right once)) "")
                        (if-let* ((held (agent-workspace-held-mark agent))) (concat " " held) "")

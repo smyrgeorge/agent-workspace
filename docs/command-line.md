@@ -64,6 +64,7 @@ agent-workspace suite --name "make test"            # in a script, before its te
 | `wake` | `NAME` | Wakes the agent (asleep, gone home or stuck): a fresh session |
 | `sleep` | `NAME` | Puts the agent to sleep, as `Z` does |
 | `loop` | `NAME on\|off` | Turns its loop on or off, as `L` does. `on` starts a stuck agent again |
+| `pin` | `NAME on\|off` | Pins it or unpins it, as `p` does: scaling never removes a pinned one |
 | `suite` | `[--name NAME] [--no-wait]` | For a script that runs tests: waits for one of the crew's [places for test suites](#suite), and takes it |
 
 A TEXT of `-` is read from stdin; after `--`, the rest is the text. `--to #builder` needs quoting in a shell, where `#`
@@ -239,8 +240,8 @@ The crew as it is. It works from any shell, an agent's too.
 ```json
 {"ok": true, "project": "/home/you/src/demo",
  "agents": [{"name": "ada", "role": "builder", "state": "working", "words": "demo-a1b", "time": "4m",
-             "loop": true, "once": false, "made_by": null, "scaled": false, "issue": "demo-a1b",
-             "issue_title": "Lexer: string escapes",
+             "loop": true, "once": false, "made_by": null, "scaled": false, "pinned": false,
+             "issue": "demo-a1b", "issue_title": "Lexer: string escapes",
              "branch": "feat/demo-a1b-lexer-string-escapes", "held": null,
              "worktree": "/home/you/src/demo/.agent-shell/worktrees/builder-ada",
              "repositories": [{"name": "agent-ui", "repository": "/home/you/dev/agent-ui",
@@ -263,6 +264,7 @@ The crew as it is. It works from any shell, an agent's too.
 | `once` | Whether it was [made for one job](agents.md#made-for-one-job) |
 | `made_by` | The agent that made it for that job, or null: you or a script did, or it's in the crew to stay |
 | `scaled` | Whether [scaling](agents.md#scaling) added it |
+| `pinned` | Whether it's [pinned](agents.md#pinning-one): scaling never removes it |
 | `issue`, `issue_title` | The issue it works on, or null |
 | `branch`, `worktree` | The branch its worktree is on, and its worktree |
 | `held` | Why it rests behind your branch, unable to follow it, or null: `"stays on agent/ada, behind main: it holds commits main hasn't"`, the `⚠` on its bar ([Its branches](agents.md#its-branches)) |
@@ -476,6 +478,15 @@ labels, and in a project whose issues Beads doesn't track. The Activity panel sa
 `on` for a stuck agent starts it again, whether its loop was on or off: it goes on with the issue it holds, or takes the
 next ready one. If it can't start, the reply's `state` is `stuck`.
 
+## pin
+
+```sh
+agent-workspace pin NAME on|off   # -> {"ok": true, "name": "linus", ..., "pinned": true}
+```
+
+Pins the agent or unpins it, as `p` does ([Pinning one](agents.md#pinning-one)). It's refused for an agent made for one
+job. The Activity panel says it only if it changed.
+
 ## suite
 
 ```sh
@@ -513,7 +524,7 @@ in seconds. The places are files in `.agent-shell/agent-workspace/suites/`, in t
 
 ## In the Activity panel
 
-`give`, `wake`, `sleep` and `loop` are said in the Activity panel, with who did them: the agent that ran them, or
+`give`, `wake`, `sleep`, `loop` and `pin` are said in the Activity panel, with who did them: the agent that ran them, or
 `shell` for yours and your scripts'. `shell gave demo-a1b to grace`, `max woke linus`, `max turned linus's loop on`.
 
 ## From an agent's session
@@ -528,7 +539,7 @@ agent's worktree), that variable's word is taken. Such an agent:
 - may run `new --once` for a role its own names (`spawns: tester`), within its limits ([new](#new));
 - is refused `new` and `crew` if it was made for one job, whatever its role: `sam was made for one job: it can't make an
   agent`;
-- is refused `give`, `wake`, `sleep`, `loop`, any other `new`, `crew` and `crew-save` unless its role leads
+- is refused `give`, `wake`, `sleep`, `loop`, `pin`, any other `new`, `crew` and `crew-save` unless its role leads
   (`leads: true`): `only a lead runs the crew: ada's role, builder, doesn't lead` ([The lead](working-together.md#the-lead)).
 
 ## Environment

@@ -61,7 +61,7 @@
 ;;
 ;;   status {} -> {"ok": true, "project", "agents": [{"name", "role",
 ;;        "state", "words" (as its bar says them), "time" (its turn's),
-;;        "loop", "issue", "issue_title", "branch", "worktree",
+;;        "loop", "pinned", "issue", "issue_title", "branch", "worktree",
 ;;        "repositories" ([{"name", "repository", "worktree", "branch"}...]:
 ;;        its worktrees of other repositories), "changed" (its files),
 ;;        "asking" ({"kind", "title", "words"}: its raised hand), "events"
@@ -110,6 +110,8 @@
 ;;        ...}: as Z does
 ;;   loop {"name": "linus", "on": true} -> {"ok": true, "name", ..., "loop"}:
 ;;        as L does (`agent-workspace-loop-set')
+;;   pin {"name": "linus", "on": true} -> {"ok": true, "name", ..., "pinned"}:
+;;        as p does (`agent-workspace-pin')
 ;;   suite {} -> {"ok": true, "max": 2}: the most test suites its agents run
 ;;        at once (scaling.el), read as it asks.  The script does the rest,
 ;;        the places files of its own: a suite waits, and gives its place
@@ -121,7 +123,7 @@
 ;; the project it used, "project", after "ok".  A folder whose project can
 ;; have no crew: "No crew here (/home/you/notes): not a git repository...".
 ;;
-;; give, wake, sleep and loop come with "agent" too: from an agent's shell
+;; give, wake, sleep, loop and pin come with "agent" too: from an agent's shell
 ;; (AGENT_WORKSPACE_AGENT), its name, and they're refused unless its role
 ;; leads (leads: true, roles.el); from yours or a script's, none, and they
 ;; all work.  Each said in the room, by who did it: "linus woke ken", "shell
@@ -174,6 +176,8 @@
 (declare-function agent-workspace--bd-why "agent-workspace-issues")
 (declare-function agent-workspace-give-issue "agent-workspace-issues")
 (declare-function agent-workspace-loop-set "agent-workspace-loops")
+(declare-function agent-workspace-pin "agent-workspace-pins")
+(declare-function agent-workspace-pinned-p "agent-workspace-pins")
 (declare-function agent-workspace-scaling-options "agent-workspace-scaling")
 (declare-function agent-workspace-flow-draft "agent-workspace-flow-draft")
 (declare-function agent-workspace-flow-problems "agent-workspace-flows")
@@ -381,6 +385,7 @@ NAMED: DIRECTORY was named with --project, and the error names it:
           :once (if (agent-workspace-once-p agent) t :false)
           :made_by (agent-workspace--request-or-null (agent-workspace-once-maker-name agent))
           :scaled (if (agent-workspace-scaled-p agent) t :false)
+          :pinned (if (agent-workspace-pinned-p agent) t :false)
           :issue (agent-workspace--request-or-null (agent-workspace-agent-issue agent))
           :issue_title (agent-workspace--request-or-null (agent-workspace-agent-issue-title agent))
           :branch (agent-workspace--request-or-null (agent-workspace-agent-branch agent))
@@ -819,6 +824,23 @@ did something."
     (append (list :ok t) (agent-workspace--request-agent agent)
             (list :loop (if (agent-workspace-agent-loop agent) t :false)))))
 
+(defun agent-workspace--request-pin (directory payload)
+  "Pin an agent of DIRECTORY's project or unpin it, as PAYLOAD.
+As p does: PAYLOAD, a plist, its :on.  The reply, a plist.  Said in the
+room only if it changed."
+  (let* ((project (agent-workspace--request-project directory))
+         (actor (agent-workspace--request-actor project payload))
+         (agent (agent-workspace--request-target project payload :name "pin: whom? pin NAME on|off"))
+         (was (agent-workspace-pinned-p agent)))
+    (unless (plist-member payload :on)
+      (user-error "pin: On or off? pin NAME on|off"))
+    (agent-workspace-pin agent (plist-get payload :on))
+    (unless (eq was (agent-workspace-pinned-p agent))
+      (agent-workspace--request-said project actor 'note agent
+                                     (format (if was "unpinned %s" "pinned %s") (agent-workspace-agent-name agent))))
+    (append (list :ok t) (agent-workspace--request-agent agent)
+            (list :pinned (if (agent-workspace-pinned-p agent) t :false)))))
+
 (defun agent-workspace--request-suite (directory)
   "How many test suites DIRECTORY's project's crew runs at once: the reply."
   (list :ok t
@@ -870,10 +892,11 @@ its reply written to DIR/reply.  Return t."
                               ("wake" (agent-workspace--request-wake directory payload))
                               ("sleep" (agent-workspace--request-sleep directory payload))
                               ("loop" (agent-workspace--request-loop directory payload))
+                              ("pin" (agent-workspace--request-pin directory payload))
                               ("suite" (agent-workspace--request-suite directory))
                               (_ (list :ok :false
                                        :error (format "unknown operation %S; operations: %s" op
-                                                      "new, done, crew, crew-save, send, status, flows, monitors, monitor, give, wake, sleep, loop, suite"))))))
+                                                      "new, done, crew, crew-save, send, status, flows, monitors, monitor, give, wake, sleep, loop, pin, suite"))))))
                 ;; Named: the reply says the project it used (status's and
                 ;; monitors' say it already).
                 (if (and project (eq (plist-get reply :ok) t) (not (plist-member reply :project)))

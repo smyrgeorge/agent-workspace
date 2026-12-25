@@ -208,19 +208,19 @@ talk setting. From an agent's shell too, any role's."
         (should (equal (plist-get reply :project) (directory-file-name project)))
         (should (equal (plist-get reply :agents)
                        (list (list :name "sam" :role "builder" :state "asleep" :words "asleep" :time :null
-                                   :loop :false :once :false :made_by :null :scaled :false :issue :null :issue_title :null
+                                   :loop :false :once :false :made_by :null :scaled :false :pinned :false :issue :null :issue_title :null
                                    :branch "agent/sam" :held :null
                                    :worktree (expand-file-name ".agent-shell/worktrees/builder-sam" project)
                                    :repositories nil
                                    :changed nil :asking :null :events 0)
                              (list :name "ada" :role "builder" :state "working" :words "demo-1"
-                                   :time "5m" :loop t :once :false :made_by :null :scaled :false :issue "demo-1" :issue_title "the lexer"
+                                   :time "5m" :loop t :once :false :made_by :null :scaled :false :pinned :false :issue "demo-1" :issue_title "the lexer"
                                    :branch "task/demo-1-the-lexer" :held :null
                                    :worktree (expand-file-name ".agent-shell/worktrees/builder-ada" project)
                                    :repositories nil
                                    :changed '("src/lexer.el" "README") :asking :null :events 0)
                              (list :name "linus" :role "reviewer" :state "hand" :words "wants to run npm install"
-                                   :time "40s" :loop :false :once :false :made_by :null :scaled :false :issue :null :issue_title :null
+                                   :time "40s" :loop :false :once :false :made_by :null :scaled :false :pinned :false :issue :null :issue_title :null
                                    :branch "agent/linus" :held :null
                                    :worktree (expand-file-name ".agent-shell/worktrees/reviewer-linus" project)
                                    :repositories nil
@@ -721,6 +721,26 @@ a role with no labels, on or off not said."
       (should (equal (agent-workspace-test-request--error "loop" (car case)) (cadr case))))
     (should-not (agent-workspace-agent-loop max))))
 
+;; ====== PINNED ======
+
+(ert-deftest agent-workspace-request/pin ()
+  "pin NAME on|off, as p does: status says it; said in the room, once."
+  (agent-workspace-test-request "pin" nil (("ada" "builder"))
+    (cl-flet ((pinned () (plist-get (car (plist-get (agent-workspace-test-request--request "status" "{}") :agents))
+                                    :pinned)))
+      (should (eq (pinned) :false))
+      (dotimes (_ 2)
+        (should (eq (plist-get (agent-workspace-test-request--request "pin" "{\"name\":\"ada\",\"on\":true}") :pinned) t)))
+      (should (agent-workspace-pinned-p ada))
+      (should (eq (pinned) t))
+      (should (eq (plist-get (agent-workspace-test-request--request "pin" "{\"name\":\"ada\",\"on\":false}") :pinned)
+                  :false))
+      (should-not (agent-workspace-pinned-p ada)))
+    (should (equal (agent-workspace-test-request--said project)
+                   '(("shell" "note" "ada" "pinned ada") ("shell" "note" "ada" "unpinned ada"))))
+    (should (equal (agent-workspace-test-request--error "pin" "{\"name\":\"ada\"}") "pin: On or off? pin NAME on|off"))
+    (should (equal (agent-workspace-test-request--error "pin" "{\"on\":true}") "pin: whom? pin NAME on|off"))))
+
 ;; ====== A STUCK ONE ======
 
 (ert-deftest agent-workspace-request/stuck-started-again ()
@@ -754,7 +774,7 @@ nothing said."
 ;; ====== ONLY A LEAD ======
 
 (ert-deftest agent-workspace-request/only-a-lead-runs-the-crew ()
-  "From an agent's shell, give, wake, sleep and loop only if its role leads
+  "From an agent's shell, give, wake, sleep, loop and pin only if its role leads
 \(leads: true): another's refused, saying so, nothing done; its status
 still answered. A lead's done, said in the room as its; not putting itself
 to sleep."
@@ -764,7 +784,8 @@ to sleep."
     (dolist (case '(("give" "{\"issue\":\"demo-1\",\"to\":\"max\",\"agent\":\"ada\"}")
                     ("wake" "{\"name\":\"max\",\"agent\":\"ada\"}")
                     ("sleep" "{\"name\":\"max\",\"agent\":\"ada\"}")
-                    ("loop" "{\"name\":\"ada\",\"on\":true,\"agent\":\"ada\"}")))
+                    ("loop" "{\"name\":\"ada\",\"on\":true,\"agent\":\"ada\"}")
+                    ("pin" "{\"name\":\"ada\",\"on\":true,\"agent\":\"ada\"}")))
       (should (equal (agent-workspace-test-request--error (car case) (cadr case))
                      "only a lead runs the crew: ada's role, builder, doesn't lead")))
     (should (equal (agent-workspace-test-request--error "sleep" "{\"name\":\"ada\",\"agent\":\"ghost\"}")
@@ -891,6 +912,10 @@ sleep."
       (let ((run (agent-workspace-test-request--run "loop" "ada" "off")))
         (should (= (car run) 0))
         (should (string-search "\"loop\":false" (cdr run))))
+      (let ((run (agent-workspace-test-request--run "pin" "ada" "on")))
+        (should (= (car run) 0))
+        (should (string-search "\"pinned\":true" (cdr run)))
+        (should (agent-workspace-pinned-p ada)))
       (let ((process-environment (cons "AGENT_WORKSPACE_AGENT=ada" process-environment)))
         (should (= (car (agent-workspace-test-request--run "status")) 0))
         (let ((run (agent-workspace-test-request--run "sleep" "ada")))
@@ -900,7 +925,8 @@ sleep."
       (should (agent-workspace-live-p ada))
       (should (equal (agent-workspace-test-request--said project)
                      '(("shell" "note" "ada" "put ada to sleep")
-                       ("shell" "note" "ada" "woke ada")))))))
+                       ("shell" "note" "ada" "woke ada")
+                       ("shell" "note" "ada" "pinned ada")))))))
 
 (ert-deftest agent-workspace-request/the-script-makes-a-monitor ()
   "bin/agent-workspace monitor add through Emacs's server: a temporary
@@ -1058,6 +1084,8 @@ too (your terminal there isn't her session) (doom-pbk.148)."
                     (("loop" "ada") "loop: on or off? agent-workspace loop ada on|off")
                     (("loop" "ada" "yes") "loop: \\\"yes\\\" isn't on or off; agent-workspace loop ada on|off")
                     (("loop" "ada" "on" "now") "loop: unknown argument \\\"now\\\"")
+                    (("pin") "pin: whose? agent-workspace pin NAME on|off")
+                    (("pin" "ada") "pin: on or off? agent-workspace pin ada on|off")
                     (("status" "--project") "--project: give it a value")
                     (("send" "--project=" "--to" "ada" "hi") "--project: give it a value")
                     (("new" "--role" "builder" "--project") "--project: give it a value")
@@ -1072,7 +1100,7 @@ too (your terminal there isn't her session) (doom-pbk.148)."
                     (("monitor" "add" "--when" "stuck" "--soon") "monitor add: unknown argument \\\"--soon\\\"")
                     (("monitor" "remove") "monitor remove: which one? agent-workspace monitor remove NAME")
                     (("monitor" "remove" "a" "b") "monitor remove: unknown argument \\\"b\\\"")
-                    (("fly") "operations: new, done, crew, crew-save, send, status, flows, monitors, monitor, give, wake, sleep, loop, suite")
+                    (("fly") "operations: new, done, crew, crew-save, send, status, flows, monitors, monitor, give, wake, sleep, loop, pin, suite")
                     (("suite" "make") "suite: unknown argument \\\"make\\\"; agent-workspace suite [--name NAME] [--no-wait]")
                     (("suite" "--name") "--name: give it a value")))
       (let ((run (apply #'agent-workspace-test-request--run (car case))))

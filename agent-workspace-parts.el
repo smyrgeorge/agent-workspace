@@ -53,6 +53,7 @@
   (require 'agent-workspace-stage)
   (require 'agent-workspace-app)
   (require 'agent-workspace-favourites)
+  (require 'agent-workspace-pins)
   (require 'agent-workspace-issues)
   (require 'agent-workspace-room)
   (require 'agent-workspace-hands)

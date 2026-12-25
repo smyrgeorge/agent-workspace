@@ -1934,6 +1934,58 @@ starts beside the others on a machine with a crew.json already."
       (should (equal (agent-workspace-agent-colour (agent-workspace-agent "sam" project)) "magenta"))
       (should (equal (mapcar #'agent-workspace-agent-name (agent-workspace--favourites project)) '("ken" "ada"))))))
 
+(ert-deftest agent-workspace-saved/a-pin-kept ()
+  "An agent pinned: in crew.json, pinned as its crew opens again; unpinned,
+no word of it.  Unpinned by hand (gR), it is."
+  (agent-workspace-test-saved "pin"
+    (agent-workspace-open t)
+    (let ((ada (agent-workspace-create :role "builder" :name "ada")))
+      (agent-workspace-pin ada t)
+      (should (string-search "\"pinned\": true" (agent-workspace-test-saved--file project)))
+      (agent-workspace-test-saved--again project)
+      (should-not (eq (agent-workspace-agent "ada" project) ada))
+      (setq ada (agent-workspace-agent "ada" project))
+      (should (agent-workspace-pinned-p ada))
+      (agent-workspace-crew-save project)
+      (agent-workspace-test-saved--write
+       project (string-replace "\"pinned\": true" "\"pinned\": false" (agent-workspace-test-saved--file project)))
+      (with-current-buffer (agent-workspace--issues-buffer project) (agent-workspace-crew-reload))
+      (should-not (agent-workspace-pinned-p ada))
+      (agent-workspace-crew-save project)
+      (should-not (string-search "pinned" (agent-workspace-test-saved--file project))))))
+
+(ert-deftest agent-workspace-saved/a-pin-in-the-project-s-crew ()
+  "An agent the project crew file pins is pinned in a fresh clone, and on a
+machine whose crew.json has it and says nothing of a pin.  Unpinned here:
+crew.json says so, over the project's, once its crew opens again too.
+Saved as the project's crew: its pins, an unpinned one's gone."
+  (agent-workspace-test-saved "project-pin"
+    (let ((ours "{\"version\": 2, \"agents\": [
+  {\"name\": \"ada\", \"role\": \"builder\", \"colour\": \"blue\", \"pinned\": true},
+  {\"name\": \"ken\", \"role\": \"builder\", \"colour\": \"green\"}]}\n")
+          (pinned (lambda ()
+                    (mapcar #'agent-workspace-agent-name
+                            (seq-filter #'agent-workspace-pinned-p (agent-workspace-agents project))))))
+      (agent-workspace-test-saved--write-project project ours)
+      (agent-workspace-open t)
+      (should (equal (funcall pinned) '("ada")))
+      (agent-workspace-test-saved--write
+       project "{\"agents\": [{\"name\": \"ada\", \"role\": \"builder\", \"colour\": \"cyan\"}]}\n")
+      (agent-workspace-test-saved--again project)
+      (should (equal (funcall pinned) '("ada")))
+      (agent-workspace-pin (agent-workspace-agent "ada" project) nil)
+      (should (string-search "\"pinned\": false" (agent-workspace-test-saved--file project)))
+      (agent-workspace-test-saved--again project)
+      (should-not (funcall pinned))
+      ;; Still said by one not running, kept beside one made without its app.
+      (should (plist-member (agent-workspace--crew-entry-read '(:name "ada" :role "builder" :pinned nil)) :pinned))
+      (should (eq (plist-get (agent-workspace--crew-kept-entry '(:name "ada" :pinned nil)) :pinned) :false))
+      (agent-workspace-pin (agent-workspace-agent "ken" project) t)
+      (agent-workspace-crew-save-project project)
+      (should (equal (mapcar (lambda (entry) (list (plist-get entry :name) (plist-member entry :pinned)))
+                             (agent-workspace--crew-project-agents project))
+                     '(("ada" nil) ("ken" (:pinned t))))))))
+
 (ert-deftest agent-workspace-saved/the-project-file-s-problems ()
   "A problem of the project crew file is said with its path, the rest read:
 an unknown key, a wrong agent left out.  One that isn't a crew: said,

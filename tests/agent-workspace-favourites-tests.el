@@ -186,6 +186,32 @@ out again in the new order, the lines' stars and blanks drawn again."
         (should (member '((("M-*" . agent-workspace-favourite-next)) "the next favourite")
                         (cdr (assoc "The app" groups))))))))
 
+;; ====== PINNED ======
+
+(ert-deftest agent-workspace-pins/p-pins-and-unpins ()
+  "p on a bar pins its agent, or unpins it, in its session after the prefix
+too: a pin after its name, drawn at once; ? names it.  One made for one job:
+refused."
+  (agent-workspace-test-favourites "pins"
+    (pcase-let ((`(,ada ,ken) (agent-workspace-test-favourites--crew '("ada" "builder") '("ken" "builder"))))
+      (agent-workspace-open t)
+      (agent-workspace-select ada)
+      (should-not (string-search "⚲" (agent-workspace-test-favourites--line ken)))
+      (let ((bar (lambda () (get-buffer-window (agent-workspace--bar-buffer ken)))))
+        (agent-workspace-test-favourites--press "p" (funcall bar))
+        (should (agent-workspace-pinned-p ken))
+        (should-not (agent-workspace-pinned-p ada))
+        (should (string-search "ken ⚲ · builder" (agent-workspace-test-favourites--line ken)))
+        (let ((groups (with-selected-window (funcall bar) (agent-workspace--help-groups (agent-workspace--help-map)))))
+          (should (member '((("p" . agent-workspace-pin-here)) "pinned or not") (cdr (assoc "The agent" groups)))))
+        (with-current-buffer (agent-workspace-agent-buffer ken)
+          (call-interactively (lookup-key agent-workspace-session-map "p")))
+        (should-not (agent-workspace-pinned-p ken)))
+      (puthash ken (list :maker nil) agent-workspace--once)
+      (should-error (agent-workspace-pin ken t) :type 'user-error)
+      (should-not (agent-workspace-pinned-p ken))
+      (remhash ken agent-workspace--once))))
+
 ;; ====== THE STAGE'S ORDER ======
 
 (ert-deftest agent-workspace-favourites/j-k-and-m-brackets-follow-the-stage ()

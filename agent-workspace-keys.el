@@ -66,6 +66,7 @@
     ("d" . agent-workspace-review-here) ("M" . agent-workspace-merge-here)
     ("v" . agent-workspace-panels-here) ("V" . agent-workspace-full-here) ("I" . agent-workspace-issue-here)
     ("L" . agent-workspace-loop-here) ("*" . agent-workspace-favourite-here)
+    ("p" . agent-workspace-pin-here)
     ("a" . agent-workspace-next-hand) ("A" . agent-workspace-answer) ("f" . agent-workspace-jump)
     ("gr" . agent-workspace-layout) ("gR" . agent-workspace-crew-reload)
     ("gf" . agent-workspace-add-flow-here) ("q" . agent-workspace-leave)
