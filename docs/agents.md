@@ -134,7 +134,7 @@ Each agent has its own session, permission mode, worktree, colour and name.
 | `agent-workspace-permission-mode` | `"auto"` | The permission mode of Claude Code agents; nil: Claude Code's own default |
 | `agent-workspace-worktrees-directory` | `".agent-shell/worktrees"` | Where agents' worktrees go, in their project |
 | `agent-workspace-colours` | blue, magenta, green, yellow, cyan, red, white, black, orange, violet, teal, pink... | The colours agents get, in the order a free one is taken |
-| `agent-workspace-names` | `ada`, `grace`, `linus`, `ken`, `margaret`... | The names a new agent gets when you leave its name empty |
+| `agent-workspace-names` | `ada`, `grace`, `linus`, `ken`, `ivan`... | The names a new agent gets when you leave its name empty |
 
 ## Its states
 

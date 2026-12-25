@@ -92,8 +92,8 @@
 ;; ====== VARIABLES ======
 
 (defcustom agent-workspace-names
-  '("ada" "grace" "linus" "ken" "margaret" "barbara" "edsger" "dennis" "frances" "hedy" "joan" "radia"
-    "tim" "ivan" "niklaus" "ole" "peter" "sophie" "vint" "whitfield" "yukihiro")
+  '("ada" "grace" "linus" "ken" "ivan" "hedy" "joan" "tim" "peter" "ole" "sophie" "vint"
+    "dennis" "radia" "barbara" "margaret" "frances" "edsger" "niklaus" "whitfield" "yukihiro")
   "The names a new agent gets when you leave its name empty, in order:
 one in use, whose initial an agent has, or left by a forgotten agent
 \(its worktree or branch there) is passed over.  None left: its role and

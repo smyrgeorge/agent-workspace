@@ -108,7 +108,7 @@ a forgotten agent; none left, its role and a number."
     ;; Left by a forgotten agent: its branch, or its worktree.
     (agent-workspace-test-new--git "branch" "agent/linus")
     (make-directory (expand-file-name ".agent-shell/worktrees/builder-ken" project) t)
-    (should (equal (agent-workspace-pool-name project "builder") "margaret"))
+    (should (equal (agent-workspace-pool-name project "builder") "ivan"))
     ;; The pool run out.
     (let ((agent-workspace-names '("ada" "grace")))
       (should (equal (agent-workspace-pool-name project "builder") "builder-1"))
