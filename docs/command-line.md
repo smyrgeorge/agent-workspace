@@ -237,7 +237,8 @@ The crew as it is. It works from any shell, an agent's too.
 ```json
 {"ok": true, "project": "/home/you/src/demo",
  "agents": [{"name": "ada", "role": "builder", "state": "working", "words": "demo-a1b", "time": "4m",
-             "loop": true, "once": false, "made_by": null, "issue": "demo-a1b", "issue_title": "Lexer: string escapes",
+             "loop": true, "once": false, "made_by": null, "scaled": false, "issue": "demo-a1b",
+             "issue_title": "Lexer: string escapes",
              "branch": "feat/demo-a1b-lexer-string-escapes", "held": null,
              "worktree": "/home/you/src/demo/.agent-shell/worktrees/builder-ada",
              "repositories": [{"name": "agent-ui", "repository": "/home/you/dev/agent-ui",
@@ -259,6 +260,7 @@ The crew as it is. It works from any shell, an agent's too.
 | `loop` | Whether it loops |
 | `once` | Whether it was [made for one job](agents.md#made-for-one-job) |
 | `made_by` | The agent that made it for that job, or null: you or a script did, or it's in the crew to stay |
+| `scaled` | Whether [scaling](agents.md#scaling) added it |
 | `issue`, `issue_title` | The issue it works on, or null |
 | `branch`, `worktree` | The branch its worktree is on, and its worktree |
 | `held` | Why it rests behind your branch, unable to follow it, or null: `"stays on agent/ada, behind main: it holds commits main hasn't"`, the `⚠` on its bar ([Its branches](agents.md#its-branches)) |

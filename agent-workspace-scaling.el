@@ -62,6 +62,11 @@
 ;; settings: they're every project's.
 ;;
 ;; `agent-workspace-scaling-options' gives them all, merged.
+;;
+;; THE AGENTS IT ADDED
+;; Marked (`agent-workspace-scaled-p'), in your crew.json too ("scaled":
+;; true), so they're known after a restart; never in the project's committed
+;; crew: they come and go with the queues.
 
 ;;; Code:
 
@@ -148,6 +153,21 @@ KEY as `agent-workspace-scaling-options' has it (the file's with _ for
 (defvar agent-workspace--scaling-said (make-hash-table :test #'equal)
   "A project's problems with its scaling options, as last said.
 One is said again only once it was mended, or as its crew is read.")
+
+(defvar agent-workspace--scaled (make-hash-table :test #'eq :weakness 'key)
+  "The agents scaling added: an agent to t.")
+
+;; ====== THE AGENTS IT ADDED ======
+
+(defun agent-workspace-scaled-p (agent)
+  "Non-nil if scaling added AGENT to its crew, not you."
+  (gethash agent agent-workspace--scaled))
+
+(defun agent-workspace--scaled-set (agent on)
+  "AGENT one scaling added (ON non-nil), or not."
+  (if on
+      (puthash agent t agent-workspace--scaled)
+    (remhash agent agent-workspace--scaled)))
 
 ;; ====== THE EMACS SETTINGS ======
 
@@ -286,6 +306,12 @@ returning nil."
            (funcall problem "its settings' scaling's enabled %s isn't true or false: ignored"
                     (agent-workspace--scaling-shown enabled))
            nil))))
+
+(defun agent-workspace--scaling-on-p (project)
+  "Non-nil if PROJECT's crew.json turns scaling on.
+Its settings as they're kept in Emacs: no file read, no mistake said."
+  (eq t (or (agent-workspace--scaling-switch (agent-workspace--crew-settings project) #'ignore)
+            (agent-workspace--scaling-switch (agent-workspace--crew-project-settings project) #'ignore))))
 
 ;; ====== ALL OF THEM ======
 

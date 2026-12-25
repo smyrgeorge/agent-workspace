@@ -208,19 +208,19 @@ talk setting. From an agent's shell too, any role's."
         (should (equal (plist-get reply :project) (directory-file-name project)))
         (should (equal (plist-get reply :agents)
                        (list (list :name "sam" :role "builder" :state "asleep" :words "asleep" :time :null
-                                   :loop :false :once :false :made_by :null :issue :null :issue_title :null
+                                   :loop :false :once :false :made_by :null :scaled :false :issue :null :issue_title :null
                                    :branch "agent/sam" :held :null
                                    :worktree (expand-file-name ".agent-shell/worktrees/builder-sam" project)
                                    :repositories nil
                                    :changed nil :asking :null :events 0)
                              (list :name "ada" :role "builder" :state "working" :words "demo-1"
-                                   :time "5m" :loop t :once :false :made_by :null :issue "demo-1" :issue_title "the lexer"
+                                   :time "5m" :loop t :once :false :made_by :null :scaled :false :issue "demo-1" :issue_title "the lexer"
                                    :branch "task/demo-1-the-lexer" :held :null
                                    :worktree (expand-file-name ".agent-shell/worktrees/builder-ada" project)
                                    :repositories nil
                                    :changed '("src/lexer.el" "README") :asking :null :events 0)
                              (list :name "linus" :role "reviewer" :state "hand" :words "wants to run npm install"
-                                   :time "40s" :loop :false :once :false :made_by :null :issue :null :issue_title :null
+                                   :time "40s" :loop :false :once :false :made_by :null :scaled :false :issue :null :issue_title :null
                                    :branch "agent/linus" :held :null
                                    :worktree (expand-file-name ".agent-shell/worktrees/reviewer-linus" project)
                                    :repositories nil

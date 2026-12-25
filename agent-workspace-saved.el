@@ -65,7 +65,8 @@
 ;;   }
 ;;
 ;; What each agent is (its name, role, colour; its model and mode when not its
-;; role's; whether it's asleep; whether it loops (loops.el); its kind when not
+;; role's; whether it's asleep; whether it loops (loops.el); whether scaling
+;; added it (scaling.el); its kind when not
 ;; Claude Code; its open panels, by name, never their data), the favourites
 ;; (favourites.el: their names in the order marked, only once one was marked
 ;; or unmarked; no key, its lead), the monitors paused (monitors.el: no key,
@@ -97,8 +98,9 @@
 ;; committed: the crew a fresh clone starts, in crew.json's format with the
 ;; project's keys only (each agent's name, role, colour, model, mode, kind
 ;; and loop; the favourites; the layout's view, activity, minimap, talk and
-;; sources_off; the settings).  What's a machine's (an agent's asleep and
-;; panels, the monitors, the layout's selected and open) is ignored there.
+;; sources_off; the settings), without the agents scaling added.  What's a
+;; machine's (an agent's asleep, scaled and panels, the monitors, the
+;; layout's selected and open) is ignored there.
 ;; crew.json is read over it (`agent-workspace--crew-merge'): its agents
 ;; whole, then the project's it lacks, unless its "removed" names them (one
 ;; of the project's forgotten or renamed here; an agent made again of that
@@ -143,6 +145,8 @@
 (declare-function agent-workspace--monitors-load "agent-workspace-monitors")
 (declare-function agent-workspace--monitors-paused "agent-workspace-monitors")
 (declare-function agent-workspace--scaling-check "agent-workspace-scaling")
+(declare-function agent-workspace--scaled-set "agent-workspace-scaling")
+(declare-function agent-workspace-scaled-p "agent-workspace-scaling")
 (defvar agent-workspace-kinds)
 
 ;; ====== VARIABLES ======
@@ -367,8 +371,8 @@ the others (selected, open) are this machine's.")
 TEXT, a crew file of PROJECT's, read as JSON (never evaluated): (CREW .
 PROBLEMS), CREW as `agent-workspace-crew-read' gives it, nil if TEXT
 isn't JSON or isn't a crew; PROBLEMS, each \"NAME: what\".  SHARED: the
-project's crew file, whose agents' asleep and panels, monitors, removed,
-and its layout's selected and open, this machine's, are ignored."
+project's crew file, whose agents' asleep, scaled and panels, monitors,
+removed, and its layout's selected and open, this machine's, are ignored."
   (let* ((problems nil)
          (agents nil)
          (left-out nil)
@@ -406,7 +410,7 @@ and its layout's selected and open, this machine's, are ignored."
          (lambda (entry i)
            (let* ((entry (if (and shared (consp entry) (keywordp (car entry)))
                              (cl-loop for (key value) on entry by #'cddr
-                                      unless (memq key '(:asleep :panels)) append (list key value))
+                                      unless (memq key '(:asleep :scaled :panels)) append (list key value))
                            entry))
                   (why (let ((agent-workspace--crew-reading project))
                          (agent-workspace--crew-entry-problem entry agents)))
@@ -531,7 +535,7 @@ ones read already), or nil.  Its mode is checked against its kind's
          (shown #'agent-workspace--crew-json)
          (not-boolean (and (consp entry)
                            (seq-find (lambda (key) (not (memq (plist-get entry key) '(t nil))))
-                                     '(:asleep :loop)))))
+                                     '(:asleep :loop :scaled)))))
     (cond ((not (and (consp entry) (keywordp (car entry))))
            "an agent is an object: {\"name\": ..., \"role\": ...}")
           ((not (agent-workspace-name-valid-p name))
@@ -573,7 +577,7 @@ ones read already), or nil.  Its mode is checked against its kind's
   "ENTRY, a right agent of crew.json, as the code takes it:
 only what it says (nothing false or null), its kind a symbol, its panels
 a list."
-  (cl-loop for key in '(:name :role :colour :model :mode :asleep :loop :kind :panels)
+  (cl-loop for key in '(:name :role :colour :model :mode :asleep :loop :scaled :kind :panels)
            for value = (plist-get entry key)
            when (and value (not (equal value [])))
            append (list key (pcase key
@@ -643,6 +647,7 @@ only what isn't its role's."
                    (list :mode mode)))
             (and (eq (agent-workspace-agent-state agent) 'asleep) (list :asleep t))
             (and (agent-workspace-agent-loop agent) (list :loop t))
+            (and (agent-workspace-scaled-p agent) (list :scaled t))
             ;; One given it, not the one its role would have (its kind:,
             ;; else agent-workspace-kind): said, so it starts again as it
             ;; was; else its role's, following it.
@@ -960,17 +965,18 @@ Kept in variable `agent-workspace--crew-removed', written with crew.json."
 
 PROJECT's crew as it is now, as its project crew file
 \(`agent-workspace-project-crew-file') has it: crew.json's text
-\(`agent-workspace-crew-text') with only the project's keys: its agents
-without asleep and panels; its favourites if they're a list (marked
-here, else the project file's); its layout without selected and open;
-its settings, crew.json's over the project file's; no monitors, no
-removed."
+\(`agent-workspace-crew-text') with only the project's keys: its agents,
+those scaling added left out, without asleep and panels; its favourites
+if they're a list (marked here, else the project file's); its layout
+without selected and open; its settings, crew.json's over the project
+file's; no monitors, no removed."
   (let* ((root (agent-workspace--root project))
          (kept (gethash root agent-workspace--crew-kept))
          (entries (mapcar (lambda (entry)
                             (cl-loop for (key value) on entry by #'cddr
                                      unless (memq key '(:asleep :panels)) append (list key value)))
-                          (agent-workspace--crew-entries project kept)))
+                          (seq-remove (lambda (entry) (plist-get entry :scaled))
+                                      (agent-workspace--crew-entries project kept))))
          (names (mapcar (lambda (entry) (plist-get entry :name)) entries))
          (app (and (fboundp 'agent-workspace--app) (agent-workspace--app project)))
          (favourites (if (fboundp 'agent-workspace--favourite-list)
@@ -999,7 +1005,8 @@ you to commit: what a fresh clone's crew starts as, under each machine's
 crew.json.  Only the project's keys: each agent's name, role, colour,
 model, mode, kind and loop; the favourites; the layout's view, activity,
 minimap, talk and sources_off; the settings.  Never its agents' asleep or
-panels, its monitors paused, its layout's selected or open.  Its crew
+panels, its monitors paused, its layout's selected or open, nor the agents
+scaling added.  Its crew
 must run here.  crew.json's removed, the project's agents forgotten here,
 emptied: none of them is in it now.  Return what it wrote: (:file FILE
 :agents (\"ada\" \"ken\") :keys (\"agents\" \"layout\") :changed t)."
@@ -1013,6 +1020,8 @@ emptied: none of them is in it now.  Return what it wrote: (:file FILE
     (let* ((text (agent-workspace--crew-project-text root))
            (data (json-parse-string text :object-type 'plist))
            (changed (not (equal text (agent-workspace--crew-file-text file))))
+           (scaled (mapcar #'agent-workspace-agent-name
+                           (seq-filter #'agent-workspace-scaled-p (agent-workspace-agents root))))
            (keys (seq-filter (lambda (key) (plist-member data (intern (concat ":" key))))
                              '("agents" "favourites" "layout" "settings"))))
       (when changed
@@ -1024,13 +1033,16 @@ emptied: none of them is in it now.  Return what it wrote: (:file FILE
         (agent-workspace--crew-save-soon root))
       (let ((names (mapcar (lambda (entry) (plist-get entry :name)) (append (plist-get data :agents) nil))))
         (message "%s" (if changed
-                          (format "Saved as the project's crew in %s: %s; commit it"
+                          (format "Saved as the project's crew in %s: %s%s; commit it"
                                   agent-workspace-project-crew-file
                                   (string-join (cons (format "%d agent%s (%s)" (length names)
                                                              (if (= (length names) 1) "" "s")
                                                              (string-join names ", "))
                                                      (cdr keys))
-                                               ", "))
+                                               ", ")
+                                  (if scaled
+                                      (format " (without %s, added by scaling)" (string-join scaled ", "))
+                                    ""))
                         (format "%s holds the crew as it is already: nothing to commit"
                                 agent-workspace-project-crew-file)))
         (list :file file :agents names :keys keys :changed changed)))))
@@ -1066,6 +1078,7 @@ start."
                  :loop (and (plist-get entry :loop) t)
                  :state (if (or asleep full) 'asleep 'waking)))
          (key (agent-workspace--root project)))
+    (agent-workspace--scaled-set agent (plist-get entry :scaled))
     (puthash key (append (gethash key agent-workspace--crews) (list agent)) agent-workspace--crews)
     (agent-workspace--crew-lock-take key)
     (cond
@@ -1212,6 +1225,7 @@ monitors paused, and other packages' settings (each changed told to
               (when (and (plist-get entry :colour)
                          (not (equal (plist-get entry :colour) (agent-workspace-agent-colour agent))))
                 (agent-workspace-recolour agent (plist-get entry :colour)))
+              (agent-workspace--scaled-set agent (plist-get entry :scaled))
               (let ((loop (and (plist-get entry :loop) t)))
                 (unless (eq loop (agent-workspace-agent-loop agent))
                   (if (not loop)
@@ -1357,8 +1371,8 @@ them (`agent-workspace--crew-settings-all')."
                 (intern (substring (symbol-name keyword) 1))))
       (dolist (pair (nreverse pairs))
         (unless (equal (said old pair) (said new pair))
-          (run-hook-with-args 'agent-workspace-crew-setting-functions project
-                              (named (car pair)) (named (cdr pair))))))))
+          (agent-workspace--run-hook agent-workspace--crew-setting-handlers 'agent-workspace-crew-setting-functions
+                                     project (named (car pair)) (named (cdr pair))))))))
 
 (defun agent-workspace--crew-setting-key (name)
   "NAME, a symbol (`telegram'), as crew.json's settings have it: :telegram."

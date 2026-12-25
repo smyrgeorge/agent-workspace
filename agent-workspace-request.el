@@ -153,6 +153,7 @@
 (declare-function agent-workspace--once-refuse-maker "agent-workspace-once")
 (declare-function agent-workspace-once-maker-name "agent-workspace-once")
 (declare-function agent-workspace-once-p "agent-workspace-once")
+(declare-function agent-workspace-scaled-p "agent-workspace-scaling")
 
 (declare-function agent-workspace-inbox-add "agent-workspace-inbox")
 (declare-function agent-workspace-inbox-count "agent-workspace-inbox")
@@ -374,6 +375,7 @@ NAMED: DIRECTORY was named with --project, and the error names it:
           :loop (if (agent-workspace-agent-loop agent) t :false)
           :once (if (agent-workspace-once-p agent) t :false)
           :made_by (agent-workspace--request-or-null (agent-workspace-once-maker-name agent))
+          :scaled (if (agent-workspace-scaled-p agent) t :false)
           :issue (agent-workspace--request-or-null (agent-workspace-agent-issue agent))
           :issue_title (agent-workspace--request-or-null (agent-workspace-agent-issue-title agent))
           :branch (agent-workspace--request-or-null (agent-workspace-agent-branch agent))

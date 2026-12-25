@@ -1,0 +1,314 @@
+;;; agent-workspace-scaling-act.el --- A crew scaled up by its queues  -*- lexical-binding: t; -*-
+
+;; Copyright (C) 2026 Yorgos S.
+
+;; Author: Yorgos S.  <https://github.com/smyrgeorge>
+;; Assisted-by: Claude:claude-opus-5-6
+;; URL: https://github.com/smyrgeorge/agent-workspace
+
+;; This file is not part of GNU Emacs.
+
+;; This program is free software; you can redistribute it and/or modify
+;; it under the terms of the GNU General Public License as published by
+;; the Free Software Foundation, either version 3 of the License, or
+;; (at your option) any later version.
+
+;; This program is distributed in the hope that it will be useful,
+;; but WITHOUT ANY WARRANTY; without even the implied warranty of
+;; MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+;; GNU General Public License for more details.
+
+;; You should have received a copy of the GNU General Public License
+;; along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+;;; Commentary:
+
+;; With scaling on (scaling.el), the agents its decisions ask for
+;; (scaling-decide.el) added to the crew, nobody asked.
+;;
+;; WHEN IT LOOKS
+;; While the crew runs, its app open and its switch on: a moment after its
+;; issues are fetched, or an agent changes (its state, its issue, its loop,
+;; one made or gone), a burst of them once; and every minute, for the waits.
+;; Off, no timer runs.  What's asked is what Emacs knows already; the ready
+;; issues' histories (since when each waits) are read each minute in the
+;; background, only those not read yet, its app shown or not.
+;;
+;; ONE AT A TIME
+;; A look starts one agent at most, then looks again.  It counts from then
+;; on: starting, free, or on the issue it took, even while the issue list is
+;; from before that.  So does one started again from crew.json, which is
+;; written as soon as one is added: an issue waiting never starts two, Emacs
+;; restarted or not.
+;;
+;; Its loop is on, whatever `agent-workspace-loop' says: it takes the issue
+;; by itself.  An agent of the role that doesn't run is started again
+;; instead of a new one (asleep, or stuck without an issue: scaling-decide.el;
+;; one scaling added whose session ended too).
+;;
+;; WHAT IT SAYS
+;; In the room: each agent added or woken, and why; a limit that stops it
+;; while issues wait, once, until the role has no issue ready, gets an agent
+;; or meets another limit.
+;;
+;; A FAILURE
+;; An agent that can't be made, or one started that's stuck (its loop's own
+;; tries over) or gone before it took an issue or napped: said, and the
+;; role's next try waits 10 minutes, then 20, 40, an hour at most, till one
+;; starts well.  The next try starts that same agent again.
+
+;;; Code:
+
+(require 'cl-lib)
+(require 'seq)
+(require 'subr-x)
+(require 'agent-workspace)
+(require 'agent-workspace-core)
+(require 'agent-workspace-app)
+(require 'agent-workspace-pulse)
+(require 'agent-workspace-scaling)
+(require 'agent-workspace-scaling-decide)
+
+;; Defined in its other parts, loaded with it (agent-workspace-parts.el).
+(declare-function agent-workspace--loop-get "agent-workspace-loops")
+(declare-function agent-workspace--start "agent-workspace-session")
+(declare-function agent-workspace-crew-save "agent-workspace-saved")
+(declare-function agent-workspace-loop-set "agent-workspace-loops")
+(declare-function agent-workspace-pool-name "agent-workspace-new")
+(declare-function agent-workspace-room-post "agent-workspace-room")
+(defvar agent-workspace-loop)
+
+;; ====== VARIABLES ======
+
+(defconst agent-workspace--scaling-every 60
+  "Seconds between two looks while nothing changes: a wait grows by itself.")
+
+(defconst agent-workspace--scaling-moment 1
+  "Seconds after a change that it looks (a burst of changes: one look).")
+
+(defconst agent-workspace--scaling-retry 600
+  "Seconds before a role's next try, once one failed; twice that after each.")
+
+(defconst agent-workspace--scaling-retry-most 3600
+  "The most seconds before a role's next try.")
+
+(defvar agent-workspace--scaling-runs (make-hash-table :test #'equal)
+  "The projects whose crews are scaled: a project's root to a plist.
+:timer, its next look; :soon, non-nil if that comes from a change; :said,
+the limits said, ((ROLE . LIMIT)...); :tries, ((ROLE . TRY)...), TRY a
+plist: :agent, the one started and not known to work yet, :failures, in a
+row, :until, when its next may be.")
+
+(defvar agent-workspace--scaling-adding nil
+  "Non-nil while scaling makes an agent: marked as it's made.")
+
+(defun agent-workspace--scaling-get (project key)
+  "KEY of PROJECT's scaling (variable `agent-workspace--scaling-runs')."
+  (plist-get (gethash (agent-workspace--root project) agent-workspace--scaling-runs) key))
+
+(defun agent-workspace--scaling-put (project key value)
+  "KEY of PROJECT's scaling now VALUE."
+  (let ((root (agent-workspace--root project)))
+    (puthash root (plist-put (gethash root agent-workspace--scaling-runs) key value)
+             agent-workspace--scaling-runs)))
+
+(defun agent-workspace--scaling-role-put (project key role value)
+  "ROLE's VALUE in KEY of PROJECT's scaling, an alist by role; nil: none."
+  (agent-workspace--scaling-put
+   project key (append (and value (list (cons role value)))
+                       (seq-remove (lambda (entry) (equal (car entry) role))
+                                   (agent-workspace--scaling-get project key)))))
+
+(defun agent-workspace--scaling-try (project role)
+  "ROLE's try in PROJECT's scaling, a plist, or nil."
+  (cdr (assoc role (agent-workspace--scaling-get project :tries))))
+
+(defun agent-workspace--scaling-say (project name format &rest args)
+  "FORMAT with ARGS said in PROJECT's room, of the agent NAME (nil: none)."
+  (apply #'agent-workspace-room-post project :kind 'note :text (apply #'format format args)
+         (and name (list :agent name))))
+
+;; ====== ITS TRIES ======
+
+(defun agent-workspace--scaling-tried-until (project role now)
+  "When ROLE of PROJECT may be tried again, if that's after NOW, or nil."
+  (when-let* ((until (plist-get (agent-workspace--scaling-try project role) :until))
+              ((> until now)))
+    until))
+
+(defun agent-workspace--scaling-failed (project role name why now)
+  "ROLE's try in PROJECT failed at NOW, WHY: said, its next one later.
+NAME: the agent that didn't start, or nil if none was made."
+  (let* ((failures (1+ (or (plist-get (agent-workspace--scaling-try project role) :failures) 0)))
+         (wait (min agent-workspace--scaling-retry-most
+                    (* agent-workspace--scaling-retry (expt 2 (min 10 (1- failures)))))))
+    (agent-workspace--scaling-role-put project :tries role (list :failures failures :until (+ now wait)))
+    (agent-workspace--scaling-say project name "%s: %s; scaling tries again in %s"
+                                  (if name "didn't start" (format "no %s added" role))
+                                  (car (split-string why "\n")) (agent-workspace--pulse-duration wait))))
+
+(defun agent-workspace--scaling-tries-look (project now)
+  "How PROJECT's agents last started do at NOW.
+One that took an issue, napped or works: well, its role's failures
+forgotten.  One stuck, its loop not trying it again, or whose session
+ended: failed.  Else it's still to be seen."
+  (pcase-dolist (`(,role . ,try) (agent-workspace--scaling-get project :tries))
+    (when-let* ((agent (plist-get try :agent)))
+      (let ((state (agent-workspace-agent-state agent)))
+        (cond
+         ;; Gone from the crew: not its failure.
+         ((not (memq agent (agent-workspace-agents project)))
+          (agent-workspace--scaling-role-put project :tries role nil))
+         ((and (eq state 'stuck) (not (agent-workspace-agent-issue agent)))
+          (unless (agent-workspace--loop-get agent :timer)
+            (agent-workspace--scaling-failed project role (agent-workspace-agent-name agent)
+                                             (or (agent-workspace-agent-error agent) "stuck") now)))
+         ((eq state 'home)
+          (agent-workspace--scaling-failed project role (agent-workspace-agent-name agent) "its session ended" now))
+         ((or (agent-workspace-agent-issue agent) (memq state '(nap working hand waiting)))
+          (agent-workspace--scaling-role-put project :tries role nil)))))))
+
+;; ====== ONE MORE ======
+
+(defun agent-workspace--scaling-make (project role)
+  "A new agent of ROLE in PROJECT's crew, marked as scaling's, its loop on."
+  (let* ((agent-workspace--scaling-adding t)
+         (agent-workspace-loop t)
+         (agent (agent-workspace-create :project project :role role
+                                        :name (agent-workspace-pool-name project role))))
+    ;; Emacs stopped right after: it's in the crew as it starts again.
+    (agent-workspace-crew-save project)
+    agent))
+
+(defun agent-workspace--scaling-ended (project role)
+  "An agent of ROLE scaling added to PROJECT's crew whose session ended, or nil.
+Its loop on, holding no issue."
+  (seq-find (lambda (agent)
+              (and (equal (agent-workspace-agent-role agent) role)
+                   (eq (agent-workspace-agent-state agent) 'home)
+                   (agent-workspace-scaled-p agent)
+                   (agent-workspace-agent-loop agent)
+                   (not (agent-workspace-agent-issue agent))))
+            (agent-workspace-agents project)))
+
+(defun agent-workspace--scaling-start (project decision now)
+  "The agent DECISION, one of PROJECT's roles', asks for, started at NOW; said.
+wake: the one it names started again; add: a new one, or one that scaling
+added whose session ended.  Not made: a failure."
+  (let ((role (plist-get decision :role)))
+    (agent-workspace--scaling-role-put project :said role nil)
+    (condition-case err
+        (let* ((there (if (eq (plist-get decision :action) 'wake)
+                          (agent-workspace-agent (plist-get decision :agent) project)
+                        (agent-workspace--scaling-ended project role)))
+               (asleep (and there (eq (agent-workspace-agent-state there) 'asleep)))
+               (agent (or there (agent-workspace--scaling-make project role))))
+          ;; Its failures kept, till it's seen to work.
+          (agent-workspace--scaling-role-put
+           project :tries role
+           (list :agent agent :failures (plist-get (agent-workspace--scaling-try project role) :failures)))
+          (agent-workspace--scaling-say project (agent-workspace-agent-name agent) "%s by scaling: %s"
+                                        (cond (asleep "woken") (there "started again") (t "added"))
+                                        (plist-get decision :why))
+          (when there
+            (agent-workspace--start there)))
+      (error (agent-workspace--scaling-failed project role nil (error-message-string err) now)))))
+
+(defun agent-workspace--scaling-say-limits (project rows decisions)
+  "The limits that stop PROJECT's DECISIONS said, each once.
+Again only once the role had no issue ready (by ROWS, its figures), or
+another limit stopped it."
+  (dolist (decision decisions)
+    (let* ((role (plist-get decision :role))
+           (limit (plist-get decision :limit))
+           (row (seq-find (lambda (row) (equal (plist-get row :role) role)) rows)))
+      (cond
+       ((not limit)
+        (when (eql (plist-get row :ready) 0)
+          (agent-workspace--scaling-role-put project :said role nil)))
+       ((not (eq limit (cdr (assoc role (agent-workspace--scaling-get project :said)))))
+        (agent-workspace--scaling-role-put project :said role limit)
+        (agent-workspace--scaling-say project nil "scaling adds no %s: %s" role (plist-get decision :why)))))))
+
+;; ====== ITS LOOKS ======
+
+(defun agent-workspace--scaling-active-p (project)
+  "Non-nil if PROJECT's crew is scaled now: on, its crew running, its app open."
+  (and (agent-workspace-agents project)
+       (agent-workspace--app project)
+       (agent-workspace--scaling-on-p project)))
+
+(defun agent-workspace--scaling-stop (project)
+  "PROJECT's crew no longer scaled: no look to come, what it kept forgotten."
+  (when-let* ((timer (agent-workspace--scaling-get project :timer)))
+    (cancel-timer timer))
+  (remhash (agent-workspace--root project) agent-workspace--scaling-runs))
+
+(defun agent-workspace--scaling-soon (project)
+  "PROJECT's crew looked at in a moment, if it's scaled; one look for a burst.
+Not put off by another change: a busy crew is looked at too."
+  (when (and (agent-workspace--scaling-active-p project)
+             (not (agent-workspace--scaling-get project :soon)))
+    (agent-workspace--scaling-next project agent-workspace--scaling-moment t)))
+
+(defun agent-workspace--scaling-next (project seconds soon)
+  "PROJECT's next look in SECONDS, in place of the one to come.
+SOON: for a change."
+  (when-let* ((timer (agent-workspace--scaling-get project :timer)))
+    (cancel-timer timer))
+  (agent-workspace--scaling-put project :soon soon)
+  (agent-workspace--scaling-put
+   project :timer (run-at-time seconds nil #'agent-workspace--scaling-look (agent-workspace--root project))))
+
+(defun agent-workspace--scaling-look (project)
+  "Look at PROJECT's queues: one agent started if they need it; then again.
+In a moment if one was, else in a minute.  No longer scaled: stopped."
+  (if (not (agent-workspace--scaling-active-p project))
+      (agent-workspace--scaling-stop project)
+    ;; Before anything else: an error doesn't end its looks.
+    (agent-workspace--scaling-next project agent-workspace--scaling-every nil)
+    (let* ((now (float-time))
+           (options (agent-workspace-scaling-options project))
+           (_ (agent-workspace--scaling-tries-look project now))
+           (facts (agent-workspace--scaling-facts project now))
+           (decisions (agent-workspace--scaling-decide facts options now)))
+      (unless (plist-get facts :unknown)
+        (agent-workspace--scaling-say-limits project (plist-get facts :roles) decisions)
+        (if-let* ((decision (seq-find (lambda (decision) (memq (plist-get decision :action) '(add wake))) decisions)))
+            (progn
+              (agent-workspace--scaling-start project decision now)
+              (agent-workspace--scaling-next project agent-workspace--scaling-moment t))
+          (when (seq-some (lambda (row) (> (plist-get row :ready) 0)) (plist-get facts :roles))
+            (agent-workspace--pulse-read-ready project)))))))
+
+;; ====== ITS HOOKS ======
+
+(defun agent-workspace--scaling-look-h (agent what)
+  "AGENT's WHAT changed: its crew looked at in a moment.
+One scaling makes, marked.  In `agent-workspace-change-functions'."
+  (when (and (eq what 'created) agent-workspace--scaling-adding)
+    (agent-workspace--scaled-set agent t))
+  (when (memq what '(created state issue loop role forgotten))
+    (agent-workspace--scaling-soon (agent-workspace-agent-project agent))))
+
+(defun agent-workspace--scaling-fetched-h (project _data)
+  "PROJECT's issues fetched: its crew looked at in a moment.
+In `agent-workspace-issues-fetched-functions'."
+  (agent-workspace--scaling-soon project))
+
+(defun agent-workspace--scaling-setting-h (project package _key)
+  "PACKAGE's setting of PROJECT's crew changed: scaling's switch, held at once.
+In `agent-workspace-crew-setting-functions'."
+  (when (eq package 'scaling)
+    (if (agent-workspace--scaling-active-p project)
+        (agent-workspace--scaling-soon project)
+      (agent-workspace--scaling-stop project))))
+
+(defun agent-workspace--scaling-closing-h (project)
+  "PROJECT's crew closing: no longer looked at.
+In `agent-workspace-closing-functions'."
+  (agent-workspace--scaling-stop project))
+
+(provide 'agent-workspace-scaling-act)
+
+;;; agent-workspace-scaling-act.el ends here

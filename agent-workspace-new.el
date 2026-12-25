@@ -81,6 +81,7 @@
 (declare-function agent-workspace-crew-members "agent-workspace-saved")
 (declare-function agent-workspace--once-lasting-members "agent-workspace-once")
 (declare-function agent-workspace-crew-save-project "agent-workspace-saved")
+(declare-function agent-workspace-scaled-p "agent-workspace-scaling")
 (defvar agent-workspace-project-crew-file)
 (declare-function agent-ui-even-glyphs "agent-ui-core")
 (declare-function vertico--goto "ext:vertico")
@@ -279,7 +280,9 @@ crew files left out the same way."
                  (mapcar (lambda (fact) (cons (funcall unique (car fact) (concat "crew/" (car fact))) (cdr fact)))
                          (agent-workspace--crew-facts project)))
             (when-let* ((crews)
-                        (count (length (agent-workspace-agents project)))
+                        ;; What it saves: not those scaling added.
+                        (count (seq-count (lambda (agent) (not (agent-workspace-scaled-p agent)))
+                                          (agent-workspace-agents project)))
                         ((> count 0)))
               (list (cons agent-workspace--save-row
                           (list :save agent-workspace-project-crew-file :count count))))

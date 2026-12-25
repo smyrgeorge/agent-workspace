@@ -214,7 +214,8 @@ for each request, a second one while the first still waits too.")
       (apply #'run-hook-with-args-until-success hook args)))
 
 (defconst agent-workspace--change-handlers
-  '(agent-workspace--panels-changed-h agent-workspace--names-changed-h
+  ;; Scaling's first: an agent it makes is marked before the app draws it.
+  '(agent-workspace--scaling-look-h agent-workspace--panels-changed-h agent-workspace--names-changed-h
     agent-workspace--headers-stale agent-workspace--crew-panels-h
     agent-workspace--favourites-changed-h
     agent-workspace--crew-changed-h agent-workspace--loop-changed-h
@@ -232,7 +233,8 @@ called first where `agent-workspace-change-functions' runs.")
 (defconst agent-workspace--closing-handlers
   '(agent-workspace--crew-closing-h agent-workspace--monitors-closing-h
     agent-workspace--log-closing-h agent-workspace--loop-closing-h
-    agent-workspace--sidebar-closing-h agent-workspace--minimap-cancel)
+    agent-workspace--sidebar-closing-h agent-workspace--minimap-cancel
+    agent-workspace--scaling-closing-h)
   "Its parts' own handlers:
 called first where `agent-workspace-closing-functions' runs.")
 
@@ -285,9 +287,14 @@ called first where `agent-workspace-offer-skip-functions' runs.")
   '(agent-workspace--issues-mine-h agent-workspace--repositories-fetched-h
     agent-workspace--offer-fetched-h agent-workspace--room-issues-h
     agent-workspace--reader-fetched-h agent-workspace--pulse-fetched-h
-    agent-workspace--flow-pane-fetched-h)
+    agent-workspace--flow-pane-fetched-h agent-workspace--scaling-fetched-h)
   "Its parts' own handlers:
 called first where `agent-workspace-issues-fetched-functions' runs.")
+
+(defconst agent-workspace--crew-setting-handlers
+  '(agent-workspace--scaling-setting-h)
+  "Its parts' own handlers:
+called first where `agent-workspace-crew-setting-functions' runs.")
 
 (defconst agent-workspace--monitor-handlers
   '(agent-workspace--monitors-pane-h)

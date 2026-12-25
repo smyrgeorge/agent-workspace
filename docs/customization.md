@@ -84,9 +84,8 @@ hands, usage and commands' times, for [the pulse](the-app.md#the-pulse)) in `.ag
 
 ## Scaling
 
-How a crew is to be scaled by its queues, once its `crew.json` turns it on
-([Its options for scaling](agents.md#its-options-for-scaling)). For now they only decide, and change nothing in it. A
-project's `.agent-workspace/scaling.json` goes over them, key by key.
+How a crew is scaled by its queues, once its `crew.json` turns it on ([Scaling](agents.md#scaling)): agents are added,
+none removed yet. A project's `.agent-workspace/scaling.json` goes over them, key by key.
 
 | Option | Default | What it does |
 |---|---|---|

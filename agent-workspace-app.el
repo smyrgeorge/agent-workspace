@@ -76,6 +76,7 @@
 (declare-function agent-workspace-read-branch "agent-workspace-worktree")
 (declare-function agent-workspace-read-role "agent-workspace-new")
 (declare-function agent-workspace-once-maker-name "agent-workspace-once")
+(declare-function agent-workspace-scaled-p "agent-workspace-scaling")
 (declare-function agent-workspace-review "agent-workspace-worktree")
 (declare-function agent-workspace-roles "agent-workspace-roles")
 (declare-function agent-workspace-tally "agent-workspace-look")
@@ -1349,13 +1350,14 @@ it leaves taken as laid out, neither laid out again nor counted by
 (defun agent-workspace--changed-h (agent what)
   "AGENT's WHAT changed:
 its app drawn again, or laid out again (a new agent selected, but one
-another agent made for one job: you didn't ask for it; one gone, its
-session new); not for what it did (the minimap's).  In
+another agent made for one job, or scaling: you didn't ask for it; one
+gone, its session new); not for what it did (the minimap's).  In
 `agent-workspace-change-functions'."
   (when-let* (((not (eq what 'activity)))
               (app (agent-workspace--app (agent-workspace-agent-project agent))))
     (pcase what
-      ((and 'created (guard (not (agent-workspace-once-maker-name agent))))
+      ((and 'created (guard (not (or (agent-workspace-once-maker-name agent)
+                                    (agent-workspace-scaled-p agent)))))
        (agent-workspace--set-selected app agent)
        (agent-workspace--run-hook agent-workspace--layout-handlers 'agent-workspace-layout-functions (agent-workspace--app-project app)))
       ((or 'forgotten 'closed)

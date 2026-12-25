@@ -667,7 +667,7 @@ crew's switch can change while its session runs).  In
            (free (plist-get (agent-workspace-role agent) :talks-to)))
       (string-replace
        "{command}" agent-workspace-command
-       (format "Your crew as your session started: %s. It changes as the user adds or forgets agents: \
+       (format "Your crew as your session started: %s. It changes as agents are added or forgotten: \
 {command} status says who is in it now (names, roles, states). Issues carry the work between \
 agents; a message is only for a question another agent can answer. Send one from your shell: \
 {command} send --to NAME \"TEXT\" (or --to '#ROLE', its first free agent). Whether a message \

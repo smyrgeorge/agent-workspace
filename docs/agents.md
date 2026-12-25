@@ -481,12 +481,12 @@ again, its worktree is on the branch it was on.
 `.agent-workspace/crew.json` is the project's crew, committed: a fresh clone starts the same crew on another machine.
 It's in `crew.json`'s format, with the project's keys only:
 
-- each agent's `name`, `role`, `colour`, `model`, `mode`, `kind` and `loop`;
+- each agent's `name`, `role`, `colour`, `model`, `mode`, `kind` and `loop` (not of those [scaling](#scaling) added);
 - the `favourites`;
 - the layout's `view`, `activity`, `minimap`, `talk` and `sources_off`;
 - the `settings`.
 
-An agent's `asleep` and `panels`, the monitors paused, and the layout's `selected` and `open` are each machine's: in
+An agent's `asleep`, `scaled` and `panels`, the monitors paused, and the layout's `selected` and `open` are each machine's: in
 the project's file, they're ignored.
 
 Your `crew.json` is read over it:
@@ -513,10 +513,44 @@ picked with `c` to add agents. The project's `crew.json` is the crew itself, its
 | `agent-workspace-crew-file` | `".agent-shell/agent-workspace/crew.json"` | The saved crew, in its project |
 | `agent-workspace-project-crew-file` | `".agent-workspace/crew.json"` | The project's crew, committed, read under it |
 
-### Its options for scaling
+## Scaling
 
-These options say how a crew is to be scaled by its queues: agents added as issues wait, and gone once a role is idle.
-For now they only [decide](#what-scaling-decides): no agent is added or removed by them.
+With scaling on, a crew grows by its queues, without asking you: with the lead alone in it, an issue ready for a builder
+starts a builder, which takes it. Agents are only added for now. None is removed: the
+[decision](#what-scaling-decides) that one may go changes nothing yet.
+
+### What it adds
+
+- **When it looks:** a moment after the issues or the crew change, and every minute, while the crew runs here with its
+  app open (shown or not). It starts one agent at a time, then looks again.
+- **A new agent** has a name of its own, its role's settings, and its loop on, whatever `agent-workspace-loop` says: it
+  takes the issue by itself. The agent you're looking at stays the one selected.
+- **One issue never starts two:** an agent that starts, or is free, counts as there to take it, and an issue an agent
+  has just taken isn't waiting any more. The new agent is written to `crew.json` at once, so it's counted after a
+  restart of Emacs too.
+- **An asleep agent is woken before one is added,** pinned or yours too: it's no reason to leave issues waiting. One
+  that's stuck without an issue is started again likewise. Only an agent whose loop is on: turn its loop off (`L`) to
+  keep it asleep, and a new agent comes instead.
+- **An agent that doesn't start** isn't tried again and again. Its loop's own tries over, the Activity panel says why,
+  and the role's next try comes 10 minutes later, then 20, 40, and an hour at most. It's the same agent that's started
+  again, not another one beside it.
+- **Turned off,** it stops at once. The agents it added stay.
+
+The Activity panel says each one, with why, and a limit that stops scaling while issues wait. The limit is said once,
+until the role has no issue ready, gets an agent, or meets another limit:
+
+```
+ken  added by scaling: 1 issue is ready for it, and the crew has no builder
+ada  woken by scaling: 2 issues are ready for it, and none of its agents runs
+     scaling adds no builder: 7 issues are ready, the oldest for 25m, and none of its agents is free, but the crew has
+     3 builders, and max_per_role is 3
+```
+
+An agent it added has `"scaled": true` in your `crew.json`, and [`status`](command-line.md#status) says so. It's never
+in the project's committed crew: Save as the project's crew leaves it out. To keep one there, take its `scaled` out of
+`crew.json`, then `gR`.
+
+### Its options for scaling
 
 Scaling is off, unless a project's `crew.json` turns it on: yours, or the project's, under it. Yours wins, its `false`
 too. It's kept as the crew is saved, and an edit of it is read as the rest of the file is, with `gR`.
@@ -564,12 +598,12 @@ key optional and over your Emacs setting. That file doesn't turn scaling on.
 ### What scaling decides
 
 From the queues, the options and the time, each role gets one more agent, loses one, or stays as it is, with the reason
-in a sentence. For now it's only worked out, for Lisp to ask
-([`agent-workspace-scaling-decisions`](lisp.md#the-saved-crew)): nobody is started or removed.
+in a sentence. Lisp can ask for it, scaling on or off
+([`agent-workspace-scaling-decisions`](lisp.md#the-saved-crew)): asking starts and removes nobody.
 
 | A role | When |
 |---|---|
-| Gets its first agent | An issue is ready for it, and it has no agent. No wait |
+| Gets its first agent | An issue is ready for it, and none of its agents runs: it has none, or they're asleep. No wait |
 | Gets one more | Its oldest ready issue has waited longer than `add_after_minutes`, none of its agents is free or starting, it's the bottleneck, and one more clears its issues clearly sooner. A short burst adds nobody |
 | Loses one | It has several, and has been idle for `down_to_one_after_minutes`; or it has one, and has been idle for `down_to_zero_after_minutes` |
 | Never changes | It leads the crew, it has no labels, or `exclude_roles` names it |
@@ -580,7 +614,7 @@ in a sentence. For now it's only worked out, for Lisp to ask
   the background), and holding no issue. One whose turn ended with its issue still in progress, to ask you something
   say, isn't free: its loop waits for you.
 - **The bottleneck** is the role whose issues have waited longest, of those that may still get an agent. Only it gets
-  one more at a time.
+  one more at a time. One whose last agent didn't start leaves its place to the next until its next try.
 - **Work held up further on** comes before that: a role gets no more while a role its work goes on to has issues waiting
   longer than `add_after_minutes` with none of its agents free, even one at its limit or left out. No more builders
   while the review is behind. Where work goes on to is the later steps of the project's
@@ -593,14 +627,16 @@ in a sentence. For now it's only worked out, for Lisp to ask
 - **Idle** is a role with no issue ready, all its agents at rest (at the desk, done, napping or asleep) and none holding
   an issue, since the last of them became so. Emacs restarted, it counts from then.
 - **The limits:** the role file's `max:`, the role's `max` in `roles` (in place of `max_per_role`, higher or lower),
-  `max_per_role`, `max_agents`. Agents asleep count, and those made for one job; those gone home don't. A crew above a
+  `max_per_role`, `max_agents`. Agents asleep count, and those made for one job; those gone home don't. To
+  wake one, which adds nobody, only those that run are counted. A crew above a
   limit by the agents you added gets no more, and loses none for it. With few places left in `max_agents`, first agents
   come before one more, the longest wait first.
 - The reason names the limit that stops an agent: `4 issues are ready, the oldest for 25m, and none of its agents is
   free, but the crew has 3 reviewers, and max_per_role is 3`.
 - It uses what Emacs has already, and runs no command. Since when an issue waits comes from the histories
-  [the pulse](the-app.md#the-pulse) reads while the app is shown: until an issue's is read, its wait adds nobody. So
-  with the pulse off, a role gets its first agent, never one more. With the app not open, or `bd` failing, every role
+  [the pulse](the-app.md#the-pulse) reads while the app is shown; with scaling on, the ready issues' are read while it's
+  hidden too. Until an issue's is read, its wait adds nobody. So with the pulse off, a role gets its first agent, never
+  one more. With the app not open, or `bd` failing, every role
   stays.
 
 ## Closing a crew
