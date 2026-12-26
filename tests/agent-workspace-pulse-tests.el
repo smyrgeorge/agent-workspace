@@ -39,8 +39,9 @@
 (defmacro agent-workspace-test-pulse (name &rest body)
   "BODY in a new project NAME (`project'), a frame 160x40, the pulse on, no
 app or crew before or after; agents' sessions plain buffers (no agent
-runs), at the desk; the minimap off, the room closed; bd not run unless
-BODY binds `agent-workspace--issues-refresh' back."
+runs), at the desk, none looping (a loop would claim the test's issues);
+the minimap off, the room closed; bd not run unless BODY binds
+`agent-workspace--issues-refresh' back."
   (declare (indent 1))
   `(agent-workspace-test-with-reset
      (let* ((project (agent-workspace-test-pulse--project ,name))
@@ -48,6 +49,7 @@ BODY binds `agent-workspace--issues-refresh' back."
             (agent-workspace--crews (make-hash-table :test #'equal))
             (agent-workspace--apps (make-hash-table :test #'equal))
             (agent-workspace--pulse-opened (make-hash-table :test #'eq :weakness 'key))
+            (agent-workspace-loop nil)
             (agent-workspace-pulse t)
             (agent-workspace-minimap nil))
        (agent-workspace-test-frame-size 160 40)
@@ -1130,9 +1132,14 @@ work sent back among them; its line with them."
             (let ((pane (agent-workspace--pulse-buffer project)))
               (should (agent-workspace-test-wait-for
                        (lambda ()
-                         (and (buffer-local-value 'agent-workspace--pulse-closed-day pane)
-                              (not (agent-workspace--pulse-reading-p pane))
-                              (plist-get (agent-workspace--pulse-figures-of project) :returns)))))
+                         ;; What it's drawn from, worked out in a moment after
+                         ;; the last history is in: till then it says how many
+                         ;; are read ("1 of 2"), though none is left to read.
+                         (let ((figures (agent-workspace--pulse-figures-of project)))
+                           (and (buffer-local-value 'agent-workspace--pulse-closed-day pane)
+                                (not (agent-workspace--pulse-reading-p pane))
+                                (not (plist-get figures :reading))
+                                (plist-get figures :returns))))))
               (should (equal (mapcar #'cdr (plist-get (agent-workspace--pulse-figures-of project) :returns))
                              '(("demo-1" "Lex it" "reviewer" "builder"))))
               (with-current-buffer pane
