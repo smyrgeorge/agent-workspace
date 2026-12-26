@@ -162,6 +162,17 @@ running.  Its next turn ends its wait; waiting after that, anew."
               ((process-live-p process)))
     (process-id process)))
 
+(defun agent-workspace--process-args (attributes)
+  "The command line in ATTRIBUTES, a process's `process-attributes'.
+As the process has it, \"\" if not known.  Where Emacs reads it from
+/proc (Linux), it puts a backslash before each space and backslash of an
+argument: \"ssh:\\ /home/you/.ssh/sockets/git@github.com:22\\ [mux]\".
+Taken out, it reads as on macOS: \"ssh: /home/you/...:22 [mux]\"."
+  (let ((args (or (alist-get 'args attributes) "")))
+    (if (memq system-type '(gnu/linux android cygwin))
+        (replace-regexp-in-string "\\\\\\([\\ \t\n\v\f\r]\\)" "\\1" args)
+      args)))
+
 (defun agent-workspace--background-shell-command-p (args)
   "Non-nil if ARGS, a process's command line, is a shell running a command.
 \"zsh -lc make test\", \"/bin/bash -c ...\", \"-zsh -c -l ...\", \"bash
@@ -201,7 +212,7 @@ run under AGENT's at its first prompt (`agent-workspace--background-own-p'),
 and its command line holds its kind's :command-regexp (Claude Code's
 shell snapshot), else is a shell running a command
 \(`agent-workspace--background-shell-command-p')."
-  (let ((args (or (alist-get 'args attributes) "")))
+  (let ((args (agent-workspace--process-args attributes)))
     (and (not (member (alist-get 'state attributes) '("Z" "X")))
          (not (agent-workspace--background-own-p agent pid attributes))
          (if-let* ((regexp (agent-workspace--kind-get (agent-workspace-agent-kind agent) :command-regexp)))
@@ -362,7 +373,7 @@ known (`agent-workspace--system-processes')."
                            (agent-workspace--process-folders pids))))
     (cl-loop for pid in (seq-difference pids (cons (emacs-pid) but))
              for attributes = (process-attributes pid)
-             for args = (or (alist-get 'args attributes) "")
+             for args = (agent-workspace--process-args attributes)
              when (and attributes
                        (not (member (alist-get 'state attributes) '("Z" "X")))
                        (if (memq pid inside)

@@ -64,7 +64,7 @@ folder's file run is there.  Return (PROCESS . FOLDER)."
       (dolist (child (gethash (pop queue) children))
         (push child queue)
         (when (agent-workspace--background-shell-command-p
-               (or (alist-get 'args (process-attributes child)) ""))
+               (agent-workspace--process-args (process-attributes child)))
           (push child found))))
     found))
 
@@ -552,9 +552,8 @@ opened it isn't a command at work there; an ssh at work there is."
                     (unwind-protect
                         (progn
                           (should (agent-workspace-test-wait-for
-                                   (lambda () (equal (string-trim (or (alist-get 'args (process-attributes
-                                                                                        (process-id process)))
-                                                                      ""))
+                                   (lambda () (equal (string-trim (agent-workspace--process-args
+                                                                   (process-attributes (process-id process))))
                                                      name))
                                    5))
                           (funcall then))
@@ -566,6 +565,33 @@ opened it isn't a command at work there; an ssh at work there is."
       (funcall called "ssh git@github.com git-upload-pack demo.git"
                (lambda () (should (string-match-p "\\`process [0-9]+: ssh git@github"
                                                   (agent-workspace--folder-command dir))))))))
+
+(ert-deftest agent-workspace-background/a-command-line-as-the-process-has-it ()
+  "Linux's, a backslash before each space and backslash of an argument:
+taken out, a shared connection's ssh known by it.  macOS's is left as it is."
+  (let ((mux '((args . "ssh:\\ /home/ada/.ssh/sockets/git@github.com:22\\ [mux]")))
+        (shell '((args . "sh -c grep\\ 'a\\\\.b'\\\nls"))))
+    (let ((system-type 'gnu/linux))
+      (should (equal (agent-workspace--process-args mux) "ssh: /home/ada/.ssh/sockets/git@github.com:22 [mux]"))
+      (should (agent-workspace--shared-ssh-p (agent-workspace--process-args mux)))
+      (should (equal (agent-workspace--process-args shell) "sh -c grep 'a\\.b'\nls"))
+      (should (equal (agent-workspace--process-args nil) "")))
+    (let ((system-type 'darwin))
+      (should (equal (agent-workspace--process-args '((args . "sh -c ls a\\ b"))) "sh -c ls a\\ b")))))
+
+(ert-deftest agent-workspace-background/a-command-naming-a-folder-with-a-space ()
+  "A shell's command, run elsewhere, that names a folder with a space in
+its name is at work there, said as it was given to the shell."
+  (let* ((dir (file-name-as-directory (expand-file-name "awb a space" agent-workspace-test-tmp)))
+         (command (format "sleep 60; ls '%s'" (directory-file-name dir)))
+         (process (progn (make-directory dir t)
+                         (let ((default-directory temporary-file-directory))
+                           (start-process "awb-space" nil "sh" "-c" command)))))
+    (unwind-protect
+        (should (string-match-p (format "\\`process %d: .*sh -c sleep 60; ls '/" (process-id process))
+                                (or (agent-workspace-test-wait-for (lambda () (agent-workspace--folder-command dir)) 5)
+                                    "")))
+      (delete-process process))))
 
 (ert-deftest agent-workspace-background/a-terminal-s-shell-idle ()
   "A shell given nothing to run is idle; one with a script or a command isn't."
