@@ -82,7 +82,8 @@ you (ticket's approve, workspace-change's decide), p-5 queued at verify."
 (defmacro agent-workspace-test-flow-pane (name &rest body)
   "BODY in a new project NAME (`project'), a frame 160x40, the pulse on.
 Its flows `flows', set to other ones by a test; no app or crew before or
-after; agents' sessions plain buffers (no agent runs).  bd not run: its
+after; agents' sessions plain buffers (no agent runs), none looping: a
+test alone claims its issues, with bd too.  bd not run: its
 issues given by `agent-workspace-test-flow-pane--fetched', a history's
 command recorded in `asked' ((ID . CALLBACK) each, the latest first), and
 answered from `histories' at once, unless `held'."
@@ -101,6 +102,7 @@ answered from `histories' at once, unless `held'."
             (agent-workspace--flow-pane-folded (make-hash-table :test #'equal))
             (agent-workspace--stalls-progress (make-hash-table :test #'eq :weakness 'key))
             (agent-workspace--logs (make-hash-table :test #'equal))
+            (agent-workspace-loop nil)
             (agent-workspace-pulse t)
             (agent-workspace-minimap nil))
        (ignore held)
