@@ -374,6 +374,7 @@ changed, ⚠, the last line: nothing under it (doom-pbk.91, doom-pbk.130)."
            (now (float-time)))
       ;; ada at work, its turn started 10 minutes ago.
       (agent-workspace-test-minimap--turn ada (- now 600))
+      ;; Drawn by the same clock: no minute starting between.
       (cl-letf (((symbol-function 'float-time) (lambda (&rest _) now)))
         (setq now (- (float-time) 180))
         (agent-workspace-test-minimap--tool ada "read" "README" 1)
@@ -382,40 +383,40 @@ changed, ⚠, the last line: nothing under it (doom-pbk.91, doom-pbk.130)."
         (agent-workspace-test-minimap--tool ada "read" "src/a.el" 2)
         (agent-workspace-test-minimap--tool ada "edit" "src/a.el" 3)
         (agent-workspace-test-minimap--tool sam "execute")
-        (agent-workspace-test-minimap--tool sam "read" "src/a.el" 1))
-      (agent-workspace--set-state sam 'hand)
-      (setf (agent-workspace-agent-ask sam) '(:kind permission :title "npm install"))
-      (agent-workspace--add-changed ada '("src/a.el"))
-      (agent-workspace--add-changed sam '("src/a.el" "README"))
-      (agent-workspace-open t)
-      (let ((lines (split-string (agent-workspace-test-minimap--text project) "\n")))
-        ;; ada, a builder (⚙): read 3 minutes ago, edited now; working, at
-        ;; src/a.el:3.
-        (should (string-match-p (concat "\\`  ?▌A ⚙   " (make-string (- agent-workspace-activity-minutes 4) ?·)
-                                        "≡··\\+ │ ⚙  ?src/a\\.el:3\\'")
-                                (nth 0 lines)))
-        ;; ken, a builder too, quiet: its cells all ·, its state in words;
-        ;; its name only on hover.
-        (should (string-match-p (concat "\\`  ?▌K ⚙   " (make-string agent-workspace-activity-minutes ?·)
-                                        " │ ○  ?at the desk\\'")
-                                (nth 1 lines)))
-        (should-not (string-search "ken" (nth 1 lines)))
-        ;; sam, an investigator (⌕): ran a command now (over a read), its hand
-        ;; raised; what it asks 4 columns shorter for its icon and its ↻'s.
-        (should (string-match-p "▌S ⌕   ·+> │ !  ?wants to use npm i…" (nth 2 lines)))
-        (should (string-match-p "⚠ ada \\+ sam: src/a\\.el" (nth 3 lines)))
-        (should-not (string-search "quiet" (agent-workspace-test-minimap--text project)))
-        ;; Its padding, a terminal's: a blank line under them.
-        (should (equal (nth 4 lines) ""))
-        (should (= (length lines) 5)))
-      ;; Every line's │ at the same column, a space aligned to it.
-      (let ((lanes (with-current-buffer (agent-workspace--minimap-buffer project)
-                     (split-string (buffer-string) "\n"))))
-        (should (equal (agent-workspace-test-minimap--bar (nth 0 lanes))
-                       (list (+ 9 agent-workspace-activity-minutes)
-                             `(space :align-to ,(+ 9 agent-workspace-activity-minutes)))))
-        (should (equal (agent-workspace-test-minimap--bar (nth 1 lanes)) (agent-workspace-test-minimap--bar (nth 0 lanes))))
-        (should (equal (agent-workspace-test-minimap--bar (nth 2 lanes)) (agent-workspace-test-minimap--bar (nth 0 lanes)))))
+        (agent-workspace-test-minimap--tool sam "read" "src/a.el" 1)
+        (agent-workspace--set-state sam 'hand)
+        (setf (agent-workspace-agent-ask sam) '(:kind permission :title "npm install"))
+        (agent-workspace--add-changed ada '("src/a.el"))
+        (agent-workspace--add-changed sam '("src/a.el" "README"))
+        (agent-workspace-open t)
+        (let ((lines (split-string (agent-workspace-test-minimap--text project) "\n")))
+          ;; ada, a builder (⚙): read 3 minutes ago, edited now; working, at
+          ;; src/a.el:3.
+          (should (string-match-p (concat "\\`  ?▌A ⚙   " (make-string (- agent-workspace-activity-minutes 4) ?·)
+                                          "≡··\\+ │ ⚙  ?src/a\\.el:3\\'")
+                                  (nth 0 lines)))
+          ;; ken, a builder too, quiet: its cells all ·, its state in words;
+          ;; its name only on hover.
+          (should (string-match-p (concat "\\`  ?▌K ⚙   " (make-string agent-workspace-activity-minutes ?·)
+                                          " │ ○  ?at the desk\\'")
+                                  (nth 1 lines)))
+          (should-not (string-search "ken" (nth 1 lines)))
+          ;; sam, an investigator (⌕): ran a command now (over a read), its hand
+          ;; raised; what it asks 4 columns shorter for its icon and its ↻'s.
+          (should (string-match-p "▌S ⌕   ·+> │ !  ?wants to use npm i…" (nth 2 lines)))
+          (should (string-match-p "⚠ ada \\+ sam: src/a\\.el" (nth 3 lines)))
+          (should-not (string-search "quiet" (agent-workspace-test-minimap--text project)))
+          ;; Its padding, a terminal's: a blank line under them.
+          (should (equal (nth 4 lines) ""))
+          (should (= (length lines) 5)))
+        ;; Every line's │ at the same column, a space aligned to it.
+        (let ((lanes (with-current-buffer (agent-workspace--minimap-buffer project)
+                       (split-string (buffer-string) "\n"))))
+          (should (equal (agent-workspace-test-minimap--bar (nth 0 lanes))
+                         (list (+ 9 agent-workspace-activity-minutes)
+                               `(space :align-to ,(+ 9 agent-workspace-activity-minutes)))))
+          (should (equal (agent-workspace-test-minimap--bar (nth 1 lanes)) (agent-workspace-test-minimap--bar (nth 0 lanes))))
+          (should (equal (agent-workspace-test-minimap--bar (nth 2 lanes)) (agent-workspace-test-minimap--bar (nth 0 lanes))))))
       (ignore ken))))
 
 (ert-deftest agent-workspace-minimap/a-held-agent-s-lane ()
