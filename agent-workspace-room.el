@@ -147,7 +147,7 @@ column.")
   "Where an entry's text starts: after its time, avatar, name and role.")
 
 (defvar agent-workspace--room-roles (make-hash-table :test #'equal)
-  "Each agent's role as its room last had it: (PROJECT . NAME) to it.
+  "Each agent's role as its room last knew it: (PROJECT . NAME) to it.
 For what's posted of an agent that just left its crew.")
 
 ;; ====== ITS BUFFERS ======
@@ -324,14 +324,19 @@ id) never names a new one."
 Called with a project and an entry just posted in its room: a plist, as
 `agent-workspace-room-post' takes it, with its :time.")
 
+(defun agent-workspace--room-role-note (agent)
+  "AGENT's role, noted for what's posted of it once it left its crew."
+  (puthash (cons (agent-workspace--root (agent-workspace-agent-project agent)) (agent-workspace-agent-name agent))
+           (agent-workspace-agent-role agent)
+           agent-workspace--room-roles))
+
 (defun agent-workspace--room-role-now (project name)
   "The role of PROJECT's agent NAME, or nil if NAME is none's (\"ci\").
-One that left the crew: its role as last posted."
+One that left the crew: its role as it left."
   (when name
-    (let ((key (cons (agent-workspace--root project) name)))
-      (if-let* ((agent (agent-workspace-agent name project)))
-          (puthash key (agent-workspace-agent-role agent) agent-workspace--room-roles)
-        (gethash key agent-workspace--room-roles)))))
+    (if-let* ((agent (agent-workspace-agent name project)))
+        (agent-workspace--room-role-note agent)
+      (gethash (cons (agent-workspace--root project) name) agent-workspace--room-roles))))
 
 (defun agent-workspace-room-post (project &rest entry)
   "Post ENTRY in PROJECT's room:
@@ -769,6 +774,10 @@ Made again once it changes (`agent-workspace--room-header-stale')."
     ;; name (a rename, an agent gone or made), its buttons.
     (when (memq what '(created renamed forgotten colour))
       (agent-workspace--room-redraw-soon project))
+    ;; Out of the crew by now, its role isn't found there; one at home says
+    ;; nothing as it leaves, nor as its role changes.
+    (when (memq what '(role forgotten))
+      (agent-workspace--room-role-note agent))
     (pcase what
       ('created
        (agent-workspace-room-post project :kind 'joined :agent name

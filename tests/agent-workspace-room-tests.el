@@ -595,6 +595,25 @@ agent left, what's posted of it then too, and once the app opens again."
       (should (= (string-width (substring line 0 (string-search "◆" line))) agent-workspace--room-indent))
       (should (equal (get-text-property 0 'wrap-prefix line) (make-string agent-workspace--room-indent ?\s))))))
 
+(ert-deftest agent-workspace-room/a-role-of-one-that-left-from-home ()
+  "An agent already home that leaves the crew: its last line has its role as
+it left, changed at home or never posted before, what's posted after too."
+  (dolist (role '("tester" nil))
+    (agent-workspace-test-room "left-from-home"
+      (let ((ada (agent-workspace-create :role "builder" :name "ada")))
+        (agent-workspace-kill ada)
+        (if role
+            (agent-workspace-set-role ada role)
+          ;; Home since before its room noted roles.
+          (clrhash agent-workspace--room-roles))
+        (agent-workspace-forget ada 'keep)
+        (let ((left (seq-find (lambda (entry) (equal (plist-get entry :kind) 'left))
+                              (agent-workspace--room-load project)))
+              (after (agent-workspace-room-post project :kind 'note :agent "ada" :text "removed")))
+          (should left)
+          (should (equal (plist-get left :role) (or role "builder")))
+          (should (equal (plist-get after :role) (or role "builder"))))))))
+
 (ert-deftest agent-workspace-room/kept-without-a-role ()
   "An entry kept without a role: the role of the crew's agent of that name,
 else its name alone."
