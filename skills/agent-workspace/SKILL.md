@@ -72,6 +72,22 @@ When an issue's labels name a flow or a step there isn't, or several, or its flo
 user where the issue goes next, and merges, closes and hands on nothing before they answer. When it's the file of
 another flow, one an outcome leads to, the agent asks before it follows that outcome; the others are as ever.
 
+## Scaling
+
+A crew may add and remove its agents by itself, by its queues: `agent-workspace status` says so in `scaling` (`on`), and
+what it does now for each role, those with no agent too (`action`, `why`, `limit`, `until`).
+
+On:
+
+- A crew of the lead alone is normal: idle agents leave.
+- An issue with a role's label, once ready, brings an agent of that role: the first within a minute or so, one more
+  once the issues have waited its `add_after_minutes`. No agent of a role there now doesn't mean that nobody will take
+  its issues, and nobody needs to add one.
+- Not for a role whose `scales` is false, one with a `limit` (it has its most agents, or the crew has), nor while
+  scaling is `stopped` (the crew paused, say).
+
+Off (`{"on": false}`): only the user, or the lead on their word, adds an agent.
+
 ## The command
 
 `agent-workspace` stands for the package's `bin/agent-workspace`, at the path your system prompt gives. Its reply is
@@ -80,7 +96,7 @@ JSON. Exit status: 0 done, 1 not done (the reply says why), 2 a wrong use, 3 no 
 Any agent may run:
 
 ```sh
-agent-workspace status              # the crew now: each agent's role, state, loop, issue, branch
+agent-workspace status              # the crew now: each agent's role, state, loop, issue, branch; its scaling
 agent-workspace suite --name "make test"   # only in a project's script, before the tests it runs: a place for them
 agent-workspace flows               # the project's flows, and a new issue's labels and status in each
 agent-workspace flows ticket        # one of them

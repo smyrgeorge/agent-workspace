@@ -427,6 +427,9 @@ The lead answers your questions about the crew, and runs it when you tell it to.
   who has it. None free, it tells you who has that role's agents and what they're on, that the issue waits labelled
   for that role, for its looping agents to take once free, and asks whether to add one (`agent-workspace new`). It
   never adds an agent without your OK: a change you give it isn't that.
+- With [scaling](agents.md#scaling) on, it reads what scaling will do ([status](command-line.md#status)) before it says
+  that nobody can take an issue. If the role can get an agent, it labels the issue and says that scaling adds one, and
+  about when, in place of asking you. At a limit, paused or off, it asks, as above.
 - It gets no branch, and stays on `agent/max` ([Its branches](agents.md#its-branches)).
 - It keeps the project's issues as you ask, with all of `bd`: it opens them, changes them (title, description,
   priority, type, status, assignee, labels, notes, dependencies, comments), closes, reopens or deletes them. It deletes

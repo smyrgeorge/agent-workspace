@@ -510,6 +510,9 @@ agent, nudges it, stops its hung command, tells you."
       ;; only word: an agent costs a session, the crew's size is theirs.
       (should (string-match-p "None free: [^.]*ask whether to add one" (plist-get lead :instructions)))
       (should (string-match-p "Never add an agent without their OK" (plist-get lead :instructions)))
+      ;; Its crew scales by itself: it offered to add what scaling adds.
+      (should (string-match-p "read scaling in {command} status" (plist-get lead :instructions)))
+      (should (string-match-p "Don't offer to add one, and don't add one" (plist-get lead :instructions)))
       ;; The unstick monitor's reports: the one thing it acts on by itself,
       ;; that monitor's alone, and never more than checking, nudging,
       ;; stopping a hung command and telling you.
