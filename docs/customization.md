@@ -93,8 +93,8 @@ and removed once idle. The options in a project's `crew.json`, yours then the co
 | Option | Default | What it does |
 |---|---|---|
 | `agent-workspace-scaling-add-after-minutes` | `10` | Minutes a role's issues wait, ready, before one more agent is added. |
-| `agent-workspace-scaling-down-to-one-after-minutes` | `15` | Minutes a role is idle before it goes down to 1 agent. |
-| `agent-workspace-scaling-down-to-zero-after-minutes` | `60` | Minutes a role is idle before it goes down to 0. |
+| `agent-workspace-scaling-down-to-one-after-minutes` | `15` | Minutes an agent is idle before it goes, while its role has several, those at work counted. |
+| `agent-workspace-scaling-down-to-zero-after-minutes` | `60` | Minutes the last agent of a role is idle before it goes too. |
 | `agent-workspace-scaling-max-per-role` | `3` | The most agents of one role. |
 | `agent-workspace-scaling-max-agents` | `8` | The most agents in the whole crew, the lead and pinned agents too. |
 | `agent-workspace-scaling-max-test-suites` | `2` | The most test suites the crew's agents run at once, scaling on or off. |

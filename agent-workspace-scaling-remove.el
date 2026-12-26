@@ -27,10 +27,11 @@
 ;; (scaling-decide.el) taken out of the crew, nothing of theirs lost.
 ;;
 ;; WHO GOES
-;; Any agent but a lead's and a pinned one (pins.el), yours too, once its
-;; role is idle for long enough and has more than its min: the one idle the
-;; longest first, one a look (scaling-act.el).  Never the crew's last one:
-;; with no agent, a crew isn't scaled.
+;; Any agent but a lead's and a pinned one (pins.el), yours too, once it has
+;; been idle for long enough itself, no issue ready for its role, which has
+;; more than its min: the one idle the longest first, one a look
+;; (scaling-act.el).  Never the crew's last one: with no agent, a crew isn't
+;; scaled.
 ;;
 ;; WHO STAYS (`agent-workspace--scaling-stays', then
 ;; `agent-workspace--scaling-work', slower: git and the system's processes)
@@ -42,8 +43,8 @@
 ;;   haven't seen its answer, or its turn ended less than an hour ago.
 ;; - One whose worktree, or its worktree of another repository, has changes
 ;;   not committed, a commit no other branch holds, or a command running.
-;; The role's next one goes instead.  Kept by its worktree, it's looked at
-;; again in 5 minutes.
+;; The role's next one, idle for long enough too, goes instead.  Kept by its
+;; worktree, it's looked at again in 5 minutes.
 ;;
 ;; CHECKED AGAIN RIGHT BEFORE
 ;; Once one may go, the issues are fetched again, and all of it is decided
@@ -288,7 +289,7 @@ there (`agent-workspace--scaling-work'); one git doesn't remove is said by
          (stay (append (mapcar #'car (plist-get (agent-workspace-worktree-work agent) :commits))
                        (agent-workspace--scaling-repositories-remove agent))))
     (agent-workspace--scaling-did project 'removed (agent-workspace-agent-role agent) name
-                                  (concat (plist-get decision :why)
+                                  (concat (agent-workspace--scaling-why decision name)
                                           (and stay (format "; not merged yet, kept: %s" (string-join stay ", ")))))
     (push name (gethash root agent-workspace--scaling-left))
     (condition-case err

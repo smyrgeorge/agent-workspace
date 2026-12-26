@@ -297,8 +297,8 @@ The crew as it is. It works from any shell, an agent's too.
 | `scales` | False for a role that never scales: one that leads, one without labels, one of `exclude_roles`. `why` says which, and its `min`, `max` and times are null |
 | `action` | `add` (a new agent), `wake` (`agent`, started again), `remove` (one of `may_leave`) or `stay`. It's done within a minute, one agent at a time |
 | `why` | The reason, in words |
-| `may_leave` | The agents that may go, now or at `until`, the one idle the longest first |
-| `until` | When what it waits for is over (seconds since the epoch): its issues have waited long enough, it has been idle long enough, its next try. Null: nothing, or nobody knows |
+| `may_leave` | The agents that may go, each by its own idle time, the one idle the longest first: with `remove`, those that may go now; with `stay`, the one that goes at `until`. Never one at work |
+| `until` | When what it waits for is over (seconds since the epoch): its issues have waited long enough, the agent in `may_leave` has been idle long enough, its next try. Null: nothing, or nobody knows |
 | `limit`, `limit_why` | The limit that stops one more now, whether it needs one or not, and that in words, or null: `max` (its role file's), `roles` (its own `max` in the options), `max_per_role` or `max_agents`. Null with `scales` true and nothing `stopped`: an issue labelled for it brings an agent, if none is free |
 | `min`, `max` | The fewest and the most agents of it |
 | `add_after_minutes`, `down_to_one_after_minutes`, `down_to_zero_after_minutes` | Its [waiting times](agents.md#its-options-for-scaling). Its first agent comes with no wait |

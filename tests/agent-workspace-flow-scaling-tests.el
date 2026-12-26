@@ -95,7 +95,7 @@ and the monitors' bar off."
 (defun agent-workspace-test-flow-scaling--row (role &rest keys)
   "ROLE's figures: one agent of it busy, nothing ready, with KEYS instead."
   (append keys (list :role role :labels (list role) :agents 1 :count 1 :up 1 :running 1 :starting 0 :free 0
-                     :ready 0 :left 1 :pace 1800)))
+                     :ready 0 :left 1 :pace 1800 :idle (length (plist-get keys :going)) :pinned 0)))
 
 (defun agent-workspace-test-flow-scaling--stage ()
   "The stage's windows, top down: their buffers' names."
@@ -287,7 +287,7 @@ with nothing to say isn't there; none, it says so."
       (agent-workspace-test-flow-scaling--on " *bar · flow · now*" "RET")
       (should (string-search "looks at the queues in a moment" (agent-workspace-test-flow-scaling--text pane)))
       (agent-workspace--scaling-look project)
-      (setq rows (list (funcall row "builder" :agents 1 :idle-since (- now 360) :going '("ken"))
+      (setq rows (list (funcall row "builder" :agents 1 :going (list (cons "ken" (- now 360))))
                        (funcall row "reviewer" :ready 1 :since (- now 240))
                        (funcall row "tester" :agents 0 :count 0 :up 0 :running 0 :ready 1 :tried-until (+ now 900))
                        (funcall row "planner" :agents 3 :count 3 :up 3 :running 0 :ready 2 :since (- now 1500))
@@ -295,7 +295,7 @@ with nothing to say isn't there; none, it says so."
       (agent-workspace--scaling-look project)
       (pcase-let ((`(,idle ,issues ,try ,limit . ,more) (agent-workspace-test-flow-scaling--now project)))
         (should-not more)
-        (should (equal idle (list "builder" "ken" "it has been idle for 6m: one goes after down_to_zero_after_minutes (60)"
+        (should (equal idle (list "builder" "ken" "ken has been idle for 6m: it goes after down_to_zero_after_minutes (60)"
                                   (+ now -360 3600))))
         (should (equal issues (list "reviewer" nil
                                     "1 issue is ready, the oldest for 4m: one more comes after add_after_minutes (10)"
@@ -321,7 +321,7 @@ by what holds it, or its worktree till it's looked at again."
     (let* ((now (float-time))
            (ken (agent-workspace-agent "ken" project))
            (stays nil))
-      (setq rows (list (agent-workspace-test-flow-scaling--row "builder" :idle-since (- now 7200) :going '("ken"))))
+      (setq rows (list (agent-workspace-test-flow-scaling--row "builder" :going (list (cons "ken" (- now 7200))))))
       (cl-letf (((symbol-function 'agent-workspace--scaling-stays) (lambda (&rest _) stays)))
         (agent-workspace--scaling-look project)
         (should (equal (cdddr (car (agent-workspace-test-flow-scaling--now project))) '(next)))
@@ -335,6 +335,14 @@ by what holds it, or its worktree till it's looked at again."
         (pcase-let ((`((,_ ,_ ,why ,until)) (agent-workspace-test-flow-scaling--now project)))
           (should (string-suffix-p "it stays: its worktree has changes not committed" why))
           (should (equal until (+ now 300))))
+        ;; The first kept, the next goes: by its own time.
+        (setq rows (list (agent-workspace-test-flow-scaling--row
+                          "builder" :agents 3 :count 3 :going (list (cons "ken" (- now 7200)) (cons "lea" (- now 1200))))))
+        (agent-workspace--scaling-look project)
+        (should (equal (cdar (agent-workspace-test-flow-scaling--now project))
+                       '("lea" "lea has been idle for 20m, and it goes after down_to_one_after_minutes (15)" next)))
+        (setq rows (list (agent-workspace-test-flow-scaling--row "builder" :going (list (cons "ken" (- now 7200))))))
+        (agent-workspace--scaling-look project)
         ;; It left since the look.
         (agent-workspace-forget ken 'tidy)
         (should-not (agent-workspace-test-flow-scaling--now project))))))
@@ -343,7 +351,7 @@ by what holds it, or its worktree till it's looked at again."
   "The crew paused: that alone.  Its issues not known: why, once."
   (agent-workspace-test-flow-scaling "paused"
     (let ((pane "*flow · paused*"))
-      (setq rows (list (agent-workspace-test-flow-scaling--row "builder" :idle-since (float-time) :going '("ken"))))
+      (setq rows (list (agent-workspace-test-flow-scaling--row "builder" :going (list (cons "ken" (float-time))))))
       (agent-workspace--scaling-look project)
       (agent-workspace-test-flow-scaling--on " *bar · flow · paused*" "RET")
       (should (string-search "idle for" (agent-workspace-test-flow-scaling--text pane)))
@@ -622,7 +630,7 @@ a line about none, said, nothing opened.  On every line of a wrapped row."
   "Its pane folded, or its app not shown: no waits worked out, no log read.
 What it did folded: the log not read.  It starts no timer."
   (agent-workspace-test-flow-scaling "quiet"
-    (setq rows (list (agent-workspace-test-flow-scaling--row "builder" :idle-since (float-time) :going '("ken"))))
+    (setq rows (list (agent-workspace-test-flow-scaling--row "builder" :going (list (cons "ken" (float-time))))))
     (let ((waits 0) (reads 0) (timers (length timer-list))
           (wait (symbol-function 'agent-workspace--flow-scaling-waits))
           (read (symbol-function 'agent-workspace--flow-scaling-read)))

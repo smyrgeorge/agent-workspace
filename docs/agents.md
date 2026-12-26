@@ -575,9 +575,15 @@ in the project's committed crew: Save as the project's crew leaves it out. To ke
 
 ### What it removes
 
-Every agent but the lead, those you added too, once its role is [idle](#what-scaling-decides) for long enough: down to
-one, then to none, never below its [`min`](#a-roles-own-options). The one idle the longest goes first, one at a time. The
-crew's last agent stays, whatever its role.
+Every agent but the lead, those you added too, once it has been [idle](#what-scaling-decides) for long enough itself and
+its role has no issue ready: the role goes down to one, then to none, never below its [`min`](#a-roles-own-options). The
+one idle the longest goes first, one at a time. The crew's last agent stays, whatever its role.
+
+Each agent has its own countdown. One at work, or one that became idle later, doesn't keep the others: with 10 and 30
+minutes, `grace` at work, `linus` idle for 10 minutes and `ivan` for 4, `linus` goes now and `ivan` in 6 minutes. Once
+`grace` is done too, with no other issue for it, it's the role's last, and goes after 30 minutes of its own.
+
+An agent whose issue is with another one, in review say, is idle too, and goes as any other.
 
 An agent stays while anything of its is unfinished:
 
@@ -590,15 +596,15 @@ An agent stays while anything of its is unfinished:
 - you're in a conversation with it: the cursor is in its session, text is typed at its prompt, or you wrote to it since
   its last issue, and haven't seen its answer yet or its turn ended less than an hour ago.
 
-The next one of its role goes instead. Right before one goes, the issues are read again and all of it is checked again:
-an agent given an issue meanwhile stays.
+The next one of its role goes instead, once its own time is over. Right before one goes, the issues are read again and
+all of it is checked again: an agent given an issue meanwhile stays.
 
 Its worktrees and its own `agent/ada` go. Its branches with work that isn't merged stay, and the Activity panel names
 them:
 
 ```
-ken  removed by scaling: it has been idle for 1h, and one goes after down_to_zero_after_minutes (60); not merged yet,
-     kept: feat/demo-a1b-lexer-string-escapes
+ken  removed by scaling: ken has been idle for 1h, and it goes after down_to_zero_after_minutes (60); not merged
+     yet, kept: feat/demo-a1b-lexer-string-escapes
      demo-a1b was sent back to ken, who left the crew: any builder takes it
 ```
 
@@ -611,7 +617,7 @@ What scaling does is in [the crew's log](the-app.md#the-crews-log) too, a line o
 time. You can list it after Emacs restarts, for the days the log keeps:
 
 ```json
-{"time":1798234562,"kind":"scaling","action":"removed","agent":"joan","role":"reviewer","why":"it has been idle for 11m, and one goes after down_to_one_after_minutes (10)"}
+{"time":1798234562,"kind":"scaling","action":"removed","agent":"joan","role":"reviewer","why":"joan has been idle for 11m, and it goes after down_to_one_after_minutes (10)"}
 ```
 
 | `action` | What happened |
@@ -668,8 +674,8 @@ So your `"enabled": false` wins over the project's `true`.
 | Key | Option | Default | What it is |
 |---|---|---|---|
 | `add_after_minutes` | `agent-workspace-scaling-add-after-minutes` | `10` | How long a role's issues wait, ready, before one more agent is added |
-| `down_to_one_after_minutes` | `agent-workspace-scaling-down-to-one-after-minutes` | `15` | How long a role is idle before it goes down to 1 agent |
-| `down_to_zero_after_minutes` | `agent-workspace-scaling-down-to-zero-after-minutes` | `60` | How long a role is idle before it goes down to 0 |
+| `down_to_one_after_minutes` | `agent-workspace-scaling-down-to-one-after-minutes` | `15` | How long an agent is idle before it goes, while its role has several, those at work counted |
+| `down_to_zero_after_minutes` | `agent-workspace-scaling-down-to-zero-after-minutes` | `60` | How long the last agent of a role is idle before it goes too |
 | `max_per_role` | `agent-workspace-scaling-max-per-role` | `3` | The most agents of one role |
 | `max_agents` | `agent-workspace-scaling-max-agents` | `8` | The most agents in the whole crew. Everyone counts, the lead and pinned agents too |
 | `max_test_suites` | `agent-workspace-scaling-max-test-suites` | `2` | The most test suites that run at once |
@@ -731,11 +737,11 @@ agent names those that may go. Which one does is up to [what each has unfinished
 | Gets its first agent | An issue is ready for it, and none of its agents runs: it has none, or they're asleep. No wait |
 | Gets one up to its `min` | It has fewer agents than its [`min`](#a-roles-own-options). No issue nor wait needed |
 | Gets one more | Its oldest ready issue has waited longer than `add_after_minutes`, none of its agents is free or starting, it's the bottleneck, and one more clears its issues clearly sooner. A short burst adds nobody |
-| Loses one | It has several, and has been idle for `down_to_one_after_minutes`; or it has one, and has been idle for `down_to_zero_after_minutes` |
+| Loses one | No issue is ready for it, and one of its agents has been idle for `down_to_one_after_minutes`, with several, those at work counted; or its only one has been idle for `down_to_zero_after_minutes` |
 | Loses none | Its agents are all [pinned](#pinning-one), or no more than its `min` |
 | Never changes | It leads the crew, it has no labels, or `exclude_roles` names it |
 
-- **The waiting times** are the role's own, where [`roles`](#a-roles-own-options) has them. The reason then says so: `one
+- **The waiting times** are the role's own, where [`roles`](#a-roles-own-options) has them. The reason then says so: `it
   goes after its down_to_one_after_minutes in roles (20)`.
 - **Ready issues** are those a new agent could take: one assigned to somebody (handed back to its agent, or yours)
   isn't counted.
@@ -753,8 +759,8 @@ agent names those that may go. Which one does is up to [what each has unfinished
   [the pulse estimates it](the-app.md#when-a-roles-issues-clear): 4 issues of 18 minutes take 1 builder 72 minutes and 2
   builders 36, so one more comes. With the role's pace not known, the quarter alone counts. An agent that isn't free
   counts as on an issue, whatever it does.
-- **Idle** is a role with no issue ready, all its agents at rest (at the desk, done, napping or asleep) and none holding
-  an issue, since the last of them became so. Emacs restarted, it counts from then.
+- **Idle** is an agent at rest (at the desk, done, napping or asleep) that holds no issue, since it became so itself,
+  whatever the others of its role do. Emacs restarted, it counts from then.
 - **The limits:** the role file's `max:`, the role's `max` in `roles` (in place of `max_per_role`, higher or lower),
   `max_per_role`, `max_agents`. Agents asleep count, and those made for one job; those gone home don't. To
   wake one, which adds nobody, only those that run are counted. A crew above a

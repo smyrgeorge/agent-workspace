@@ -487,9 +487,9 @@ for them alone.
 
 Scaling now has a row for:
 
-- **an idle role:** its agent that goes first, and when: `it has been idle for 6m: one goes after
-  down_to_one_after_minutes (10)`, until `22:46`. Once it's time, that it goes at the next look, or why it stays:
-  `but it stays: its hand is raised`;
+- **an idle agent:** the one of its role that goes next, and when, also while another of the role works: `linus has been
+  idle for 6m: it goes after down_to_one_after_minutes (10)`, until `22:46`. Once it's time, that it goes at the next
+  look, or why it stays: `but it stays: its hand is raised`;
 - **issues waiting:** when one more agent comes, or why none does: the work is held up further on, say;
 - **a limit** that stops an agent the role needs, in the warning colour;
 - **an agent that didn't start:** when the next try is.

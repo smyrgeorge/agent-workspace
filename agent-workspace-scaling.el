@@ -23,8 +23,8 @@
 ;;; Commentary:
 
 ;; The options a crew is scaled by its queues with: how long its issues
-;; wait before an agent is added, how long a role is idle before its agents
-;; go, and how many there may be.  Only read here: scaling-decide.el
+;; wait before an agent is added, how long an agent is idle before it goes,
+;; and how many there may be.  Only read here: scaling-decide.el
 ;; decides by them, scaling-act.el and scaling-remove.el change the crew.
 ;; max_test_suites is bin/agent-workspace suite's (request.el), scaling on
 ;; or off.
@@ -97,12 +97,15 @@ Only said, if a project still has it.")
   :group 'agent-workspace)
 
 (defcustom agent-workspace-scaling-down-to-one-after-minutes 15
-  "Minutes a role is idle before it goes down to 1 agent."
+  "Minutes an agent is idle before it goes, while its role has several.
+Each counts its own, from when it became idle itself; those at work count
+among the several.  The last one of a role waits for
+`agent-workspace-scaling-down-to-zero-after-minutes'."
   :type 'number
   :group 'agent-workspace)
 
 (defcustom agent-workspace-scaling-down-to-zero-after-minutes 60
-  "Minutes a role is idle before it goes down to 0 agents."
+  "Minutes the last agent of a role is idle before it goes too."
   :type 'number
   :group 'agent-workspace)
 

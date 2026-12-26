@@ -722,10 +722,10 @@ fetched again first: not at the first look.  The lead, idle as long, never."
       (should-not (seq-find (lambda (entry) (equal (plist-get entry :name) "ken"))
                             (plist-get (car (agent-workspace-crew-read project t)) :agents)))
       (should (equal (agent-workspace-test-act--said project "by scaling")
-                     '("removed by scaling: it has been idle for 2h, and one goes after down_to_zero_after_minutes (60)")))
+                     '("removed by scaling: ken has been idle for 2h, and it goes after down_to_zero_after_minutes (60)")))
       (should (equal (agent-workspace-test-act--logged project)
                      '(("removed" "builder" "ken"
-                        "it has been idle for 2h, and one goes after down_to_zero_after_minutes (60)"))))
+                        "ken has been idle for 2h, and it goes after down_to_zero_after_minutes (60)"))))
       (should (equal (agent-workspace-test-act--fewer project) '("lea")))
       (should (string-search "leads" (agent-workspace-test-act--why project (agent-workspace-agent "lea" project)))))))
 
@@ -742,6 +742,69 @@ longest first, one at a time; the last one only after the longer time."
       (should (equal (agent-workspace-test-act--fewer project) '("lea" "ken")))
       (puthash ken (- (float-time) 3660) agent-workspace--scaling-rested)
       (should (equal (agent-workspace-test-act--fewer project) '("lea"))))))
+
+(ert-deftest agent-workspace-scaling-act/one-at-work-keeps-no-other ()
+  "ken holds an issue: bob, idle for the shorter time, goes, said by his own
+time; ivy, idle since later, waits for hers, and status says when."
+  (agent-workspace-test-act "at-work"
+    (agent-workspace-test-act--idle project "ken" 300)
+    (agent-workspace-test-act--idle project "bob" 50)
+    (agent-workspace-test-act--idle project "ivy" 4)
+    (let ((id (agent-workspace-test-act--issue project "hold: one" "build"))
+          (status (lambda (key) (plist-get (agent-workspace-test-act--status project "builder") key))))
+      (agent-workspace-test-act--run "bd" "update" id "--assignee" "ken" "--status" "in_progress")
+      (agent-workspace-test-act--fetch project)
+      (should (equal (funcall status :may-leave) '("bob")))
+      (should (equal (agent-workspace-test-act--fewer project) '("lea" "ken" "ivy")))
+      (should (equal (agent-workspace-test-act--logged project)
+                     '(("removed" "builder" "bob"
+                        "bob has been idle for 50m, and it goes after down_to_one_after_minutes (15)"))))
+      (should (equal (agent-workspace-test-act--fewer project) '("lea" "ken" "ivy")))
+      (should (eq (funcall status :action) 'stay))
+      (should (equal (funcall status :may-leave) '("ivy")))
+      (should (equal (funcall status :why) "ivy has been idle for 4m: it goes after down_to_one_after_minutes (15)"))
+      (should (< (abs (- (funcall status :until) (float-time) (* 11 60))) 60)))))
+
+(ert-deftest agent-workspace-scaling-act/the-next-one-by-its-own-time ()
+  "The one idle the longest kept: the next goes in its place, but only once
+its own time is over, and its own why is said."
+  (agent-workspace-test-act "next"
+    (let ((ken (agent-workspace-test-act--idle project "ken" 90))
+          (ivy (agent-workspace-test-act--idle project "ivy" 4)))
+      (agent-workspace-test-act--fetch project)
+      (puthash ken (cons (+ (float-time) 3600) "kept") agent-workspace--scaling-kept)
+      (should (equal (agent-workspace-test-act--fewer project) '("lea" "ken" "ivy")))
+      (puthash ivy (- (float-time) 1200) agent-workspace--scaling-rested)
+      (should (equal (agent-workspace-test-act--fewer project) '("lea" "ken")))
+      (should (equal (agent-workspace-test-act--logged project)
+                     '(("removed" "builder" "ivy"
+                        "ivy has been idle for 20m, and it goes after down_to_one_after_minutes (15)")))))))
+
+(ert-deftest agent-workspace-scaling-act/one-whose-issue-is-in-review-goes ()
+  "Its issue handed on, to nobody yet: it goes as any other.  Sent back to
+it, the issue is unassigned, for any of its role."
+  (agent-workspace-test-act "in-review"
+    (agent-workspace-crew-setting-set project 'scaling 'exclude_roles ["reviewer"])
+    (let* ((ken (agent-workspace-test-act--idle project "ken"))
+           ;; Both at rest before it's filed: a loop would take it.
+           (_ (agent-workspace-test-act--idle project "bob" 1))
+           (id (agent-workspace-test-act--issue project "hold: one" "build")))
+      (agent-workspace-test-act--run "bd" "update" id "--assignee" "ken" "--status" "in_progress")
+      (agent-workspace-test-act--fetch project)
+      (should (equal (agent-workspace-test-act--fewer project) '("lea" "ken" "bob")))
+      (agent-workspace-test-act--run "bd" "update" id "--assignee" "" "--status" "open"
+                                     "--remove-label" "build" "--add-label" "review")
+      (agent-workspace-test-act--fetch project)
+      (puthash ken (- (float-time) 1200) agent-workspace--scaling-rested)
+      (should (equal (agent-workspace-test-act--fewer project) '("lea" "bob")))
+      (agent-workspace-test-act--run "bd" "update" id "--assignee" "ken"
+                                     "--remove-label" "review" "--add-label" "build")
+      (agent-workspace-test-act--fetch project)
+      (agent-workspace-test-act--look project)
+      (agent-workspace-test-act--wait
+       (lambda ()
+         (equal (agent-workspace-test-act--said project "sent back to")
+                (list (format "%s was sent back to ken, who left the crew: any builder takes it" id))))))))
 
 (ert-deftest agent-workspace-scaling-act/a-pinned-one-stays ()
   "Pinned: it stays however long it's idle, another of its role goes;
