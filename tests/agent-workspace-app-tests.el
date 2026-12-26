@@ -2046,7 +2046,7 @@ TODAY folded as the app opens: the-issues-sections-fold)."
                                (nth 3 (assoc "builder" (agent-workspace--role-rows
                                                         (agent-workspace--role-facts project '("builder")) 200)))))
         (let ((text (buffer-substring-no-properties (point-min) (point-max))))
-          (dolist (part '(" IN PROGRESS" " ▌A · p-1 Fix the parser" " READY" "builders  1" "p-2 Build the lexer, a"
+          (dolist (part '(" IN PROGRESS" " ▌A ⚙ · p-1 Fix the parser" " READY" "builders  1" "p-2 Build the lexer, a"
                           "investigators  1" "nobody in the crew takes these" "p-3 Why does it crash"
                           "for any role  1" "p-4 Docs" " BLOCKED" "p-5 Release p-2" " DONE TODAY" "p-0 Set up"))
             (should (string-search part text)))
@@ -2066,11 +2066,12 @@ TODAY folded as the app opens: the-issues-sections-fold)."
         (should (equal (plist-get (get-text-property (point) 'agent-workspace-issue) :id) "p-3"))))))
 
 (ert-deftest agent-workspace-app/an-issue-in-progress-shows-its-role ()
-  "An issue in progress has its agent's role's icon on its right,
-whatever the agent's state (a command it waits on, its hand raised),
-in the state's colour; in the GUI and in a terminal.  The state's
-own glyph elsewhere, as before.  Assigned to nobody of the crew: the
-name."
+  "An issue in progress has its agent's role's icon right after its
+avatar, whatever the agent's state (a command it waits on, its hand
+raised), in the state's colour, nothing on its right; in the GUI and in
+a terminal.  The state's own glyph elsewhere, as before.  Assigned to
+nobody of the crew: blank there, its type, id and title lined up with
+the others', the name on its right."
   (agent-workspace-test-app "role-icon"
     (let* ((ada (car (agent-workspace-test-app--crew '("ada" "builder"))))
            (issue '(:id "p-1" :title "Fix the parser" :status in_progress :assignee "ada"))
@@ -2090,14 +2091,62 @@ name."
                      (at (string-search shown row))
                      (drawn (and at (get-text-property at 'face row))))
                 (should at)
-                ;; Alone there: no state's glyph beside it.
-                (should (equal (string-trim (substring-no-properties row (+ (string-search "parser" row) 6))) shown))
+                ;; After the avatar, alone: no state's glyph beside it.
+                (should (string-match-p (concat "\\` " (regexp-quote (substring-no-properties
+                                                                    (agent-workspace-agent-avatar ada)))
+                                                " " (regexp-quote shown) " *· p-1 Fix the parser\\'")
+                                        (substring-no-properties row)))
                 (should (eq (if gui (cadr (ensure-list drawn)) drawn) face))
                 (unless (eq state 'working)
                   (should-not (string-search shown (agent-workspace-state-glyph ada)))))))))
       (let ((row (car (agent-workspace--issue-lines project (plist-put (copy-sequence issue) :assignee "zoe") 49))))
         (should (string-suffix-p "zoe" (string-trim (substring-no-properties row))))
-        (should-not (string-search glyph row))))))
+        (should-not (string-search glyph row))
+        (let ((hers (car (agent-workspace--issue-lines project issue 49))))
+          (dolist (part '("· p-1" "p-1" "Fix the"))
+            (should (= (string-search part row) (string-search part hers)))))))))
+
+(ert-deftest agent-workspace-app/an-issue-in-progress-to-the-edge ()
+  "In progress, a title with nothing on its right fills its rows
+before it wraps, over the place a glyph on the right has: to the blank at
+the list's edge, in a terminal the column for a $ after it; wrapped under
+its start, in a narrow list too, never past the edge.  With a name on its
+right, or the mark of no flow, it ends before it.  Another section's title
+as before."
+  (agent-workspace-test-app "edge"
+    (agent-workspace-test-app--crew '("ada" "builder"))
+    (cl-flet* ((issue (title &rest more)
+                 (append more (list :id "p-1" :title title :status 'in_progress :assignee "ada")))
+               (rows (issue width)
+                 (mapcar #'substring-no-properties (agent-workspace--issue-lines project issue width))))
+      (dolist (gui '(nil t))
+        (cl-letf (((symbol-function 'agent-workspace--graphic-p) (lambda () gui))
+                  ((symbol-function 'agent-workspace--nerd) #'ignore))
+          (dolist (width '(49 23))
+            (ert-info ((format "%s, %d" (if gui "GUI" "terminal") width))
+              (let* ((edge (if gui width (1- width)))
+                     (start (string-search "x" (car (rows (issue "x") width))))
+                     (room (- edge start)))
+                (should (= start 12))
+                ;; As long as the row: on it whole; a column longer: wrapped.
+                (should (equal (mapcar #'string-width (rows (issue (concat "a " (make-string (- room 2) ?x))) width))
+                               (list edge)))
+                (should (equal (rows (issue (concat "a " (make-string (- room 1) ?x))) width)
+                               (list (string-trim-right (car (rows (issue "a") width)))
+                                     (concat (make-string start ?\s) (make-string (- room 1) ?x)))))
+                ;; Its next rows, and the one cut, to the edge too.
+                (should (equal (mapcar #'string-width (rows (issue (make-string 200 ?x)) width))
+                               (list edge edge edge)))
+                ;; Something on its right: before it.
+                (dolist (issue (list (issue (make-string 200 ?x) :assignee "zoe")
+                                     (issue (make-string 200 ?x) :no-flow "no flow: label")))
+                  (let ((row (car (rows issue width))))
+                    (should (string-match-p "x +\\(zoe\\|⇶ ?\\) \\'" row))
+                    (should (<= (string-width row) (1+ edge))))))))
+          ;; READY: a column kept, and the right's blank, as before.
+          (should (equal (mapcar (lambda (row) (string-width (string-trim-right row)))
+                                 (rows (list :id "p-1" :title (make-string 200 ?x) :status 'ready) 49))
+                         '(47 48 48))))))))
 
 (defun agent-workspace-test-app--heading (section)
   "The issue list's SECTION's heading as drawn, its spaces squeezed:
@@ -2294,7 +2343,7 @@ a region kept, still active (doom-pbk.49)."
 
 (defun agent-workspace-test-app--rows (project data)
   "PROJECT's issue list's rows from bd's answers DATA, as drawn 49 columns
-wide: (ID . FIRST-ROW) each, its first row (its type at column 4), in order."
+wide: (ID . FIRST-ROW) each, its first row, in order."
   (let ((rows nil))
     (dolist (line (agent-workspace--issues-lines project (agent-workspace--issues-parse project data) 49))
       (when-let* ((issue (get-text-property 0 'agent-workspace-issue line))
@@ -2303,8 +2352,10 @@ wide: (ID . FIRST-ROW) each, its first row (its type at column 4), in order."
     (nreverse rows)))
 
 (defun agent-workspace-test-app--type-at (row)
-  "ROW's type column: (GLYPH FACE HELP)."
-  (list (substring-no-properties row 4 5) (get-text-property 4 'face row) (get-text-property 4 'help-echo row)))
+  "ROW's type column, before its id: (GLYPH FACE HELP)."
+  (let ((at (- (string-match "\\b[a-z]-[0-9] " row) 2)))
+    (list (substring-no-properties row at (1+ at)) (get-text-property at 'face row)
+          (get-text-property at 'help-echo row))))
 
 (ert-deftest agent-workspace-app/an-issue-in-no-flow-marked ()
   "In a project with flows, an open issue for a role and in none of them is
@@ -2360,12 +2411,12 @@ title's second row starts under its title."
     (agent-workspace-open t)
     (let ((rows (agent-workspace-test-app--rows project agent-workspace-test-app--typed)))
       (should (equal (mapcar #'car rows) '("t-1" "t-2" "t-3" "t-4" "t-5" "t-6" "t-7" "t-8" "t-0")))
-      ;; Lined up: the avatar's 2 columns (or none), the type, its id.
+      ;; Lined up: the avatar's 2 columns (or none), in progress its role's
+      ;; icon's 2, the type, its id.
       (pcase-dolist (`(,id . ,row) rows)
-        (should (string-prefix-p (concat " " (substring-no-properties row 1 3) " " (substring-no-properties row 4 5)
-                                         " " id " ")
-                                 (substring-no-properties row))))
-      (should (string-prefix-p " ▌A b t-1 Fix the parser" (substring-no-properties (cdr (assoc "t-1" rows)))))
+        (should (string-match-p (concat "\\` .. " (when (equal id "t-1") "⚙ ") "[a-z·] " id " ")
+                                (substring-no-properties row))))
+      (should (string-prefix-p " ▌A ⚙ b t-1 Fix the parser" (substring-no-properties (cdr (assoc "t-1" rows)))))
       (should (equal (mapcar (lambda (row) (agent-workspace-test-app--type-at (cdr row))) rows)
                      '(("b" error "bug") ("f" success "feature") ("t" font-lock-function-name-face "task")
                        ("c" shadow "chore") ("d" font-lock-type-face "decision")
@@ -2379,7 +2430,7 @@ title's second row starts under its title."
                        '("·" shadow "feature"))))
       ;; Without it (no Doom): a dim · each, the column kept.
       (let ((agent-workspace-issue-types nil))
-        (should (string-prefix-p " ▌A · t-1 Fix the parser"
+        (should (string-prefix-p " ▌A ⚙ · t-1 Fix the parser"
                                  (substring-no-properties (cdr (assoc "t-1" (agent-workspace-test-app--rows project agent-workspace-test-app--typed))))))))
     ;; The long title's second row, under its title.
     (let* ((lines (agent-workspace--issues-lines project (agent-workspace--issues-parse project agent-workspace-test-app--typed) 49))
@@ -3392,7 +3443,7 @@ epic's title with …."
                        "    c a-1 Docs"
                        "")))
       ;; The rest as it was: no epic's heading, the type at column 4.
-      (should (member " ▌A t w-1 On it ⚙" text))
+      (should (member " ▌A ⚙ t w-1 On it" text))
       (should (member "    t x-1 Waits b-1" text))
       (should (member " ▌A t d-1 Set up ada" (mapcar (lambda (line) (replace-regexp-in-string " [0-9]+h\\'" "" line)) text)))
       (should-not (seq-some (lambda (line) (string-search "e-4" line)) text))
@@ -3538,7 +3589,7 @@ title whole (doom-pbk.200)."
                        "      t b-7 its keys"
                        "      t b-8 Lost: its epic not fetched"
                        "")))
-      (should (member " ▌A t w-1 on it ⚙" text))
+      (should (member " ▌A ⚙ t w-1 on it" text))
       (should (member "    t x-1 waits b-1" text))
       (let ((done (mapcar (lambda (line) (replace-regexp-in-string " [0-9]+h\\'" "" line)) text)))
         (should (member " ▌A t d-1 set up ada" done))
@@ -3589,7 +3640,7 @@ full. A long title's second row starts under its title, as before."
     (let* ((lines (agent-workspace--issues-lines project (agent-workspace-test-app--prefixed project) 49))
            (text (agent-workspace-test-app--text lines))
            (done (mapcar (lambda (line) (replace-regexp-in-string " [0-9]+h\\'" "" line)) text)))
-      (should (member " ▌A t pbk.196 on it ⚙" text))
+      (should (member " ▌A ⚙ t pbk.196 on it" text))
       (should (equal (seq-take (member " ▾ READY (2)" text) 6)
                      '(" ▾ READY (2)"
                        "  ⚙ builders  2"
@@ -3623,7 +3674,7 @@ full. A long title's second row starts under its title, as before."
                                                          49)
                           (agent-workspace--issues-lines project (agent-workspace-test-app--prefixed project "") 49)))
         (let ((text (agent-workspace-test-app--text full)))
-          (should (member " ▌A t doom-pbk.196 on it ⚙" text))
+          (should (member " ▌A ⚙ t doom-pbk.196 on it" text))
           (should (member "    e doom-pbk Agent workspace: enhancements 1" text))
           (should (member "    t doom-qkl4 Waits doom-pbk.199 other-x1" text)))))
     ;; A second row under its title, the id shorter.
@@ -3720,7 +3771,7 @@ anywhere on its rows; RET on a blocker's id, that one."
               (dotimes (i (length "pbk.196"))
                 (should (equal (link (+ id i)) '((issue . "doom-pbk.196") "doom-pbk.196: mouse-1 reads it")))))
             (dolist (else (list (at "▌A") (at "t pbk.196") (at "on it") (+ (at "on it") (length "on it"))
-                                (at "⚙" "on it") (1- (at "pbk.196")) (+ (at "pbk.196") (length "pbk.196"))))
+                                (at "⚙ t pbk.196") (1- (at "pbk.196")) (+ (at "pbk.196") (length "pbk.196"))))
               (should-not (link else))
               (should-not (get-text-property else 'mouse-face)))
             ;; An epic's heading's id, a blocker's, the blocked one's own; the
@@ -3753,7 +3804,7 @@ anywhere on its rows; RET on a blocker's id, that one."
             (should (eq (agent-workspace--app-selected app) ken))
             (should (equal (plist-get (get-text-property (point) 'agent-workspace-issue) :id) "doom-pbk.196"))
             ;; Its blank space, its role's icon, its avatar: the cursor there.
-            (dolist (pos (list (+ (at "on it") (length "on it")) (at "⚙" "on it") (at "▌A")))
+            (dolist (pos (list (+ (at "on it") (length "on it")) (at "⚙ t pbk.196") (at "▌A")))
               (click pos)
               (should (= (point) pos))
               (should (eq (agent-workspace--app-selected app) ken)))

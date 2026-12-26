@@ -28,7 +28,7 @@
 ;; The project's Beads issues (bd, in the background), each with its type
 ;; before its id (the Beads panel's icon), its id without the project's
 ;; issue prefix (pbk.196 for doom-pbk.196): in progress (each with the avatar
-;; and state of the agent on it), ready (grouped by the role they're for: a
+;; and role's icon of the agent on it), ready (grouped by the role they're for: a
 ;; role whose labels they have; a role nobody in the crew has, flagged; then
 ;; by epic, their nearest open ancestor of that type, under its heading),
 ;; blocked (by what), deferred (when there are any), done today (who,
@@ -608,30 +608,35 @@ on 1 row, (\"Fix the p…\")."
 
 (defun agent-workspace--issue-lines (project issue width &optional deeper prefix)
   "ISSUE's rows (one, more when its title is long), WIDTH wide:
-its agent's avatar (PROJECT's agent on it), its type
+its agent's avatar (PROJECT's agent on it); in progress, its agent's
+role's icon, as in the minimap, the same whatever the agent does, in its
+state's colour (one not in the crew: blank, the columns kept); its type
 \(`agent-workspace-type-glyph', a column of its own), its id (a link: a
 click reads it), its title without the lead it shares with its epic's
-\(:lead); on the right, in progress, its agent's role's icon, the same
-whatever the agent does, in its state's colour (one not in the crew: its
-name); else what blocks it (their ids links too), its priority, or when
-it was done; before that, the flow's glyph, in the warning face, if it's
-in none of its project's flows (:no-flow, why: said under the mouse); its
-title on `agent-workspace-issues-title-rows' rows at most, each after the
-first under its start.  DEEPER: that many columns further in (under
-its epic's heading), its other rows too.  PREFIX: the project's issue
-prefix (\"doom-\"), left out of its id and its blockers'
-\(`agent-workspace--short-id')."
+\(:lead): \" ▌A ⚙ f p-1 Fix the parser\"; on the right, in progress, the
+name of one not in the crew; else what blocks it (their ids links too),
+its priority, or when it was done; before that, the flow's glyph, in the
+warning face, if it's in none of its project's flows (:no-flow, why:
+said under the mouse); its title on `agent-workspace-issues-title-rows'
+rows at most, each after the first under its start; in progress, to a
+blank before the list's edge, the first too with nothing on its right.
+DEEPER: that many columns further in (under its epic's heading), its
+other rows too.  PREFIX: the project's issue prefix (\"doom-\"), left
+out of its id and its blockers' (`agent-workspace--short-id')."
   (let* ((status (plist-get issue :status))
          (agent (and (memq status '(in_progress closed)) (agent-workspace--issue-agent project issue)))
          (avatar (if agent (agent-workspace-agent-avatar agent) "  "))
+         ;; Its role's icon in every state: it says which step the issue is
+         ;; at; the state, its colour alone.
+         (role (cond ((not (eq status 'in_progress)) "")
+                     (agent (agent-workspace-role-glyph agent (agent-workspace-state-face agent)))
+                     (t "  ")))
          (type (agent-workspace-type-glyph (plist-get issue :type) (eq status 'closed)))
          (id (agent-workspace--issues-id-link (plist-get issue :id) prefix
                                               (if (eq status 'closed) 'shadow 'link)))
          (title-face (if (memq status '(closed blocked deferred)) 'shadow 'default))
          (right (pcase status
-                  ;; Its role's icon in every state: it says which step the
-                  ;; issue is at; the state, its colour alone.
-                  ('in_progress (if agent (agent-workspace-role-glyph agent (agent-workspace-state-face agent))
+                  ('in_progress (if agent ""
                                   (propertize (or (plist-get issue :assignee) "") 'face 'shadow)))
                   ;; Under BLOCKED already: only what blocks it.
                   ('blocked (mapconcat (lambda (id) (agent-workspace--issues-id-link id prefix 'shadow))
@@ -648,13 +653,22 @@ prefix (\"doom-\"), left out of its id and its blockers'
          (tail (agent-ui-even-glyphs (concat no-flow right " ")))
          (end (if (agent-workspace--graphic-p) (list (string-pixel-width tail)) (+ 2 (string-width tail))))
          (lead (make-string (1+ (or deeper 0)) ?\s))
-         (indent (+ (length lead) 2 1 1 1 (string-width id) 1))
+         (indent (+ (length lead) 2 1 (string-width role) 1 1 (string-width id) 1))
+         (doing (eq status 'in_progress))
+         ;; In progress, to where a glyph on the right ends, a blank after
+         ;; it: WIDTH is one short of the window's, a terminal's last column
+         ;; kept for a $, which the GUI doesn't have.
+         (edge (if (and doing (agent-workspace--graphic-p)) width (1- width)))
+         (bare (and doing (string-empty-p (concat no-flow right))))
+         (least (if doing 1 8))
          (titles (agent-workspace--wrap-title (substring (plist-get issue :title) (length (plist-get issue :lead)))
-                                              (max 8 (- width indent (string-width tail) 1))
-                                              (max 8 (- width indent 1))))
-         (first (concat lead avatar " " type " " id " " (propertize (car titles) 'face title-face)
-                        (propertize " " 'display `(space :align-to (- right ,end)))
-                        tail)))
+                                              (max least (if bare (- edge indent)
+                                                           (- width indent (string-width tail) 1)))
+                                              (max least (- edge indent))))
+         (first (concat lead avatar " " role type " " id " " (propertize (car titles) 'face title-face)
+                        (unless bare
+                          (concat (propertize " " 'display `(space :align-to (- right ,end)))
+                                  tail)))))
     (cons first
           (mapcar (lambda (title) (concat (make-string indent ?\s) (propertize title 'face title-face)))
                   (cdr titles)))))

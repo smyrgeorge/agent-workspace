@@ -50,9 +50,11 @@ click, never selects an agent: the highlight follows it, and the stage stays as 
   <img src="images/issues.png" width="300" alt="The issues: in progress with their agents, ready by role and epic, blocked, done today, each section with its count; below the list, an issue read: who holds it, the roles it went through, its acceptance criteria and its story">
 </p>
 
-- **In progress:** each with the agent on it: its avatar on the left, its role's icon on the right, which says the step
-  the issue is at. The icon stays the same whatever the agent does. Only its colour follows the agent's state: a raised
-  hand's is the warning colour, a stuck agent's the error one. An issue of somebody not in the crew has their name there.
+- **In progress:** each with the agent on it: its avatar on the left, then its role's icon, as in the
+  [minimap](#the-minimap), which says the step the issue is at. The icon stays the same whatever the agent does. Only
+  its colour follows the agent's state: a raised hand's is the warning colour, a stuck agent's the error one. An issue of
+  somebody not in the crew has neither, and their name on the right. With nothing on its right, a title runs to the
+  list's edge, a blank kept there.
 - **Ready:** grouped by the role they're for (a role whose labels they have), then by epic. A role nobody in the crew
   has is flagged. Each epic's heading says how many of its issues are there, and its issues are under it. A subtask
   goes under its nearest epic, and issues of no epic come last.
