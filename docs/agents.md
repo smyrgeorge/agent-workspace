@@ -683,6 +683,8 @@ So your `"enabled": false` wins over the project's `true`.
 - `exclude_roles` is replaced whole: `[]` excludes none.
 - The minutes are numbers, 0 or more; the limits whole numbers above 0; a `min` a whole number, 0 or more.
 - An edit is read as the rest of `crew.json` is: as the crew opens, or with `gR`.
+- To see the values in force, all places merged, open [the flow's pane](the-app.md#scaling-in-the-flows-pane): Scaling's
+  settings has the crew's limits and each role's.
 - Saving the crew as the project's leaves the project's `scaling` as it is, and never writes yours there. To change the
   project's, edit its file.
 - A mistake is a warning naming its file, and the rest of the file holds:

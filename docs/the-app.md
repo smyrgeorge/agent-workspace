@@ -399,7 +399,8 @@ machine:
 
 A project with [flows](working-together.md#flows) has a bar of its own on the stage, after the pulse's: how its work
 moves, and what of it waits for you. It opens like the pulse's pane: the flows, with the open issues on their steps.
-With [scaling](agents.md#scaling) on, it also shows [what scaling waits for and what it did](#scaling-in-the-flows-pane).
+With [scaling](agents.md#scaling) on, it also shows [what scaling waits for, its settings and what it
+did](#scaling-in-the-flows-pane).
 
 ```text
 ▸ ▌∿ pulse · ✓32 today · ⏱15m · ▶14 ☾6 !3
@@ -436,6 +437,7 @@ With [scaling](agents.md#scaling) on, it also shows [what scaling waits for and 
 | Checks | What [the checks of the flows](working-together.md#the-flows-checked) find, the worst first: errors, warnings, then information, quieter. Each its flow, its step, what's wrong, its file and line. They find nothing: no list |
 | Issues in a flow | Each open issue in a flow, a row: its flow, its step and its round there (`review r2`; `?`: a guess), the issue it came from, who has it, how long it's been there, its state (`moving`, with [the part of its step](working-together.md#whats-inside-a-step) it's in, `moving · suite`; `waits for you`, `sent back`, `queued`, `blocked by a1b`, or `blocked` when no open issue blocks it; stalled, for how long; off its path, why), its title |
 | In no flow | A line, how many open issues are in none, and under it the list of them, with why when their labels name a flow or a step there isn't. None: no line. Folded, the line alone |
+| Scaling's settings | With scaling on, [the limits and waiting times it goes by](#scaling-in-the-flows-pane), under a line. Folded, the line alone |
 | What scaling did | With scaling on, [the last 20 things it did](#scaling-in-the-flows-pane), under a line. Folded, the line alone |
 
 On the graph, an issue is its id, who has it, the part of its step it's in (`● a1b · ada · suite · 2h`) and how long
@@ -452,7 +454,7 @@ another.
 | `o` on an issue, or `RET` or a click on the one it came from | Read it at its [Chain section](#an-issue-below-the-list-or-in-the-stages-place): all that work, from where it began |
 | `RET` or a click on an issue | Read it in the [issue reader](#an-issue-below-the-list-or-in-the-stages-place), at its Flow section |
 | `RET` or a click on a line of the checks | Open its file, at its line |
-| `RET` or a click on a flow, on the line of the issues in none, or on What scaling did | Fold it, or unfold it: kept so while Emacs runs, the app closed and opened again too |
+| `RET` or a click on a flow, on the line of the issues in none, on Scaling's settings, or on What scaling did | Fold it, or unfold it: kept so while Emacs runs, the app closed and opened again too |
 | `RET` or a click on a row of scaling's | Open its agent's pane. If the agent left the crew, a message says so |
 | `x` on an issue at a step of yours | [Move it on](#moving-an-issue-on-from-a-step-of-yours) |
 | `TAB` | Fold the pane |
@@ -471,13 +473,14 @@ terminal it's text, and its own lines do.
 
 ### Scaling, in the flow's pane
 
-While [scaling](agents.md#scaling) is on, the flow's pane has two parts for it. They come and go at once as `enabled`
+While [scaling](agents.md#scaling) is on, the flow's pane has three parts for it. They come and go at once as `enabled`
 changes in [the crew's settings](agents.md#its-options-for-scaling). A project without flows has the bar and the pane
 for them alone.
 
 | Part | What it shows |
 |---|---|
 | Scaling now | Under the graph: what scaling waits for, a row for each role that has something to say: the role, the agent it's about, what it waits for, and until when. No other role is listed. With nothing to wait for, or with [the crew paused](working-together.md#pausing-the-crew), it's one line that says so |
+| Scaling's settings | Under a line, right before What scaling did, the [options](agents.md#its-options-for-scaling) it goes by, as in force: the crew's `max_agents` and `max_test_suites`, the roles `exclude_roles` names, and a row for each role that can scale. Folded, the line alone |
 | What scaling did | At the bottom, one line once you fold it: the last 20 things, the newest first: when, what (`added`, `woken`, `started again`, `removed`, `failed`, `held` by a limit), the agent, its role, and why. They come from [the crew's log](agents.md#in-the-crews-log), so they're there after Emacs restarts |
 
 Scaling now has a row for:
@@ -490,6 +493,20 @@ Scaling now has a row for:
 - **an agent that didn't start:** when the next try is.
 
 It's what scaling itself decided at its last look, drawn again after each: a moment after a change, and every minute.
+
+Scaling's settings has a role's values in these columns:
+
+| Column | What it is |
+|---|---|
+| Min | Its `min`, `0` when it has none |
+| Max | The most agents of it: its `max` in `roles`, else `max_per_role`, or its role file's `max:` when that's lower |
+| Add after | `add_after_minutes` |
+| To 1 after | `down_to_one_after_minutes` |
+| To 0 after | `down_to_zero_after_minutes` |
+
+A value of [the role's own](agents.md#a-roles-own-options), or its file's `max:`, is bold; one that's the crew's, or the
+default, is dimmed. A role that never scales (the lead, one without labels) has no row. After you edit `crew.json`, `gR`
+reads it and the new values show. In a pane too narrow for the columns, a role's values are together in one.
 
 ### Moving an issue on from a step of yours
 

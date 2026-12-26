@@ -23,18 +23,25 @@
 
 ;;; Commentary:
 
-;; What scaling (scaling-act.el) waits for and what it did, as two parts of
-;; the flow's pane (flow-pane.el), which draws them, while the project's
-;; crew.json has scaling on: "Scaling now", a row for each role that has
-;; something to say, or one line; "What scaling did", a line, the last
-;; things it did under it until it's folded.  What acts on a row is the
-;; flow's pane's: RET or a click opens its agent.
+;; What scaling (scaling-act.el) waits for, the settings it goes by and what
+;; it did, as three parts of the flow's pane (flow-pane.el), which draws
+;; them, while the project's crew.json has scaling on: "Scaling now", a row
+;; for each role that has something to say, or one line; "Scaling's
+;; settings", a line, under it until it's folded the crew's limits and a row
+;; for each role that can scale; "What scaling did", a line, the last things
+;; it did under it likewise.  What acts on a row is the flow's pane's: RET or
+;; a click opens its agent.
 ;;
 ;; NOW, FROM ITS OWN LOOKS
 ;; What it waits for is what its last look decided (its :decisions in the
 ;; variable `agent-workspace--scaling-runs'), never worked out again here:
 ;; the two can't disagree.  Why an agent that may go stays is asked as it is
 ;; at a look (scaling-remove.el).
+;;
+;; ITS SETTINGS, AS IN FORCE
+;; The merged options scaling itself decides by (scaling.el), a role's own
+;; over the crew's, read as they're drawn: an edited crew.json's after gR.
+;; A role's max is the one that holds, its role file's if that's lower.
 ;;
 ;; What it did are the scaling lines of the crew's log (log.el), kept after
 ;; Emacs restarts.
@@ -51,6 +58,7 @@
 (require 'agent-workspace-pulse)
 (require 'agent-workspace-scaling)
 (require 'agent-workspace-scaling-act)
+(require 'agent-workspace-scaling-decide)
 (require 'agent-workspace-scaling-remove)
 
 ;; Defined in its other parts, loaded with it (agent-workspace-parts.el).
@@ -62,6 +70,9 @@
 
 (defconst agent-workspace--flow-scaling-most 20
   "The things scaling did that the flow's pane lists, at most.")
+
+(defconst agent-workspace--flow-scaling-columns '("Role" "Min" "Max" "Add after" "To 1 after" "To 0 after")
+  "The columns of a role's values in scaling's settings.")
 
 (defconst agent-workspace--flow-scaling-actions
   '((added "added") (woken "woken") (started "started again") (removed "removed")
@@ -199,13 +210,93 @@ A box, its table; with nothing to say, or the crew paused, a muted line."
                                (_ (propertize "–" 'face 'shadow))))))
                     waits))))))
 
+(defun agent-workspace--flow-scaling-line (text what open help)
+  "TEXT, the line that folds WHAT, a part of scaling's: \"▾ What scaling did\".
+OPEN, it shows under it; else HELP says on hover what RET does."
+  (agent-workspace--flow-pane-spot
+   (concat " " (propertize (if open "▾ " "▸ ") 'face 'shadow) text)
+   (list 'fold what) (if open "RET folds it" help)))
+
+(defun agent-workspace--flow-scaling-settings-line (open)
+  "The line of scaling's settings: \"▾ Scaling's settings\".
+OPEN, they show under it."
+  (agent-workspace--flow-scaling-line "Scaling's settings" 'scaling-settings open
+                                      "RET shows the limits and waiting times it goes by"))
+
+(defun agent-workspace--flow-scaling-value (text own)
+  "TEXT, a role's value in scaling's settings: bold if its OWN, else dimmed."
+  (propertize text 'face (if own 'bold 'shadow)))
+
+(defun agent-workspace--flow-scaling-settings-row (row options)
+  "ROW's role's values in force by OPTIONS, as a table's row.
+ROW, its role file's keys and its name, :role.  Its min, its max, its three
+waiting times: \"builder\" \"0\" \"3\" \"2m\" \"10m\" \"30m\"."
+  (let ((min (agent-workspace--scaling-own row options :min))
+        (max (agent-workspace--scaling-role-max row options)))
+    (append (list (plist-get row :role)
+                  (agent-workspace--flow-scaling-value (number-to-string (or min 0)) min)
+                  (agent-workspace--flow-scaling-value
+                   (number-to-string max)
+                   ;; Under the crew's with none in the options: its file's.
+                   (or (agent-workspace--scaling-own row options :max)
+                       (< max (plist-get options :max-per-role)))))
+            (mapcar (lambda (key)
+                      (agent-workspace--flow-scaling-value
+                       (format "%sm" (car (agent-workspace--scaling-minutes row options key)))
+                       (agent-workspace--scaling-own row options key)))
+                    '(:add-after-minutes :down-to-one-after-minutes :down-to-zero-after-minutes)))))
+
+(defun agent-workspace--flow-scaling-settings-table (rows width)
+  "ROWS (`agent-workspace--flow-scaling-settings-row') as a table, in a box.
+WIDTH, the pane's: too narrow for its columns, some would be left out, so
+each role's values are in one, wrapped: \"min 0, max 3, add after 2m...\"."
+  (let ((columns agent-workspace--flow-scaling-columns))
+    ;; Each column with its blanks and its line, in the box's own border.
+    (if (<= (+ 4 (apply #'+ (apply #'cl-mapcar
+                                   (lambda (&rest cells) (+ 3 (apply #'max (mapcar #'string-width cells))))
+                                   columns rows)))
+            width)
+        (list :type "table" :id "scaling-settings" :fill "Role" :columns columns
+              :align '("left" "right" "right" "right" "right" "right") :rows rows)
+      (list :type "table" :id "scaling-settings" :fill "Values" :columns '("Role" "Values")
+            :rows (mapcar (lambda (row)
+                            (list (car row)
+                                  (string-join (cl-mapcar (lambda (column value) (concat (downcase column) " " value))
+                                                          (cdr columns) (cdr row))
+                                               ", ")))
+                          rows)))))
+
+(defun agent-workspace--flow-scaling-settings (project width)
+  "The settings PROJECT's scaling goes by, a component: a box.
+The crew's limits, the roles excluded if any, then a row for each role that
+can scale.  WIDTH, the pane's."
+  ;; As `agent-workspace-scaling-options' merges them; what's wrong in them
+  ;; is said as they're read, not as they're drawn.
+  (let* ((options (car (agent-workspace--scaling-read project)))
+         (roles (mapcar (pcase-lambda (`(,role . ,spec)) (append (list :role role) spec))
+                        (agent-workspace-roles project)))
+         (excluded (seq-filter (lambda (role) (member role (plist-get options :exclude-roles)))
+                               (mapcar (lambda (row) (plist-get row :role)) roles)))
+         (rows (seq-remove (lambda (row) (agent-workspace--scaling-out row options)) roles)))
+    (agent-workspace--pulse-box
+     "scaling-settings-box" "In force"
+     (list :type "text" :id "scaling-settings-crew"
+           :text (concat (format "The crew: max_agents %d, max_test_suites %d."
+                                 (plist-get options :max-agents) (plist-get options :max-test-suites))
+                         (and excluded (format "\nExcluded, never scaled: %s." (string-join excluded ", ")))))
+     (if rows
+         (agent-workspace--flow-scaling-settings-table
+          (mapcar (lambda (row) (agent-workspace--flow-scaling-settings-row row options)) rows) width)
+       (list :type "text" :id "scaling-settings" :face "muted" :text "No role of this project can scale."))
+     (and rows
+          (list :type "text" :id "scaling-settings-legend" :face "muted"
+                :text "Bold: the role's own. Dimmed: the crew's, or the default.")))))
+
 (defun agent-workspace--flow-scaling-did-line (open)
   "The line of what scaling did: \"▾ What scaling did\".
 OPEN, it's listed under it."
-  (agent-workspace--flow-pane-spot
-   (concat " " (propertize (if open "▾ " "▸ ") 'face 'shadow) "What scaling did")
-   '(fold scaling)
-   (if open "RET folds it" (format "RET lists the last %d things it did" agent-workspace--flow-scaling-most))))
+  (agent-workspace--flow-scaling-line "What scaling did" 'scaling open
+                                      (format "RET lists the last %d things it did" agent-workspace--flow-scaling-most)))
 
 (defun agent-workspace--flow-scaling-did (entries reading agents now)
   "ENTRIES, the last things scaling did, at NOW, a component.  AGENTS: the crew.
