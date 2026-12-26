@@ -480,7 +480,7 @@ for them alone.
 | Part | What it shows |
 |---|---|
 | Scaling now | Under the graph: what scaling waits for, a row for each role that has something to say: the role, the agent it's about, what it waits for, and until when. No other role is listed. With nothing to wait for, or with [the crew paused](working-together.md#pausing-the-crew), it's one line that says so |
-| Scaling's settings | Under a line, right before What scaling did, the [options](agents.md#its-options-for-scaling) it goes by, as in force: the crew's `max_agents` and `max_test_suites`, the roles `exclude_roles` names, and a row for each role that can scale. Folded, the line alone |
+| Scaling's settings | Under a line, right before What scaling did, the [options](agents.md#its-options-for-scaling) it goes by, as in force: every general one, those left at their defaults too, then a row for each role that differs. Folded, the line alone |
 | What scaling did | At the bottom, one line once you fold it: the last 20 things, the newest first: when, what (`added`, `woken`, `started again`, `removed`, `failed`, `held` by a limit), the agent, its role, and why. They come from [the crew's log](agents.md#in-the-crews-log), so they're there after Emacs restarts |
 
 Scaling now has a row for:
@@ -494,19 +494,23 @@ Scaling now has a row for:
 
 It's what scaling itself decided at its last look, drawn again after each: a moment after a change, and every minute.
 
-Scaling's settings has a role's values in these columns:
+Scaling's settings lists the general ones first, by their names in `crew.json`: `max_agents`, `max_per_role`,
+`add_after_minutes`, `down_to_one_after_minutes`, `down_to_zero_after_minutes`, `max_test_suites` and `exclude_roles`
+(`none` when no role is excluded). Then the roles that differ, each with only the values that aren't the general ones:
 
 | Column | What it is |
 |---|---|
-| Min | Its `min`, `0` when it has none |
-| Max | The most agents of it: its `max` in `roles`, else `max_per_role`, or its role file's `max:` when that's lower |
-| Add after | `add_after_minutes` |
-| To 1 after | `down_to_one_after_minutes` |
-| To 0 after | `down_to_zero_after_minutes` |
+| Min | Its `min`, when it isn't `0` |
+| Max | The most agents of it, when it isn't `max_per_role`: its `max` in `roles`, or its role file's `max:` when that's lower |
+| Add after | Its own `add_after_minutes` |
+| To 1 after | Its own `down_to_one_after_minutes` |
+| To 0 after | Its own `down_to_zero_after_minutes` |
 
-A value of [the role's own](agents.md#a-roles-own-options), or its file's `max:`, is bold; one that's the crew's, or the
-default, is dimmed. A role that never scales (the lead, one without labels) has no row. After you edit `crew.json`, `gR`
-reads it and the new values show. In a pane too narrow for the columns, a role's values are together in one.
+A `–` means the general setting holds. A value of [the role's own](agents.md#a-roles-own-options) that equals the general
+one changes nothing, so it isn't shown. When no role differs, a line says so. A role that never scales (the lead, one
+without labels, an excluded one) has no row. After you edit `crew.json`, `gR` reads it and the new values show. In a pane
+too narrow for the columns, a role's own values are together in one, and the general settings are a line each when
+they don't fit either.
 
 ### Moving an issue on from a step of yours
 

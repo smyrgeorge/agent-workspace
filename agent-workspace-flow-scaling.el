@@ -27,8 +27,8 @@
 ;; it did, as three parts of the flow's pane (flow-pane.el), which draws
 ;; them, while the project's crew.json has scaling on: "Scaling now", a row
 ;; for each role that has something to say, or one line; "Scaling's
-;; settings", a line, under it until it's folded the crew's limits and a row
-;; for each role that can scale; "What scaling did", a line, the last things
+;; settings", a line, under it until it's folded every general setting and a
+;; row for each role that differs; "What scaling did", a line, the last things
 ;; it did under it likewise.  What acts on a row is the flow's pane's: RET or
 ;; a click opens its agent.
 ;;
@@ -39,9 +39,12 @@
 ;; at a look (scaling-remove.el).
 ;;
 ;; ITS SETTINGS, AS IN FORCE
-;; The merged options scaling itself decides by (scaling.el), a role's own
-;; over the crew's, read as they're drawn: an edited crew.json's after gR.
-;; A role's max is the one that holds, its role file's if that's lower.
+;; The merged options scaling itself decides by (scaling.el), read as they're
+;; drawn: an edited crew.json's after gR.  The general ones all show, those
+;; left at their defaults too.  A role shows only where its value in force
+;; isn't the general one, that value alone: one of its own that says the same
+;; overrides nothing.  Its max is the one that holds, its role file's if
+;; that's lower.
 ;;
 ;; What it did are the scaling lines of the crew's log (log.el), kept after
 ;; Emacs restarts.
@@ -72,7 +75,7 @@
   "The things scaling did that the flow's pane lists, at most.")
 
 (defconst agent-workspace--flow-scaling-columns '("Role" "Min" "Max" "Add after" "To 1 after" "To 0 after")
-  "The columns of a role's values in scaling's settings.")
+  "The columns of a role's own values in scaling's settings.")
 
 (defconst agent-workspace--flow-scaling-actions
   '((added "added") (woken "woken") (started "started again") (removed "removed")
@@ -223,74 +226,103 @@ OPEN, they show under it."
   (agent-workspace--flow-scaling-line "Scaling's settings" 'scaling-settings open
                                       "RET shows the limits and waiting times it goes by"))
 
-(defun agent-workspace--flow-scaling-value (text own)
-  "TEXT, a role's value in scaling's settings: bold if its OWN, else dimmed."
-  (propertize text 'face (if own 'bold 'shadow)))
+(defun agent-workspace--flow-scaling-fits-p (columns rows width)
+  "Non-nil if a table of COLUMNS and ROWS, in a box, fits in WIDTH columns.
+Agent UI leaves columns out of one that doesn't."
+  ;; Each column with its blanks and its line, in the box's own border.
+  (<= (+ 4 (apply #'+ (apply #'cl-mapcar
+                             (lambda (&rest cells) (+ 3 (apply #'max (mapcar #'string-width cells))))
+                             columns rows)))
+      width))
 
-(defun agent-workspace--flow-scaling-settings-row (row options)
-  "ROW's role's values in force by OPTIONS, as a table's row.
+(defun agent-workspace--flow-scaling-general (options width)
+  "The general settings in OPTIONS, every one: a table, its name, its value.
+\"add_after_minutes\" \"5m\"; no role excluded, a muted none.  WIDTH, the
+pane's: too narrow for the two columns, a line each."
+  (let ((columns '("Setting" "Value"))
+        (rows (mapcar
+               (lambda (key)
+                 (let ((value (plist-get options key)))
+                   (list (string-replace "-" "_" (agent-workspace--scaling-key-name key))
+                         (pcase (nth 2 (assq key agent-workspace--scaling-keys))
+                           ('minutes (format "%sm" value))
+                           ('names (if value (string-join value ", ") (propertize "none" 'face 'shadow)))
+                           (_ (format "%s" value))))))
+               '(:max-agents :max-per-role :add-after-minutes :down-to-one-after-minutes
+                 :down-to-zero-after-minutes :max-test-suites :exclude-roles))))
+    ;; The longest value, the roles excluded, wraps between two names: as wide
+    ;; as its longest, and the 8 Agent UI's table gives such a column at least.
+    (if (agent-workspace--flow-scaling-fits-p
+         columns
+         (mapcar (lambda (row)
+                   (list (car row)
+                         (make-string (apply #'max 8 (mapcar #'string-width (split-string (cadr row)))) ?x)))
+                 rows)
+         width)
+        (list :type "table" :id "scaling-settings-general" :fill "Value" :columns columns :rows rows)
+      (list :type "text" :id "scaling-settings-general"
+            :text (mapconcat (lambda (row) (concat (car row) ": " (cadr row))) rows "\n")))))
+
+(defun agent-workspace--flow-scaling-differs (row options)
+  "What ROW's role has of its own by OPTIONS, as a table's row, or nil: nothing.
 ROW, its role file's keys and its name, :role.  Its min, its max, its three
-waiting times: \"builder\" \"0\" \"3\" \"2m\" \"10m\" \"30m\"."
-  (let ((min (agent-workspace--scaling-own row options :min))
-        (max (agent-workspace--scaling-role-max row options)))
-    (append (list (plist-get row :role)
-                  (agent-workspace--flow-scaling-value (number-to-string (or min 0)) min)
-                  (agent-workspace--flow-scaling-value
-                   (number-to-string max)
-                   ;; Under the crew's with none in the options: its file's.
-                   (or (agent-workspace--scaling-own row options :max)
-                       (< max (plist-get options :max-per-role)))))
-            (mapcar (lambda (key)
-                      (agent-workspace--flow-scaling-value
-                       (format "%sm" (car (agent-workspace--scaling-minutes row options key)))
-                       (agent-workspace--scaling-own row options key)))
-                    '(:add-after-minutes :down-to-one-after-minutes :down-to-zero-after-minutes)))))
+waiting times, nil for each that is the general one: (\"builder\" nil nil
+\"2m\" nil nil)."
+  (let* ((min (or (agent-workspace--scaling-own row options :min) 0))
+         (max (agent-workspace--scaling-role-max row options))
+         (values (append (list (and (> min 0) (number-to-string min))
+                               (and (/= max (plist-get options :max-per-role)) (number-to-string max)))
+                         (mapcar (lambda (key)
+                                   (let ((minutes (car (agent-workspace--scaling-minutes row options key))))
+                                     (and (/= minutes (plist-get options key)) (format "%sm" minutes))))
+                                 '(:add-after-minutes :down-to-one-after-minutes :down-to-zero-after-minutes)))))
+    (when (delq nil (copy-sequence values))
+      (cons (plist-get row :role) values))))
 
-(defun agent-workspace--flow-scaling-settings-table (rows width)
-  "ROWS (`agent-workspace--flow-scaling-settings-row') as a table, in a box.
-WIDTH, the pane's: too narrow for its columns, some would be left out, so
-each role's values are in one, wrapped: \"min 0, max 3, add after 2m...\"."
-  (let ((columns agent-workspace--flow-scaling-columns))
-    ;; Each column with its blanks and its line, in the box's own border.
-    (if (<= (+ 4 (apply #'+ (apply #'cl-mapcar
-                                   (lambda (&rest cells) (+ 3 (apply #'max (mapcar #'string-width cells))))
-                                   columns rows)))
-            width)
-        (list :type "table" :id "scaling-settings" :fill "Role" :columns columns
-              :align '("left" "right" "right" "right" "right" "right") :rows rows)
-      (list :type "table" :id "scaling-settings" :fill "Values" :columns '("Role" "Values")
-            :rows (mapcar (lambda (row)
-                            (list (car row)
-                                  (string-join (cl-mapcar (lambda (column value) (concat (downcase column) " " value))
-                                                          (cdr columns) (cdr row))
-                                               ", ")))
-                          rows)))))
+(defun agent-workspace--flow-scaling-roles (rows width)
+  "ROWS (`agent-workspace--flow-scaling-differs') as components: a line, a table.
+A value that's the general one, a muted –.  WIDTH, the pane's: too narrow
+for its columns, each role's own values are in one, wrapped: \"max 2, add
+after 2m\"."
+  (let* ((columns agent-workspace--flow-scaling-columns)
+         (cells (mapcar (lambda (row)
+                          (mapcar (lambda (value) (or value (propertize "–" 'face 'shadow))) row))
+                        rows))
+         (wide (agent-workspace--flow-scaling-fits-p columns cells width)))
+    (list
+     (list :type "text" :id "scaling-settings-note" :face "muted"
+           :text (if wide "The roles that differ (–: the general one holds):" "The roles that differ:"))
+     (if wide
+         (list :type "table" :id "scaling-settings-roles" :fill "Role" :columns columns
+               :align '("left" "right" "right" "right" "right" "right") :rows cells)
+       (list :type "table" :id "scaling-settings-roles" :fill "Its own" :columns '("Role" "Its own")
+             :rows (mapcar (lambda (row)
+                             (list (car row)
+                                   (string-join (delq nil (cl-mapcar (lambda (column value)
+                                                                       (and value (concat (downcase column) " " value)))
+                                                                     (cdr columns) (cdr row)))
+                                                ", ")))
+                           rows))))))
 
 (defun agent-workspace--flow-scaling-settings (project width)
   "The settings PROJECT's scaling goes by, a component: a box.
-The crew's limits, the roles excluded if any, then a row for each role that
-can scale.  WIDTH, the pane's."
+The general ones, then a row for each role that differs, or a line: none
+does.  WIDTH, the pane's."
   ;; As `agent-workspace-scaling-options' merges them; what's wrong in them
   ;; is said as they're read, not as they're drawn.
   (let* ((options (car (agent-workspace--scaling-read project)))
-         (roles (mapcar (pcase-lambda (`(,role . ,spec)) (append (list :role role) spec))
-                        (agent-workspace-roles project)))
-         (excluded (seq-filter (lambda (role) (member role (plist-get options :exclude-roles)))
-                               (mapcar (lambda (row) (plist-get row :role)) roles)))
-         (rows (seq-remove (lambda (row) (agent-workspace--scaling-out row options)) roles)))
-    (agent-workspace--pulse-box
-     "scaling-settings-box" "In force"
-     (list :type "text" :id "scaling-settings-crew"
-           :text (concat (format "The crew: max_agents %d, max_test_suites %d."
-                                 (plist-get options :max-agents) (plist-get options :max-test-suites))
-                         (and excluded (format "\nExcluded, never scaled: %s." (string-join excluded ", ")))))
-     (if rows
-         (agent-workspace--flow-scaling-settings-table
-          (mapcar (lambda (row) (agent-workspace--flow-scaling-settings-row row options)) rows) width)
-       (list :type "text" :id "scaling-settings" :face "muted" :text "No role of this project can scale."))
-     (and rows
-          (list :type "text" :id "scaling-settings-legend" :face "muted"
-                :text "Bold: the role's own. Dimmed: the crew's, or the default.")))))
+         (roles (seq-remove (lambda (row) (agent-workspace--scaling-out row options))
+                            (mapcar (pcase-lambda (`(,role . ,spec)) (append (list :role role) spec))
+                                    (agent-workspace-roles project))))
+         (rows (seq-keep (lambda (row) (agent-workspace--flow-scaling-differs row options)) roles)))
+    (apply #'agent-workspace--pulse-box
+           "scaling-settings-box" "In force"
+           (agent-workspace--flow-scaling-general options width)
+           (if rows
+               (agent-workspace--flow-scaling-roles rows width)
+             (list (list :type "text" :id "scaling-settings-note" :face "muted"
+                         :text (if roles "Every role goes by the general settings."
+                                 "No role of this project can scale.")))))))
 
 (defun agent-workspace--flow-scaling-did-line (open)
   "The line of what scaling did: \"▾ What scaling did\".

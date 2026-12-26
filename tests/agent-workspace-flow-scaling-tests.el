@@ -309,8 +309,7 @@ with nothing to say isn't there; none, it says so."
         (dolist (part (list "idle for 6m" (funcall clock (+ now -360 3600)) (funcall clock (+ now -240 600))
                             (funcall clock (+ now 900)) "no planner added"))
           (should (string-search part text)))
-        ;; Its settings have a row for each.
-        (should-not (string-search "documenter" (substring text 0 (string-search "Scaling's settings" text)))))
+        (should-not (string-search "documenter" text)))
       (setq rows (list (funcall row "builder")))
       (agent-workspace--scaling-look project)
       (should (string-search "waits for nothing" (agent-workspace-test-flow-scaling--text pane))))))
@@ -360,31 +359,51 @@ by what holds it, or its worktree till it's looked at again."
 
 ;; ====== ITS SETTINGS ======
 
-(defun agent-workspace-test-flow-scaling--settings (pane)
-  "The rows of scaling's settings in PANE, a flow's: (ROLE MIN MAX ...) each.
-A value the role's own as (VALUE)."
+(defun agent-workspace-test-flow-scaling--settings (pane id)
+  "The rows of table ID of scaling's settings in PANE, a flow's, or nil: none.
+ID: general, (SETTING VALUE) each, or roles, (ROLE MIN MAX ...) each."
   (with-current-buffer pane
-    (let* ((box (nth 2 (assq 'scaling-settings-list agent-workspace--flow-pane-drawn)))
-           (table (seq-find (lambda (child) (equal (plist-get child :type) "table")) (plist-get box :children))))
-      (mapcar (lambda (row)
-                (cons (car row)
-                      (mapcar (lambda (cell)
-                                (if (eq (get-text-property 0 'face cell) 'bold)
-                                    (list (substring-no-properties cell))
-                                  (should (eq (get-text-property 0 'face cell) 'shadow))
-                                  (substring-no-properties cell)))
-                              (cdr row))))
-              (plist-get table :rows)))))
+    (let ((box (nth 2 (assq 'scaling-settings-list agent-workspace--flow-pane-drawn))))
+      (mapcar (lambda (row) (mapcar #'substring-no-properties row))
+              (plist-get (seq-find (lambda (child) (equal (plist-get child :id) (format "scaling-settings-%s" id)))
+                                   (plist-get box :children))
+                         :rows)))))
 
-(ert-deftest agent-workspace-flow-scaling/its-settings-in-force ()
-  "The crew's limits, a row for each role that can scale: its own values
-apart from the crew's, its max the lowest of its file's and the options'.
-An excluded role named, with no row, as the lead has none.  Another value
-set: there at once."
-  (agent-workspace-test-flow-scaling "settings"
-    (let* ((pane "*flow · settings*")
+(ert-deftest agent-workspace-flow-scaling/its-general-settings ()
+  "All seven, those left at their defaults too, with no role that differs: a
+line says so, no table.  Another value set: there at once."
+  (agent-workspace-test-flow-scaling "general"
+    (let* ((pane "*flow · general*")
+           (general (lambda () (agent-workspace-test-flow-scaling--settings pane 'general))))
+      (agent-workspace-test-flow-scaling--on " *bar · flow · general*" "RET")
+      (should (string-search "▾ Scaling's settings" (agent-workspace-test-flow-scaling--text pane)))
+      (should (equal (funcall general)
+                     '(("max_agents" "8") ("max_per_role" "3") ("add_after_minutes" "10m")
+                       ("down_to_one_after_minutes" "15m") ("down_to_zero_after_minutes" "60m")
+                       ("max_test_suites" "2") ("exclude_roles" "none"))))
+      (should-not (agent-workspace-test-flow-scaling--settings pane 'roles))
+      (should (string-search "Every role goes by the general settings." (agent-workspace-test-flow-scaling--text pane)))
+      (pcase-dolist (`(,key ,value) '((max_test_suites 6) (down_to_zero_after_minutes 0.5)
+                                      (exclude_roles ["tester" "designer"])))
+        (agent-workspace-crew-setting-set project 'scaling key value))
+      (should (equal (last (funcall general) 3)
+                     '(("down_to_zero_after_minutes" "0.5m") ("max_test_suites" "6")
+                       ("exclude_roles" "tester, designer"))))
+      ;; None left to scale: said.
+      (agent-workspace-crew-setting-set project 'scaling 'exclude_roles
+                                        (vconcat (mapcar #'car (agent-workspace-roles project))))
+      (should (string-search "No role of this project can scale." (agent-workspace-test-flow-scaling--text pane))))))
+
+(ert-deftest agent-workspace-flow-scaling/its-roles-that-differ ()
+  "A row for each role with a value in force that isn't the general one, that
+value alone: from crew.json, the Emacs option, or its file's max if lower.
+Its own the same as the general one: not shown.  An excluded role: no row."
+  (agent-workspace-test-flow-scaling "roles"
+    (let* ((pane "*flow · roles*")
            (real (symbol-function 'agent-workspace-roles))
-           (row (lambda (role) (assoc role (agent-workspace-test-flow-scaling--settings pane)))))
+           (agent-workspace-scaling-roles '(("documenter" :down-to-one-after-minutes 20)))
+           (rows (lambda () (agent-workspace-test-flow-scaling--settings pane 'roles)))
+           (row (lambda (role) (assoc role (funcall rows)))))
       (cl-letf (((symbol-function 'agent-workspace-roles)
                  (lambda (&optional project)
                    (mapcar (pcase-lambda (`(,role . ,spec))
@@ -394,34 +413,28 @@ set: there at once."
                                           (_ spec))))
                            (funcall real project)))))
         (pcase-dolist (`(,key ,value) '((add_after_minutes 5) (down_to_one_after_minutes 10)
-                                        (down_to_zero_after_minutes 30) (max_per_role 4) (max_test_suites 6)
-                                        (roles (:builder (:max 3 :add_after_minutes 2)
-                                                :reviewer (:max 2 :min 1 :down_to_zero_after_minutes 0.5)))))
+                                        (roles (:builder (:max 3 :add_after_minutes 2 :down_to_one_after_minutes 10.0)
+                                                :designer (:max 3 :min 0 :add_after_minutes 5)))))
           (agent-workspace-crew-setting-set project 'scaling key value))
-        (agent-workspace-test-flow-scaling--on " *bar · flow · settings*" "RET")
-        (let ((text (agent-workspace-test-flow-scaling--text pane)))
-          (should (string-search "▾ Scaling's settings" text))
-          (should (string-search "max_agents 8, max_test_suites 6." text))
-          (should-not (string-search "Excluded" text))
-          (should (string-search " builder 0 3 2m 10m 30m " text)))
-        (should (equal (funcall row "builder") '("builder" "0" ("3") ("2m") "10m" "30m")))
-        ;; Its file's max, lower than its own in the options.
-        (should (equal (funcall row "reviewer") '("reviewer" ("1") ("1") "5m" "10m" ("0.5m"))))
-        ;; Its file's, higher than the crew's: the crew's holds.
-        (should (equal (funcall row "tester") '("tester" "0" "4" "5m" "10m" "30m")))
-        (should-not (funcall row "lead"))
-        (agent-workspace-crew-setting-set project 'scaling 'exclude_roles ["tester"])
-        (should (string-search "Excluded, never scaled: tester." (agent-workspace-test-flow-scaling--text pane)))
-        (should-not (funcall row "tester"))
+        (agent-workspace-test-flow-scaling--on " *bar · flow · roles*" "RET")
+        (should (equal (funcall row "builder") '("builder" "–" "–" "2m" "–" "–")))
+        (should (equal (funcall row "documenter") '("documenter" "–" "–" "–" "20m" "–")))
+        ;; Its file's max, lower than the general one.
+        (should (equal (funcall row "reviewer") '("reviewer" "–" "1" "–" "–" "–")))
+        ;; Neither tester, its file's max higher, nor designer, its own the same.
+        (should (= (length (funcall rows)) 3))
+        (should (string-search " builder – – 2m – – " (agent-workspace-test-flow-scaling--text pane)))
+        (should-not (string-search "Every role goes by the general settings." (agent-workspace-test-flow-scaling--text pane)))
+        ;; Its file's max, lower than its own too; its min.
+        (agent-workspace-crew-setting-set project 'scaling 'roles
+                                          '(:reviewer (:max 2 :min 1) :tester (:max 5)))
+        (should (equal (funcall row "reviewer") '("reviewer" "1" "1" "–" "–" "–")))
+        (should (equal (funcall row "tester") '("tester" "–" "5" "–" "–" "–")))
         ;; What scaling's own hover says of them.
-        (should (string-search "4 of a role (" (agent-workspace--scaling-hover-limits project)))
-        (should (string-search "builder 3" (agent-workspace--scaling-hover-limits project)))
         (should (string-search "reviewer 1" (agent-workspace--scaling-hover-limits project)))
-        ;; None left: said.
-        (agent-workspace-crew-setting-set project 'scaling 'exclude_roles
-                                          (vconcat (mapcar #'car (agent-workspace-roles project))))
-        (should-not (agent-workspace-test-flow-scaling--settings pane))
-        (should (string-search "No role of this project can scale." (agent-workspace-test-flow-scaling--text pane)))))))
+        (should (string-search "tester 5" (agent-workspace--scaling-hover-limits project)))
+        (agent-workspace-crew-setting-set project 'scaling 'exclude_roles ["tester"])
+        (should-not (funcall row "tester"))))))
 
 (ert-deftest agent-workspace-flow-scaling/its-settings-fold ()
   "RET and a click on its line: folded, what scaling did still listed; kept
@@ -459,23 +472,26 @@ so with the pane closed and opened again; unfolded.  Folded, not read."
     (let ((pane "*flow · again*")
           (file (expand-file-name agent-workspace-crew-file project)))
       (agent-workspace-test-flow-scaling--on " *bar · flow · again*" "RET")
-      (should (string-search "max_agents 8," (agent-workspace-test-flow-scaling--text pane)))
+      (should (string-search "max_agents 8 " (agent-workspace-test-flow-scaling--text pane)))
       (make-directory (file-name-directory file) t)
       (write-region "{\"version\": 2,
  \"agents\": [{\"name\": \"lea\", \"role\": \"lead\"}, {\"name\": \"ken\", \"role\": \"builder\"}],
  \"settings\": {\"scaling\": {\"enabled\": true, \"max_agents\": 5, \"roles\": {\"builder\": {\"add_after_minutes\": 3}}}}}
 " nil file nil 'silent)
-      (should (string-search "max_agents 8," (agent-workspace-test-flow-scaling--text pane)))
+      (should (string-search "max_agents 8 " (agent-workspace-test-flow-scaling--text pane)))
       (agent-workspace-test-flow-scaling--on pane "gR")
-      (should (string-search "max_agents 5," (agent-workspace-test-flow-scaling--text pane)))
-      (should (equal (assoc "builder" (agent-workspace-test-flow-scaling--settings pane))
-                     '("builder" "0" "3" ("3m") "15m" "60m"))))))
+      (should (string-search "max_agents 5 " (agent-workspace-test-flow-scaling--text pane)))
+      (should (equal (agent-workspace-test-flow-scaling--settings pane 'roles)
+                     '(("builder" "–" "–" "3m" "–" "–")))))))
 
 (ert-deftest agent-workspace-flow-scaling/its-settings-in-a-narrow-pane ()
   "At every width no line is wider, and no column left out: too narrow for
-them all, a role's values are in one, its own still apart."
+them all, a role's own values are in one, and the general ones a line each.
+Every general one's value is there, a long list of roles excluded wrapped."
   (agent-workspace-test-flow-scaling "narrow"
-    (agent-workspace-crew-setting-set project 'scaling 'roles '(:builder (:max 2)))
+    (agent-workspace-crew-setting-set project 'scaling 'exclude_roles ["documenter" "designer" "tester" "planner"])
+    (agent-workspace-crew-setting-set project 'scaling 'down_to_zero_after_minutes 47)
+    (agent-workspace-crew-setting-set project 'scaling 'roles '(:builder (:max 2 :add_after_minutes 4)))
     (cl-loop
      with tables = nil
      for width from 30 to 90
@@ -485,14 +501,13 @@ them all, a role's values are in one, its own still apart."
      do (dolist (line (split-string text "\n"))
           (should (<= (string-width line) width)))
      (should-not (string-search "more column" text))
+     (dolist (value '("47m" "documenter," "planner" " 4m"))
+       (should (string-search value text)))
      (cl-pushnew (and (string-match-p "│ +To 1 after │ +To 0 after" text) t) tables)
      finally (should (equal tables '(t nil))))
-    (let* ((box (agent-workspace--flow-scaling-settings project 40))
-           (values (cadr (assoc "builder" (plist-get (nth 1 (plist-get box :children)) :rows)))))
-      (should (equal (substring-no-properties values)
-                     "min 0, max 2, add after 10m, to 1 after 15m, to 0 after 60m"))
-      (should (eq (get-text-property (string-search "2" values) 'face values) 'bold))
-      (should (eq (get-text-property (string-search "10m" values) 'face values) 'shadow)))))
+    (should (equal (plist-get (car (last (plist-get (agent-workspace--flow-scaling-settings project 40) :children)))
+                              :rows)
+                   '(("builder" "max 2, add after 4m"))))))
 
 ;; ====== WHAT IT DID ======
 
