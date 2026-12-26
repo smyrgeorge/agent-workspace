@@ -793,6 +793,7 @@ of state and no commit for so long (its worktree's HEAD's reflog as old)."
   (media--crew)
   (agent-workspace--reader-show media--project "demo-1")
   (lambda () (and (media--ready)
+                  (media--shows-p 'agent-workspace-reader-mode "epic 9")
                   (media--shows-p 'agent-workspace-reader-mode "Acceptance")
                   (media--shows-p 'agent-workspace-reader-mode "Story"))))
 
