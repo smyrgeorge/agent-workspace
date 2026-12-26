@@ -379,6 +379,12 @@ one: (2 . \"its add_after_minutes in roles (2)\")."
       (concat ", past " (cdr (agent-workspace--scaling-minutes row options :add-after-minutes)))
     ""))
 
+(defun agent-workspace--scaling-role-max (row options)
+  "The most agents ROW's role gets by OPTIONS and its file's max.
+Its own max in OPTIONS's roles, else max_per_role; its file's, if lower."
+  (let ((most (or (agent-workspace--scaling-own row options :max) (plist-get options :max-per-role))))
+    (min most (or (plist-get row :max) most))))
+
 ;; ====== A ROLE'S RULES ======
 
 (defun agent-workspace--scaling-out (row options)

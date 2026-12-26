@@ -384,9 +384,9 @@ own, in the options or its file, named."
   (let* ((options (car (agent-workspace--scaling-read project)))
          (most (plist-get options :max-per-role))
          (own (cl-loop for (role . spec) in (agent-workspace-roles project)
-                       for limit = (or (plist-get (cdr (assoc role (plist-get options :roles))) :max) most)
-                       for max = (min limit (or (plist-get spec :max) limit))
-                       unless (or (= max most) (agent-workspace--scaling-out (append (list :role role) spec) options))
+                       for row = (append (list :role role) spec)
+                       for max = (agent-workspace--scaling-role-max row options)
+                       unless (or (= max most) (agent-workspace--scaling-out row options))
                        collect (format "%s %d" role max))))
     (format "at most %d agents, %d of a role%s" (plist-get options :max-agents) most
             (if own (format " (%s)" (string-join own ", ")) ""))))
@@ -422,6 +422,63 @@ read."
                            'face (cond (paused 'shadow)
                                        ((agent-workspace--scaling-get project :held) 'warning))))
        'help-echo (lambda (&rest _) (agent-workspace--scaling-hover project))))))
+
+;; ====== AS THE SHELL ASKS ======
+
+(defun agent-workspace--scaling-stopped (project unknown)
+  "Why PROJECT's scaling, on, adds and removes nobody now, in words, or nil.
+UNKNOWN: why its queues aren't known, or nil."
+  (cond ((not (agent-workspace-agents project)) "the crew has no agent: it isn't scaled until it has one")
+        ((agent-workspace-paused-p project) "the crew is paused: nobody is added or removed until it's resumed")
+        (unknown)))
+
+(defun agent-workspace--scaling-role-status (row decision facts options)
+  "DECISION, ROW's role's by FACTS and OPTIONS, with its figures: a plist.
+As `agent-workspace--scaling-status' has it.  Its :limit is the one that
+stops one more now, needed or not: before an issue is filed for it, say."
+  (let* ((scales (not (agent-workspace--scaling-out row options)))
+         (wake (and (plist-get row :startable) t))
+         (limit (cond ((plist-get decision :limit) (cons (plist-get decision :limit) (plist-get decision :held)))
+                      ((and scales (not (plist-get facts :unknown)))
+                       (agent-workspace--scaling-limit row options (plist-get facts (if wake :up :agents)) wake)))))
+    (append (list :role (plist-get row :role) :scales scales
+                  :action (plist-get decision :action) :why (plist-get decision :why)
+                  :agent (plist-get decision :agent) :may-leave (plist-get decision :agents)
+                  :until (plist-get decision :until)
+                  :limit (car limit) :held (cdr limit))
+            (when scales
+              (append (list :min (or (agent-workspace--scaling-own row options :min) 0)
+                            :max (agent-workspace--scaling-role-max row options))
+                      (cl-loop for key in '(:add-after-minutes :down-to-one-after-minutes :down-to-zero-after-minutes)
+                               append (list key (car (agent-workspace--scaling-minutes row options key)))))))))
+
+(defun agent-workspace--scaling-status (project)
+  "PROJECT's scaling as bin/agent-workspace status says it, or nil if it's off.
+
+A plist: :stopped, why it adds and removes nobody now, in words, or nil;
+:agents, how many the crew has, and :max-agents; :roles, a plist for each
+of its roles, those with no agent too: :role; :scales, nil for one that
+never does; what's decided of it now, :action, :why, :agent, :until, as
+`agent-workspace-scaling-decisions' has them, :may-leave being its :agents;
+:limit and :held, the limit that stops one more, needed or not; :min, :max
+and its waiting times, :add-after-minutes..., if it scales.
+
+Decided anew, not the last look's: an issue labelled since counts.  Nobody
+is started or removed, nothing run."
+  (when (agent-workspace--scaling-on-p project)
+    (let* ((now (float-time))
+           (options (agent-workspace-scaling-options project))
+           (facts (agent-workspace--scaling-facts project now))
+           (roles (agent-workspace-roles project)))
+      (list :stopped (agent-workspace--scaling-stopped project (plist-get facts :unknown))
+            :agents (plist-get facts :agents)
+            :max-agents (plist-get options :max-agents)
+            :roles (cl-mapcar (lambda (row decision)
+                                ;; Its queues not known, a row is its name alone.
+                                (agent-workspace--scaling-role-status
+                                 (append row (cdr (assoc (plist-get row :role) roles))) decision facts options))
+                              (plist-get facts :roles)
+                              (agent-workspace--scaling-decide facts options now))))))
 
 (provide 'agent-workspace-scaling-act)
 

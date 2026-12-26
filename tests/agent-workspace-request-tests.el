@@ -465,7 +465,41 @@ conflicting or offered."
            (agent-workspace-talk 'ask))
       (should (equal (agent-workspace-test-request--request "status")
                      (list :ok t :project (directory-file-name project) :agents nil :conflicts nil
-                           :offers nil :talk "ask" :pause :null))))))
+                           :offers nil :talk "ask" :pause :null :scaling '(:on :false)))))))
+
+(ert-deftest agent-workspace-request/status-s-scaling ()
+  "status's scaling: off, that alone; on, each role as
+`agent-workspace--scaling-status' says it, what isn't there null, a limit
+as crew.json names it, an until nobody knows null."
+  (agent-workspace-test-request "scaled" nil (("ada" "builder"))
+    (let ((scaling (lambda () (plist-get (agent-workspace-test-request--request "status" "{}") :scaling))))
+      (should (equal (funcall scaling) '(:on :false)))
+      (cl-letf (((symbol-function 'agent-workspace--scaling-status)
+                 (lambda (_project)
+                   '(:stopped nil :agents 2 :max-agents 8
+                     :roles ((:role "lead" :scales nil :action stay :why "it leads")
+                             (:role "builder" :scales t :action stay :why "idle" :may-leave ("ada") :until 1000.4
+                              :min 0 :max 3 :add-after-minutes 10 :down-to-one-after-minutes 15
+                              :down-to-zero-after-minutes 60)
+                             (:role "reviewer" :scales t :action stay :why "held" :until t
+                              :limit max-per-role :held "the crew has 1 reviewer" :min 0 :max 1
+                              :add-after-minutes 2.5 :down-to-one-after-minutes 15
+                              :down-to-zero-after-minutes 60))))))
+        (should (equal (funcall scaling)
+                       '(:on t :stopped :null :agents 2 :max_agents 8
+                         :roles ((:role "lead" :scales :false :action "stay" :why "it leads" :agent :null
+                                  :may_leave nil :until :null :limit :null :limit_why :null :min :null :max :null
+                                  :add_after_minutes :null :down_to_one_after_minutes :null
+                                  :down_to_zero_after_minutes :null)
+                                 (:role "builder" :scales t :action "stay" :why "idle" :agent :null
+                                  :may_leave ("ada") :until 1000 :limit :null :limit_why :null :min 0 :max 3
+                                  :add_after_minutes 10 :down_to_one_after_minutes 15
+                                  :down_to_zero_after_minutes 60)
+                                 (:role "reviewer" :scales t :action "stay" :why "held" :agent :null
+                                  :may_leave nil :until :null :limit "max_per_role"
+                                  :limit_why "the crew has 1 reviewer" :min 0 :max 1
+                                  :add_after_minutes 2.5 :down_to_one_after_minutes 15
+                                  :down_to_zero_after_minutes 60)))))))))
 
 ;; ====== ANOTHER FOLDER'S PROJECT ======
 

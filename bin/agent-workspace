@@ -63,7 +63,20 @@
 #                                "offers": [{"issue", "title", "to",
 #                                "role"}...], "talk", "pause" (null, or
 #                                {"state": "pausing"|"paused", "since",
-#                                "finishing": [names]})}
+#                                "finishing": [names]}), "scaling"
+#                                ({"on": false}, or {"on": true, "stopped"
+#                                (why it does nothing now, or null),
+#                                "agents", "max_agents", "roles": [{"role",
+#                                "scales", "action" (add|wake|remove|stay),
+#                                "why", "agent", "may_leave", "until",
+#                                "limit" (what stops one more, or null),
+#                                "limit_why", "min", "max",
+#                                "add_after_minutes",
+#                                "down_to_one_after_minutes",
+#                                "down_to_zero_after_minutes"}...]}: whether
+#                                the crew scales by itself, and what that
+#                                does now for each role, those with no agent
+#                                too)}
 #   agent-workspace flows [NAME] the project's flows (NAME: that one), and how
 #                                a new issue is filed in each -> {"ok":
 #                                true, "project", "flows": [{"name",

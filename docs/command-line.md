@@ -255,7 +255,13 @@ The crew as it is. It works from any shell, an agent's too.
              "asking": {"kind": "permission", "title": "npm install", "words": "wants to run npm install"}}],
  "conflicts": [{"file": "src/lexer.el", "agents": ["ada", "sam"]}],
  "offers": [{"issue": "demo-3", "title": "Parser: recover", "to": "ken", "role": "builder"}],
- "talk": "on", "pause": null}
+ "talk": "on", "pause": null,
+ "scaling": {"on": true, "stopped": null, "agents": 2, "max_agents": 8,
+             "roles": [{"role": "reviewer", "scales": true, "action": "stay",
+                        "why": "no issue is ready for it, and it has no agent",
+                        "agent": null, "may_leave": [], "until": null, "limit": null, "limit_why": null,
+                        "min": 0, "max": 3, "add_after_minutes": 10,
+                        "down_to_one_after_minutes": 15, "down_to_zero_after_minutes": 60}, ...]}}
 ```
 
 | Key | What |
@@ -279,6 +285,23 @@ The crew as it is. It works from any shell, an agent's too.
 | `offers` | The Activity panel's offers still standing: an issue ready for a role, and its free agent |
 | `talk` | Whether agents may message each other now: `on`, `ask` or `off` |
 | `pause` | The crew's [pause](working-together.md#pausing-the-crew), or null: `state` (`pausing` while an agent still finishes, then `paused`), `since` (seconds since the epoch), `finishing` (the names of those still finishing) |
+| `scaling` | Whether the crew [scales](agents.md#scaling) by itself, and what that does now for each role (below). Off: `{"on": false}` |
+
+`scaling`, on, says what [scaling decides](agents.md#what-scaling-decides) as you ask. Asking starts and removes nobody.
+
+| Key | What |
+|---|---|
+| `stopped` | Why it adds and removes nobody now, whatever the roles say, or null: the crew is paused, its app isn't open, its issues aren't known |
+| `agents`, `max_agents` | How many agents the crew has, and the most scaling goes up to |
+| `roles` | Every role of the project, those with no agent too, each with the keys below |
+| `scales` | False for a role that never scales: one that leads, one without labels, one of `exclude_roles`. `why` says which, and its `min`, `max` and times are null |
+| `action` | `add` (a new agent), `wake` (`agent`, started again), `remove` (one of `may_leave`) or `stay`. It's done within a minute, one agent at a time |
+| `why` | The reason, in words |
+| `may_leave` | The agents that may go, now or at `until`, the one idle the longest first |
+| `until` | When what it waits for is over (seconds since the epoch): its issues have waited long enough, it has been idle long enough, its next try. Null: nothing, or nobody knows |
+| `limit`, `limit_why` | The limit that stops one more now, whether it needs one or not, and that in words, or null: `max` (its role file's), `roles` (its own `max` in the options), `max_per_role` or `max_agents`. Null with `scales` true and nothing `stopped`: an issue labelled for it brings an agent, if none is free |
+| `min`, `max` | The fewest and the most agents of it |
+| `add_after_minutes`, `down_to_one_after_minutes`, `down_to_zero_after_minutes` | Its [waiting times](agents.md#its-options-for-scaling). Its first agent comes with no wait |
 
 ## flows
 

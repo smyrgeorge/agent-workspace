@@ -389,6 +389,84 @@ whose loop is off left asleep, a new one added."
                      '(("woken" "builder" "ken" "1 issue is ready for it, and none of its agents runs"))))
       (agent-workspace-test-act--wait (lambda () (agent-workspace-agent-issue ken))))))
 
+;; ====== AS THE SHELL ASKS ======
+
+(defun agent-workspace-test-act--status (project &optional role)
+  "PROJECT's scaling as status says it, or its ROLE's part."
+  (let ((status (agent-workspace--scaling-status project)))
+    (if role
+        (seq-find (lambda (one) (equal (plist-get one :role) role)) (plist-get status :roles))
+      status)))
+
+(ert-deftest agent-workspace-scaling-act/its-status ()
+  "The lead alone: every role said, though none has an agent, its min, max
+and times its own.  An issue ready: its first agent is to be added; asking
+adds nobody.  Off: nil."
+  (agent-workspace-test-act "status"
+    (agent-workspace-crew-setting-set project 'scaling 'roles
+                                      '(:builder (:max 2 :min 0 :add_after_minutes 3)))
+    (agent-workspace-test-act--fetch project)
+    (let ((status (agent-workspace-test-act--status project)))
+      (should-not (plist-get status :stopped))
+      (should (= (plist-get status :agents) 1))
+      (should (= (plist-get status :max-agents) 8))
+      (should (equal (mapcar (lambda (role) (plist-get role :role)) (plist-get status :roles))
+                     (mapcar #'car (agent-workspace-roles project)))))
+    (should (equal (agent-workspace-test-act--status project "builder")
+                   '(:role "builder" :scales t :action stay :why "no issue is ready for it, and it has no agent"
+                     :agent nil :may-leave nil :until nil :limit nil :held nil :min 0 :max 2
+                     :add-after-minutes 3 :down-to-one-after-minutes 15 :down-to-zero-after-minutes 60)))
+    (should (equal (agent-workspace-test-act--status project "lead")
+                   '(:role "lead" :scales nil :action stay :why "it leads the crew, and a lead never scales"
+                     :agent nil :may-leave nil :until nil :limit nil :held nil)))
+    (agent-workspace-test-act--issue project "hold: one" "build")
+    (agent-workspace-test-act--fetch project)
+    (let ((builder (agent-workspace-test-act--status project "builder")))
+      (should (eq (plist-get builder :action) 'add))
+      (should (equal (plist-get builder :why) "1 issue is ready for it, and the crew has no builder")))
+    (should-not (agent-workspace-test-act--crew project))
+    (agent-workspace-crew-setting-set project 'scaling 'enabled nil)
+    (should-not (agent-workspace-test-act--status project))))
+
+(ert-deftest agent-workspace-scaling-act/its-status-s-limit ()
+  "A limit that would stop one more is said before an issue needs it, and as
+one does; not for a role with an agent asleep to wake."
+  (agent-workspace-test-act "status-limit"
+    (agent-workspace-test-act--fetch project)
+    (let ((agent-workspace-scaling-max-agents 1)
+          (limit (lambda ()
+                   (let ((builder (agent-workspace-test-act--status project "builder")))
+                     (list (plist-get builder :action) (plist-get builder :limit) (plist-get builder :held))))))
+      (should (equal (funcall limit) '(stay max-agents "the crew has 1 agent, and max_agents is 1")))
+      (agent-workspace-test-act--issue project "hold: one" "build")
+      (agent-workspace-test-act--fetch project)
+      (should (equal (funcall limit) '(stay max-agents "the crew has 1 agent, and max_agents is 1"))))
+    (let ((ken (agent-workspace-test-act--settled (agent-workspace-create :role "tester" :name "ken")))
+          (agent-workspace-scaling-max-per-role 1))
+      (agent-workspace-test-act--wait (lambda () (eq (agent-workspace-agent-state ken) 'nap)))
+      (should (eq (plist-get (agent-workspace-test-act--status project "tester") :limit) 'max-per-role))
+      (agent-workspace-sleep ken)
+      (should-not (plist-get (agent-workspace-test-act--status project "tester") :limit)))))
+
+(ert-deftest agent-workspace-scaling-act/its-status-stopped ()
+  "On, but nobody is added or removed: the crew paused, its app not open, or
+its crew without an agent: why, each role still said, its min and max too."
+  (agent-workspace-test-act "status-stopped"
+    (agent-workspace-test-act--fetch project)
+    (cl-letf (((symbol-function 'agent-workspace-paused-p) #'always))
+      (should (string-search "the crew is paused" (plist-get (agent-workspace-test-act--status project) :stopped))))
+    (cl-letf (((symbol-function 'agent-workspace-agents) #'ignore))
+      (should (string-search "the crew has no agent" (plist-get (agent-workspace-test-act--status project) :stopped))))
+    (cl-letf (((symbol-function 'agent-workspace--app) #'ignore))
+      (should (equal (plist-get (agent-workspace-test-act--status project) :stopped) "its app isn't open in Emacs"))
+      (let ((builder (agent-workspace-test-act--status project "builder")))
+        (should (plist-get builder :scales))
+        (should (eq (plist-get builder :action) 'stay))
+        (should (equal (plist-get builder :why) "its app isn't open in Emacs"))
+        (should-not (plist-get builder :limit))
+        (should (= (plist-get builder :max) 3)))
+      (should-not (plist-get (agent-workspace-test-act--status project "lead") :scales)))))
+
 ;; ====== FAILURES ======
 
 (ert-deftest agent-workspace-scaling-act/one-that-doesn-t-start ()

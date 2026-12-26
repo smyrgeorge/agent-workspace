@@ -720,7 +720,8 @@ In Emacs, for every project: `(setq agent-workspace-scaling-roles '(("builder" :
 
 From the queues, the options and the time, each role gets one more agent, loses one, or stays as it is, with the reason
 in a sentence. Lisp can ask for it, scaling on or off
-([`agent-workspace-scaling-decisions`](lisp.md#the-saved-crew)): asking starts and removes nobody. One that loses an
+([`agent-workspace-scaling-decisions`](lisp.md#the-saved-crew)), and so can the shell, while it's on
+([`agent-workspace status`](command-line.md#status)): asking starts and removes nobody. One that loses an
 agent names those that may go. Which one does is up to [what each has unfinished](#what-it-removes).
 
 | A role | When |
