@@ -527,7 +527,7 @@ under the first, once unfolded."
                                                                         agent-workspace--room-who-width)))
                     (name (concat (if agent
                                       (agent-workspace-agent-avatar agent)
-                                    (propertize (concat "▌" (upcase (substring name 0 1))) 'face 'shadow))
+                                    (agent-workspace--gone-avatar name))
                                   " "
                                   (agent-workspace--pad (agent-workspace--fit (agent-workspace--room-who project entry)
                                                                               agent-workspace--room-who-width)

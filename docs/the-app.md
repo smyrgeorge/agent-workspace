@@ -649,8 +649,9 @@ Each line of the feed has its time, then its agent's avatar, name and role, and 
  12:04 ▌A ada (builder)        ↳ Fixed the lexer, and its tests pass
 ```
 
-The role is kept with the line, so it's still there once the agent has left the crew. A line kept without one (from
-before roles were kept) shows the role of the crew's agent of that name, or the name alone.
+Once an agent has left the crew, its lines have its avatar and name in grey. The role is kept with the line, so it's
+still there then. A line kept without one (from before roles were kept) shows the role of the crew's agent of that name,
+or the name alone.
 
 Each line is talk, yours and the agents' answers, or the crew's activity:
 

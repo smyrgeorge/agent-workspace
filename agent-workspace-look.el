@@ -318,33 +318,47 @@ the text's while it works (shadow was 1.1 to 1.6 contrast on its
 colour's tint), dimmed while it isn't there to work."
   (if-let* ((face (agent-workspace-state-face agent))) (propertize time 'face face) time))
 
+(defun agent-workspace--avatar-box (text initial face &optional dim badge)
+  "TEXT, an avatar's two columns (\"▌A\"), drawn as a box in the GUI.
+INITIAL on a rounded box in FACE's colour (DIM: blended into the
+background), a dot in the face BADGE on its corner, if any.  In a
+terminal, or without SVG, TEXT as it is."
+  (if (not (and (agent-workspace--graphic-p) (image-type-available-p 'svg)
+                (fboundp 'agent-ui-svg-image)))
+      text
+    (let* ((lh (frame-char-height))
+           (w (* 2 (frame-char-width)))
+           (bg (agent-ui-background))
+           (colour (agent-ui-color face))
+           (svg (svg-create w lh)))
+      (svg-rectangle svg 1 1 (- w 2) (- lh 2) :rx 3.5 :fill (if dim (agent-ui-blend bg colour 0.4) colour))
+      (svg-text svg initial :x (/ w 2.0) :y (* 0.74 lh) :text-anchor "middle"
+                :font-size (round (* 0.66 lh)) :font-weight "bold"
+                :font-family (agent-ui-svg-font) :fill bg)
+      (when badge
+        (svg-circle svg (- w 3.5) 3.5 3.2 :fill (agent-ui-color badge) :stroke bg :stroke-width 1.2))
+      (propertize text 'display (agent-ui-svg-image svg)))))
+
 (defun agent-workspace-agent-avatar (agent)
   "AGENT's avatar, two columns:
 in the GUI its initial on its colour (dimmed while it isn't there to
 work, a dot for a raised hand, done, stuck); in a terminal ▌A."
-  (let* ((initial (upcase (substring (agent-workspace-agent-name agent) 0 1)))
-         (dim (agent-workspace-dim-p agent))
-         (fg (agent-workspace--fg agent))
-         (text (concat (propertize "▌" 'face fg)
-                       (propertize initial 'face (if dim '(shadow bold) (list fg 'bold))))))
-    (if (not (and (agent-workspace--graphic-p) (image-type-available-p 'svg)
-                  (fboundp 'agent-ui-svg-image)))
-        text
-      (let* ((cw (frame-char-width)) (lh (frame-char-height))
-             (w (* 2 cw))
-             (bg (agent-ui-background))
-             (colour (agent-ui-color (agent-workspace-agent-face agent)))
-             (fill (if dim (agent-ui-blend bg colour 0.4) colour))
-             (badge (pcase (agent-workspace-agent-state agent)
-                      ('hand 'warning) ('stuck 'error) ('done 'success)))
-             (svg (svg-create w lh)))
-        (svg-rectangle svg 1 1 (- w 2) (- lh 2) :rx 3.5 :fill fill)
-        (svg-text svg initial :x (/ w 2.0) :y (* 0.74 lh) :text-anchor "middle"
-                  :font-size (round (* 0.66 lh)) :font-weight "bold"
-                  :font-family (agent-ui-svg-font) :fill bg)
-        (when badge
-          (svg-circle svg (- w 3.5) 3.5 3.2 :fill (agent-ui-color badge) :stroke bg :stroke-width 1.2))
-        (propertize text 'display (agent-ui-svg-image svg))))))
+  (let ((initial (upcase (substring (agent-workspace-agent-name agent) 0 1)))
+        (dim (agent-workspace-dim-p agent))
+        (fg (agent-workspace--fg agent)))
+    (agent-workspace--avatar-box
+     (concat (propertize "▌" 'face fg)
+             (propertize initial 'face (if dim '(shadow bold) (list fg 'bold))))
+     initial (agent-workspace-agent-face agent) dim
+     (pcase (agent-workspace-agent-state agent)
+       ('hand 'warning) ('stuck 'error) ('done 'success)))))
+
+(defun agent-workspace--gone-avatar (name)
+  "The avatar of NAME, no agent of the crew (it left), two columns.
+As `agent-workspace-agent-avatar', in grey, no dot: in the GUI its
+initial on the shadow face's colour; in a terminal ▌A in that face."
+  (let ((initial (upcase (substring name 0 1))))
+    (agent-workspace--avatar-box (propertize (concat "▌" initial) 'face 'shadow) initial 'shadow)))
 
 (defun agent-workspace-held-mark (agent &optional who)
   "A ⚠ if AGENT is held behind the main branch, at rest, else nil.

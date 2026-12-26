@@ -14,6 +14,7 @@
 ;;; Code:
 
 (require 'agent-workspace-test-helper)
+(require 'dom)
 
 ;; Corfu and Flycheck: required by the tests that need them, when they're
 ;; there, not to compile them. Corfu's options special: a test's let
@@ -594,6 +595,62 @@ agent left, what's posted of it then too, and once the app opens again."
       (should (eq (get-text-property (string-search "(builder)" line) 'face line) 'shadow))
       (should (= (string-width (substring line 0 (string-search "◆" line))) agent-workspace--room-indent))
       (should (equal (get-text-property 0 'wrap-prefix line) (make-string agent-workspace--room-indent ?\s))))))
+
+(defun agent-workspace-test-room--avatars (project)
+  "PROJECT's feed's avatars, a line each: (TEXT FACE DISPLAY COLUMN).
+COLUMN: where the line's name starts."
+  (with-current-buffer (agent-workspace--room-buffer project)
+    (save-excursion
+      (goto-char (point-min))
+      (let ((avatars nil))
+        (while (re-search-forward "^ [0-9:]+ \\(▌.\\) \\(\\w\\)" nil t)
+          (let ((at (match-beginning 1)))
+            (push (list (match-string-no-properties 1) (get-text-property at 'face)
+                        (get-text-property at 'display)
+                        (- (match-beginning 2) (line-beginning-position)))
+                  avatars)))
+        (nreverse avatars)))))
+
+(ert-deftest agent-workspace-room/the-avatar-of-one-that-left ()
+  "An agent that left the crew: its lines, those already shown too, have
+its initial in a box as the others', on the shadow face's colour, no dot;
+in a terminal, or without SVG, ▌A in that face."
+  (dolist (drawn '(box terminal no-svg))
+    (agent-workspace-test-room (format "left-avatar-%s" drawn)
+      (cl-letf (((symbol-function 'agent-workspace--graphic-p) (lambda () (not (eq drawn 'terminal))))
+                ((symbol-function 'image-type-available-p) (lambda (&rest _) (not (eq drawn 'no-svg))))
+                ;; The SVG itself, to look into.
+                ((symbol-function 'agent-ui-svg-image) #'identity)
+                ((symbol-function 'agent-ui-color) (lambda (face) (format "%s" face))))
+        (let ((ada (agent-workspace-create :role "builder" :name "ada")))
+          (agent-workspace-create :role "builder" :name "ken")
+          (agent-workspace--set-state ada 'stuck)
+          (agent-workspace-test-room--open project)
+          (let* ((before (agent-workspace-test-room--avatars project))
+                 (box (nth 2 (assoc "▌A" before))))
+            (if (not (eq drawn 'box))
+                (should-not (seq-some #'caddr before))
+              (should (equal (dom-attr (dom-by-tag box 'rect) 'fill)
+                             (format "%s" (agent-workspace-agent-face ada))))
+              (should (dom-by-tag box 'circle)))
+            (agent-workspace-forget ada 'keep)
+            (let* ((after (agent-workspace-test-room--avatars project))
+                   (left (seq-filter (lambda (avatar) (equal (car avatar) "▌A")) after)))
+              ;; Those shown before it left, and its last.
+              (should (> (length left) (seq-count (lambda (avatar) (equal (car avatar) "▌A")) before)))
+              (should (= (length (seq-uniq (mapcar #'cadddr after))) 1))
+              ;; Ken's as they were.
+              (should (equal (assoc "▌K" after) (assoc "▌K" before)))
+              (pcase-dolist (`(,_ ,face ,display ,_) left)
+                (should (eq face 'shadow))
+                (if (not (eq drawn 'box))
+                    (should-not display)
+                  (should-not (dom-by-tag display 'circle))
+                  (should (equal (dom-children (car (dom-by-tag display 'text))) '("A")))
+                  (let ((rect (dom-by-tag display 'rect)))
+                    (should (equal (dom-attr rect 'fill) "shadow"))
+                    (dolist (size '(x y width height rx))
+                      (should (equal (dom-attr rect size) (dom-attr (dom-by-tag box 'rect) size))))))))))))))
 
 (ert-deftest agent-workspace-room/a-role-of-one-that-left-from-home ()
   "An agent already home that leaves the crew: its last line has its role as
