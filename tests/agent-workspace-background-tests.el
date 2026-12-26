@@ -496,6 +496,14 @@ work, its agent back at the desk."
 
 ;; ====== AT WORK IN A FOLDER ======
 
+(defun agent-workspace-test-background--end (process)
+  "End PROCESS, and wait until the system lists it no more.
+Killed, it's still there a moment on Linux, its folder too: what's looked
+for next would find it."
+  (let ((pid (process-id process)))
+    (delete-process process)
+    (should (agent-workspace-test-wait-for (lambda () (not (process-attributes pid)))))))
+
 (ert-deftest agent-workspace-background/a-command-at-work-in-a-folder ()
   "A process whose folder is in it, or a shell running a command that names
 it; not one of a folder whose name only starts the same, nor one ended."
@@ -509,7 +517,7 @@ it; not one of a folder whose name only starts the same, nor one ended."
                                            (lambda () (agent-workspace--folder-command dir)) 2)))
                           (should (string-prefix-p (format "process %d: " (process-id process)) said))
                           t)
-                      (delete-process process))))))
+                      (agent-workspace-test-background--end process))))))
     (make-directory (expand-file-name "sub" dir) t)
     (make-directory beside t)
     (should-not (agent-workspace--folder-command dir))
@@ -557,7 +565,7 @@ opened it isn't a command at work there; an ssh at work there is."
                                                      name))
                                    5))
                           (funcall then))
-                      (delete-process process))))))
+                      (agent-workspace-test-background--end process))))))
     (make-directory dir t)
     (let ((default-directory dir))
       (funcall called "ssh: /home/ada/.ssh/sockets/git@github.com:22 [mux]"
