@@ -203,8 +203,8 @@ then is read anew.
 
 The stage is beside the issues. Every agent has a pane there: your [favourites](#favourites) first, then
 the others in role order. The selected agent's pane is open, and the others are folded to a bar. After them comes
-[the crew's pulse](#the-pulse), a bar of its own, then, while the project has any, [its flows](#the-flow), then
-[scaling](#scaling), while it's on, and [the monitors](#the-monitors), while there are some.
+[the crew's pulse](#the-pulse), a bar of its own, then, while the project has any, [its flows](#the-flow) and
+[the monitors](#the-monitors). The flows' bar is there while [scaling](#scaling-in-the-flows-pane) is on too.
 
 <p align="center">
   <img src="images/stage.png" width="480" alt="The stage: ada's session at work on her issue, her plan on her canvas below it, ken's bar, sam's bar with its hand raised and its buttons, then the pulse's, the monitors' and the Activity panel's bars">
@@ -399,10 +399,11 @@ machine:
 
 A project with [flows](working-together.md#flows) has a bar of its own on the stage, after the pulse's: how its work
 moves, and what of it waits for you. It opens like the pulse's pane: the flows, with the open issues on their steps.
+With [scaling](agents.md#scaling) on, it also shows [what scaling waits for and what it did](#scaling-in-the-flows-pane).
 
 ```text
 ▸ ▌∿ pulse · ✓32 today · ⏱15m · ▶14 ☾6 !3
-▸ ⇶  flow · 4 moving · 2 waiting · 1 sent back                              ◆ a1b waits for you at approve, 2h
+▸ ⇶  flow · 4 moving · 2 waiting · 1 sent back · ⇅ 5/8                      ◆ a1b waits for you at approve, 2h
 ```
 
 - Folded, it shows how many issues are moving (an agent on them), waiting for you, sent back to a step they had been
@@ -412,12 +413,15 @@ moves, and what of it waits for you. It opens like the pulse's pane: the flows, 
   fits.
 - After them, how many errors and warnings the flows' files have, if any (`· 1 error · 2 warnings`). Its pane lists
   them.
-- It's always in view, after the pulse, before [scaling](#scaling). A project with no flows has no such bar:
-  it comes with the first flow's file (`gf` adds a [starter](roles.md#the-starter-flows)) and goes with the last. With
-  every flow left out for its errors, it's there all the same, its pane listing them in place of the graph.
+- Then, with scaling on, how many agents the crew has of `max_agents` (`⇅ 5/8`), in the warning colour while a limit
+  holds scaling back. Hover it for that limit.
+- It's always in view, after the pulse, before [the monitors](#the-monitors). A project with no flows, and scaling off,
+  has no such bar: it comes with the first flow's file (`gf` adds a [starter](roles.md#the-starter-flows)) and goes with
+  the last. With every flow left out for its errors, it's there all the same, its pane listing them in place of the
+  graph.
 - `RET`, `TAB` or a click on its bar opens its pane in place, its line as the pane's header line. `TAB` in it folds it
   again; selecting an agent, opening another of these panes or killing its buffer folds it too.
-- `j` and `k` on the bars reach it: after the pulse, before scaling. `M-]` and `M-[` skip it.
+- `j` and `k` on the bars reach it: after the pulse, before the monitors. `M-]` and `M-[` skip it.
 - It isn't an agent: on its bar or in its pane, the keys that act on one say so, and do nothing.
 
 <p align="center">
@@ -428,9 +432,11 @@ moves, and what of it waits for you. It opens like the pulse's pane: the flows, 
 |---|---|
 | Waiting for you | The issues at a step of yours, across all the flows, the longest first: each its flow, its step, the issue it came from, for how long, its title. It's there whether their flows are folded or not, and an issue leaves it once you act (`x` [moves it on](#moving-an-issue-on-from-a-step-of-yours)). Nothing waiting: no list |
 | The flows | One graph: each flow a box with its count of issues, and the arrows from flow to flow, dashed (`╌▷` as text): the issue closes, and new ones linked to it start there. A line under the graph says so, when it has such an arrow. Unfolded, its steps, whose each is, the arrows between them named by their outcomes, and each issue under the step it's at. A step of yours is marked `◆`, in the warning colour. A step that's an Agent workflow workflow shows that workflow's jobs, from its file (not its runs) |
+| Scaling now | With scaling on, [what it waits for](#scaling-in-the-flows-pane) |
 | Checks | What [the checks of the flows](working-together.md#the-flows-checked) find, the worst first: errors, warnings, then information, quieter. Each its flow, its step, what's wrong, its file and line. They find nothing: no list |
 | Issues in a flow | Each open issue in a flow, a row: its flow, its step and its round there (`review r2`; `?`: a guess), the issue it came from, who has it, how long it's been there, its state (`moving`, with [the part of its step](working-together.md#whats-inside-a-step) it's in, `moving · suite`; `waits for you`, `sent back`, `queued`, `blocked by a1b`, or `blocked` when no open issue blocks it; stalled, for how long; off its path, why), its title |
 | In no flow | A line, how many open issues are in none; unfolded, they're listed, with why when their labels name a flow or a step there isn't. None: no line |
+| What scaling did | With scaling on, a line; unfolded, [the last 20 things it did](#scaling-in-the-flows-pane) |
 
 On the graph, an issue is its id, who has it, the part of its step it's in (`● a1b · ada · suite · 2h`) and how long
 it's been at its step, after a mark: `●` moving, `◆` waiting for you, `↩` sent back, `○` queued, `⊘` blocked. One whose
@@ -446,7 +452,8 @@ another.
 | `o` on an issue, or `RET` or a click on the one it came from | Read it at its [Chain section](#an-issue-below-the-list-or-in-the-stages-place): all that work, from where it began |
 | `RET` or a click on an issue | Read it in the [issue reader](#an-issue-below-the-list-or-in-the-stages-place), at its Flow section |
 | `RET` or a click on a line of the checks | Open its file, at its line |
-| `RET` or a click on a flow, or on the line of the issues in none | Unfold it, or fold it: kept so while Emacs runs |
+| `RET` or a click on a flow, on the line of the issues in none, or on What scaling did | Unfold it, or fold it: kept so while Emacs runs |
+| `RET` or a click on a row of scaling's | Open its agent's pane. If the agent left the crew, a message says so |
 | `x` on an issue at a step of yours | [Move it on](#moving-an-issue-on-from-a-step-of-yours) |
 | `TAB` | Fold the pane |
 | `gr` | Read it all again |
@@ -459,6 +466,28 @@ terminal it's text, and its own lines do.
   again the issue stays where it was; one not read yet shows `…` for how long.
 - It's drawn again as the issues are fetched, the agents' states change and its times go up, and only the parts that
   changed. Closed issues aren't shown.
+
+### Scaling, in the flow's pane
+
+While [scaling](agents.md#scaling) is on, the flow's pane has two parts for it. They come and go at once as `enabled`
+changes in [the crew's settings](agents.md#its-options-for-scaling). A project without flows has the bar and the pane
+for them alone.
+
+| Part | What it shows |
+|---|---|
+| Scaling now | Under the graph: what scaling waits for, a row for each role that has something to say: the role, the agent it's about, what it waits for, and until when. No other role is listed. With nothing to wait for, or with [the crew paused](working-together.md#pausing-the-crew), it's one line that says so |
+| What scaling did | At the bottom, one line until you unfold it: the last 20 things, the newest first: when, what (`added`, `woken`, `started again`, `removed`, `failed`, `held` by a limit), the agent, its role, and why. They come from [the crew's log](agents.md#in-the-crews-log), so they're there after Emacs restarts |
+
+Scaling now has a row for:
+
+- **an idle role:** its agent that goes first, and when: `it has been idle for 6m: one goes after
+  down_to_one_after_minutes (10)`, until `22:46`. Once it's time, that it goes at the next look, or why it stays:
+  `but it stays: its hand is raised`;
+- **issues waiting:** when one more agent comes, or why none does: the work is held up further on, say;
+- **a limit** that stops an agent the role needs, in the warning colour;
+- **an agent that didn't start:** when the next try is.
+
+It's what scaling itself decided at its last look, drawn again after each: a moment after a change, and every minute.
 
 ### Moving an issue on from a step of yours
 
@@ -486,52 +515,11 @@ It changes nothing, and says why, when:
 - the outcome leads to another flow: that takes another issue, filed or found, linked to this one;
 - the issue changed while you were asked.
 
-## Scaling
-
-While [scaling](agents.md#scaling) is on, it has a bar of its own on the stage, after [the flow](#the-flow)'s and before
-[the monitors](#the-monitors)': what it waits for, and what it did lately. A project without flows has it too.
-
-```text
-▸ ⇶  flow · 4 moving · 2 waiting · 1 sent back                              ◆ a1b waits for you at approve, 2h
-▸ ⇅  scaling · 5/8 · 22:36 removed linus     no builder added: the crew has 3 builders, and max_per_role is 3
-```
-
-- Folded, it shows how many agents the crew has of `max_agents`, and the last thing scaling did, with its time (its date
-  too, when it isn't today).
-- On its right, a limit that holds scaling back now, in the warning colour as the count is then, and how many more
-  (`(+1)`) if several do. Hover it for each, whole. While [the crew is paused](working-together.md#pausing-the-crew), it
-  says that instead.
-- `RET`, `TAB` or a click on its bar opens its pane in place, its line as the pane's header line. `TAB` in it folds it
-  again; selecting an agent, opening another of these panes or killing its buffer folds it too.
-- `j` and `k` on the bars reach it: after the flow, before the monitors. `M-]` and `M-[` skip it.
-- It isn't an agent: on its bar or in its pane, the keys that act on one say so, and do nothing.
-- It comes and goes at once as `enabled` changes in [the crew's settings](agents.md#its-options-for-scaling).
-
-| Part | What it shows |
-|---|---|
-| Now | What scaling waits for, a row for each role that has something to say: the role, the agent it's about, what it waits for, and until when. No other role is listed |
-| What it did | The last 20 things, the newest first: when, what (`added`, `woken`, `started again`, `removed`, `failed`, `held` by a limit), the agent, its role, and why. They come from [the crew's log](agents.md#in-the-crews-log), so they're there after Emacs restarts |
-
-Now has a row for:
-
-- **an idle role:** its agent that goes first, and when: `it has been idle for 6m: one goes after
-  down_to_one_after_minutes (10)`, until `22:46`. Once it's time, that it goes at the next look, or why it stays:
-  `but it stays: its hand is raised`;
-- **issues waiting:** when one more agent comes, or why none does: the work is held up further on, say;
-- **a limit** that stops an agent the role needs, in the warning colour;
-- **an agent that didn't start:** when the next try is.
-
-With nothing to wait for, it says so. With the crew paused, it says that scaling adds and removes nobody until Resume.
-
-`RET` or a click on a row, in either part, opens its agent's pane. If the agent left the crew, a message says so.
-
-It's what scaling itself decided at its last look, drawn again after each: a moment after a change, and every minute.
-
 ## The monitors
 
-The project's [monitors](monitors.md) have a bar of their own on the stage, after the pulse's, [the flow](#the-flow)'s
-and [scaling](#scaling)'s, while the project has any. It opens like the pulse's pane: what each monitor does, and what
-it did lately.
+The project's [monitors](monitors.md) have a bar of their own on the stage, after the pulse's and [the
+flow](#the-flow)'s, while the project has any. It opens like the pulse's pane: what each monitor does, and what it did
+lately.
 
 <p align="center">
   <img src="images/monitors.png" width="480" alt="The monitors' pane on the stage: each monitor, its status, when it fires, what it does (a long message wrapped whole), its last firing and its next; then the recent firings, each with its agent and its outcome">
@@ -548,12 +536,12 @@ it did lately.
 - On its right: the last firing and its outcome (`linus moved`, `linus didn't move`, `told you`, `failed: ...`; one
   with no agent to watch, what it did), then the next firing: a schedule's, or an event's next try. Both if they fit,
   else the last firing alone.
-- It's always in view, after the pulse, the flow and scaling, before the [Activity panel](#the-activity-panel): when the
-  agents' bars are more than fit, the pulse, the monitors and the Activity panel keep the stage's last rows. With no
-  monitor (no [starter](monitors.md#the-starters), none of the project's), there's no bar; those turned off still count.
+- It's always in view, after the pulse and the flow, before the [Activity panel](#the-activity-panel): when the agents'
+  bars are more than fit, the pulse, the monitors and the Activity panel keep the stage's last rows. With no monitor (no
+  [starter](monitors.md#the-starters), none of the project's), there's no bar; those turned off still count.
 - `RET`, `TAB` or a click on its bar opens its pane in place, the bars above it, its line as the pane's header line.
   `TAB` in it folds it again; selecting an agent, opening the pulse or killing its pane's buffer folds it too.
-- `j` and `k` on the bars reach it: after scaling, before the Activity panel. `M-]` and `M-[` skip it.
+- `j` and `k` on the bars reach it: after the flow, before the Activity panel. `M-]` and `M-[` skip it.
 - It isn't an agent: on its bar or in its pane, the keys that act on one say so, and do nothing.
 
 Its pane, drawn with Agent UI's components as the pulse's is:
@@ -697,11 +685,10 @@ and an agent's canvas have keys of their own only.
 | `t` | the issues | Give the issue to an agent, on a [branch of its own](agents.md#its-branches), in a [fresh session](working-together.md#work-handed-on-through-issues) if its own had a turn: now if it's free, after its turn if it's working |
 | `x` | the issues, the issue, the flow | [Move the issue on](#moving-an-issue-on-from-a-step-of-yours) from a step of yours |
 | `gr` | the issues | Read the issues again, their counts said in the echo area |
-| `j` / `k` | a bar | The next / previous agent, the cursor in its pane; after the last, [the pulse](#the-pulse), [the flow](#the-flow), [scaling](#scaling), [the monitors](#the-monitors), then [the Activity panel](#the-activity-panel) |
+| `j` / `k` | a bar | The next / previous agent, the cursor in its pane; after the last, [the pulse](#the-pulse), [the flow](#the-flow), [the monitors](#the-monitors), then [the Activity panel](#the-activity-panel) |
 | `RET` / `TAB` | a bar | Its pane / open or fold it |
 | `TAB` / `gr` | the pulse | Fold it / read it again |
-| `RET` / `o` / `TAB` / `gr` | the flow | Read the issue, unfold or fold the box, or open what a check found / all the work it's part of / fold the pane / read it again |
-| `RET` / `TAB` | scaling | The row's agent's pane / fold it |
+| `RET` / `o` / `TAB` / `gr` | the flow | Read the issue, unfold or fold the box, open what a check found, or the agent of a row of scaling's / all the work it's part of / fold the pane / read it again |
 | `TAB` / `gr` | the monitors | Fold them / read their files again |
 | `TAB` / `V` / `F` | the Activity panel | Fold it / full size, or the stage again / filter its feed |
 | `RET` / `x` / `p` | the monitors | On a monitor: its file / fire it now / pause or resume it |
@@ -740,10 +727,10 @@ and an agent's canvas have keys of their own only.
 | `q` / `Q` | anywhere | Leave / close |
 | `?` | anywhere | [A menu of the keys of where you are](#the-keys-menu), a key in it running its command |
 
-"Anywhere" is the issues, the issue read, the bars, the pulse, the flow, scaling, the monitors, the minimap and the
-branches' view. The agent a key acts on is the one you're on: the issue's, the bar's, the lane's, the branch's, else the
-selected one. On the pulse, the flow, scaling, the monitors and the Activity panel's bar, a key that acts on an agent
-says it isn't one. The Activity panel's feed has `s` too.
+"Anywhere" is the issues, the issue read, the bars, the pulse, the flow, the monitors, the minimap and the branches'
+view. The agent a key acts on is the one you're on: the issue's, the bar's, the lane's, the branch's, else the selected
+one. On the pulse, the flow, the monitors and the Activity panel's bar, a key that acts on an agent says it isn't one.
+The Activity panel's feed has `s` too.
 
 "Everywhere" is every window of the app, in its frame: anywhere's, the Activity panel's feed and its compose line, the
 events, an
@@ -755,13 +742,13 @@ do the same.
 
 ### The keys' menu
 
-`?` opens a menu of the keys of where you are (the issues, the issue read, a bar, the pulse, the flow, scaling, the
-monitors, the minimap, the Activity panel's feed, the branches, the events, an agent's session after your prefix), as
-magit's menus: across the bottom of the app's frame, its full width, in columns.
+`?` opens a menu of the keys of where you are (the issues, the issue read, a bar, the pulse, the flow, the monitors, the
+minimap, the Activity panel's feed, the branches, the events, an agent's session after your prefix), as magit's menus:
+across the bottom of the app's frame, its full width, in columns.
 
 | Column | Its keys |
 |---|---|
-| Here | The view's own: `j` / `k`, `RET`, `TAB`, `t`, `x`, `gr` in the issues; `n` / `p`, `l` / `r`, `RET`, `TAB`, `c`, `t`, `x`, `#`, `e`, `d`, `gr`, `o`, `q` in the issue; `j` / `k`, `RET`, `o`, `d` in the minimap; `TAB`, `gr` in the pulse; `TAB`, `RET`, `o`, `x`, `gr` in the flow; `TAB`, `RET` in scaling; `TAB`, `RET`, `x`, `p`, `gr` in the monitors |
+| Here | The view's own: `j` / `k`, `RET`, `TAB`, `t`, `x`, `gr` in the issues; `n` / `p`, `l` / `r`, `RET`, `TAB`, `c`, `t`, `x`, `#`, `e`, `d`, `gr`, `o`, `q` in the issue; `j` / `k`, `RET`, `o`, `d` in the minimap; `TAB`, `gr` in the pulse; `TAB`, `RET`, `o`, `x`, `gr` in the flow; `TAB`, `RET`, `x`, `p`, `gr` in the monitors |
 | The agent | `i`, `r`, `Z`, `K`, `X`, `e`, `d`, `M`, `I`, `L`, `*`, `p`, `v`, `V`, `#` |
 | Hands | `a`, `A` |
 | The app | `c`, `b`, `s`, `1` / `2`, `R`, `m`, `M-]` / `M-[`, `` M-` ``, `M-*`, `f`, `P`, `E`, `T`, `gp`, `gP`, `go`, `gr`, `gR`, `gf`, `q`, `Q` |
@@ -876,8 +863,8 @@ order.
   - The count is in the warning colour while a limit keeps issues waiting, or keeps a role below its
     [`min`](agents.md#a-roles-own-options). While the crew is paused, `⇅` and the count are dimmed: scaling is on, but
     does nothing until Resume.
-  - Hover it for the limits, what they hold back now, and the last thing scaling did, with why. [Its bar](#scaling) on
-    the stage says more.
+  - Hover it for the limits, what they hold back now, and the last thing scaling did, with why. [The flow's
+    pane](#scaling-in-the-flows-pane) says more.
   - In a narrow window `where now` goes first, then the minutes. The pause then says only `paused` or `pausing`.
 - A cell is a minute. It shows what the agent did most then: a magnifying glass when it read and searched, a pencil
   when it edited, a play when it ran a command, a hand when it asked you. In a terminal they're `≡`, `+`, `>` and `!`

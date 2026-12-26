@@ -87,7 +87,7 @@
   (require 'agent-workspace-scaling-decide)
   (require 'agent-workspace-scaling-act)
   (require 'agent-workspace-scaling-remove)
-  (require 'agent-workspace-scaling-pane)
+  (require 'agent-workspace-flow-scaling)
   (require 'agent-workspace-once)
   (require 'agent-workspace-pause)
   (require 'agent-workspace-keys)

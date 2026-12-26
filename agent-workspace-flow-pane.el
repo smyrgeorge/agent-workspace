@@ -25,25 +25,28 @@
 
 ;; The project's flows (flows.el) on its stage, and its open issues on
 ;; their steps: a bar after the pulse's that opens into its pane.  Only in
-;; a project with flows.
+;; a project with flows, or with scaling on (scaling.el): what that waits for
+;; and did is in its pane too (flow-scaling.el), alone in one without flows.
 ;;
 ;; Folded, how the work moves: the issues moving (an agent on them), those
 ;; waiting for you, those sent back, those queued, those blocked; on its
 ;; right the one that has waited for you longest.  Each issue is counted
-;; once.  Then its flows' errors and warnings, how many.
+;; once.  Then its flows' errors and warnings, how many; with scaling on, the
+;; crew's agents of max_agents.
 ;;
 ;; Its pane: what waits for you, across the flows, the longest first; the
 ;; flows as one graph (Agent UI's), each a box with its issues' count until
 ;; it's unfolded, then its steps, the issues at each under it, and the
 ;; arrows its outcomes make, those to another flow dashed, a legend saying
-;; what they mean under the graph; what the checks of the flows find, if
-;; anything (errors, warnings, information); every issue in a flow, a row
-;; each; the open issues in no flow, a line that unfolds to them.  RET reads
-;; an issue at its Flow section, opens a finding's file at its line, or
-;; unfolds or folds a box, kept so while Emacs runs.  An issue another's
-;; outcome led to says which (its From), o or RET there its whole chain
-;; (flow-chain.el); that other one, closed since, is asked of bd, all of
-;; them at once, while the pane is open.
+;; what they mean under the graph; what scaling waits for; what the checks
+;; of the flows find, if anything (errors, warnings, information); every
+;; issue in a flow, a row each; the open issues in no flow, a line that
+;; unfolds to them; what scaling did, another.  RET reads an issue at its
+;; Flow section, opens a finding's file at its line or the agent of a row of
+;; scaling's, or unfolds or folds a box or a line, kept so while Emacs runs.
+;; An issue another's outcome led to says which (its From), o or RET there
+;; its whole chain (flow-chain.el); that other one, closed since, is asked of
+;; bd, all of them at once, while the pane is open.
 ;; The graph is drawn still: Agent UI's own buttons fold a graph on a canvas
 ;; only, so the pane has its own, a row of them under the picture; as text,
 ;; the graph's lines are.
@@ -71,8 +74,11 @@
 (require 'agent-workspace-flows)
 (require 'agent-workspace-flow-parts)
 (require 'agent-workspace-flow-chain)
+(require 'agent-workspace-flow-scaling)
 (require 'agent-workspace-stalls)
 (require 'agent-workspace-pulse)
+(require 'agent-workspace-scaling)
+(require 'agent-workspace-scaling-act)
 
 ;; Defined in its other parts, loaded with it (agent-workspace-parts.el).
 (declare-function agent-workspace--favourites "agent-workspace-favourites")
@@ -105,8 +111,9 @@
 
 (defvar agent-workspace--flow-pane-unfolded (make-hash-table :test #'equal)
   "What's unfolded in each project's flow: its root to a list.
-The names of its flows whose steps show, and `outside', the issues in no
-flow listed.  Kept while Emacs runs, its app closed or not.")
+The names of its flows whose steps show, `outside', the issues in no flow
+listed, and `scaling', what scaling did, listed.
+Kept while Emacs runs, its app closed or not.")
 
 ;; In the flow's pane's buffer: its data, its bar's too.
 (defvar-local agent-workspace--flow-pane-history nil
@@ -128,6 +135,9 @@ issue plist, or to `reading' while bd is asked, or `gone'.")
 (defvar-local agent-workspace--flow-pane-kept nil
   "In the flow's pane: its figures as last worked out, its bar's too.
 See the function `agent-workspace--flow-pane-figures'.")
+(defvar-local agent-workspace--flow-pane-did 'unread
+  "In the flow's pane: the last things scaling did, as read from the log.
+`unread', to read again.  See the function `agent-workspace--flow-pane-did'.")
 (defvar-local agent-workspace--flow-pane-drawn nil
   "In the flow's pane: the parts it shows, in order, (KEY LOOK CONTENT) each.
 LOOK, the width and the kind of frame it's drawn for.")
@@ -424,7 +434,8 @@ among STALLS, or nil.  BLOCKED, ISSUE among the issue list's blocked ones
 there, each with :from, the ids of those that led to it; :moving, :yours,
 :back, :queued and :blocked, how many of :rows are each; :waiting, those
 that wait for you, the longest first; :outside, the open issues in no flow,
-\(ISSUE . PROBLEM) each, PROBLEM why, if its labels name one; :findings,
+\(ISSUE . PROBLEM) each, PROBLEM why, if its labels name one (nil with no
+flow's file); :findings,
 what the checks of its flows find, the worst first
 \(`agent-workspace-flow-findings'); :known, non-nil once the issues are
 fetched; :now.  Called in the flow's pane."
@@ -433,6 +444,7 @@ fetched; :now.  Called in the flow's pane."
          (now (float-time))
          (stalls (agent-workspace--stalls project now))
          (runs (agent-workspace--flow-pane-runs project flows))
+         (findings (agent-workspace-flow-findings project))
          (rows nil) (outside nil))
     (dolist (issue (agent-workspace--flow-pane-open-issues data))
       (let ((of (agent-workspace--flow-of project (plist-get issue :labels))))
@@ -459,8 +471,9 @@ fetched; :now.  Called in the flow's pane."
             :back (funcall count 'back) :queued (funcall count 'queued)
             :blocked (funcall count 'blocked)
             :waiting (seq-filter (lambda (row) (eq (plist-get row :kind) 'yours)) rows)
-            :outside (nreverse outside)
-            :findings (agent-workspace-flow-findings project)
+            ;; With scaling alone, no flows: that's all it shows.
+            :outside (and (or flows findings) (nreverse outside))
+            :findings findings
             :known (and data t) :now now))))
 
 (defun agent-workspace--flow-pane-figures-of (project &optional again)
@@ -515,7 +528,7 @@ warnings: \"4 moving · 1 warning\"."
                 'face 'warning
                 'help-echo (plist-get row :title))))
 
-(defun agent-workspace--flow-pane-line (figures width prefix &optional open folded gutter)
+(defun agent-workspace--flow-pane-line (figures width prefix &optional open folded gutter scaling)
   "The flow's line from FIGURES, WIDTH columns.
 Its pane's header line (OPEN: its pane the open one, tinted brighter) or
 its bar (FOLDED: ▸): \"▸ ⇶  flow · 4 moving · 2 waiting · 1 sent back\", its
@@ -523,13 +536,20 @@ icon and name where an agent's bar has its avatar and name (GUTTER: two
 blanks before its name, as the agents' names have with a favourite's star
 among them); on its right the issue that has waited for you longest
 \(`agent-workspace--flow-pane-longest', PREFIX left out of its id), if it
-fits."
+fits.  SCALING, the crew's count while scaling is on
+\(`agent-workspace--scaling-text'), after the issues': \"⇅ 5/8\"; alone,
+if FIGURES are of no flow."
   (let* ((left (concat (if folded "▸" "▾") " "
                        (agent-workspace-glyph 'flow) " "
                        (if gutter "  " "")
                        (propertize "flow" 'face 'bold)
                        (propertize " · " 'face 'agent-workspace-label)
-                       (agent-workspace--flow-pane-counts figures)))
+                       (string-join
+                        (delq nil (list (unless (and scaling (not (or (plist-get figures :flows)
+                                                                      (plist-get figures :findings))))
+                                          (agent-workspace--flow-pane-counts figures))
+                                        scaling))
+                        (propertize " · " 'face 'agent-workspace-label))))
          (longest (agent-workspace--flow-pane-longest figures prefix))
          (right (if (and longest (<= (+ (string-width left) (string-width longest) 4) width)) longest "")))
     (agent-ui-even-glyphs (agent-workspace--tint (agent-workspace--at-right left (concat right " ") width t)
@@ -541,7 +561,8 @@ See `agent-workspace--flow-pane-line' (OPEN, FOLDED)."
   (agent-workspace--flow-pane-line (agent-workspace--flow-pane-figures-of project) width
                                    (agent-workspace--reader-prefix project) open folded
                                    (and (fboundp 'agent-workspace--favourites)
-                                        (agent-workspace--favourites project) t)))
+                                        (agent-workspace--favourites project) t)
+                                   (agent-workspace--scaling-text project)))
 
 (defun agent-workspace--flow-pane-header-line ()
   "The flow's pane's header line: its line (in its window's width).
@@ -560,8 +581,8 @@ Made again once its figures change (`agent-workspace--flow-pane-redraw')."
 
 (defun agent-workspace--flow-pane-spot (text spot help)
   "TEXT, what RET and a click act on: SPOT.
-\(issue ID), (chain ID), (fold WHAT) or (file FILE LINE).  HELP, what
-hovering it says."
+\(issue ID), (chain ID), (fold WHAT), (file FILE LINE) or (agent NAME KEY),
+KEY telling two rows about one agent apart.  HELP, what hovering it says."
   (propertize text 'agent-workspace-flow-spot spot 'mouse-face 'highlight
               'keymap agent-workspace-flow-spot-map 'help-echo help))
 
@@ -907,14 +928,42 @@ OPEN, they're listed under it."
              (format "%d open %s in no flow" n (if (= n 1) "issue" "issues")))
      '(fold outside) (if open "RET folds them" "RET lists them"))))
 
+;; ====== SCALING ======
+
+(defun agent-workspace--flow-pane-did (project)
+  "The last things scaling did in PROJECT, from its log, the newest first.
+As last read (`agent-workspace--flow-scaling-read'), again after a look of
+scaling's.  Called in the flow's pane."
+  (when (eq agent-workspace--flow-pane-did 'unread)
+    (setq agent-workspace--flow-pane-did (agent-workspace--flow-scaling-read project)))
+  agent-workspace--flow-pane-did)
+
+(defun agent-workspace--flow-pane-scaling (project unfolded)
+  "PROJECT's scaling as its flow's pane shows it: (NOW . DID), or nil if off.
+NOW, a component; DID, its parts as `agent-workspace--flow-pane-parts' has
+them: a line, and with `scaling' in UNFOLDED what it did.  Called in the
+flow's pane."
+  (when (agent-workspace--scaling-on-p project)
+    (let ((agents (agent-workspace-agents project))
+          (now (float-time))
+          (open (memq 'scaling unfolded)))
+      (cons (agent-workspace--flow-scaling-now project agents now)
+            (cons (cons 'scaling-did (agent-workspace--flow-scaling-did-line open))
+                  (and open
+                       (list (cons 'scaling-did-list
+                                   (agent-workspace--flow-scaling-did
+                                    (agent-workspace--flow-pane-did project)
+                                    (agent-workspace--log-reading-p project) agents now)))))))))
+
 ;; ====== DRAWN ======
 
-(defun agent-workspace--flow-pane-parts (figures unfolded agents prefix &optional graphic)
+(defun agent-workspace--flow-pane-parts (figures unfolded agents prefix &optional graphic scaling)
   "The flow's pane from FIGURES, its parts in order: (KEY . CONTENT) each.
 CONTENT a component of Agent UI, a text, or (row BUTTON...).  UNFOLDED:
 what's unfolded (`agent-workspace--flow-pane-unfolded'); AGENTS, the crew;
 PREFIX, the project's issue prefix, left out of the ids; GRAPHIC, non-nil
-in a graphical frame, its graph a picture.  Its flows all left out for
+in a graphical frame, its graph a picture; SCALING, scaling's parts
+\(`agent-workspace--flow-pane-scaling'), or nil.  Its flows all left out for
 their errors: no graph, nor issues in one."
   (let* ((waiting (agent-workspace--flow-pane-waiting-box figures prefix))
          (findings (agent-workspace--flow-pane-findings-box figures))
@@ -927,12 +976,14 @@ their errors: no graph, nor issues in one."
      (and legend (list (cons 'legend legend)))
      ;; As text, the graph's own lines are what RET acts on.
      (and flows graphic (list (cons 'buttons (cons 'row (agent-workspace--flow-pane-buttons figures unfolded)))))
+     (and scaling (list (cons 'scaling-now (car scaling))))
      (and findings (list (cons 'findings findings)))
      (and flows (list (cons 'issues (agent-workspace--flow-pane-issues-box figures agents prefix))))
      (and (plist-get figures :outside)
           (cons (cons 'outside (agent-workspace--flow-pane-outside-line figures (memq 'outside unfolded)))
                 (and (memq 'outside unfolded)
-                     (list (cons 'outside-list (agent-workspace--flow-pane-outside-box figures prefix)))))))))
+                     (list (cons 'outside-list (agent-workspace--flow-pane-outside-box figures prefix))))))
+     (cdr scaling))))
 
 (defun agent-workspace--flow-pane-text (key content ctx)
   "The part KEY's CONTENT drawn for CTX (Agent UI's), a blank line after it.
@@ -1039,11 +1090,11 @@ stays there: what comes to wait for you shows."
         (let* ((project agent-workspace--flow-pane-of)
                (ctx (agent-workspace--pulse-context window))
                (look (list (plist-get ctx :width) (plist-get ctx :graphic)))
+               (unfolded (gethash project agent-workspace--flow-pane-unfolded))
                (parts (agent-workspace--flow-pane-parts
-                       (agent-workspace--flow-pane-figures-of project)
-                       (gethash project agent-workspace--flow-pane-unfolded)
+                       (agent-workspace--flow-pane-figures-of project) unfolded
                        (agent-workspace-agents project) (agent-workspace--reader-prefix project)
-                       (plist-get ctx :graphic))))
+                       (plist-get ctx :graphic) (agent-workspace--flow-pane-scaling project unfolded))))
           (unless (equal-including-properties (mapcar (pcase-lambda (`(,key . ,content)) (list key look content)) parts)
                                               agent-workspace--flow-pane-drawn)
             (let* ((point (window-point window))
@@ -1123,9 +1174,30 @@ as a time it shows changes.  Called as APP is drawn again (app.el's
                (agent-workspace--bar-draw window)))))))
 
 (defun agent-workspace--flow-pane-log-read (project)
-  "PROJECT's crew's log all read: its flow drawn again, its parts done in it."
+  "PROJECT's crew's log all read: its flow drawn again.
+Its steps' parts done are in it, and what scaling did."
+  (agent-workspace--flow-pane-did-again project)
   (when-let* ((app (agent-workspace--app project)))
     (agent-workspace--flow-pane-redraw app)))
+
+(defun agent-workspace--flow-pane-did-again (project)
+  "What scaling did in PROJECT read again as it's next shown."
+  (when-let* ((pane (agent-workspace--flow-pane-find project 'agent-workspace-flow-mode)))
+    (with-current-buffer pane
+      (setq agent-workspace--flow-pane-did 'unread))))
+
+(defun agent-workspace--flow-pane-scaling-looked (project)
+  "PROJECT's scaling looked, or a setting of its changed: its flow drawn again.
+The stage tiled again if its bar came or went (scaling turned on or off, no
+flows).  Nothing drawn while its app isn't shown."
+  (agent-workspace--flow-pane-did-again project)
+  (when-let* ((app (agent-workspace--app project))
+              ((not agent-workspace--closing))
+              ((agent-workspace--shown-p app)))
+    (with-selected-frame (agent-workspace--app-frame app)
+      (unless (equal (agent-workspace--plan app) (agent-workspace--app-plan app))
+        (agent-workspace--retile app))
+      (agent-workspace--flow-pane-redraw app))))
 
 (defun agent-workspace--flow-pane-fetched-h (project data)
   "PROJECT's issues just fetched (DATA): its flow drawn again, or its bar put up.
@@ -1174,7 +1246,7 @@ The stage shown if something was in its place (the Activity panel full
 size, the branches, an issue).  GO: the cursor in its pane."
   (let ((project (agent-workspace--app-project app)))
     (unless (agent-workspace--flow-pane-on-p project)
-      (user-error "No flows in %s" agent-workspace-flows-directory))
+      (user-error "No flows in %s, and scaling is off" agent-workspace-flows-directory))
     (agent-workspace--fold-panels app)
     (puthash app t agent-workspace--flow-pane-opened)
     (setf (agent-workspace--app-open app) nil)
@@ -1202,9 +1274,18 @@ size, the branches, an issue).  GO: the cursor in its pane."
 
 ;; ====== ITS KEYS ======
 
+(defun agent-workspace--flow-pane-agent (project name)
+  "NAME, the agent of a row of scaling's in PROJECT, selected: its pane.
+One that left the crew, or none (nil: a limit, say): said."
+  (cond ((not name) (message "This line is about no agent"))
+        ((agent-workspace-agent name project)
+         (agent-workspace-select (agent-workspace-agent name project) t))
+        (t (message "%s left the crew" name))))
+
 (defun agent-workspace--flow-pane-fold (project what)
   "WHAT in PROJECT's flow unfolded, or folded if it is; drawn again.
-A flow's name, or `outside': the issues in no flow."
+A flow's name, `outside': the issues in no flow, or `scaling': what scaling
+did."
   (let* ((root (agent-workspace--root project))
          (unfolded (gethash root agent-workspace--flow-pane-unfolded)))
     (puthash root (if (member what unfolded) (remove what unfolded) (cons what unfolded))
@@ -1221,10 +1302,11 @@ A flow's name, or `outside': the issues in no flow."
 
 (defun agent-workspace-flow-visit ()
   "The issue at point read, at its Flow section; on a box, it's unfolded.
-A flow's box or its button, or the line of the issues in no flow: unfolded,
-or folded if it is.  On the issue one came from, the whole chain.  What a
-check of the flows found: its file opened, at its line (RET, a click, in
-the flow's pane)."
+A flow's box or its button, the line of the issues in no flow or that of
+what scaling did: unfolded, or folded if it is.  On the issue one came from,
+the whole chain.  What a check of the flows found: its file opened, at its
+line.  A row of scaling's: its agent's pane (RET, a click, in the flow's
+pane)."
   (interactive)
   (let ((project (or agent-workspace--flow-pane-of (user-error "Not in the flow's pane"))))
     (pcase (get-text-property (point) 'agent-workspace-flow-spot)
@@ -1232,6 +1314,7 @@ the flow's pane)."
       (`(chain ,id) (agent-workspace--reader-show-section project id 'chain))
       (`(fold ,what) (agent-workspace--flow-pane-fold project what))
       (`(file ,file ,line) (agent-workspace--flow-pane-file file line))
+      (`(agent ,name ,_) (agent-workspace--flow-pane-agent project name))
       (_ (user-error "No issue or flow here")))))
 
 (defun agent-workspace-flow-chain ()

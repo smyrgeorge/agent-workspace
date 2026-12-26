@@ -728,10 +728,9 @@ its options picked from, or, for a question in its session with a free
 answer, your own typed.  Its hand changed while you pick: nothing
 answered, said."
   (interactive)
-  ;; On the pulse, the flow, scaling or the monitors' bar (no agent), the next hand.
+  ;; On the pulse, the flow or the monitors' bar (no agent), the next hand.
   (let ((agent (unless (or (bound-and-true-p agent-workspace--pulse-of)
                            (bound-and-true-p agent-workspace--flow-pane-of)
-                           (bound-and-true-p agent-workspace--scaling-pane-of)
                            (bound-and-true-p agent-workspace--monitors-of))
                  (agent-workspace--current))))
     (unless (and agent (eq (agent-workspace-agent-state agent) 'hand))
