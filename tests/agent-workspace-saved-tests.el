@@ -795,7 +795,7 @@ stops (doom-pbk.41)."
     (should (equal (sort (copy-sequence started) #'string<) '("ada" "ben" "cal" "dan")))
     (let ((eve (agent-workspace-agent "eve" project)))
       (should (eq (agent-workspace-agent-state eve) 'asleep))
-      (should (string-search "eve      stays asleep: 4 builders run already, as many as the role allows"
+      (should (string-search "eve (builder)        stays asleep: 4 builders run already, as many as the role allows"
                              (with-current-buffer (agent-workspace--room-buffer project) (buffer-string))))
       (should (equal (cadr (should-error (agent-workspace-restart eve) :type 'user-error))
                      "4 builders run already, as many as the role allows"))
