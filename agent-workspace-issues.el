@@ -27,8 +27,9 @@
 ;;
 ;; The project's Beads issues (bd, in the background), each with its type
 ;; before its id (the Beads panel's icon), its id without the project's
-;; issue prefix (pbk.196 for doom-pbk.196): in progress (each with the avatar
-;; and role's icon of the agent on it), ready (grouped by the role they're for: a
+;; issue prefix (pbk.196 for doom-pbk.196): in progress (grouped by the role
+;; of the agent on it, each with its avatar; somebody not in the crew's, by
+;; the role its labels are for), ready (grouped by the role they're for: a
 ;; role whose labels they have; a role nobody in the crew has, flagged; then
 ;; by epic, their nearest open ancestor of that type, under its heading),
 ;; blocked (by what), deferred (when there are any), done today (who,
@@ -482,9 +483,10 @@ issue list\", of the epic \"Agent workspace: enhancements\"."
   "ANSWERS (bd's: :all, :ready, :done) as PROJECT's list's sections.
 Each issue knows its epic (:epic, see `agent-workspace--issue-epic') and
 the lead its title shares with it (:lead, `agent-workspace--issue-lead'),
-a ready one its role (:role); an open one in no flow of a project with
-some, why (:no-flow, `agent-workspace--flow-missing').  Its role files
-checked once a second at most for them all
+one in progress or ready the role its labels are for (:role); an open
+one in no flow of a project with some, why (:no-flow,
+`agent-workspace--flow-missing').  Its role files checked once a second
+at most for them all
 \(`agent-workspace--roles-checked')."
   (if (seq-some (lambda (key) (eq (plist-get answers key) 'error)) '(:all :ready :done))
       (list :error "bd didn't answer: bd list, in the project, shows why.")
@@ -504,7 +506,9 @@ checked once a second at most for them all
                       (if-let* ((why (agent-workspace--flow-missing project issue)))
                           (plist-put issue :no-flow why)
                         issue)))
-           (listed (lambda (issue) (funcall epic-and-lead (funcall no-flow issue)))))
+           (listed (lambda (issue) (funcall epic-and-lead (funcall no-flow issue))))
+           (for-role (lambda (issue)
+                       (plist-put issue :role (agent-workspace--issue-role project (plist-get issue :labels))))))
       (list :issues (mapcar #'agent-workspace--issue (append (plist-get answers :all) (plist-get answers :done)))
             ;; When each open one last changed: its history read again
             ;; (pulse.el). Out of the issues' plists, which the list
@@ -518,11 +522,11 @@ checked once a second at most for them all
                                (when-let* ((deps (agent-workspace--chain-deps alist)))
                                  (cons (alist-get 'id alist) deps)))
                              (plist-get answers :all))
-            :doing (mapcar listed (seq-filter (lambda (issue) (eq (plist-get issue :status) 'in_progress)) all))
+            :doing (mapcar (lambda (issue) (funcall for-role (funcall listed issue)))
+                           (seq-filter (lambda (issue) (eq (plist-get issue :status) 'in_progress)) all))
             :ready (funcall by-priority
                             (mapcar (lambda (issue)
-                                      (plist-put (plist-put (funcall listed issue) :status 'ready)
-                                                 :role (agent-workspace--issue-role project (plist-get issue :labels))))
+                                      (funcall for-role (plist-put (funcall listed issue) :status 'ready)))
                                     (seq-filter (lambda (issue) (and (funcall work issue)
                                                                      (member (plist-get issue :id) ready-ids)
                                                                      (eq (plist-get issue :status) 'open)))
@@ -608,29 +612,23 @@ on 1 row, (\"Fix the p…\")."
 
 (defun agent-workspace--issue-lines (project issue width &optional deeper prefix)
   "ISSUE's rows (one, more when its title is long), WIDTH wide:
-its agent's avatar (PROJECT's agent on it); in progress, its agent's
-role's icon, as in the minimap, the same whatever the agent does, in its
-state's colour (one not in the crew: blank, the columns kept); its type
-\(`agent-workspace-type-glyph', a column of its own), its id (a link: a
-click reads it), its title without the lead it shares with its epic's
-\(:lead): \" ▌A ⚙ f p-1 Fix the parser\"; on the right, in progress, the
-name of one not in the crew; else what blocks it (their ids links too),
-its priority, or when it was done; before that, the flow's glyph, in the
-warning face, if it's in none of its project's flows (:no-flow, why:
-said under the mouse); its title on `agent-workspace-issues-title-rows'
-rows at most, each after the first under its start; in progress, to a
-blank before the list's edge, the first too with nothing on its right.
+its agent's avatar (PROJECT's agent on it; else blank, the columns
+kept); its type (`agent-workspace-type-glyph', a column of its own), its
+id (a link: a click reads it), its title without the lead it shares with
+its epic's (:lead): \" ▌A f p-1 Fix the parser\"; on the right, in
+progress, the name of one not in the crew; else what blocks it (their ids
+links too), its priority, or when it was done; before that, the flow's
+glyph, in the warning face, if it's in none of its project's flows
+\(:no-flow, why: said under the mouse); its title on
+`agent-workspace-issues-title-rows' rows at most, each after
+the first under its start; in progress, to a blank before the list's
+edge, the first too with nothing on its right.
 DEEPER: that many columns further in (under its epic's heading), its
 other rows too.  PREFIX: the project's issue prefix (\"doom-\"), left
 out of its id and its blockers' (`agent-workspace--short-id')."
   (let* ((status (plist-get issue :status))
          (agent (and (memq status '(in_progress closed)) (agent-workspace--issue-agent project issue)))
          (avatar (if agent (agent-workspace-agent-avatar agent) "  "))
-         ;; Its role's icon in every state: it says which step the issue is
-         ;; at; the state, its colour alone.
-         (role (cond ((not (eq status 'in_progress)) "")
-                     (agent (agent-workspace-role-glyph agent (agent-workspace-state-face agent)))
-                     (t "  ")))
          (type (agent-workspace-type-glyph (plist-get issue :type) (eq status 'closed)))
          (id (agent-workspace--issues-id-link (plist-get issue :id) prefix
                                               (if (eq status 'closed) 'shadow 'link)))
@@ -653,7 +651,7 @@ out of its id and its blockers' (`agent-workspace--short-id')."
          (tail (agent-ui-even-glyphs (concat no-flow right " ")))
          (end (if (agent-workspace--graphic-p) (list (string-pixel-width tail)) (+ 2 (string-width tail))))
          (lead (make-string (1+ (or deeper 0)) ?\s))
-         (indent (+ (length lead) 2 1 (string-width role) 1 1 (string-width id) 1))
+         (indent (+ (length lead) 2 1 1 1 (string-width id) 1))
          (doing (eq status 'in_progress))
          ;; In progress, to where a glyph on the right ends, a blank after
          ;; it: WIDTH is one short of the window's, a terminal's last column
@@ -665,7 +663,7 @@ out of its id and its blockers' (`agent-workspace--short-id')."
                                               (max least (if bare (- edge indent)
                                                            (- width indent (string-width tail) 1)))
                                               (max least (- edge indent))))
-         (first (concat lead avatar " " role type " " id " " (propertize (car titles) 'face title-face)
+         (first (concat lead avatar " " type " " id " " (propertize (car titles) 'face title-face)
                         (unless bare
                           (concat (propertize " " 'display `(space :align-to (- right ,end)))
                                   tail)))))
@@ -690,16 +688,21 @@ their order."
 
 (defun agent-workspace--issues-lines (project data width &optional folded)
   "PROJECT's issue list's lines from DATA, WIDTH wide:
-each carrying its issue (and its agent); in READY, each role group's
-split by epic (`agent-workspace--by-epic'), under their headings (each
-carrying its epic), when it has one.  Ids without DATA's :prefix, the
+each carrying its issue (and its agent).  IN PROGRESS and READY are
+grouped by role, in the roles' order, each group under its heading
+\(carrying its role): \"⚙ builders  2\"; in progress, the role of the agent
+on the issue, or with nobody of the crew on it, the one its labels are
+for (:role); those of no role last.  In READY, each role group's split by
+epic (`agent-workspace--by-epic'), under their headings (each carrying
+its epic), when it has one.  Ids without DATA's :prefix, the
 project's issue prefix (`agent-workspace--short-id'), each a link
 reading its issue.  Each section's heading carries its section (`doing',
 `ready', `blocked', `deferred', `done'), ▾ before it, its count after it:
 \"▾ READY (3)\"; one in FOLDED, its heading alone, ▸ before it, its count
 kept: \"▸ DONE TODAY (10)\"; the ▾ or ▸ a link folding or opening it."
   (let ((lines nil)
-        (prefix (plist-get data :prefix)))
+        (prefix (plist-get data :prefix))
+        (roles (mapcar #'car (agent-workspace-roles project))))
     (cl-flet* ((head (section title count)
                  ;; Non-nil if SECTION is open: its lines to come.
                  (push (propertize
@@ -718,6 +721,29 @@ kept: \"▸ DONE TODAY (10)\"; the ▾ or ▸ a link folding or opening it."
                                    (agent-workspace--issue-agent project issue))))
                    (dolist (line (agent-workspace--issue-lines project issue width deeper prefix))
                      (push (propertize line 'agent-workspace-issue issue 'agent-workspace-agent agent) lines))))
+               ;; ISSUES by the role ROLE-OF gives each: ((ROLE . ITS-ISSUES)...),
+               ;; none empty, no role's last. A role with no file any more
+               ;; (an agent's still), after the others.
+               (by-role (issues role-of)
+                 (let ((groups (seq-group-by role-of issues)))
+                   (seq-keep (lambda (role) (assoc role groups))
+                             (append (seq-uniq (append roles (delq nil (mapcar #'car groups)))) '(nil)))))
+               ;; A role group's heading: its icon, name and count, then
+               ;; FLAG; with no ROLE, NONE for its name.
+               (role-head (role count none &optional flag)
+                 (push (propertize
+                        (concat "  "
+                                (if role
+                                    (let ((spec (agent-workspace--project-role project role)))
+                                      (agent-workspace-glyph (cons (and (plist-get spec :icon)
+                                                                        (concat "nf-" (plist-get spec :icon)))
+                                                                   (or (plist-get spec :glyph) "·"))
+                                                             'shadow))
+                                  "")
+                                (propertize (format "%s  %d" (if role (concat role "s") none) count) 'face 'shadow)
+                                (if flag (propertize (concat "  " flag) 'face 'warning) ""))
+                        'agent-workspace-role role)
+                       lines))
                ;; An epic's heading in a role group: its icon (the epic
                ;; type's), id and title (cut to fit), how many of its
                ;; issues the group has; nil, "no epic".
@@ -739,37 +765,29 @@ kept: \"▸ DONE TODAY (10)\"; the ▾ or ▸ a link folding or opening it."
           (note error)
         (let ((doing (plist-get data :doing)))
           (when (head 'doing "IN PROGRESS" (length doing))
-            (mapc #'add doing)
+            (pcase-dolist (`(,role . ,issues)
+                           (by-role doing (lambda (issue)
+                                            (if-let* ((agent (agent-workspace--issue-agent project issue)))
+                                                (agent-workspace-agent-role agent)
+                                              (plist-get issue :role)))))
+              (role-head role (length issues) "no role")
+              (mapc #'add issues))
             (unless doing (note "nobody on an issue")))
           (push "" lines))
         (let* ((ready (plist-get data :ready))
                (crew-roles (delete-dups (mapcar #'agent-workspace-agent-role (agent-workspace-agents project)))))
-          (dolist (role (and (head 'ready "READY" (length ready))
-                             (append (mapcar #'car (agent-workspace-roles project)) '(nil))))
-            (let ((issues (seq-filter (lambda (issue) (equal (plist-get issue :role) role)) ready)))
-              (when issues
-                (push (propertize
-                       (concat "  "
-                               (if role
-                                   (concat (agent-workspace-glyph (let ((spec (agent-workspace--project-role project role)))
-                                                                    (cons (and (plist-get spec :icon)
-                                                                               (concat "nf-" (plist-get spec :icon)))
-                                                                          (or (plist-get spec :glyph) "·")))
-                                                                  'shadow)
-                                           (propertize (format "%ss  %d" role (length issues)) 'face 'shadow)
-                                           (if (member role crew-roles) ""
-                                             (propertize "  nobody in the crew takes these" 'face 'warning)))
-                                 (propertize (format "for any role  %d" (length issues)) 'face 'shadow)))
-                       'agent-workspace-role role)
-                      lines)
-                ;; Under their epics, 2 columns further in; with none at
-                ;; all, as they are.
-                (let ((groups (agent-workspace--by-epic issues)))
-                  (if (not (caar groups))
-                      (mapc #'add issues)
-                    (pcase-dolist (`(,epic . ,its) groups)
-                      (epic-head epic (length its) role)
-                      (dolist (issue its) (add issue 2))))))))
+          (when (head 'ready "READY" (length ready))
+            (pcase-dolist (`(,role . ,issues) (by-role ready (lambda (issue) (plist-get issue :role))))
+              (role-head role (length issues) "for any role"
+                         (and role (not (member role crew-roles)) "nobody in the crew takes these"))
+              ;; Under their epics, 2 columns further in; with none at
+              ;; all, as they are.
+              (let ((groups (agent-workspace--by-epic issues)))
+                (if (not (caar groups))
+                    (mapc #'add issues)
+                  (pcase-dolist (`(,epic . ,its) groups)
+                    (epic-head epic (length its) role)
+                    (dolist (issue its) (add issue 2)))))))
           (push "" lines))
         (when-let* ((blocked (plist-get data :blocked)))
           (when (head 'blocked "BLOCKED" (length blocked))
