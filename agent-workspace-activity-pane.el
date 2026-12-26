@@ -105,20 +105,17 @@ face), its events queued for their agents (E shows them)."
 
 (defun agent-workspace--activity-pane-latest (project)
   "PROJECT's room's latest line, short, or nil if it has none.
-\"12:04 ada ↳ Fixed the lexer…\": its time, its agent's name in its
-colour (\"you → ada\" for yours; a monitor's name), its text's first
-lines."
+\"12:04 ada (builder) ↳ Fixed the lexer…\": its time, its agent's name in
+its colour and its role (\"you → ada\" for yours; a monitor's name), its
+text's first lines."
   (when-let* ((entry (car (last (buffer-local-value 'agent-workspace--room-entries
                                                     (agent-workspace--room-feed project))))))
-    (let* ((name (plist-get entry :agent))
-           (agent (and name (agent-workspace-agent name project)))
-           (kind (plist-get entry :kind))
+    (let* ((kind (plist-get entry :kind))
            (who (cond ((eq kind 'monitor) (propertize (or (plist-get entry :monitor) "monitor") 'face 'shadow))
                       ((eq kind 'you) (concat (propertize "you" 'face 'bold) (propertize " → " 'face 'shadow)
                                               (or (plist-get entry :to) "")))
-                      (agent (agent-workspace-agent-name-text agent))
-                      (name (propertize name 'face 'shadow))))
-           (text (agent-workspace--first-lines (or (plist-get entry :text) ""))))
+                      ((plist-get entry :agent) (agent-workspace--room-who project entry))))
+           (text (agent-workspace--first-lines (agent-workspace--room-said project entry))))
       (concat (propertize (or (plist-get entry :time) "") 'face 'shadow) " "
               (if who (concat who " ") "")
               (if (eq kind 'reply) (propertize "↳ " 'face 'shadow) "")

@@ -260,12 +260,10 @@ lexer slow?\".  nil if it's in the crew to stay."
 
 (defun agent-workspace--once-made-text (agent)
   "What the Activity panel says as AGENT is made for one job.
-\"ken made ivy, a tester, for one job: Reproduce demo-a1b\"."
-  (let ((role (agent-workspace-agent-role agent)))
-    (concat (format "%s made %s, %s %s, for one job" (or (agent-workspace-once-maker-name agent) "you")
-                    (agent-workspace-agent-name agent)
-                    (if (string-match-p "\\`[aeiou]" role) "an" "a") role)
-            (if-let* ((job (agent-workspace--once-job agent))) (concat ": " job) ""))))
+After its name and role, its line's: \"made by ken for one job:
+Reproduce demo-a1b\"."
+  (concat (format "made by %s for one job" (or (agent-workspace-once-maker-name agent) "you"))
+          (if-let* ((job (agent-workspace--once-job agent))) (concat ": " job) "")))
 
 (defun agent-workspace--once-left-text (agent)
   "What the Activity panel says as AGENT, made for one job, leaves the crew.

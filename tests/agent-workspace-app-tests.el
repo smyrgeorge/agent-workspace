@@ -1027,7 +1027,7 @@ still, its lines alone."
       (with-current-buffer (agent-workspace--room-buffer project)
         (let ((feed (lambda () (buffer-substring-no-properties (point-min) (point-max))))
               (indent (make-string agent-workspace--room-indent ?\s)))
-          (should (string-search "ken made ivy, a tester, for one job: Reproduce demo-a1b\n" (funcall feed)))
+          (should (string-search "ivy (tester)         made by ken for one job: Reproduce demo-a1b\n" (funcall feed)))
           (should (string-search "left the crew, its job done: One. Two. Three.  ▸ more (TAB)\n" (funcall feed)))
           (should (string-search "left the crew, its job done: Short.\n" (funcall feed)))
           (dolist (command (list #'agent-workspace-room-fold #'agent-workspace-room-open))

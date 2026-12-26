@@ -605,7 +605,7 @@ agents answer, and of what the crew does, with a compose line under it that stay
 every agent's, and it opens like an agent's pane.
 
 ```text
-▸ ≡  activity · 1 hand raised                            12:04 ada ↳ Fixed the lexer, and its tests pass
+▸ ≡  activity · 1 hand raised                            12:04 ada (builder) ↳ Fixed the lexer, and its tests pass
 ```
 
 - Folded, its bar shows the hands raised and the events waiting for their agents, if any, and on its right the feed's
@@ -641,7 +641,18 @@ every agent's, and it opens like an agent's pane.
 | `1`, `s`, `gr`, `q` / `Q`, `?` (in the feed) | As anywhere in the app |
 | `#` (in the issues, on a bar, in a session after its prefix) | Talk to the agent you're on |
 
-Each line of the feed is talk, yours and the agents' answers, or the crew's activity:
+Each line of the feed has its time, then its agent's avatar, name and role, and what it says:
+
+```text
+ 12:01 ▌K ken (reviewer)       ◆ claimed demo-6
+ 12:03 ▌E eve (tester)         joined · .agent-shell/worktrees/tester-eve ⑂ agent/eve
+ 12:04 ▌A ada (builder)        ↳ Fixed the lexer, and its tests pass
+```
+
+The role is kept with the line, so it's still there once the agent has left the crew. A line kept without one (from
+before roles were kept) shows the role of the crew's agent of that name, or the name alone.
+
+Each line is talk, yours and the agents' answers, or the crew's activity:
 
 - talk: your messages, from the compose line and those you type in an agent's session or answer on its canvas (`you →
   ada`, before its answer; one queued while the agent works shows once it's sent), and the first lines of each agent's
@@ -650,14 +661,14 @@ Each line of the feed is talk, yours and the agents' answers, or the crew's acti
 - issues: the issues an agent files, claims, labels, hands on and closes, as the issues show them after its `bd`
   commands and turns (your own changes, and what was there when the app opened, aren't shown), and the ready issues
   offered to a free agent. An agent that takes an issue while it holds another (both in progress, assigned to it) gets
-  a line in the warning colour, once: `linus ◆ holds 2 issues: demo-3, demo-7`. An agent holds one issue at a time
+  a line in the warning colour, once: `linus (builder) ◆ holds 2 issues: demo-3, demo-7`. An agent holds one issue at a time
   ([What an agent is told](getting-started.md#what-an-agent-is-told));
 - messages: the agents' messages to each other and the events from outside, while they wait (with their buttons: Send
   now, Steer, Drop) and once delivered ([Working together](working-together.md));
 - monitors: each [monitor](monitors.md) firing, and whether it helped;
 - the crew's changes: an agent joining, going home, started again, renamed, leaving, stuck. One
-  [made for one job](agents.md#made-for-one-job) says who made it (`ken made ivy, a tester, for one job: Reproduce
-  demo-a1b`), and as it leaves, its result (`left the crew, its job done: ...`);
+  [made for one job](agents.md#made-for-one-job) says who made it (`ivy (tester) made by ken for one job:
+  Reproduce demo-a1b`), and as it leaves, its result (`left the crew, its job done: ...`);
 - the rest: a merge, a loop paused, the events paused.
 
 A one-job agent's result is folded to its first lines when it's long (`▸ more`): `TAB` on it shows it whole, and folds

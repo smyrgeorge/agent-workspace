@@ -274,7 +274,7 @@ activity elsewhere (a chat, a notification) reads the same entries as they're po
 
 | Function or variable | What it does |
 |---|---|
-| `(agent-workspace-room-post PROJECT &rest ENTRY)` | Posts ENTRY in its room: a plist, `:kind` (`note`, `you`, `reply`, `issue`, `joined`, `home`, `stuck`, `hand`...), `:agent` (its name), `:text`, `:to`; an issue's line its `:issue-id`; a monitor's or an issue's its `:level` (`warning`, `error`: an agent holding two issues is a `warning`); `:fold` `t`, its text folded to its first lines when it's long, `TAB` showing it whole. Returns it, with its `:time`. |
+| `(agent-workspace-room-post PROJECT &rest ENTRY)` | Posts ENTRY in its room: a plist, `:kind` (`note`, `you`, `reply`, `issue`, `joined`, `home`, `stuck`, `hand`...), `:agent` (its name), `:role` (the agent's: put there for you, kept once it leaves), `:text`, `:to`; an issue's line its `:issue-id`; a monitor's or an issue's its `:level` (`warning`, `error`: an agent holding two issues is a `warning`); `:fold` `t`, its text folded to its first lines when it's long, `TAB` showing it whole. Returns it, with its `:time`. |
 | `(agent-workspace-room-group ENTRY)` | ENTRY's group: `talk` (`you`, `reply`), `hand`, `issue` (`issue`, `offer`), `message` (`event`, `event-done`), `monitor`, `crew` (`joined`, `home`, `restarted`, `renamed`, `left`, `stuck`) or `note` (the rest). Its `:kind` a symbol, or a string as read back from `room.jsonl`. |
 | `(agent-workspace-room-activity-p ENTRY)` | Non-nil if ENTRY is the crew's activity, not talk: what the panel shows filtered to activity. |
 | `agent-workspace-room-kinds` | Each kind and its group: `((you . talk) (reply . talk) (hand . hand) ...)`. A kind not in it is a `note`. |

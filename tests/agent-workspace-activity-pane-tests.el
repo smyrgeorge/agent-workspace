@@ -109,7 +109,7 @@ left out)."
 
 (ert-deftest agent-workspace-activity-pane/its-line ()
   "Folded, ▸, its icon (≡ in a terminal) and name; the hands raised, if
-any; on its right the room's latest line: its time, its agent, an answer's
+any; on its right the room's latest line: its time, its agent and role, an answer's
 ↳, its text.  Open, ▾, the feed's filter after its name and its keys on
 its right."
   (agent-workspace-test-activity-pane "line"
@@ -117,11 +117,11 @@ its right."
       (agent-workspace-open t)
       (cl-flet ((line (&optional open)
                   (substring-no-properties (agent-workspace--activity-pane-line project 120 open (not open)))))
-        (should (string-match-p "\\`▸ ≡  activity +[0-9:]+ ken ken (builder) joined" (line)))
+        (should (string-match-p "\\`▸ ≡  activity +[0-9:]+ ken (builder) joined" (line)))
         (agent-workspace-room-post project :kind 'reply :agent "ada" :text "Fixed the lexer\nand its tests")
-        (should (string-match-p "\\`▸ ≡  activity +[0-9:]+ ada ↳ Fixed the lexer" (line)))
+        (should (string-match-p "\\`▸ ≡  activity +[0-9:]+ ada (builder) ↳ Fixed the lexer" (line)))
         (agent-workspace--raise-hand ada '(:kind question :title "restore or rebuild?"))
-        (should (string-match-p "\\`▸ ≡  activity · 1 hand raised +[0-9:]+ ada asks: restore or rebuild\\?"
+        (should (string-match-p "\\`▸ ≡  activity · 1 hand raised +[0-9:]+ ada (builder) asks: restore or rebuild\\?"
                                 (line)))
         ;; Open: its filter and its keys.
         (should (string-match-p "\\`▾ ≡  activity · all · 1 hand raised +F filter · V full size · # write +\\'"

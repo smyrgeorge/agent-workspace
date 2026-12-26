@@ -466,14 +466,14 @@ maker is told so, saying why, once."
 ;; ====== HOW IT'S SHOWN ======
 
 (ert-deftest agent-workspace-once/said-made-then-left-with-its-result ()
-  "The Activity panel: who made it, its role and its job; as it leaves, its
+  "The Activity panel: who made it and its job; as it leaves, its
 result, kept whole; stopped before one, that it ended without."
   (agent-workspace-test-once "said"
     (agent-workspace-test-once--roles project '("investigator" . ""))
     (let ((bob (agent-workspace-test-once--new max "slow"))
           (eve (agent-workspace-create :role "investigator" :name "eve" :prompt "hold\nstill" :once t)))
-      (should (member "max made bob, a builder, for one job: slow" (agent-workspace-test-once--room project "joined")))
-      (should (member "you made eve, an investigator, for one job: hold"
+      (should (member "made by max for one job: slow" (agent-workspace-test-once--room project "joined")))
+      (should (member "made by you for one job: hold"
                       (agent-workspace-test-once--room project "joined")))
       (agent-workspace-test-once--until (eq (agent-workspace-agent-state bob) 'working))
       (should (plist-get (agent-workspace-test-once--request bob "done" :result "1\n2\n3\n4\n") :ok))

@@ -124,7 +124,7 @@ home, started again, leaving: each a line, its time and name."
       (agent-workspace-kill ada)
       (agent-workspace-forget ada 'keep))
     (let ((feed (agent-workspace-test-room--feed project)))
-      (dolist (part '("ada (builder) joined · .agent-shell/worktrees/builder-ada ⑂ agent/ada"
+      (dolist (part '("▌A ada (builder)        joined · .agent-shell/worktrees/builder-ada ⑂ agent/ada"
                       "wants to run npm install" "stuck" "started again, fresh" "went home" "left the crew"))
         (should (string-search part feed)))
       (should (string-match-p "\\` [0-9][0-9]:[0-9][0-9] ▌A ada" feed)))))
@@ -551,9 +551,77 @@ the room's file keeps it too): error, warning, else the text's own."
                         :text "linus stalled 25m: sent linus" :level (car case)))
            (line (car (agent-workspace--room-entry-lines "/nowhere/" entry 80)))
            (at (string-search "linus stalled" line)))
-      (should (string-match-p "\\` 10:00 .  unstick  linus stalled 25m: sent linus\\'" line))
+      (should (string-match-p "\\` 10:00 .  unstick              linus stalled 25m: sent linus\\'" line))
       (should (= (string-width (substring line 0 at)) agent-workspace--room-indent))
       (should (eq (get-text-property at 'face line) (cdr case))))))
+
+(defun agent-workspace-test-room--entry-line (project entry)
+  "PROJECT's room's line of ENTRY, no properties."
+  (substring-no-properties (car (agent-workspace--room-entry-lines project entry 120))))
+
+(ert-deftest agent-workspace-room/an-agent-s-role ()
+  "An entry about an agent has its role, in room.jsonl too: beside its name,
+dimmed, the texts in one column, each wrapped under it.  It stays once the
+agent left, what's posted of it then too, and once the app opens again."
+  (agent-workspace-test-room "role"
+    (let ((ada (agent-workspace-create :role "builder" :name "ada")))
+      (should (equal (plist-get (agent-workspace-room-post project :kind 'issue :agent "ada" :text "claimed p-1") :role)
+                     "builder"))
+      ;; Not an agent's: none.
+      (should-not (plist-member (agent-workspace-room-post project :kind 'event :agent "ci" :to "ada" :text "broke")
+                                :role))
+      (should-not (plist-member (agent-workspace-room-post project :kind 'you :to "ada" :text "fix it") :role))
+      (should-not (plist-member (agent-workspace-room-post project :kind 'monitor :monitor "unstick" :text "fired")
+                                :role))
+      (agent-workspace-forget ada 'keep)
+      (should (equal (plist-get (agent-workspace-room-post project :kind 'note :agent "ada" :text "removed") :role)
+                     "builder")))
+    (dotimes (_ 2)
+      (let ((feed (agent-workspace-test-room--feed project)))
+        (dolist (line '("▌A ada (builder)        joined · " "▌A ada (builder)        ◆ claimed p-1\n"
+                        "▌A ada (builder)        left the crew\n" "▌A ada (builder)        removed\n"
+                        "▌C ci                   ✉ → ada broke\n" "   you                  → ada fix it\n"
+                        "   unstick              fired\n"))
+          (should (string-search (string-trim-left line) feed))))
+      ;; Read back from its file.
+      (with-current-buffer (agent-workspace--issues-buffer project) (agent-workspace-quit))
+      (clrhash agent-workspace--room-roles)
+      (agent-workspace-open t))
+    (let* ((entry (seq-find (lambda (entry) (equal (plist-get entry :text) "claimed p-1"))
+                            (agent-workspace--room-load project)))
+           (line (car (agent-workspace--room-entry-lines project entry 120))))
+      (should (equal (plist-get entry :role) "builder"))
+      (should (eq (get-text-property (string-search "(builder)" line) 'face line) 'shadow))
+      (should (= (string-width (substring line 0 (string-search "◆" line))) agent-workspace--room-indent))
+      (should (equal (get-text-property 0 'wrap-prefix line) (make-string agent-workspace--room-indent ?\s))))))
+
+(ert-deftest agent-workspace-room/kept-without-a-role ()
+  "An entry kept without a role: the role of the crew's agent of that name,
+else its name alone."
+  (agent-workspace-test-room "no-role"
+    (agent-workspace-create :role "builder" :name "ada")
+    (should (string-search "▌A ada (builder)        went home"
+                           (agent-workspace-test-room--entry-line
+                            project '(:time "10:00" :kind home :agent "ada" :text "went home"))))
+    (should (string-search "▌E eve                  went home"
+                           (agent-workspace-test-room--entry-line
+                            project '(:time "10:00" :kind home :agent "eve" :text "went home"))))
+    ;; Its own, not that of an agent named as it was since.
+    (should (string-search "▌A ada (tester)         went home"
+                           (agent-workspace-test-room--entry-line
+                            project '(:time "10:00" :kind home :agent "ada" :role "tester" :text "went home"))))))
+
+(ert-deftest agent-workspace-room/a-role-said-once ()
+  "A text starting with the agent's name and role says them once; a name and
+role too long for their column are cut, the text in its column."
+  (dolist (case '(("eve" "tester" "eve (tester) joined · x" "▌E eve (tester)         joined · x")
+                  ("eve" nil "eve (tester) joined" "▌E eve                  eve (tester) joined")
+                  ("eve" "tester" "evening (tester) runs" "▌E eve (tester)         evening (tester) runs")
+                  ("alexandria" "investigator" "went home" "▌A alexandria (investi… went home")))
+    (pcase-let ((`(,name ,role ,text ,line) case))
+      (should (equal (agent-workspace-test-room--entry-line
+                      "/nowhere/" (list :time "10:00" :kind 'joined :agent name :role role :text text))
+                     (concat " 10:00 " line))))))
 
 (ert-deftest agent-workspace-room/kept-without-nil ()
   "A line's nil values aren't kept as \"nil\": read back, none; t read back

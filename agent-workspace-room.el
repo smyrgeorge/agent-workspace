@@ -28,7 +28,8 @@
 ;;
 ;; Two windows:
 ;; - the feed: a line for each thing that matters, its time, its agent's
-;;   avatar and name: a turn's answer (its first lines), an issue filed,
+;;   avatar, name and role (kept with it: an agent leaves): a turn's answer
+;;   (its first lines), an issue filed,
 ;;   claimed, handed on or closed by an agent (its issues compared, fetched
 ;;   before and after: issues.el), a ready issue offered, an agent joining,
 ;;   going home, started again, renamed, leaving, stuck, a hand raised,
@@ -137,8 +138,17 @@ Drawn again as one does (`agent-workspace--room-shown-h').")
 (defvar-local agent-workspace--compose-prompt nil "In the compose line: its prompt, an overlay.")
 (defvar-local agent-workspace--turn-text nil "In an agent's session: its turn's answer so far.")
 
-(defconst agent-workspace--room-indent (+ 1 5 1 2 1 8 1)
-  "Where an entry's text starts: after its time, avatar and name.")
+(defconst agent-workspace--room-who-width 20
+  "The columns of an entry's name and role, \"grace (investigator)\".
+An agent's longer than that is cut, so that every text starts in one
+column.")
+
+(defconst agent-workspace--room-indent (+ 1 5 1 2 1 agent-workspace--room-who-width 1)
+  "Where an entry's text starts: after its time, avatar, name and role.")
+
+(defvar agent-workspace--room-roles (make-hash-table :test #'equal)
+  "Each agent's role as its room last had it: (PROJECT . NAME) to it.
+For what's posted of an agent that just left its crew.")
 
 ;; ====== ITS BUFFERS ======
 
@@ -314,18 +324,29 @@ id) never names a new one."
 Called with a project and an entry just posted in its room: a plist, as
 `agent-workspace-room-post' takes it, with its :time.")
 
+(defun agent-workspace--room-role-now (project name)
+  "The role of PROJECT's agent NAME, or nil if NAME is none's (\"ci\").
+One that left the crew: its role as last posted."
+  (when name
+    (let ((key (cons (agent-workspace--root project) name)))
+      (if-let* ((agent (agent-workspace-agent name project)))
+          (puthash key (agent-workspace-agent-role agent) agent-workspace--room-roles)
+        (gethash key agent-workspace--room-roles)))))
+
 (defun agent-workspace-room-post (project &rest entry)
   "Post ENTRY in PROJECT's room:
 a plist, :kind (you, reply, issue, offer, joined, home, restarted,
 renamed, left, stuck, hand, note, event, event-done, monitor: each talk
 or the crew's activity, `agent-workspace-room-kinds'), :agent (its name,
-an event's source), :text, :to (who a message of yours, an event or a
-monitor's firing went to), :event (an event's id), :monitor (a monitor's
-name), :level (a monitor's or an issue's: error, warning), :issue-id
+an event's source), :role (the agent's: put there when not given, as an
+agent that leaves takes it along), :text, :to (who a message of yours, an
+event or a monitor's firing went to), :event (an event's id), :monitor (a
+monitor's name), :level (a monitor's or an issue's: error, warning), :issue-id
 \(the issue an issue's entry is about), :issue (the issue a message's
 sender is on), :fold (non-nil: its :text, when long, is folded to its
 first lines, TAB showing it whole: a one-job agent's result)."
-  (let ((entry (append (list :time (format-time-string "%H:%M")) entry)))
+  (let* ((role (and (not (plist-get entry :role)) (agent-workspace--room-role-now project (plist-get entry :agent))))
+         (entry (append (list :time (format-time-string "%H:%M")) entry (and role (list :role role)))))
     (agent-workspace--room-keep project entry)
     (when-let* ((app (agent-workspace--app project))
                 (buffer (seq-find (lambda (buffer) (eq (buffer-local-value 'major-mode buffer) 'agent-workspace-room-mode))
@@ -461,6 +482,30 @@ One posted with :fold, its text longer than these."
          (or (> (length lines) 3)
              (> (length (mapconcat #'string-trim lines " ")) 160)))))
 
+(defun agent-workspace--room-role (project entry)
+  "The role of the agent PROJECT's room's ENTRY is about, or nil.
+Its own; kept without one, that of the crew's agent of that name."
+  (or (plist-get entry :role)
+      (when-let* ((name (plist-get entry :agent))
+                  (agent (agent-workspace-agent name project)))
+        (agent-workspace-agent-role agent))))
+
+(defun agent-workspace--room-who (project entry)
+  "The agent PROJECT's room's ENTRY is about: \"ken (reviewer)\".
+Its name in its colour (dimmed, no longer in the crew), its role dimmed;
+the name alone if its role isn't known, or it's an event's source."
+  (let* ((name (plist-get entry :agent))
+         (agent (agent-workspace-agent name project))
+         (role (agent-workspace--room-role project entry)))
+    (concat (if agent (agent-workspace-agent-name-text agent) (propertize name 'face 'shadow))
+            (if role (propertize (format " (%s)" role) 'face 'shadow) ""))))
+
+(defun agent-workspace--room-said (project entry)
+  "PROJECT's room's ENTRY's text, without the name and role said before it.
+\"eve (tester) joined\", after \"eve (tester)\": \"joined\"."
+  (string-remove-prefix (format "%s (%s) " (plist-get entry :agent) (agent-workspace--room-role project entry))
+                        (or (plist-get entry :text) "")))
+
 (defun agent-workspace--room-entry-lines (project entry _width &optional more)
   "ENTRY's lines in PROJECT's room (wrapped by Emacs, under its text).  MORE:
 its thread folded, how many lines of it it stands for.  A long text folded
@@ -471,13 +516,18 @@ under the first, once unfolded."
          (kind (plist-get entry :kind))
          (who (cond ((eq kind 'monitor)
                      (concat (agent-workspace-glyph 'monitor 'shadow) " "
-                             (agent-workspace--pad (propertize (or (plist-get entry :monitor) "") 'face 'shadow) 8)))
-                    (agent (concat (agent-workspace-agent-avatar agent) " "
-                                   (agent-workspace--pad (agent-workspace-agent-name-text agent) 8)))
-                    ((eq kind 'you) (concat "   " (agent-workspace--pad (propertize "you" 'face 'bold) 8)))
-                    (name (concat (propertize (concat "▌" (upcase (substring name 0 1))) 'face 'shadow) " "
-                                  (agent-workspace--pad (propertize name 'face 'shadow) 8)))
-                    (t (make-string 11 ?\s))))
+                             (agent-workspace--pad (propertize (or (plist-get entry :monitor) "") 'face 'shadow)
+                                                    agent-workspace--room-who-width)))
+                    ((eq kind 'you) (concat "   " (agent-workspace--pad (propertize "you" 'face 'bold)
+                                                                        agent-workspace--room-who-width)))
+                    (name (concat (if agent
+                                      (agent-workspace-agent-avatar agent)
+                                    (propertize (concat "▌" (upcase (substring name 0 1))) 'face 'shadow))
+                                  " "
+                                  (agent-workspace--pad (agent-workspace--fit (agent-workspace--room-who project entry)
+                                                                              agent-workspace--room-who-width)
+                                                        agent-workspace--room-who-width)))
+                    (t (make-string (+ 3 agent-workspace--room-who-width) ?\s))))
          (lead (pcase kind
                  ('you (concat (propertize "→ " 'face 'shadow)
                                (propertize (or (plist-get entry :to) "") 'face 'bold) " "))
@@ -493,12 +543,12 @@ under the first, once unfolded."
          ;; Several lines (an event's log, a message): its first, on one, as
          ;; a reply's; kept whole.
          (foldable (agent-workspace--room-foldable-p entry))
+         (said (agent-workspace--room-said project entry))
          (whole (and foldable (memq entry agent-workspace--room-unfolded)
-                     (split-string (string-trim (plist-get entry :text)) "\n")))
-         (text (let ((text (or (plist-get entry :text) "")))
-                 (cond (whole (car whole))
-                       ((or foldable (string-search "\n" text)) (agent-workspace--first-lines text))
-                       (t text))))
+                     (split-string (string-trim said) "\n")))
+         (text (cond (whole (car whole))
+                     ((or foldable (string-search "\n" said)) (agent-workspace--first-lines said))
+                     (t said)))
          (text (pcase kind
                  ;; A one-job agent's result as it leaves: read, not dimmed.
                  ((and 'left (guard (plist-get entry :fold))) text)
