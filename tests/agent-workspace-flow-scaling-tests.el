@@ -5,7 +5,7 @@
 ;; agent-workspace-flow-scaling.el, and what flow-pane.el does with it: with
 ;; scaling on, the crew's count on the flow's bar, a limit that holds on its
 ;; hover; what it waits for under the graph, as its last look decided; the
-;; last 20 things it did at the bottom, folded to a line, from the log's
+;; last 20 things it did at the bottom, listed until folded, from the log's
 ;; file, a new one shown by itself.  A project without flows has the bar for
 ;; these alone, coming and going as the setting changes.  RET and a click open
 ;; a row's agent; nothing worked out for a pane nobody sees.
@@ -47,7 +47,7 @@ and the monitors' bar off."
             (agent-workspace--crew-project-settings (make-hash-table :test #'equal))
             (agent-workspace--scaling-runs (make-hash-table :test #'equal))
             (agent-workspace--flow-pane-opened (make-hash-table :test #'eq :weakness 'key))
-            (agent-workspace--flow-pane-unfolded (make-hash-table :test #'equal))
+            (agent-workspace--flow-pane-folded (make-hash-table :test #'equal))
             (agent-workspace--scaling-moment 3600)
             (agent-workspace--scaling-every 3600)
             (agent-workspace-pulse t)
@@ -142,8 +142,8 @@ A cell wrapped onto several lines isn't joined."
   (with-selected-window (get-buffer-window pane)
     (agent-workspace--flow-pane-header-line)))
 
-(defun agent-workspace-test-flow-scaling--unfold (pane)
-  "What scaling did listed in PANE, a flow's: RET on its line."
+(defun agent-workspace-test-flow-scaling--fold (pane)
+  "What scaling did folded in PANE, a flow's, or listed: RET on its line."
   (select-window (get-buffer-window pane))
   (goto-char (text-property-any (point-min) (point-max) 'agent-workspace-flow-part 'scaling-did))
   (call-interactively (key-binding (kbd "RET"))))
@@ -176,7 +176,7 @@ its pane open too; on again, back.  Another of its options: its count."
                project (list :all '(((id . "p-1") (title . "One") (status . "open") (labels . ["build"])))
                              :ready nil :done nil))))
       (agent-workspace--redraw app)
-      (should (equal (agent-workspace-test-flow-scaling--parts pane) '(scaling-now scaling-did)))
+      (should (equal (agent-workspace-test-flow-scaling--parts pane) '(scaling-now scaling-did scaling-did-list)))
       (agent-workspace-crew-setting-set project 'scaling 'enabled nil)
       (should-not (seq-some (lambda (name) (string-search "flow" name)) (funcall stage))))))
 
@@ -200,12 +200,12 @@ there, the rest as it was; on again, back: no restart, the pane open."
                  1))
       (should (string-match-p "\\`▸ ⇶    flow · nothing moving · ⇅ +2/8" (with-current-buffer bar (buffer-string))))
       (agent-workspace-test-flow-scaling--on bar "RET")
-      (should (equal (funcall parts pane) '(graph legend scaling-now issues outside scaling-did)))
+      (should (equal (funcall parts pane) '(graph legend scaling-now issues outside outside-list scaling-did scaling-did-list)))
       (agent-workspace-crew-setting-set project 'scaling 'enabled nil)
-      (should (equal (funcall parts pane) '(graph legend issues outside)))
+      (should (equal (funcall parts pane) '(graph legend issues outside outside-list)))
       (should-not (string-search "⇅" (agent-workspace-test-flow-scaling--header pane)))
       (agent-workspace-crew-setting-set project 'scaling 'enabled t)
-      (should (equal (funcall parts pane) '(graph legend scaling-now issues outside scaling-did)))
+      (should (equal (funcall parts pane) '(graph legend scaling-now issues outside outside-list scaling-did scaling-did-list)))
       (should (string-search "⇅" (agent-workspace-test-flow-scaling--header pane))))))
 
 (ert-deftest agent-workspace-flow-scaling/its-bar-without-flows-is-a-bar ()
@@ -374,11 +374,14 @@ shown by itself, first.  An agent renamed since by its new name."
       (agent-workspace-log-entries project)
       (agent-workspace-test-wait-for (lambda () (not (agent-workspace--log-reading-p project))))
       (agent-workspace-test-flow-scaling--on " *bar · flow · log*" "RET")
-      ;; Folded to a line until it's opened.
+      ;; Listed at once; folded to a line, and listed again.
+      (should (equal (agent-workspace-test-flow-scaling--parts pane) '(scaling-now scaling-did scaling-did-list)))
+      (should (string-search "why 25" (agent-workspace-test-flow-scaling--text pane)))
+      (agent-workspace-test-flow-scaling--fold pane)
       (should (equal (agent-workspace-test-flow-scaling--parts pane) '(scaling-now scaling-did)))
       (should (string-search "▸ What scaling did" (agent-workspace-test-flow-scaling--text pane)))
       (should-not (string-search "why 25" (agent-workspace-test-flow-scaling--text pane)))
-      (agent-workspace-test-flow-scaling--unfold pane)
+      (agent-workspace-test-flow-scaling--fold pane)
       (should (string-search "▾ What scaling did" (agent-workspace-test-flow-scaling--text pane)))
       (should (equal (funcall agents) (cons "bea" (cl-loop for n from 24 downto 6 collect (format "a%d" n)))))
       (let ((text (agent-workspace-test-flow-scaling--text pane)))
@@ -412,7 +415,6 @@ a line about none, said, nothing opened.  On every line of a wrapped row."
                            (list :action 'added :agent "ken" :role "builder" :why (concat long " end"))))
         (agent-workspace--log-write project (append '(:kind scaling) entry)))
       (agent-workspace-test-flow-scaling--on " *bar · flow · visit*" "RET")
-      (agent-workspace-test-flow-scaling--unfold pane)
       (cl-letf (((symbol-function 'message) (lambda (format &rest args) (setq said (and format (apply #'format format args))))))
         (funcall at "gone")
         (call-interactively (key-binding (kbd "RET")))
@@ -444,7 +446,7 @@ a line about none, said, nothing opened.  On every line of a wrapped row."
       (dolist (entry '((:action added :why "first why") (:action woken :why "second why")))
         (agent-workspace--log-write project (append '(:kind scaling :agent "ken" :role "builder") entry)))
       (agent-workspace-test-flow-scaling--on " *bar · flow · cursor*" "RET")
-      (agent-workspace-test-flow-scaling--unfold pane)
+      (select-window (get-buffer-window pane))
       (goto-char (point-min))
       (search-forward "first why")
       (agent-workspace--scaling-did project 'started "builder" "ken" "third why")
@@ -458,7 +460,6 @@ a line about none, said, nothing opened.  On every line of a wrapped row."
   (let ((agent-workspace-log-days 0))
     (agent-workspace-test-flow-scaling "no-log"
       (agent-workspace-test-flow-scaling--on " *bar · flow · no-log*" "RET")
-      (agent-workspace-test-flow-scaling--unfold "*flow · no-log*")
       (should (string-search "the crew's log is off" (agent-workspace-test-flow-scaling--text "*flow · no-log*"))))))
 
 (ert-deftest agent-workspace-flow-scaling/no-work-for-what-isn-t-seen ()
@@ -476,10 +477,11 @@ What it did folded: the log not read.  It starts no timer."
         (agent-workspace--flow-pane-scaling-looked project)
         (should (equal (list waits reads) '(0 0)))
         (should (= (length timer-list) timers))
+        (puthash project '(scaling) agent-workspace--flow-pane-folded)
         (agent-workspace-test-flow-scaling--on " *bar · flow · quiet*" "RET")
         (should (> waits 0))
         (should (= reads 0))
-        (agent-workspace-test-flow-scaling--unfold "*flow · quiet*")
+        (agent-workspace-test-flow-scaling--fold "*flow · quiet*")
         (should (= reads 1))
         ;; Drawn again, not read again.
         (agent-workspace--redraw app)

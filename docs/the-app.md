@@ -431,12 +431,12 @@ With [scaling](agents.md#scaling) on, it also shows [what scaling waits for and 
 | Part | What it shows |
 |---|---|
 | Waiting for you | The issues at a step of yours, across all the flows, the longest first: each its flow, its step, the issue it came from, for how long, its title. It's there whether their flows are folded or not, and an issue leaves it once you act (`x` [moves it on](#moving-an-issue-on-from-a-step-of-yours)). Nothing waiting: no list |
-| The flows | One graph: each flow a box with its count of issues, and the arrows from flow to flow, dashed (`╌▷` as text): the issue closes, and new ones linked to it start there. A line under the graph says so, when it has such an arrow. Unfolded, its steps, whose each is, the arrows between them named by their outcomes, and each issue under the step it's at. A step of yours is marked `◆`, in the warning colour. A step that's an Agent workflow workflow shows that workflow's jobs, from its file (not its runs) |
+| The flows | One graph: each flow with its steps, whose each is, the arrows between them named by their outcomes, and each issue under the step it's at. Folded, a flow is a box with its count of issues. The arrows from flow to flow are dashed (`╌▷` as text): the issue closes, and new ones linked to it start there. A line under the graph says so, when it has such an arrow. A step of yours is marked `◆`, in the warning colour. A step that's an Agent workflow workflow shows that workflow's jobs, from its file (not its runs) |
 | Scaling now | With scaling on, [what it waits for](#scaling-in-the-flows-pane) |
 | Checks | What [the checks of the flows](working-together.md#the-flows-checked) find, the worst first: errors, warnings, then information, quieter. Each its flow, its step, what's wrong, its file and line. They find nothing: no list |
 | Issues in a flow | Each open issue in a flow, a row: its flow, its step and its round there (`review r2`; `?`: a guess), the issue it came from, who has it, how long it's been there, its state (`moving`, with [the part of its step](working-together.md#whats-inside-a-step) it's in, `moving · suite`; `waits for you`, `sent back`, `queued`, `blocked by a1b`, or `blocked` when no open issue blocks it; stalled, for how long; off its path, why), its title |
-| In no flow | A line, how many open issues are in none; unfolded, they're listed, with why when their labels name a flow or a step there isn't. None: no line |
-| What scaling did | With scaling on, a line; unfolded, [the last 20 things it did](#scaling-in-the-flows-pane) |
+| In no flow | A line, how many open issues are in none, and under it the list of them, with why when their labels name a flow or a step there isn't. None: no line. Folded, the line alone |
+| What scaling did | With scaling on, [the last 20 things it did](#scaling-in-the-flows-pane), under a line. Folded, the line alone |
 
 On the graph, an issue is its id, who has it, the part of its step it's in (`● a1b · ada · suite · 2h`) and how long
 it's been at its step, after a mark: `●` moving, `◆` waiting for you, `↩` sent back, `○` queued, `⊘` blocked. One whose
@@ -452,11 +452,13 @@ another.
 | `o` on an issue, or `RET` or a click on the one it came from | Read it at its [Chain section](#an-issue-below-the-list-or-in-the-stages-place): all that work, from where it began |
 | `RET` or a click on an issue | Read it in the [issue reader](#an-issue-below-the-list-or-in-the-stages-place), at its Flow section |
 | `RET` or a click on a line of the checks | Open its file, at its line |
-| `RET` or a click on a flow, on the line of the issues in none, or on What scaling did | Unfold it, or fold it: kept so while Emacs runs |
+| `RET` or a click on a flow, on the line of the issues in none, or on What scaling did | Fold it, or unfold it: kept so while Emacs runs, the app closed and opened again too |
 | `RET` or a click on a row of scaling's | Open its agent's pane. If the agent left the crew, a message says so |
 | `x` on an issue at a step of yours | [Move it on](#moving-an-issue-on-from-a-step-of-yours) |
 | `TAB` | Fold the pane |
 | `gr` | Read it all again |
+
+Every part shows unfolded at first, a flow you add later too.
 
 In a graphical frame the graph is a picture: a row of buttons under it, one a flow, folds and unfolds its boxes. In a
 terminal it's text, and its own lines do.
@@ -476,7 +478,7 @@ for them alone.
 | Part | What it shows |
 |---|---|
 | Scaling now | Under the graph: what scaling waits for, a row for each role that has something to say: the role, the agent it's about, what it waits for, and until when. No other role is listed. With nothing to wait for, or with [the crew paused](working-together.md#pausing-the-crew), it's one line that says so |
-| What scaling did | At the bottom, one line until you unfold it: the last 20 things, the newest first: when, what (`added`, `woken`, `started again`, `removed`, `failed`, `held` by a limit), the agent, its role, and why. They come from [the crew's log](agents.md#in-the-crews-log), so they're there after Emacs restarts |
+| What scaling did | At the bottom, one line once you fold it: the last 20 things, the newest first: when, what (`added`, `woken`, `started again`, `removed`, `failed`, `held` by a limit), the agent, its role, and why. They come from [the crew's log](agents.md#in-the-crews-log), so they're there after Emacs restarts |
 
 Scaling now has a row for:
 

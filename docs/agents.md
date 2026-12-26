@@ -558,7 +558,7 @@ While scaling is on, the [minimap](the-app.md#the-minimap)'s header line shows `
 
 [The flow's bar](the-app.md#scaling-in-the-flows-pane), on the app's stage, shows the same count. Its pane says why
 scaling hasn't acted yet: each wait with when it ends, each limit that holds. At its bottom, it lists the last 20 things
-scaling did. While scaling is on, a project without flows has that bar too, for scaling alone.
+scaling did, until you fold that list. While scaling is on, a project without flows has that bar too, for scaling alone.
 
 The Activity panel says each one, with why, and a limit that stops scaling while issues wait, or below a role's `min`.
 The limit is said once, until the role has no issue ready, gets an agent, or meets another limit:

@@ -26,9 +26,9 @@
 ;; What scaling (scaling-act.el) waits for and what it did, as two parts of
 ;; the flow's pane (flow-pane.el), which draws them, while the project's
 ;; crew.json has scaling on: "Scaling now", a row for each role that has
-;; something to say, or one line; "What scaling did", a line that unfolds to
-;; the last things it did.  What acts on a row is the flow's pane's: RET or a
-;; click opens its agent.
+;; something to say, or one line; "What scaling did", a line, the last
+;; things it did under it until it's folded.  What acts on a row is the
+;; flow's pane's: RET or a click opens its agent.
 ;;
 ;; NOW, FROM ITS OWN LOOKS
 ;; What it waits for is what its last look decided (its :decisions in the
@@ -200,7 +200,7 @@ A box, its table; with nothing to say, or the crew paused, a muted line."
                     waits))))))
 
 (defun agent-workspace--flow-scaling-did-line (open)
-  "The line of what scaling did: \"▸ What scaling did\".
+  "The line of what scaling did: \"▾ What scaling did\".
 OPEN, it's listed under it."
   (agent-workspace--flow-pane-spot
    (concat " " (propertize (if open "▾ " "▸ ") 'face 'shadow) "What scaling did")

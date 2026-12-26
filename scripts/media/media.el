@@ -41,7 +41,7 @@
 ;;   activity  the Activity panel full size (V), a message in its compose
 ;;             line: activity.png (the stage alone)
 ;;   branches  the branches waiting to be merged (b): branches.png
-;;   flow      the flow's pane open on the stage, two of its flows unfolded:
+;;   flow      the flow's pane open on the stage, one of its flows folded:
 ;;             flow.png (the stage alone).  Last: the project has flows from
 ;;             then on, their bar in no other scene.  Needs agent-workflow
 ;;             and yaml, which read them
@@ -908,7 +908,7 @@ bd's own says all of it happened just now."
     events))
 
 (defun media-scene-flow ()
-  "The flow's pane open on the stage: what waits for you, two flows unfolded."
+  "The flow's pane open on the stage: what waits for you, one flow folded."
   (media--crew)
   (pcase-dolist (`(,name . ,text) media--flows)
     (media--write media--project (concat ".agent-workspace/flows/" name ".yml") text))
@@ -928,7 +928,7 @@ bd's own says all of it happened just now."
   ;; At work first: her state's change is progress.
   (media--wait #'media--ready 20)
   (media--stalled (car media--crew))
-  (puthash media--project (list "change" "question") agent-workspace--flow-pane-unfolded)
+  (puthash media--project (list "release" 'outside) agent-workspace--flow-pane-folded)
   (agent-workspace--issues-refresh media--project)
   (media--wait (lambda () (agent-workspace-flows media--project)) 10)
   (agent-workspace--flow-pane-open (agent-workspace--app media--project) t)
