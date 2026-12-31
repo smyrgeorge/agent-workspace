@@ -255,8 +255,9 @@ making its agent-shell config, and what its adapter does (its ACP server's own w
 | `cursor` | `agent-shell-cursor-make-agent-config` |
 
 - An agent follows its role's kind. Given another role (or when its role file's `kind` changes), it starts again on
-  that kind, and its own model, mode and effort are dropped. An agent given its own kind (`:kind` in Lisp, `kind` in
-  `crew.json`) keeps it.
+  that kind, and its own model, mode and effort are dropped. An agent given its own kind (a model of another kind
+  picked with `e` or `C-u c`, `:kind` in Lisp, `kind` in `crew.json`) keeps it, also when it's its role's kind now and
+  that one changes later.
 - A [worker](agents.md#workers) has no kind, model, mode or effort of its own: each issue's role says them, and it
   starts on them. With no issue, it's of the kind `agent-workspace-kind`.
 - An agent whose kind takes no system prompt is told what it is in a crew first in its first message
@@ -353,7 +354,11 @@ for permissions, the activity, the issue list. These differ:
 - **Its `model` and `mode` are its kind's.** Claude Code's are checked against its names and modes (an unknown mode
   an error), and its agents start in `agent-workspace-permission-mode` (`auto`). Another's are checked against its
   `:modes` (a warning: they change with its adapter), and its agents start in its own default mode. No other kind's
-  models are listed: they come from your account. Copilot's modes are URLs, shown by their last part (`plan`).
+  models are listed there: they come from your account, and `e` and `C-u c` offer
+  [those its sessions say](agents.md#its-model-and-its-mode). Copilot's modes are URLs, shown by their last part
+  (`plan`).
+- **They hold for that kind only.** An agent given another kind than its role's starts in its own kind's mode (the one
+  that asks, where the role is denied what the kind doesn't hold), and never on a role's Claude Code model.
 - **Its `effort` is its model's.** Any kind takes it, if its session offers levels (ACP's `thought_level`). It's set as
   the session starts, after your own options for that agent in agent-shell. `e` lists the levels a running session offers.
 

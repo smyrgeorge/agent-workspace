@@ -592,6 +592,27 @@ one isn't written, and it comes back from its role; another is written."
       (should (eq (agent-workspace-agent-kind (agent-workspace-agent "ada" project)) 'claude-code))
       (should (eq (agent-workspace-agent-kind (agent-workspace-agent "ken" project)) 'droid)))))
 
+(ert-deftest agent-workspace-saved/its-given-kind ()
+  "A kind given an agent is written though it's the one its role has now,
+switched back to it with e, say: `agent-workspace-kind' another's after,
+it comes back as it was, on its model; one given none is its role's."
+  (agent-workspace-test-saved "given-kind"
+    (let ((agent-workspace-kinds (append agent-workspace-kinds '((droid :config ignore)))))
+      (let ((ada (agent-workspace-create :role "builder" :name "ada" :kind 'droid)))
+        (agent-workspace-create :role "builder" :name "ken")
+        (agent-workspace-set-kind ada 'claude-code "opus"))
+      (agent-workspace-crew-save project)
+      (should (equal (mapcar (lambda (entry) (plist-get entry :kind))
+                             (plist-get (car (agent-workspace-crew-read project)) :agents))
+                     '(claude-code nil)))
+      (agent-workspace-close project)
+      (let ((agent-workspace-kind 'droid))
+        (agent-workspace-open t)
+        (let ((ada (agent-workspace-agent "ada" project)))
+          (should (equal (list (agent-workspace-agent-kind ada) (agent-workspace-agent-model ada))
+                         '(claude-code "opus"))))
+        (should (eq (agent-workspace-agent-kind (agent-workspace-agent "ken" project)) 'droid))))))
+
 (ert-deftest agent-workspace-saved/started-again ()
   "SPC o w with no crew running: every agent in crew.json again, fresh, in its
 worktree (reused), its colour, model, mode; asleep ones asleep (no session);

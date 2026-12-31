@@ -172,6 +172,112 @@ not its role's; none of its own: its role's (doom-pbk.175)."
     (should (equal (agent-workspace-model-of sonnet) "sonnet"))
     (should (equal (plist-get (agent-workspace--crew-entry own) :model) "inherit"))))
 
+;; ====== WHAT A KIND OFFERS ======
+
+(defmacro agent-workspace-test-core--with-offers (&rest body)
+  "BODY in a new `project' with no lists kept, `says' what sessions offer.
+`says' is an alist of a category to its values, or to `several'."
+  (declare (indent 0))
+  `(let ((project (file-name-as-directory
+                   (file-truename (make-temp-file (agent-workspace-test-tmp-file "offers") t))))
+         (agent-workspace--kind-offers (make-hash-table :test #'equal))
+         (agent-workspace-kinds '((claude-code :config ignore :claude-code t)
+                                  (codex :config ignore :modes ("read-only"))
+                                  (goose :config ignore)))
+         (agent-workspace-models '("opus" "haiku"))
+         (says nil))
+     (cl-letf (((symbol-function 'agent-shell-config-option)
+                (cl-function
+                 (lambda (&key category &allow-other-keys)
+                   (pcase (alist-get category says nil nil #'equal)
+                     ('nil nil)
+                     ('several (error "Several %s options" category))
+                     (values `((:options . ,(mapcar (lambda (value) `((:value . ,value))) values)))))))))
+       (with-temp-buffer
+         ,@body))))
+
+(defun agent-workspace-test-core--starts (project kind &optional state)
+  "A session of KIND in PROJECT, the current buffer, has started.
+Its agent is in STATE, `waking' by default."
+  (agent-workspace-test-core--emit
+   (agent-workspace-test-core--agent :project project :kind kind :state (or state 'waking) :buffer (current-buffer))
+   'init-finished))
+
+(ert-deftest agent-workspace/what-a-kind-offers ()
+  "The models and modes a session says as it starts, kept for its kind.
+Those known until then; each start puts its own in their place, a list it
+doesn't say, or says twice, left as it was; there after Emacs restarts."
+  (agent-workspace-test-core--with-offers
+    (let ((offered (lambda (kind) (list (agent-workspace-offered-models project kind)
+                                        (agent-workspace-offered-modes project kind)))))
+      (should (equal (funcall offered 'claude-code) (list '("opus" "haiku") agent-workspace-modes)))
+      (should (equal (funcall offered 'codex) '(nil ("read-only"))))
+      ;; Nothing said: nothing kept.
+      (agent-workspace-test-core--starts project 'codex)
+      (should-not (file-exists-p (expand-file-name ".agent-shell/agent-workspace/offered.json" project)))
+      (setq says '(("model" "gpt-a" "gpt-b") ("mode" "ask" "agent")))
+      (agent-workspace-test-core--starts project 'codex)
+      (setq says '(("model" "default" "opus") ("mode" "default" "plan")))
+      ;; Its first prompt sent before it was ready: read all the same.
+      (agent-workspace-test-core--starts project 'claude-code 'working)
+      (should (equal (funcall offered 'codex) '(("gpt-a" "gpt-b") ("ask" "agent"))))
+      (should (equal (funcall offered 'claude-code) '(("default" "opus") ("default" "plan"))))
+      (should (equal (funcall offered 'goose) '(nil nil)))
+      (setq says '(("model" "gpt-c") ("mode" . several)))
+      (agent-workspace-test-core--starts project 'codex)
+      (should (equal (funcall offered 'codex) '(("gpt-c") ("ask" "agent"))))
+      ;; What role files and crew.json are checked against: as it was.
+      (should (equal (agent-workspace-kind-models 'claude-code) '("opus" "haiku")))
+      (should (equal (agent-workspace-kind-modes 'codex) '("read-only")))
+      ;; Emacs again.
+      (clrhash agent-workspace--kind-offers)
+      (should (equal (funcall offered 'codex) '(("gpt-c") ("ask" "agent"))))
+      (should (equal (funcall offered 'claude-code) '(("default" "opus") ("default" "plan")))))))
+
+(ert-deftest agent-workspace/what-a-kind-offers-not-to-be-read ()
+  "An offered.json that can't be read is said, and a list not as it's
+written there left out; those known are offered then, and the next
+session's take its place."
+  (agent-workspace-test-core--with-offers
+    (let ((file (expand-file-name ".agent-shell/agent-workspace/offered.json" project))
+          (warned nil))
+      (make-directory (file-name-directory file) t)
+      (cl-letf (((symbol-function 'display-warning) (lambda (_ text &rest _) (push text warned))))
+        (pcase-dolist (`(,text . ,said) '(("{\"codex\": {" . 1) ("[1]" . 1) ("{\"codex\": 3}" . 0)
+                                          ("{\"codex\": {\"models\": [7], \"modes\": null}}" . 0)))
+          (write-region text nil file nil 'silent)
+          (clrhash agent-workspace--kind-offers)
+          (setq warned nil)
+          (should (equal (agent-workspace-offered-models project 'claude-code) '("opus" "haiku")))
+          (should (equal (agent-workspace-offered-modes project 'codex) '("read-only")))
+          (should (= (length warned) said))))
+      (setq says '(("model" "gpt-a")))
+      (agent-workspace-test-core--starts project 'codex)
+      (clrhash agent-workspace--kind-offers)
+      (should (equal (agent-workspace-offered-models project 'codex) '("gpt-a"))))))
+
+(ert-deftest agent-workspace/a-mode-crew-json-refuses-isn-t-offered ()
+  "A Claude Code mode crew.json's check doesn't know isn't offered.
+An agent saved with it would be left out of its crew."
+  (agent-workspace-test-core--with-offers
+    (setq says '(("mode" "plan" "brand-new")))
+    (agent-workspace-test-core--starts project 'claude-code)
+    (should (equal (agent-workspace-offered-modes project 'claude-code) '("plan")))))
+
+(ert-deftest agent-workspace/a-claude-model-on-another-kind ()
+  "A role's Claude Code model isn't another kind's agent's; one you picked is,
+whatever its name, and it's in crew.json though it's its role's too."
+  (let* ((agent-workspace-role-function (lambda (_project _role) '(:name "triager" :model "haiku")))
+         (made (lambda (kind model)
+                 (agent-workspace--make-agent :name "ada" :role "triager" :kind kind :kind-given t
+                                              :model model :project "/p/")))
+         (saved (lambda (agent) (plist-get (agent-workspace--crew-entry agent) :model))))
+    (should-not (agent-workspace-model-of (funcall made 'codex nil)))
+    (should (equal (agent-workspace-model-of (funcall made 'codex "haiku")) "haiku"))
+    (should (equal (funcall saved (funcall made 'codex "haiku")) "haiku"))
+    (should (equal (agent-workspace-model-of (funcall made 'claude-code nil)) "haiku"))
+    (should-not (funcall saved (funcall made 'claude-code "haiku")))))
+
 (ert-deftest agent-workspace/its-effort-reaches-its-session ()
   "An agent's own effort over its role's, its own inherit its agent's
 default; set last, as thought_level, after your own options for its kind,

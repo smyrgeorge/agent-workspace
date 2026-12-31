@@ -71,7 +71,8 @@ fixed agent waits for you, and a worker is given an issue if its [loop](working-
    worktree or branch still there).
 
 - With `C-u`, it also asks for the agent's model, permission mode and colour. Its role's are the defaults (its mode is
-  auto, unless its role says).
+  auto, unless its role says). The models are those of [every kind](#its-model-and-its-mode): one of another kind makes
+  an agent of that kind, and the modes asked for are that kind's.
 - A crew picked asks nothing more: see [Crews](roles.md#crews).
 - Its worktree is made in the background: Emacs goes on meanwhile, and the agent is in the crew at once, waking up. After
   a few seconds its line says `waking up: making its worktree`. Your cursor stays where it is once it's made.
@@ -509,6 +510,7 @@ it. Forgetting it takes it out of the crew.
 | `h` | [Hold it](#holding-one), so that its chat stays to read, or release it |
 | `X`, or its `mouse-3` menu | Forget it: out of the crew (asked first) |
 
+- `e` asks only for what you picked. A [model of another kind](#its-model-and-its-mode) makes it an agent of that kind.
 - Renaming it moves its worktree and `agent/ada` too. The branches of its work keep their names. It can't take the name
   of a forgotten agent whose worktree or branch is still there.
 - Renaming it or changing its role can't happen while it works. Its running session starts again, fresh: renamed, in
@@ -528,6 +530,22 @@ it. Forgetting it takes it out of the crew.
     done, an agent of the same name can't be made, and Emacs quitting waits for it, up to 5 seconds.
   - Work found there that you weren't shown keeps the worktree, and the Activity panel says what it holds. If git can't
     remove it, it stays, and the panel says why: `ada left, but its worktree is still there: …`.
+
+### Its model and its mode
+
+`e`, then `model`, lists every kind's models, each with its [kind](roles.md#agents-other-than-claude-code), the agent's own
+kind's first (`codex · gpt-6`). `C-u c` lists the same. A name you type is one of the agent's own kind.
+
+- **Its own kind's** is set, and you're asked whether to restart it now. `inherit` is its agent's default.
+- **Another kind's** makes it an agent of that kind: its own mode and effort go, its worktree and branch stay. If its
+  session runs, you're asked first, as it starts again, fresh; no: nothing changes. It can't be done while it works.
+
+`e`, then `mode`, lists its kind's permission modes.
+
+The lists are what each kind's last session here said it offers, kept in
+`.agent-shell/agent-workspace/offered.json`, out of git. Until one has started, they're the names the agent workspace
+knows (`agent-workspace-models`, and a kind's `:models` and `:modes`: [Options](customization.md)). A kind with no known
+model isn't in the list, and with none for the agent's own, you type its name.
 
 ## Its panels
 

@@ -74,6 +74,7 @@
 (declare-function agent-workspace--no-roles-reason "agent-workspace-roles")
 (declare-function agent-workspace--starters-check "agent-workspace-roles")
 (declare-function agent-workspace-roles-left-out "agent-workspace-roles")
+(defvar agent-workspace-kinds)
 (defvar agent-workspace-local-roles-directory)
 (defvar agent-workspace-roles-directory)
 (defvar agent-workspace-worktrees-directory)
@@ -106,10 +107,11 @@ a number (builder-3)."
   :group 'agent-workspace)
 
 (defcustom agent-workspace-models '("fable" "opus" "sonnet" "haiku")
-  "Claude Code's models offered when you choose one (C-u c).
+  "Claude Code's models a role's is checked against.
 
-Claude Code's models offered when you choose one (C-u c), and a role's
-checked against; \"inherit\": your default. Another agent's: its kind's
+Claude Code's models a role's is checked against; \"inherit\": your
+default.  Offered too when you choose one, until a session of Claude Code
+in the project has said its own.  Another agent's: its kind's
 \(`agent-workspace-kind-models')."
   :type '(repeat string)
   :group 'agent-workspace)
@@ -641,35 +643,66 @@ Left empty: asked again."
       (setq job (string-trim (read-string (format "%s's one job: " name)))))
     job))
 
-(defun agent-workspace--read-more (project role &optional kind)
-  "Its model, permission mode and colour, read.
+(defun agent-workspace--model-choices (project kind)
+  "What to pick a model from in PROJECT, for an agent of KIND: an alist.
+Each, as it's shown, to (KIND . MODEL): \"inherit\", then every kind's
+models (`agent-workspace-offered-models') with their kind, KIND's first:
+\"codex · gpt-6\" to (codex . \"gpt-6\").  A kind with none known isn't there."
+  (cons (list "inherit" kind)
+        (cl-loop for each in (cons kind (remq kind (mapcar #'car agent-workspace-kinds)))
+                 append (mapcar (lambda (model) (cons (format "%s · %s" each model) (cons each model)))
+                                (agent-workspace-offered-models project each)))))
 
-Its model, permission mode and colour, read (its role's, ROLE in
-PROJECT, else its kind's, and a free one by default), its kind's offered
-\(Claude Code's, another's own if known): (:model :mode :colour).  KIND:
-its agent's (an agent there already), else its role's."
+(defun agent-workspace--read-model (project role kind)
+  "The model of an agent of KIND, of ROLE in PROJECT, read: (KIND . MODEL).
+Every kind's offered (`agent-workspace--model-choices'), its role's by
+default: another kind's picked, that KIND.  One typed is KIND's own.
+MODEL nil: its role's, which has none; \"inherit\", chosen over its
+role's: its agent's default."
   (let* ((spec (agent-workspace--project-role project role))
-         (kind (or kind (agent-workspace-role-kind spec)))
-         (modes (agent-workspace-kind-modes kind))
-         (model (completing-read (format "Model (%s's: %s): " role (or (plist-get spec :model) "inherit"))
-                                 (cons "inherit" (agent-workspace-kind-models kind)) nil nil nil nil
-                                 (or (plist-get spec :model) "inherit")))
-         ;; Claude Code's modes picked from; another kind's offered, one of
-         ;; your own taken too (its adapter's may be newer).
-         (mode (if modes
-                   (completing-read "Permission mode: " modes nil (agent-workspace-kind-claude-code-p kind) nil nil
-                                    (or (agent-workspace-role-mode spec kind) (car modes)))
-                 (let ((mode (read-string "Permission mode (empty: its agent's own): " nil nil
-                                          (agent-workspace-role-mode spec kind))))
-                   (unless (string-empty-p mode) mode))))
-         (colour (completing-read "Colour: " agent-workspace-colours nil t nil nil
-                                  (agent-workspace-free-colour project (plist-get spec :colour)))))
-    ;; inherit over a role's model: kept, its agent's default then (nil
-    ;; would be the role's).
-    (list :model (cond ((not (member model '("" "inherit"))) model)
-                       ((plist-get spec :model) "inherit"))
-          :mode mode
-          :colour colour)))
+         (default (or (agent-workspace-role-model spec kind) "inherit"))
+         (choices (agent-workspace--model-choices project kind))
+         (answer (completing-read
+                  (format "Model (%s's: %s): " role default)
+                  (lambda (string predicate action)
+                    ;; In their order: its own kind's first.
+                    (if (eq action 'metadata)
+                        '(metadata (display-sort-function . identity) (cycle-sort-function . identity))
+                      (complete-with-action action choices string predicate)))
+                  nil nil nil nil
+                  (or (car (rassoc (cons kind default) choices)) default)))
+         (picked (or (cdr (assoc answer choices)) (cons kind answer))))
+    (if (member (cdr picked) '(nil ""))
+        (cons kind (and (plist-get spec :model) "inherit"))
+      picked)))
+
+(defun agent-workspace--read-mode (project role kind)
+  "The permission mode of an agent of KIND, of ROLE in PROJECT, read.
+KIND's offered (`agent-workspace-offered-modes'), its role's by default.
+nil: its agent's own."
+  (let ((modes (agent-workspace-offered-modes project kind))
+        (default (agent-workspace-role-mode (agent-workspace--project-role project role) kind)))
+    ;; Claude Code's modes picked from; another kind's offered, one of
+    ;; your own taken too (its adapter's may be newer).
+    (if modes
+        (completing-read "Permission mode: " modes nil (agent-workspace-kind-claude-code-p kind) nil nil
+                         (or default (car modes)))
+      (let ((mode (read-string "Permission mode (empty: its agent's own): " nil nil default)))
+        (unless (string-empty-p mode) mode)))))
+
+(defun agent-workspace--read-more (project role)
+  "A new agent's model, permission mode and colour, read.
+Those of ROLE in PROJECT by default, and a free colour: (:kind :model
+:mode :colour), KIND nil unless the model is another kind's than ROLE's,
+whose modes are offered then."
+  (pcase-let* ((spec (agent-workspace--project-role project role))
+               (own (agent-workspace-role-kind spec))
+               (`(,kind . ,model) (agent-workspace--read-model project role own)))
+    (list :kind (unless (eq kind own) kind)
+          :model model
+          :mode (agent-workspace--read-mode project role kind)
+          :colour (completing-read "Colour: " agent-workspace-colours nil t nil nil
+                                   (agent-workspace-free-colour project (plist-get spec :colour))))))
 
 (defun agent-workspace--new-made (agent why)
   "AGENT, asked for with c, has its worktree, or not, WHY: said then.

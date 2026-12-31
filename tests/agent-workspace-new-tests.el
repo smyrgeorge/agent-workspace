@@ -747,6 +747,59 @@ with C-u its model, mode and colour asked too (its role's by default)."
     (agent-workspace-test-new--answering '("reviewer" "linus" "inherit" "default" "green")
       (should-not (agent-workspace-agent-model (agent-workspace-new '(4)))))))
 
+(defmacro agent-workspace-test-new--with-offers (&rest body)
+  "BODY, three kinds' lists known: codex's and mine's share a model."
+  (declare (indent 0))
+  `(let ((agent-workspace-kinds '((claude-code :config ignore :claude-code t)
+                                  (goose :config ignore)
+                                  (codex :config ignore :models ("gpt-a" "gpt-b") :modes ("read-only" "agent"))
+                                  (mine :config ignore :models ("gpt-a"))))
+         (agent-workspace-models '("opus" "haiku")))
+     ,@body))
+
+(ert-deftest agent-workspace-new/a-model-of-any-kind ()
+  "Every kind's models in one list, its own kind's first, each with its kind,
+in that order; the same name under two kinds is two. One typed is its own
+kind's, inherit keeps its kind."
+  (agent-workspace-test-new "models"
+    (agent-workspace-test-new--with-offers
+      (let ((listed nil))
+        (cl-flet ((pick (answer kind)
+                    (cl-letf (((symbol-function 'completing-read)
+                               (lambda (_ table &rest _)
+                                 (should (eq (completion-metadata-get (completion-metadata "" table nil)
+                                                                      'display-sort-function)
+                                             'identity))
+                                 (setq listed (all-completions "" table))
+                                 answer)))
+                      (agent-workspace--read-model project "builder" kind))))
+          (should (equal (pick "mine · gpt-a" 'mine) '(mine . "gpt-a")))
+          (should (equal listed '("inherit" "mine · gpt-a" "claude-code · opus" "claude-code · haiku"
+                                  "codex · gpt-a" "codex · gpt-b")))
+          (should (equal (pick "codex · gpt-a" 'mine) '(codex . "gpt-a")))
+          (should (equal (pick "gpt-b" 'mine) '(mine . "gpt-b")))
+          (should (equal (pick "inherit" 'codex) '(codex)))
+          ;; Over its role's model.
+          (let ((agent-workspace-role-function (lambda (_ name) (list :name name :model "haiku"))))
+            (cl-letf (((symbol-function 'agent-workspace--project-role) agent-workspace-role-function))
+              (should (equal (pick "inherit" 'claude-code) '(claude-code . "inherit"))))))))))
+
+(ert-deftest agent-workspace-new/made-of-the-kind-of-its-model ()
+  "C-u c, another kind's model picked: that kind's modes offered, and an agent
+of that kind made; its role's own kind's: none given it."
+  (agent-workspace-test-new "kind"
+    (agent-workspace-test-new--with-offers
+      (agent-workspace-test-new--answering '("builder" "ken" "codex · gpt-b" "agent" "yellow")
+        (let ((agent (agent-workspace-new '(4))))
+          (should (equal (list (agent-workspace-agent-kind agent) (agent-workspace-agent-kind-given agent)
+                               (agent-workspace-agent-model agent) (agent-workspace-agent-mode agent))
+                         '(codex t "gpt-b" "agent")))))
+      (agent-workspace-test-new--answering '("builder" "linus" "claude-code · opus" "plan" "green")
+        (let ((agent (agent-workspace-new '(4))))
+          (should (equal (list (agent-workspace-agent-kind agent) (agent-workspace-agent-kind-given agent)
+                               (agent-workspace-agent-model agent) (agent-workspace-agent-mode agent))
+                         '(claude-code nil "opus" "plan"))))))))
+
 (ert-deftest agent-workspace-new/made-from-an-issue ()
   "Made for an issue: its role offered first, its worktree on the issue's
 branch (TYPE/ID-SLUG: task/ when its type isn't known, no words without a

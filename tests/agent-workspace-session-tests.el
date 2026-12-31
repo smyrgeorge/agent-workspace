@@ -1445,6 +1445,70 @@ stays asleep."
       (should (eq (agent-workspace-agent-state agent) 'asleep))
       (should (equal (agent-workspace-agent-worktree agent) dir)))))
 
+(ert-deftest agent-workspace-session/a-mode-or-a-model-chosen-with-e ()
+  "With e, its mode or its model alone is asked, then its restart. A model of
+another kind makes it one of that kind, its own mode and effort dropped:
+with a session, once you say yes, in the same worktree on the same branch;
+no, nothing changes; asleep, at once; refused while it works, unasked."
+  (agent-workspace-test-session--with-crew "edit-kind"
+    (let* ((agent-workspace-kinds (append '((mock-two :config agent-shell-mock-agent-make-agent-config
+                                                      :models ("opus") :modes ("plan")))
+                                          agent-workspace-kinds))
+           (ada (agent-workspace-test-session--create "ada" :effort "high"))
+           (dir (agent-workspace-agent-worktree ada))
+           (facts (agent-workspace-test-session--worktree-facts project dir))
+           (asked nil)
+           (edit (lambda (what answer yes)
+                   (setq asked nil)
+                   (cl-letf (((symbol-function 'agent-workspace--current) (lambda (&rest _) ada))
+                             ((symbol-function 'completing-read)
+                              (lambda (prompt &rest _)
+                                (push prompt asked)
+                                (if (string-prefix-p "Change" prompt) what answer)))
+                             ((symbol-function 'y-or-n-p) (lambda (prompt) (push prompt asked) yes)))
+                     (agent-workspace-edit))))
+           (has (lambda () (list (agent-workspace-agent-kind ada) (agent-workspace-agent-model ada)
+                                 (agent-workspace-agent-mode ada) (agent-workspace-agent-effort ada)))))
+      (funcall edit "mode" "plan" nil)
+      (should (equal (butlast asked) '("Restart ada for it to take effect? " "Permission mode: ")))
+      (should (equal (funcall has) '(mock nil "plan" "high")))
+      (let ((buffer (agent-workspace-agent-buffer ada)))
+        (funcall edit "model" "mock-two · opus" nil)
+        (should (equal (butlast asked) '("Restart ada as a mock-two agent on opus, in a fresh session? "
+                                         "Model (builder's: inherit): ")))
+        (should (equal (funcall has) '(mock nil "plan" "high")))
+        (should (eq (agent-workspace-agent-buffer ada) buffer))
+        (should (agent-workspace-live-p ada))
+        (agent-workspace-send ada "hold" :submit t)
+        (should (agent-workspace-test-session--state ada 'working))
+        (should (equal (cadr (should-error (funcall edit "model" "mock-two · opus" t) :type 'user-error))
+                       (substitute-command-keys "ada is working: change its kind once it's done")))
+        (should-not (seq-find (lambda (prompt) (string-prefix-p "Restart" prompt)) asked))
+        (should (equal (funcall has) '(mock nil "plan" "high")))
+        (should (eq (agent-workspace-agent-state ada) 'working))
+        (should (eq (agent-workspace-agent-buffer ada) buffer)))
+      (agent-workspace-restart ada)
+      (should (agent-workspace-test-session--state ada 'desk))
+      (let ((starts (length (agent-workspace-test-session--logged :start "ada"))))
+        (funcall edit "model" "mock-two · opus" t)
+        (should (equal (funcall has) '(mock-two "opus" nil nil)))
+        (should (agent-workspace-agent-kind-given ada))
+        (should (agent-workspace-test-session--state ada 'desk))
+        (should (= (length (agent-workspace-test-session--logged :start "ada")) (1+ starts))))
+      (should (equal (agent-workspace-agent-worktree ada) dir))
+      (should (equal (agent-workspace-test-session--worktree-facts project dir) facts))
+      ;; A Claude Code name, picked for a kind that isn't: it runs on it.
+      (should (cl-loop for entry in (agent-workspace-test-session--log-entries)
+                       thereis (and (equal (plist-get entry :method) "session/set_model")
+                                    (equal (plist-get (plist-get entry :params) :modelId) "opus"))))
+      ;; Asleep: at once, and it stays asleep.
+      (agent-workspace-sleep ada)
+      (funcall edit "model" "claude-code · haiku" nil)
+      (should (equal (butlast asked) '("Model (builder's: inherit): ")))
+      (should (equal (funcall has) '(claude-code "haiku" nil nil)))
+      (should (eq (agent-workspace-agent-state ada) 'asleep))
+      (should-error (agent-workspace-set-kind ada 'no-such "x") :type 'user-error))))
+
 (ert-deftest agent-workspace-session/at-work-in-a-folder-named-as-before ()
   "At work in ROLE-NAME as the new code is loaded: its folder is its there,
 its files its; moved as its session next starts, what's open there told

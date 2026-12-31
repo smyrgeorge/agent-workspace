@@ -40,7 +40,6 @@
 
 ;; Defined in its other parts, loaded with it (agent-workspace-parts.el).
 (declare-function agent-workspace-room-post "agent-workspace-room")
-(declare-function agent-workspace--model-p "agent-workspace-roles")
 (declare-function agent-workspace-branch-quiet "agent-workspace-worktree")
 (declare-function agent-workspace--branch-quiet-p "agent-workspace-worktree")
 (declare-function agent-workspace--worktree-for-session "agent-workspace-worktree")
@@ -686,12 +685,7 @@ what it's denied (`agent-workspace--role-deny')."
   (let* ((kind (or (alist-get (agent-workspace-agent-kind agent) agent-workspace-kinds)
                    (error "No such kind of agent: %s" (agent-workspace-agent-kind agent))))
          (role (agent-workspace-role-filled agent))
-         ;; Its model; a Claude Code one (a starter's haiku) only for Claude
-         ;; Code: another agent keeps its own default.
-         (model (let ((model (agent-workspace-model-of agent)))
-                  (unless (and model (not (agent-workspace-kind-claude-code-p (agent-workspace-agent-kind agent)))
-                               (agent-workspace--model-p model))
-                    model)))
+         (model (agent-workspace-model-of agent))
          (mode (agent-workspace-mode-of agent))
          ;; A copy: the maker's own values (a quoted session meta) stay.
          (config (copy-tree (funcall (plist-get kind :config))))

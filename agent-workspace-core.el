@@ -50,6 +50,8 @@
 (declare-function agent-workspace--worktree-live "agent-workspace-worktree")
 (declare-function agent-workspace--project-role "agent-workspace-roles")
 (declare-function agent-workspace--role-deny "agent-workspace-session")
+(declare-function agent-workspace--model-p "agent-workspace-roles")
+(declare-function agent-shell-config-option "agent-shell")
 
 ;; worktree.el and session.el, loaded after.
 (declare-function agent-workspace-worktree-ensure "agent-workspace-worktree")
@@ -656,11 +658,12 @@ itself answered by them."
 
 (defun agent-workspace-role-mode (role kind)
   "The mode ROLE's agents of KIND start in, none chosen of their own.
-ROLE's mode:, else KIND's :asking-mode if ROLE is denied what KIND doesn't
-hold itself (`agent-workspace-kind-holds'), as every role but a lead's is
+ROLE's mode:, if KIND is ROLE's (its modes aren't another's), else KIND's
+:asking-mode if ROLE is denied what KIND doesn't hold itself
+\(`agent-workspace-kind-holds'), as every role but a lead's is
 \(`agent-workspace--role-deny'), else KIND's
 \(`agent-workspace-kind-mode'); nil: its agent's own default."
-  (or (plist-get role :mode)
+  (or (and (eq kind (agent-workspace-role-kind role)) (plist-get role :mode))
       (when-let* ((deny (agent-workspace--role-deny role))
                   ((eq (agent-workspace-kind-holds kind deny) 'asked)))
         (agent-workspace--kind-get kind :asking-mode))
@@ -670,31 +673,52 @@ hold itself (`agent-workspace-kind-holds'), as every role but a lead's is
   "ROLE's kind (a plist): its kind:, else `agent-workspace-kind'."
   (or (plist-get role :kind) agent-workspace-kind))
 
+(defun agent-workspace-role-model (role kind)
+  "The model ROLE's agents of KIND run, none chosen of their own.
+ROLE's model:, but a Claude Code one (a starter's haiku) only for Claude
+Code: nil, its agent's own default."
+  (when-let* ((model (plist-get role :model))
+              ((or (agent-workspace-kind-claude-code-p kind)
+                   (not (agent-workspace--model-p model)))))
+    model))
+
 (defun agent-workspace-role (agent)
   "AGENT's role, a plist (see `agent-workspace-role-function')."
   (funcall agent-workspace-role-function
            (agent-workspace-agent-project agent)
            (agent-workspace-agent-role agent)))
 
-(defun agent-workspace--own-or-role-s (agent own key)
-  "OWN, AGENT's own setting, else its role's KEY; nil: its agent's default.
-KEY: :model, say.
+(defun agent-workspace--own-or-role-s (agent own role-s)
+  "OWN, AGENT's own setting, else its role's; nil: its agent's default.
+ROLE-S: a function of its role (a plist), the role's; called only for it.
 OWN \"inherit\" (chosen over its role's): that default, not its role's."
   (cond ((equal own "inherit") nil)
         (own)
-        (t (plist-get (agent-workspace--role-on agent) key))))
+        (t (funcall role-s (agent-workspace--role-on agent)))))
 
 (defun agent-workspace-model-of (agent)
   "The model AGENT runs: its own, else its role's; nil: its agent's default.
 Its own \"inherit\" (chosen over a role's model): that default, not its
-role's."
-  (agent-workspace--own-or-role-s agent (agent-workspace-agent-model agent) :model))
+role's.  Its role's only if its kind takes it (`agent-workspace-role-model');
+its own whatever its name."
+  (agent-workspace--own-or-role-s
+   agent (agent-workspace-agent-model agent)
+   (lambda (role) (agent-workspace-role-model role (agent-workspace-agent-kind agent)))))
 
 (defun agent-workspace-effort-of (agent)
   "The effort AGENT's session starts at: its own, else its role's.
 \"low\", say, a level of its agent's; nil: its agent's default.  Its own
 \"inherit\" (chosen over a role's effort): that default, not its role's."
-  (agent-workspace--own-or-role-s agent (agent-workspace-agent-effort agent) :effort))
+  (agent-workspace--own-or-role-s agent (agent-workspace-agent-effort agent)
+                                  (lambda (role) (plist-get role :effort))))
+
+(defun agent-workspace--kind-set (agent kind &optional model)
+  "AGENT of KIND, on MODEL (nil: its role's).
+Its own mode, model and effort, the old kind's, dropped."
+  (setf (agent-workspace-agent-kind agent) kind
+        (agent-workspace-agent-model agent) model
+        (agent-workspace-agent-mode agent) nil
+        (agent-workspace-agent-effort agent) nil))
 
 (defun agent-workspace--follow-role-kind (agent)
   "AGENT's kind its role's (its kind:, else `agent-workspace-kind').
@@ -705,10 +729,115 @@ changed: its own mode, model and effort, the old kind's, dropped."
   (unless (agent-workspace-agent-kind-given agent)
     (let ((kind (agent-workspace-role-kind (agent-workspace-role agent))))
       (unless (eq kind (agent-workspace-agent-kind agent))
-        (setf (agent-workspace-agent-kind agent) kind
-              (agent-workspace-agent-mode agent) nil
-              (agent-workspace-agent-model agent) nil
-              (agent-workspace-agent-effort agent) nil)))))
+        (agent-workspace--kind-set agent kind)))))
+
+;; WHAT A KIND OFFERS
+;; The models and modes an agent program has change often, and come from your
+;; account: a session of a kind says its own as it starts (ACP's config
+;; options), and they're kept for that kind, in the project's offered.json,
+;; for when you pick one (e, C-u c). Until a kind has said them, the ones
+;; known (`agent-workspace-kind-models', `agent-workspace-kind-modes'). Role
+;; files and crew.json are checked against those known, never against these.
+
+(defconst agent-workspace--kind-offers-file ".agent-shell/agent-workspace/offered.json"
+  "Where a project keeps the models and modes each kind of agent offers.
+Relative to the project.")
+
+(defvar agent-workspace--kind-offers (make-hash-table :test #'equal)
+  "A project to what its sessions offered, an alist, read from its file once.
+As its offered.json has it: ((codex (models \"gpt-6\") (modes \"agent\"))).")
+
+(defun agent-workspace--kind-offers-read (project)
+  "What PROJECT's offered.json has, as `agent-workspace--kind-offers' keeps it.
+What isn't as it's written there is left out."
+  (let ((file (expand-file-name agent-workspace--kind-offers-file project)))
+    (when (file-exists-p file)
+      (condition-case err
+          (cl-loop for (kind . lists) in (with-temp-buffer
+                                           (let ((coding-system-for-read 'utf-8))
+                                             (insert-file-contents file))
+                                           (json-parse-buffer :object-type 'alist :array-type 'list :null-object nil))
+                   collect (cons kind (cl-loop for (key . values) in lists
+                                               collect (cons key (seq-filter #'stringp values)))))
+        (error (display-warning 'agent-workspace
+                                (format "%s: %s: what the agents offer is known again as each starts" file
+                                        (error-message-string err)))
+               nil)))))
+
+(defun agent-workspace--kind-offers-all (project)
+  "What PROJECT's sessions offered (`agent-workspace--kind-offers')."
+  (let* ((key (agent-workspace--root project))
+         (all (gethash key agent-workspace--kind-offers :unread)))
+    (if (eq all :unread)
+        (puthash key (agent-workspace--kind-offers-read key) agent-workspace--kind-offers)
+      all)))
+
+(defun agent-workspace--kind-offers-save (project)
+  "What PROJECT's sessions offered written to its offered.json."
+  (let ((file (expand-file-name agent-workspace--kind-offers-file (agent-workspace--root project)))
+        (coding-system-for-write 'utf-8-unix))
+    (make-directory (file-name-directory file) t)
+    (write-region
+     (concat (json-serialize
+              (cl-loop for (kind . lists) in (agent-workspace--kind-offers-all project)
+                       collect (cons kind (cl-loop for (key . values) in lists
+                                                   collect (cons key (vconcat values))))))
+             "\n")
+     nil file nil 'silent)))
+
+(defun agent-workspace--session-values (agent category)
+  "The values AGENT's session offers for its option of CATEGORY, or nil.
+CATEGORY is ACP's: \"model\", \"mode\" or \"thought_level\".  nil while its
+session starts, without such an option, or with several."
+  (when-let* ((buffer (agent-workspace-agent-buffer agent))
+              ((buffer-live-p buffer))
+              ;; None in an older agent-shell.
+              ((fboundp 'agent-shell-config-option))
+              ;; An error while it starts, and for several such options.
+              (option (condition-case nil
+                          (agent-shell-config-option :shell-buffer buffer :category category)
+                        (error nil))))
+    (mapcar (lambda (value) (alist-get :value value)) (alist-get :options option))))
+
+(defun agent-workspace--kind-offers-learn (agent)
+  "Keep the models and modes AGENT's session, just started, offers.
+Its kind's in their place; a list it doesn't say stays as it was."
+  (let* ((project (agent-workspace-agent-project agent))
+         (all (agent-workspace--kind-offers-all project))
+         (had (alist-get (agent-workspace-agent-kind agent) all))
+         (now (copy-alist had)))
+    (pcase-dolist (`(,key . ,category) '((models . "model") (modes . "mode")))
+      (when-let* ((values (agent-workspace--session-values agent category)))
+        (setf (alist-get key now) values)))
+    (unless (equal now had)
+      (setf (alist-get (agent-workspace-agent-kind agent) all) now)
+      (puthash (agent-workspace--root project) all agent-workspace--kind-offers)
+      (condition-case err
+          (agent-workspace--kind-offers-save project)
+        (file-error (display-warning 'agent-workspace (error-message-string err)))))))
+
+(defun agent-workspace--kind-offers-get (project kind key)
+  "KIND's KEY, `models' or `modes', as PROJECT's last session of it said, or nil."
+  (alist-get key (alist-get kind (agent-workspace--kind-offers-all project))))
+
+(defun agent-workspace-offered-models (project kind)
+  "The models to pick from for KIND's agents in PROJECT.
+Those its last session there said, else those known
+\(`agent-workspace-kind-models'); nil: none known."
+  (or (agent-workspace--kind-offers-get project kind 'models)
+      (agent-workspace-kind-models kind)))
+
+(defun agent-workspace-offered-modes (project kind)
+  "The permission modes to pick from for KIND's agents in PROJECT.
+Those its last session there said, else those known
+\(`agent-workspace-kind-modes'); nil: none known.  Of Claude Code's, only
+those known: crew.json is refused an agent with another."
+  (let ((offered (agent-workspace--kind-offers-get project kind 'modes))
+        (known (agent-workspace-kind-modes kind)))
+    (or (if (agent-workspace-kind-claude-code-p kind)
+            (seq-filter (lambda (mode) (member mode known)) offered)
+          offered)
+        known)))
 
 (defun agent-workspace--bare-role (_project name)
   "A role named NAME, with nothing of its own (before roles are defined)."
@@ -1452,7 +1581,8 @@ AGENT's session emitted EVENT (agent-shell's: an alist with :event and
       ;; Not prompt-ready: its prompt shows before its model and mode are set.
       ('init-finished
        (when (eq state 'waking)
-         (agent-workspace--set-state agent 'desk)))
+         (agent-workspace--set-state agent 'desk))
+       (agent-workspace--kind-offers-learn agent))
       ('input-submitted
        ;; Its branch first (worktree.el), before its agent gets the prompt:
        ;; the issue's it was given while it worked, or one made for it at rest.
@@ -2147,16 +2277,45 @@ Not a worker: its role comes with its issue."
   (when (agent-workspace-worker-p agent)
     (user-error "%s is a worker: its role comes with its issue" (agent-workspace-agent-name agent)))
   (unless (equal role (agent-workspace-agent-role agent))
-    (when (memq (agent-workspace-agent-state agent) '(working hand))
-      (user-error "%s is working: change its role once it's done" (agent-workspace-agent-name agent)))
-    (agent-workspace--check-worktree-still agent)
-    (let ((live (agent-workspace-live-p agent)))
-      (when live (agent-workspace--stop agent 'waking))
-      (setf (agent-workspace-agent-role agent) role)
-      ;; Its new role's kind, unless one was given it.
-      (agent-workspace--follow-role-kind agent)
-      (agent-workspace--changed agent 'role)
-      (when live (agent-workspace--start agent)))))
+    (agent-workspace--check-changes agent "role")
+    (agent-workspace--change-stopped
+     agent 'role (lambda ()
+                   (setf (agent-workspace-agent-role agent) role)
+                   ;; Its new role's kind, unless one was given it.
+                   (agent-workspace--follow-role-kind agent)))))
+
+(defun agent-workspace-set-kind (agent kind model)
+  "Make AGENT one of KIND, a key of `agent-workspace-kinds', on MODEL.
+KIND is given it: kept, whatever its role's.  Its own mode and effort, the
+old kind's, are dropped; its worktrees, their branches and locks stay as
+they are.  Not while it works; a running session starts again, fresh.
+Not a worker: its kind comes with its issue."
+  (when (agent-workspace-worker-p agent)
+    (user-error "%s is a worker: its kind comes with its issue" (agent-workspace-agent-name agent)))
+  (unless (assq kind agent-workspace-kinds)
+    (user-error "No such kind of agent: %s" kind))
+  (agent-workspace--check-changes agent "kind")
+  (agent-workspace--change-stopped
+   agent 'settings (lambda ()
+                     (agent-workspace--kind-set agent kind model)
+                     (setf (agent-workspace-agent-kind-given agent) t))))
+
+(defun agent-workspace--change-stopped (agent what change)
+  "Call CHANGE, which changes AGENT's WHAT, its session stopped meanwhile.
+WHAT is said (`agent-workspace-change-functions'), then the session, if
+one ran, starts again, fresh."
+  (let ((live (agent-workspace-live-p agent)))
+    (when live (agent-workspace--stop agent 'waking))
+    (funcall change)
+    (agent-workspace--changed agent what)
+    (when live (agent-workspace--start agent))))
+
+(defun agent-workspace--check-changes (agent what)
+  "A user error if AGENT's WHAT, \"role\" say, can't change now.
+It works, or its worktree is being made, or changing branch."
+  (when (memq (agent-workspace-agent-state agent) '(working hand))
+    (user-error "%s is working: change its %s once it's done" (agent-workspace-agent-name agent) what))
+  (agent-workspace--check-worktree-still agent))
 
 (defun agent-workspace--check-worktree-still (agent)
   "A user error if AGENT's worktree is being made, or changing branch."

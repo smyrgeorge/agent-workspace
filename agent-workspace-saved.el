@@ -730,7 +730,9 @@ one of them that isn't here says so."
             (and (agent-workspace-agent-role agent) (list :role (agent-workspace-agent-role agent)))
             (list :colour (agent-workspace-agent-colour agent))
             (let ((model (agent-workspace-agent-model agent)))
-              (and model (not (equal model (plist-get role :model))) (list :model model)))
+              (and model
+                   (not (equal model (agent-workspace-role-model role (agent-workspace-agent-kind agent))))
+                   (list :model model)))
             ;; Its own mode, unless it's the one it would have anyway.
             (let ((mode (agent-workspace-agent-mode agent)))
               (and mode (not (equal mode (agent-workspace-role-mode role (agent-workspace-agent-kind agent))))
@@ -745,11 +747,10 @@ one of them that isn't here says so."
             (when (agent-workspace-on-hold-p agent)
               (append (list :hold t)
                       (when-let* ((role (agent-workspace--hold-role agent))) (list :hold_role role))))
-            ;; One given it, not the one its role would have (its kind:,
-            ;; else agent-workspace-kind): said, so it starts again as it
-            ;; was; else its role's, following it.
-            (when (and (agent-workspace-agent-kind-given agent)
-                       (not (eq (agent-workspace-agent-kind agent) (or (plist-get role :kind) agent-workspace-kind))))
+            ;; One given it: said, though it's its role's now (that one's may
+            ;; change), so it starts again as it was; else its role's,
+            ;; following it.
+            (when (agent-workspace-agent-kind-given agent)
               (list :kind (symbol-name (agent-workspace-agent-kind agent))))
             (let ((panels (or (agent-workspace-agent-panel-names agent)
                               (gethash agent agent-workspace--crew-panels))))

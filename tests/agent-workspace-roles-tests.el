@@ -188,7 +188,13 @@ weaker there."
     (should (equal (agent-workspace-role-mode '(:tools ("Edit")) 'asks) "ask"))
     (should-not (agent-workspace-role-mode '(:tools ("Edit") :leads t) 'asks))
     (should (equal (agent-workspace-role-mode '(:deny ("Edit") :leads t) 'asks) "ask"))
-    (should (equal (agent-workspace-role-mode '(:deny ("Edit") :mode "auto") 'asks) "auto"))
+    (should (equal (agent-workspace-role-mode '(:kind asks :deny ("Edit") :mode "auto") 'asks) "auto"))
+    ;; Its mode only for its own kind: another's starts in that one's.
+    (should (equal (agent-workspace-role-mode '(:kind claude-code :deny ("Edit") :mode "plan") 'asks) "ask"))
+    (should (equal (agent-workspace-role-mode '(:deny ("Edit") :mode "auto") 'asks) "ask"))
+    (should (equal (agent-workspace-role-mode '(:deny ("Edit") :mode "plan") 'asks) "ask"))
+    (should-not (agent-workspace-role-mode '(:mode "plan" :leads t) 'asks))
+    (should (equal (agent-workspace-role-mode '(:mode "plan") 'claude-code) "plan"))
     (should-not (agent-workspace-role-mode '(:deny ("Edit")) 'holds))
     (should (equal (agent-workspace-role-mode '(:deny ("Edit")) 'claude-code) "auto"))))
 

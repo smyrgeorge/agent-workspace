@@ -947,11 +947,11 @@ and an agent's canvas have keys of their own only.
 | `j` / `k` | the minimap | The next / previous lane |
 | `RET` / `o` / `d` | the minimap | Its agent's pane (on the coordinator's lane, the flow's) / the file it's in, or was last in / its branch's changes |
 | `c` | anywhere | A new agent, or the agents a [crew](roles.md#crews) lacks; on a ready issue, an agent for it |
-| `C-u c` | anywhere | A new agent, asking its model, permission mode and colour too |
+| `C-u c` | anywhere | A new agent, asking its [model](agents.md#its-model-and-its-mode) (any kind's), permission mode and colour too |
 | `i` / `K` / `r` | anywhere | Interrupt it / kill it (gone home) / restart it fresh |
 | `X` | anywhere | [Forget it](agents.md#what-you-do-to-one): out of the crew (asked first) |
 | `Z` | anywhere | Put it to sleep, or wake it |
-| `e` | anywhere | Change its name, colour, role, permission mode, model or effort |
+| `e` | anywhere | Change its name, colour, role, permission mode, [model](agents.md#its-model-and-its-mode) (another kind's: its kind too) or effort |
 | `d` / `M` | anywhere | Its [branch](agents.md#its-branches)'s changes / merge its branch |
 | `b` | anywhere | The [branches waiting to be merged](#the-branches-to-merge), in the stage's place (`q` back) |
 | `s` | anywhere | [The crew's pulse](#the-pulse): its pane open on the stage, the cursor in it |
