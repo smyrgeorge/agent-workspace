@@ -570,6 +570,70 @@ allowedTools, its mode set before its first prompt; its model too."
       (dolist (agent (list sam ada linus))
         (should (eq (agent-workspace-agent-state agent) 'desk))))))
 
+(defun agent-workspace-test-session--efforts (name)
+  "The efforts the agent NAME's sessions were set to, in order."
+  (cl-loop for entry in (agent-workspace-test-session--log-entries)
+           when (and (equal (plist-get entry :agent) name)
+                     (equal (plist-get entry :method) "session/set_config_option"))
+           collect (plist-get (plist-get entry :params) :value)))
+
+(ert-deftest agent-workspace-session/its-effort-chosen-with-e ()
+  "A role's effort set as its session starts; e offers the levels of that
+session, and the one picked is set as it starts again, over its role's:
+nothing else is asked but the restart. A level it doesn't offer isn't set,
+and it starts all the same."
+  (agent-workspace-test-session--with-crew "effort"
+    (let* ((agent-workspace-role-function (lambda (_project name) (list :name name :effort "low")))
+           (ada (agent-workspace-test-session--create "ada"))
+           (asked nil)
+           (edit (lambda (agent level)
+                   (setq asked nil)
+                   (cl-letf (((symbol-function 'agent-workspace--current) (lambda (&rest _) agent))
+                             ((symbol-function 'completing-read)
+                              (lambda (prompt choices _predicate require-match &rest _)
+                                (push (list prompt choices require-match) asked)
+                                (if (string-prefix-p "Change" prompt) "effort" level)))
+                             ((symbol-function 'y-or-n-p) (lambda (prompt) (push prompt asked) t)))
+                     (agent-workspace-edit)))))
+      (should (equal (agent-workspace-test-session--efforts "ada") '("low")))
+      (agent-workspace-test-session--create "bob" :effort "bogus")
+      (should-not (agent-workspace-test-session--efforts "bob"))
+      (funcall edit ada "high")
+      (should (equal (butlast asked)
+                     '("Restart ada for it to take effect? "
+                       ("Effort (builder's: low): " ("inherit" "default" "low" "medium" "high" "xhigh" "max") t))))
+      (should (agent-workspace-test-session--state ada 'desk))
+      (should (equal (agent-workspace-test-session--efforts "ada") '("low" "high")))
+      ;; Its agent's default over its role's: none set.
+      (funcall edit ada "inherit")
+      (should (agent-workspace-test-session--state ada 'desk))
+      (should (equal (agent-workspace-agent-effort ada) "inherit"))
+      (should (equal (agent-workspace-test-session--efforts "ada") '("low" "high")))
+      ;; No session: its level typed, any, nothing to restart.
+      (agent-workspace-sleep ada)
+      (funcall edit ada "max")
+      (should (equal (butlast asked) '(("Effort (builder's: low): " ("inherit") nil))))
+      (should (equal (agent-workspace-agent-effort ada) "max")))))
+
+(ert-deftest agent-workspace-session/the-efforts-it-offers ()
+  "The levels a running session offers: none while it starts, without such an
+option, or with several; no error then."
+  (agent-workspace-test-session--with-crew "efforts-offered"
+    (let* ((ada (agent-workspace-test-session--create "ada"))
+           (offered (lambda (finished &rest ids)
+                      (with-current-buffer (agent-workspace-agent-buffer ada)
+                        (let ((agent-shell--state
+                               `((:init-finished . ,finished)
+                                 (:config-options . ,(mapcar (lambda (id)
+                                                               `((:id . ,id) (:category . "thought_level")
+                                                                 (:options . (((:value . "low")) ((:value . "high"))))))
+                                                             ids)))))
+                          (agent-workspace--session-efforts ada))))))
+      (should (equal (funcall offered t "effort") '("low" "high")))
+      (should-not (funcall offered nil "effort"))
+      (should-not (funcall offered t))
+      (should-not (funcall offered t "effort" "reasoning")))))
+
 (ert-deftest agent-workspace-session/every-role-may-list-the-flows ()
   "Every role's session may run the command's flows, finish, take and
 repository without asking, whoever its agent program (Claude Code, Qwen Code, Copilot), and no

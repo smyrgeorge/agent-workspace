@@ -200,8 +200,8 @@ On its lane in the minimap, and its avatar and name in the Activity panel."
 
 (defvar agent-workspace-change-functions nil
   "Called with an agent and what changed, a symbol:
-`created', `state', `renamed', `colour', `role', `settings' (its model
-or mode), `mode' (its session's changed, for that session), `issue',
+`created', `state', `renamed', `colour', `role', `settings' (its model,
+mode or effort), `mode' (its session's changed, for that session), `issue',
 `branch' (the one its worktree is on), `held' (at
 rest, held behind the main branch, or no longer), `panels' (one opened
 or closed), `canvas' (one of its Agent UI canvases closed or emptied),
@@ -389,8 +389,8 @@ called first where `agent-workspace-context-functions' runs.")
 (defvar agent-workspace-role-function #'agent-workspace--project-role
   "Called with a project and a role's name: the role, a plist.  Its keys:
 :name, :description, :instructions (added to the agent's system prompt),
-:model, :mode (Claude Code's permission mode), :tools (allowed), :deny
-\(disallowed), :mcp-servers.  Roles set it.")
+:model, :mode (Claude Code's permission mode), :effort, :tools (allowed),
+:deny (disallowed), :mcp-servers.  Roles set it.")
 
 (defvar agent-workspace--crews (make-hash-table :test #'equal)
   "The crews:
@@ -467,6 +467,7 @@ its lock gone, if it's this Emacs's."
   kind-given                 ; its kind given (made with one, crew.json's): kept, else its role's
   model                      ; its model, when not its role's
   mode                       ; its permission mode, when not its role's
+  effort                     ; its reasoning effort, when not its role's
   project                    ; its crew's project: the main checkout's root
   worktree                   ; its worktree's folder (worktree.el)
   branch                     ; the branch its worktree is on: "agent/ada" at rest
@@ -675,27 +676,39 @@ hold itself (`agent-workspace-kind-holds'), as every role but a lead's is
            (agent-workspace-agent-project agent)
            (agent-workspace-agent-role agent)))
 
+(defun agent-workspace--own-or-role-s (agent own key)
+  "OWN, AGENT's own setting, else its role's KEY; nil: its agent's default.
+KEY: :model, say.
+OWN \"inherit\" (chosen over its role's): that default, not its role's."
+  (cond ((equal own "inherit") nil)
+        (own)
+        (t (plist-get (agent-workspace--role-on agent) key))))
+
 (defun agent-workspace-model-of (agent)
   "The model AGENT runs: its own, else its role's; nil: its agent's default.
 Its own \"inherit\" (chosen over a role's model): that default, not its
 role's."
-  (let ((own (agent-workspace-agent-model agent)))
-    (cond ((equal own "inherit") nil)
-          (own)
-          (t (plist-get (agent-workspace--role-on agent) :model)))))
+  (agent-workspace--own-or-role-s agent (agent-workspace-agent-model agent) :model))
+
+(defun agent-workspace-effort-of (agent)
+  "The effort AGENT's session starts at: its own, else its role's.
+\"low\", say, a level of its agent's; nil: its agent's default.  Its own
+\"inherit\" (chosen over a role's effort): that default, not its role's."
+  (agent-workspace--own-or-role-s agent (agent-workspace-agent-effort agent) :effort))
 
 (defun agent-workspace--follow-role-kind (agent)
   "AGENT's kind its role's (its kind:, else `agent-workspace-kind').
 
 AGENT's kind its role's (its kind:, else `agent-workspace-kind'), unless
 one was given it: after its role changed, or its role file's kind.  A kind
-changed: its own mode and model, the old kind's, dropped."
+changed: its own mode, model and effort, the old kind's, dropped."
   (unless (agent-workspace-agent-kind-given agent)
     (let ((kind (agent-workspace-role-kind (agent-workspace-role agent))))
       (unless (eq kind (agent-workspace-agent-kind agent))
         (setf (agent-workspace-agent-kind agent) kind
               (agent-workspace-agent-mode agent) nil
-              (agent-workspace-agent-model agent) nil)))))
+              (agent-workspace-agent-model agent) nil
+              (agent-workspace-agent-effort agent) nil)))))
 
 (defun agent-workspace--bare-role (_project name)
   "A role named NAME, with nothing of its own (before roles are defined)."
@@ -1627,22 +1640,23 @@ it: bd isn't asked again, Emacs waiting, for its labels and its flow.")
 The command's new and crew: you may be writing in another's pane, so the
 app selects none of them (`agent-workspace--changed-h').")
 
-(defun agent-workspace--create-check-worker (role model mode kind issue once)
-  "A user error if a worker can't be made with ROLE, MODEL, MODE, KIND or ISSUE.
-Nor for ONCE, one job.  Each comes with an issue's role, or needs one."
-  (when-let* ((what (cond (role "a role") (model "a model") (mode "a mode") (kind "a kind"))))
+(defun agent-workspace--create-check-worker (role model mode effort kind issue once)
+  "A user error if a worker can't be made with what it's given.
+ROLE, MODEL, MODE, EFFORT, KIND or ISSUE, or ONCE, one job: each comes
+with an issue's role, or needs one."
+  (when-let* ((what (cond (role "a role") (model "a model") (mode "a mode") (effort "an effort") (kind "a kind"))))
     (user-error "A worker has %s with each issue it's given, none of its own" what))
   (when issue
     (user-error "A worker is made with no issue: give it %s once it's made" issue))
   (when once
     (user-error "An agent for one job needs a role: a worker has none")))
 
-(cl-defun agent-workspace-create (&key role name colour model mode prompt issue issue-title
+(cl-defun agent-workspace-create (&key role name colour model mode effort prompt issue issue-title
                                        issue-type project kind once maker worker borrow then)
   "Make an agent in PROJECT's crew (default: the current project's)
 and start it: ROLE (its name, required but for WORKER), NAME (required), COLOUR
-\(default: its role's while free, else a free one), MODEL and MODE
-\(default: its role's), KIND (an agent of `agent-workspace-kinds';
+\(default: its role's while free, else a free one), MODEL, MODE and
+EFFORT (default: its role's), KIND (an agent of `agent-workspace-kinds';
 default: its role's kind:, else `agent-workspace-kind').  It gets its
 own worktree, always, and its session starts there.  PROMPT, if given,
 is its first message, sent once it's ready (with ISSUE, only if it still
@@ -1653,8 +1667,8 @@ PROMPT, \"Work on ID: TITLE\", claimed in bd as it first (as t does: no
 looping worker takes it meanwhile).  ONCE: it's made for one job, PROMPT
 \(required), by MAKER (an agent of the crew; nil: you), and leaves once
 it's done (once.el).  WORKER: it's a worker, which takes the role of each
-issue it's given (workers.el): made without ROLE, MODEL, MODE, KIND, ISSUE
-and ONCE.  Return the agent.
+issue it's given (workers.el): made without ROLE, MODEL, MODE, EFFORT,
+KIND, ISSUE and ONCE.  Return the agent.
 
 BORROW: the worktree of yours ISSUE's branch is checked out in, which you let
 it borrow (`agent-workspace--borrow-ask'): its session starts there.
@@ -1672,7 +1686,7 @@ session not started, it's stuck saying why, in the crew."
   (let ((project (or project (agent-workspace-project)
                      (user-error "Not in a git repository: a crew needs one"))))
     (if worker
-        (agent-workspace--create-check-worker role model mode kind issue once)
+        (agent-workspace--create-check-worker role model mode effort kind issue once)
       (unless (and (stringp role) (not (string-empty-p role)))
         (user-error "An agent needs a role")))
     (when once
@@ -1709,7 +1723,7 @@ session not started, it's stuck saying why, in the crew."
                   :colour (or colour (agent-workspace-free-colour
                                       project (plist-get (funcall agent-workspace-role-function project role)
                                                          :colour)))
-                  :model model :mode mode
+                  :model model :mode mode :effort effort
                   :project (agent-workspace--root project))))
       (agent-workspace--worker-set agent worker)
       (when borrow

@@ -35,7 +35,7 @@ You're a tester: you write and run the tests of the issue you're given, in your 
 | `labels` | The issues for it: any free worker takes them, in this role. None: only fixed agents have the role, given work by the user |
 | `hands-to`, `returns-to` | Roles in order: where finished work goes, and where work goes back (to any free worker, in that role). `hands-to: any`: the agent chooses, a role, a flow's step or a duplicate. An issue in a flow follows its flow instead |
 | `max` | How many of it at once, the workers in that role counted: its next issue waits. Left out: no limit. Set it only when the user wants one |
-| `model`, `mode`, `kind` | Its model, its permission mode, which agent runs it. Left out: the user's defaults |
+| `model`, `mode`, `effort`, `kind` | Its model, its permission mode, its reasoning effort (a level its model offers: `low`), which agent runs it. Left out: the user's defaults |
 | `talks-to`, `spawns` | The roles it may message without the user's OK, and those it may make an agent of for one job |
 | `leads` | `true`: its agents run the crew, on the user's word. A crew needs only one lead |
 | `repositories` | Other repositories it changes, each `LABEL: PATH`. An agent adds one to its issue with `agent-workspace repository NAME`, NAME the folder's |
@@ -44,7 +44,7 @@ You're a tester: you write and run the tests of the issue you're given, in your 
 
 A **worker** is an agent with no role of its own, and only workers take the ready issues by themselves: given an issue
 of any role that has `labels` and doesn't lead, it takes that role, in a fresh session with that file's instructions,
-tools, model and kind. Once the issue leaves it, it has no role (`"role": null` in `status`). So write a role's
+tools, model, effort and kind. Once the issue leaves it, it has no role (`"role": null` in `status`). So write a role's
 instructions for an agent that has done nothing before.
 
 Before you write one:

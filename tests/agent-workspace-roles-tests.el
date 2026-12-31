@@ -107,6 +107,19 @@ inherit, Claude Code's color spelling; no instructions, warned about."
     (should-not (plist-get role :leads))
     (should-not (plist-get role :instructions))))
 
+(ert-deftest agent-workspace-roles/its-effort ()
+  "A role's effort, for any kind: taken as it is, any level, never warned
+about; inherit, empty or none: none of its own."
+  (dolist (kind '("claude-code" "codex"))
+    (pcase-dolist (`(,line . ,effort) '(("effort: low\n" . "low") ("effort: bogus\n" . "bogus")
+                                        ("effort: inherit\n") ("effort:\n") ("")))
+      (pcase-let ((`(,role . ,problems)
+                   (agent-workspace-test-roles--read
+                    (format "---\ndescription: builds\nkind: %s\n%s---\nBuild.\n" kind line))))
+        (should role)
+        (should-not problems)
+        (should (equal (plist-get role :effort) effort))))))
+
 (ert-deftest agent-workspace-roles/lists-as-yaml-writes-them ()
   "A list's items not indented under its key (YAML takes both); an inline
 list split on its commas outside parentheses and quotes; an empty kind:

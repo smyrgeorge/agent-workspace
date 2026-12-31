@@ -416,6 +416,49 @@ read; an unknown key said, ignored."
                                    ": left out")
                            "crew.json: agent 10 (xan): its model 4 isn't a string: left out"))))))
 
+(ert-deftest agent-workspace-saved/its-own-effort ()
+  "An agent's own effort in crew.json, inherit over its role's too; its
+role's isn't said, nor none. One that isn't a string: the agent left out."
+  (let* ((role '(:name "builder" :effort "low"))
+         (agent-workspace-role-function (lambda (_project _role) role))
+         (saved (lambda (effort)
+                  (plist-get (agent-workspace--crew-entry
+                              (agent-workspace--make-agent :name "ada" :role "builder" :effort effort :project "/p/"))
+                             :effort))))
+    (should (equal (funcall saved "high") "high"))
+    (should (equal (funcall saved "inherit") "inherit"))
+    (should-not (funcall saved "low"))
+    (should-not (funcall saved nil)))
+  (agent-workspace-test-saved "own-effort"
+    (agent-workspace-test-saved--write project "{\"version\": 2, \"agents\": [
+  {\"name\": \"ada\", \"role\": \"builder\", \"effort\": \"high\"},
+  {\"name\": \"ken\", \"role\": \"builder\", \"effort\": 3}]}
+")
+    (pcase-let ((`(,crew . ,problems) (agent-workspace-crew-read project)))
+      (should (equal (plist-get crew :agents) '((:name "ada" :role "builder" :effort "high"))))
+      (should (equal problems '("crew.json: agent 2 (ken): its effort 3 isn't a string: left out"))))))
+
+(ert-deftest agent-workspace-saved/a-worker-has-no-effort-of-its-own ()
+  "A worker's effort in crew.json, written by hand: its role's as its crew
+opens again, and gone from the file.  A fixed agent's stays."
+  (agent-workspace-test-saved "worker-effort"
+    (make-directory (expand-file-name ".agent-workspace/roles" project) t)
+    (write-region "---\ndescription: checks\neffort: low\n---\nYou check.\n" nil
+                  (expand-file-name ".agent-workspace/roles/critic.md" project) nil 'silent)
+    (agent-workspace-test-saved--write project "{\"version\": 2, \"agents\": [
+  {\"name\": \"bob\", \"worker\": true, \"role\": \"critic\", \"asleep\": true, \"effort\": \"high\"},
+  {\"name\": \"ada\", \"role\": \"critic\", \"asleep\": true, \"effort\": \"high\"}]}
+")
+    (agent-workspace-open t)
+    (let ((effort (lambda (name) (agent-workspace-effort-of (agent-workspace-agent name project)))))
+      (should (equal (agent-workspace-agent-role (agent-workspace-agent "bob" project)) "critic"))
+      (should (equal (funcall effort "bob") "low"))
+      (should (equal (funcall effort "ada") "high")))
+    (agent-workspace-crew-save project)
+    (should (equal (mapcar (lambda (entry) (cons (plist-get entry :name) (plist-get entry :effort)))
+                           (plist-get (car (agent-workspace-crew-read project)) :agents))
+                   '(("ada" . "high") ("bob"))))))
+
 (ert-deftest agent-workspace-saved/another-kind-s-mode-any-string ()
   "Another kind's agent's mode in crew.json: any string, one its kind's
 :modes lack kept (its adapter's ids change: Codex's old auto); not a
@@ -1284,7 +1327,8 @@ Activity panel folded), talk and sources_off; written again after, the same text
       (cl-letf (((symbol-function 'agent-workspace--dispatch-soon) #'ignore)
                 ((symbol-function 'agent-workspace--beads-watch-update) #'ignore))
         (agent-workspace-open t)
-        (let ((ada (agent-workspace-create :role "builder" :name "ada" :model "opus" :mode "plan"))
+        (let ((ada (agent-workspace-create :role "builder" :name "ada" :model "opus" :mode "plan"
+                                           :effort "high"))
               (ken (agent-workspace-create :worker t :name "ken" :colour "green"))
               (sam (agent-workspace-create :role "investigator" :name "sam" :kind 'robot)))
           (agent-workspace-test-saved--open-panel ada "logs")
@@ -1299,7 +1343,7 @@ Activity panel folded), talk and sources_off; written again after, the same text
         (let ((text (agent-workspace-test-saved--file project)))
           (should (equal (agent-workspace-crew-read project)
                          '((:agents ((:name "ada" :role "builder" :colour "blue" :model "opus" :mode "plan"
-                                      :panels ("logs" "tests"))
+                                      :effort "high" :panels ("logs" "tests"))
                                      (:name "sam" :role "investigator" :colour "magenta" :kind robot)
                                      (:name "ken" :worker t :colour "green" :asleep t :loop t))
                             :layout (:view stage :activity folded :selected "sam" :open t :minimap nil)
@@ -1316,8 +1360,8 @@ Activity panel folded), talk and sources_off; written again after, the same text
                 (ken (agent-workspace-agent "ken" project))
                 (sam (agent-workspace-agent "sam" project)))
             (should (equal (list (agent-workspace-agent-model ada) (agent-workspace-agent-mode ada)
-                                 (agent-workspace-agent-panel-names ada))
-                           '("opus" "plan" ("logs" "tests"))))
+                                 (agent-workspace-agent-effort ada) (agent-workspace-agent-panel-names ada))
+                           '("opus" "plan" "high" ("logs" "tests"))))
             (should (equal (list (agent-workspace-agent-colour ken) (agent-workspace-agent-state ken)
                                  (agent-workspace-agent-loop ken))
                            '("green" asleep t)))

@@ -26,7 +26,7 @@
 ;; A worker is an agent with no role of its own.  Free, it can be given an
 ;; issue of any role that has labels and doesn't lead: it takes the role of
 ;; the step that issue is at, and its session starts again, fresh, with that
-;; role's prompt, tools, model, mode, kind and repositories.  Once the issue
+;; role's prompt, tools, model, mode, effort, kind and repositories.  Once the issue
 ;; leaves it (handed on, closed, given back), it has no role: its session
 ;; stays, to read and to talk to, until its next issue.
 ;;
@@ -54,8 +54,8 @@
 ;; loop on.  Such an agent of a crew.json from then becomes a worker as its crew
 ;; starts from it (saved.el), if a worker can take its role.  It keeps its name,
 ;; its colour, its pin, its worktrees with what's in them, and its conversation;
-;; the issue it holds too, and its role until that leaves it.  A model, a mode or
-;; a kind given it by hand goes: a worker has its role's.  The room says so,
+;; the issue it holds too, and its role until that leaves it.  A model, a mode,
+;; an effort or a kind given it by hand goes: a worker has its role's.  The room says so,
 ;; once: it's a worker from then on.  Every other agent stays as it was, its loop
 ;; off: it gets only what you give it.
 
@@ -170,12 +170,13 @@ the role, and bd says which issue it's for."
   "Non-nil if an agent of ROLE whose loop is on becomes a worker in PROJECT."
   (member role (agent-workspace--worker-roles project)))
 
-(defun agent-workspace--worker-dropped (name kind model mode)
+(defun agent-workspace--worker-dropped (name kind model mode effort)
   "What NAME, that becomes a worker, no longer has of its own, in words, or nil.
-KIND, MODEL, MODE: those given it by hand, strings, nil for none:
+KIND, MODEL, MODE, EFFORT: those given it by hand, strings, nil for none:
 \"ada's model opus and mode plan\"."
   (when-let* ((given (seq-keep (pcase-lambda (`(,what . ,value)) (and value (concat what " " value)))
-                               (list (cons "kind" kind) (cons "model" model) (cons "mode" mode)))))
+                               (list (cons "kind" kind) (cons "model" model) (cons "mode" mode)
+                                     (cons "effort" effort)))))
     (format "%s's %s" name (string-join given " and "))))
 
 (defun agent-workspace--workers-moved-say (project names dropped off)
@@ -190,7 +191,7 @@ names of those that don't become one, whose loop was on.  Nothing if none."
                            (if (cdr names) "workers" "a worker")
                            (if (cdr names) "each is" "it's"))
                    (and dropped
-                        (format ". A worker has its issue's role's kind, model and mode, so %s went"
+                        (format ". A worker has its issue's role's kind, model, mode and effort, so %s went"
                                 (string-join dropped ", "))))))
   (when off
     (agent-workspace-room-post
@@ -215,14 +216,15 @@ moved."
     (let ((moved
            (mapcar
             (lambda (entry)
-              (pcase-let (((map :name :role :kind :model :mode) entry))
+              (pcase-let (((map :name :role :kind :model :mode :effort) entry))
                 (cond
                  ((agent-workspace--worker-entry-becomes-p project entry)
                   (push name names)
-                  (push (agent-workspace--worker-dropped name (and kind (symbol-name kind)) model mode) dropped)
+                  (push (agent-workspace--worker-dropped name (and kind (symbol-name kind)) model mode effort)
+                        dropped)
                   (append (list :name name :worker t)
                           (cl-loop for (key value) on entry by #'cddr
-                                   unless (memq key '(:name :worker :kind :model :mode)) append (list key value))))
+                                   unless (memq key '(:name :worker :kind :model :mode :effort)) append (list key value))))
                  ((and (plist-get entry :loop) (not (plist-get entry :worker)) (assoc role roles))
                   (push name off)
                   (plist-put (copy-sequence entry) :loop nil))

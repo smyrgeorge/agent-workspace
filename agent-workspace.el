@@ -145,7 +145,7 @@ codex...)."
 ;; What each kind of agent does and may do (agent-workspace-roles.el):
 ;; a Markdown file each, NAME.md, as Claude Code's own agents are: a front
 ;; matter (its tools allowed without asking, its tools denied, its model,
-;; permission mode, labels, how many may run, whether it leads, icon,
+;; permission mode, effort, labels, how many may run, whether it leads, icon,
 ;; colour), then its instructions. The starters ship in starters/roles/ (scribe,
 ;; investigator, builder, reviewer, tester, documenter, triager, planner,
 ;; designer, security, profiler, lead); a project's own, in its
@@ -425,8 +425,8 @@ itself, waking one does."
 ;; THE SAVED CREW What the crew is, not its state, saved per project on this
 ;; machine, not committed: .agent-shell/agent-workspace/crew.json, beside the
 ;; room and the inbox (agent-workspace-saved.el), JSON, read as data, never
-;; evaluated. Each agent's name, role, colour (its model and mode when not its
-;; role's), whether it's asleep, whether it loops, its open panels by name
+;; evaluated. Each agent's name, role, colour (its model, mode and effort when
+;; not its role's), whether it's asleep, whether it loops, its open panels by name
 ;; (never their data); the layout; never its branch (its worktree keeps the one
 ;; it's on). Written when the crew changes (a panel opened or closed too), one
 ;; agent a line; closing the crew leaves it as it was. `agent-workspace-open'
@@ -501,7 +501,7 @@ itself, waking one does."
 ;;   both         c a new agent, i interrupt, K kill (gone home), X forget
 ;;                (out of the crew, asked first), r restart
 ;;                fresh, Z sleep or wake, e edit (name, colour, role, mode,
-;;                model), d its branch's changes, M merge its branch, b the
+;;                model, effort), d its branch's changes, M merge its branch, b the
 ;;                branches to merge (see ITS BRANCHES), v its
 ;;                Agent UI (the cursor there; again: the next view), V
 ;;                Agent UI full size (again: back), I its issue, L its

@@ -58,6 +58,7 @@
 (declare-function agent-workspace--pause-hover "agent-workspace-pause")
 
 ;; Defined in its other parts, loaded with it (agent-workspace-parts.el).
+(declare-function agent-shell-config-option "agent-shell")
 (declare-function agent-ui-canvas-shows-p "agent-ui-canvas")
 (declare-function agent-workspace--bar-buffer "agent-workspace-app-stage")
 (declare-function agent-workspace--bar-draw "agent-workspace-app-stage")
@@ -2098,15 +2099,42 @@ done): a plain one."
   (let ((default-directory (agent-workspace--app-project (agent-workspace--here-or-error))))
     (call-interactively #'agent-workspace-add-flow)))
 
+(defun agent-workspace--session-efforts (agent)
+  "The effort levels AGENT's running session offers: (\"low\" \"high\").
+nil if it doesn't run or is starting still, or offers none, or several
+such options."
+  (when-let* (((agent-workspace-live-p agent))
+              ;; None in an older agent-shell.
+              ((fboundp 'agent-shell-config-option))
+              ;; An error while it starts, and for several such options.
+              (option (condition-case nil
+                          (agent-shell-config-option :shell-buffer (agent-workspace-agent-buffer agent)
+                                                     :category "thought_level")
+                        (error nil))))
+    (mapcar (lambda (level) (alist-get :value level)) (alist-get :options option))))
+
+(defun agent-workspace--read-effort (agent)
+  "AGENT's own effort, read: a level its session offers, else one you type.
+nil: its role's, which has none; \"inherit\", chosen over its role's: its
+agent's default."
+  (let* ((role (agent-workspace-role agent))
+         (default (or (plist-get role :effort) "inherit"))
+         (levels (agent-workspace--session-efforts agent))
+         (effort (completing-read (format "Effort (%s's: %s): " (plist-get role :name) default)
+                                  (cons "inherit" levels) nil (and levels t) nil nil default)))
+    (cond ((not (equal effort "inherit")) effort)
+          ((plist-get role :effort) "inherit"))))
+
 (defun agent-workspace-edit ()
-  "Change the agent: its name, colour, role, permission mode or model.
+  "Change the agent: its name, colour, role, permission mode, model or effort.
 A worker's name or colour only: the others come with its issue."
   (interactive)
   (let* ((agent (agent-workspace--current))
          (name (agent-workspace-agent-name agent))
          (project (agent-workspace-agent-project agent))
-         (what (completing-read (format "Change %s's: " name) '("name" "colour" "role" "mode" "model") nil t)))
-    (when (and (member what '("role" "mode" "model")) (agent-workspace-worker-p agent))
+         (what (completing-read (format "Change %s's: " name) '("name" "colour" "role" "mode" "model" "effort")
+                                nil t)))
+    (when (and (member what '("role" "mode" "model" "effort")) (agent-workspace-worker-p agent))
       (user-error "%s is a worker: its %s comes with its issue" name what))
     (pcase what
       ("name" (agent-workspace-rename agent (read-string (format "Rename %s to: " name))))
@@ -2115,16 +2143,18 @@ A worker's name or colour only: the others come with its issue."
                                         (agent-workspace-agent-colour agent))))
       ("role"
        (agent-workspace-set-role agent (agent-workspace-read-role project (agent-workspace-agent-role agent))))
-      ((or "mode" "model")
-       (let* ((more (agent-workspace--read-more project (agent-workspace-agent-role agent)
-                                                (agent-workspace-agent-kind agent))))
-         (if (equal what "mode")
-             (setf (agent-workspace-agent-mode agent) (plist-get more :mode))
-           (setf (agent-workspace-agent-model agent) (plist-get more :model)))
-         (agent-workspace--changed agent 'settings)
-         (when (and (agent-workspace-live-p agent)
-                    (y-or-n-p (format "Restart %s for it to take effect? " name)))
-           (agent-workspace-restart agent)))))))
+      ((or "mode" "model" "effort")
+       (let ((more (unless (equal what "effort")
+                     (agent-workspace--read-more project (agent-workspace-agent-role agent)
+                                                 (agent-workspace-agent-kind agent)))))
+         (pcase what
+           ("mode" (setf (agent-workspace-agent-mode agent) (plist-get more :mode)))
+           ("model" (setf (agent-workspace-agent-model agent) (plist-get more :model)))
+           ("effort" (setf (agent-workspace-agent-effort agent) (agent-workspace--read-effort agent)))))
+       (agent-workspace--changed agent 'settings)
+       (when (and (agent-workspace-live-p agent)
+                  (y-or-n-p (format "Restart %s for it to take effect? " name)))
+         (agent-workspace-restart agent))))))
 
 (defun agent-workspace-jump ()
   "The agent whose name starts with the letter typed, selected."

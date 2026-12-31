@@ -48,6 +48,8 @@
 ;;   mode: acceptEdits               its permission mode: default,
 ;;                                   acceptEdits, plan, auto, dontAsk,
 ;;                                   bypassPermissions (or accept-edits...)
+;;   effort: low                     its reasoning effort, a level its model
+;;                                   offers; inherit (or none): the user's default
 ;;   labels: build                   the issues it's for
 ;;   talks-to: reviewer              the roles it may message without your OK
 ;;   spawns: investigator, tester    the roles it may make agents of, each
@@ -134,7 +136,7 @@ They replace the project's and the starters of the same name."
   "The starter roles, shipped with the package.")
 
 (defconst agent-workspace--role-keys
-  '("name" "description" "kind" "tools" "deny" "model" "mode" "labels" "talks-to" "spawns" "hands-to"
+  '("name" "description" "kind" "tools" "deny" "model" "mode" "effort" "labels" "talks-to" "spawns" "hands-to"
     "returns-to" "max" "leads" "repositories" "runs-on" "icon" "colour" "color")
   "A role file's keys (color as Claude Code's agents spell it).")
 
@@ -465,6 +467,11 @@ spawns, hands-to and returns-to: ((KEY (ITEM . LINE)...)...)."
                   (unless (member value '("" "inherit"))
                     (setq role (plist-put role :model value))))
                  ("mode" (setq role (plist-put role :mode value)))
+                 ;; Not checked: the levels are its model's, known once its
+                 ;; session runs.
+                 ("effort"
+                  (unless (member value '("" "inherit"))
+                    (setq role (plist-put role :effort value))))
                  ("max"
                   (if (string-match-p "\\`[1-9][0-9]*\\'" value)
                       (setq role (plist-put role :max (string-to-number value)))

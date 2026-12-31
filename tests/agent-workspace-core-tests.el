@@ -140,13 +140,14 @@ too."
 
 (ert-deftest agent-workspace/its-kind-follows-its-role ()
   "An agent's kind its role's unless one was given it: its role changed (or
-its role file's kind), its kind follows, the old kind's own mode and model
-dropped; one given, kept. crew.json says a kind given only (doom-pbk.167)."
+its role file's kind), its kind follows, the old kind's own mode, model and
+effort dropped; one given, kept. crew.json says a kind given only (doom-pbk.167)."
   (let* ((agent-workspace-kind 'claude-code)
          (agent-workspace-role-function
           (lambda (_project role) (pcase role ("builder" '(:name "builder")) ("coder" '(:name "coder" :kind codex)))))
          (ada (agent-workspace--make-agent :name "ada" :role "builder" :kind 'claude-code
-                                           :mode "acceptEdits" :model "haiku" :project "/p/"))
+                                           :mode "acceptEdits" :model "haiku" :effort "high"
+                                           :project "/p/"))
          (bob (agent-workspace--make-agent :name "bob" :role "builder" :kind 'gemini-cli :kind-given t :project "/p/")))
     (dolist (agent (list ada bob))
       (setf (agent-workspace-agent-role agent) "coder")
@@ -154,6 +155,7 @@ dropped; one given, kept. crew.json says a kind given only (doom-pbk.167)."
     (should (eq (agent-workspace-agent-kind ada) 'codex))
     (should-not (agent-workspace-agent-mode ada))
     (should-not (agent-workspace-agent-model ada))
+    (should-not (agent-workspace-agent-effort ada))
     (should (eq (agent-workspace-agent-kind bob) 'gemini-cli))
     (should-not (plist-get (agent-workspace--crew-entry ada) :kind))
     (should (equal (plist-get (agent-workspace--crew-entry bob) :kind) "gemini-cli"))))
@@ -169,6 +171,31 @@ not its role's; none of its own: its role's (doom-pbk.175)."
     (should (equal (agent-workspace-model-of none) "haiku"))
     (should (equal (agent-workspace-model-of sonnet) "sonnet"))
     (should (equal (plist-get (agent-workspace--crew-entry own) :model) "inherit"))))
+
+(ert-deftest agent-workspace/its-effort-reaches-its-session ()
+  "An agent's own effort over its role's, its own inherit its agent's
+default; set last, as thought_level, after your own options for its kind,
+which stay as they are; none: only yours."
+  (let* ((yours '(("fast" . "on") ("thought_level" . "max")))
+         (role '(:name "triager" :effort "low"))
+         (agent-workspace-role-function (lambda (_project _role) role))
+         (agent-workspace-kinds `((plain :config ,(lambda () (list (cons :buffer-name "plain"))))
+                                  (yours :config ,(lambda () (list (cons :default-config-options (lambda () yours)))))))
+         (options (lambda (kind effort)
+                    (when-let* ((function (alist-get :default-config-options
+                                                     (agent-workspace--config
+                                                      (agent-workspace--make-agent :name "ada" :role "triager" :kind kind
+                                                                                   :effort effort :project "/p/")))))
+                      (funcall function)))))
+    (should (equal (funcall options 'plain nil) '(("thought_level" . "low"))))
+    (should (equal (funcall options 'plain "high") '(("thought_level" . "high"))))
+    (should-not (funcall options 'plain "inherit"))
+    (should (equal (funcall options 'yours nil) (append yours '(("thought_level" . "low")))))
+    (should (equal (funcall options 'yours "inherit") yours))
+    (setq role '(:name "triager"))
+    (should-not (funcall options 'plain nil))
+    (should (equal (funcall options 'yours nil) yours))
+    (should (equal yours '(("fast" . "on") ("thought_level" . "max"))))))
 
 (ert-deftest agent-workspace/another-crew-opened-from-a-session ()
   "Another crew opened from an agent's session (its tally clicked, one of

@@ -115,9 +115,9 @@ agent-workspace new --worker --name bob
   refused, saying why: `demo-a1b not given to bob, a worker: it has no role's label: a worker takes its role from its
   issue`.
 - **A fresh session for each.** Its session starts again for each issue, with that role's prompt, tools, model, mode,
-  kind and [repositories](roles.md#other-repositories): also when it did the issue's step before, so the review of what
-  it built starts from nothing. Only an issue given back to the session that worked on it, in the same role, keeps that
-  session.
+  effort, kind and [repositories](roles.md#other-repositories): also when it did the issue's step before, so the review
+  of what it built starts from nothing. Only an issue given back to the session that worked on it, in the same role,
+  keeps that session.
 - **Its issue gone** (handed on, closed or given back), it has no role. Its session stays open, to read and to talk to,
   until its next issue. It keeps the rules it started with, to the end of the turn that handed the issue on and after.
 - **The role it last had** stays on its line, dimmed, while that session is there: `ken ↻ · reviewer · ○ at the desk`
@@ -132,7 +132,7 @@ agent-workspace new --worker --name bob
   is, with no reviewer in the crew.
 - **How many at once.** Each role has [a limit](#the-pools-limits), and the pool keeps its last place for a role that
   has no worker busy.
-- Its role, mode and model aren't yours to set (`e`): they come with its issue. Its name and colour are.
+- Its role, mode, model and effort aren't yours to set (`e`): they come with its issue. Its name and colour are.
 - The [saved crew](#the-saved-crew) keeps that it's a worker, and its role while it holds an issue: started again, it
   goes on with that issue in that role.
 
@@ -166,7 +166,7 @@ Before, each agent with a role took the ready issues of that role, its loop on. 
 
 - It keeps its name, colour, pin, worktrees, branch and conversation, and what isn't committed. One that holds an issue
   keeps it, and its role until the issue leaves it.
-- A model, a permission mode or a kind you had given it goes: a worker has those of its issue's role.
+- A model, a permission mode, an effort or a kind you had given it goes: a worker has those of its issue's role.
 - The Activity panel says once who became a worker, and what went.
 
 Every other agent stays as it was: the lead, a scribe, one whose loop was off. They're fixed agents. To have one of them
@@ -208,7 +208,7 @@ Each agent has its own session, permission mode, worktree, colour and name.
 
 - **Its session** is an agent-shell session of its role's `kind` (Claude Code by default), in the buffer
   `ada · builder`. It's told who it is, and that it works with you ([What an agent is told](getting-started.md#what-an-agent-is-told)).
-  Its role's model, tools, denied tools and MCP servers apply. Its environment has its name (`BEADS_ACTOR`,
+  Its role's model, effort, tools, denied tools and MCP servers apply. Its environment has its name (`BEADS_ACTOR`,
   `AGENT_WORKSPACE_AGENT`), the project (`AGENT_WORKSPACE_PROJECT`) and its issues (`BEADS_DIR`).
 - **Its permission mode** is Claude Code's auto mode: Claude decides what needs your OK. A role's `mode` changes it for
   the role's agents, and `e` (or `C-u c`) for one agent. `agent-workspace-permission-mode` sets it for every Claude Code
@@ -504,7 +504,7 @@ it. Forgetting it takes it out of the crew.
 | `K` | Kill it: it's gone home |
 | `r` | Restart it fresh |
 | `Z` | Put it to sleep, or wake it |
-| `e` | Change its name, colour, role, permission mode or model |
+| `e` | Change its name, colour, role, permission mode, model or effort |
 | `p` | Pin it, or unpin it: [scaling](#pinning-one) never removes a pinned one |
 | `h` | [Hold it](#holding-one), so that its chat stays to read, or release it |
 | `X`, or its `mouse-3` menu | Forget it: out of the crew (asked first) |
@@ -574,8 +574,8 @@ agent in it again. A project can commit its crew too, in `.agent-workspace/crew.
 
 It keeps:
 
-- each agent's name, role and colour, its model and permission mode when they aren't its role's, and its kind when it
-  isn't Claude Code. For a [worker](#workers), `"worker": true`, and its role only while it holds an issue;
+- each agent's name, role and colour, its model, permission mode and effort when they aren't its role's, and its kind
+  when it isn't Claude Code. For a [worker](#workers), `"worker": true`, and its role only while it holds an issue;
 - whether it's asleep, whether it [loops](working-together.md#loops), and whether it's [pinned](#pinning-one);
 - the workers you [hold](#holding-one), `"hold": true`, and the role each had, `"hold_role": "builder"`;
 - the [panels](#its-panels) it has open, by name, never their data;
@@ -676,7 +676,7 @@ again, its worktree is on the branch it was on.
 `.agent-workspace/crew.json` is the project's crew, committed: a fresh clone starts the same crew on another machine.
 It's in `crew.json`'s format, with the project's keys only:
 
-- each agent's `name`, `role`, `colour`, `model`, `mode`, `kind`, `loop` and `pinned` (not of those
+- each agent's `name`, `role`, `colour`, `model`, `mode`, `effort`, `kind`, `loop` and `pinned` (not of those
   [scaling](#scaling) added, unless you pinned them). A [worker](#workers)'s `worker`, never the role it has now;
 - the `favourites`;
 - the layout's `view`, `activity` and `minimap`;

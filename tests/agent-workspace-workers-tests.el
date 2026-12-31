@@ -264,7 +264,7 @@ sue, a scribe, and max, a lead.  ada's issue."
   (write-region "---\ndescription: leads\nlabels: crew\nleads: true\n---\nLead.\n" nil
                 (expand-file-name ".agent-workspace/roles/chief.md" project))
   (let ((id (agent-workspace-test-dispatch--issue project "hold: the lexer" "build" 1))
-        (agents (cl-loop for (name role . keys) in '(("ada" "builder") ("bea" "builder" :model "opus") ("cid" "reviewer")
+        (agents (cl-loop for (name role . keys) in '(("ada" "builder") ("bea" "builder" :model "opus" :effort "high") ("cid" "reviewer")
                                                      ("dan" "builder") ("eve" "builder") ("sue" "scribe") ("max" "chief"))
                          collect (apply #'agent-workspace-create :role role :name name keys))))
     (agent-workspace-test-dispatch--all-in agents 'desk 30)
@@ -345,7 +345,10 @@ it so, and started again nothing more is said."
         (should (equal (agent-workspace-test-workers--kept project) kept))
         (should (eq (agent-workspace-agent-state (agent-workspace-agent "cid" project)) 'asleep))
         (agent-workspace-test-workers--nothing-lost project id)
-        (should (= (length (agent-workspace-test-workers--said-moved project)) 1))
+        (should-not (agent-workspace-agent-effort (agent-workspace-agent "bea" project)))
+        (let ((said (agent-workspace-test-workers--said-moved project)))
+          (should (= (length said) 1))
+          (should (string-search "bea's model opus and effort high went" (car said))))
         (agent-workspace-crew-save project)
         (should (equal (sort (cl-loop for entry in (plist-get (car (agent-workspace-crew-read project)) :agents)
                                       when (plist-get entry :worker) collect (plist-get entry :name))
@@ -485,17 +488,17 @@ role, last in the crew's order."
           (should-not (string-match-p "\\_<nil\\_>" text)))))))
 
 (ert-deftest agent-workspace-workers/its-role-is-its-issue-s ()
-  "A role isn't set on a worker, nor its mode or model: refused, saying why."
+  "A role isn't set on a worker, nor its mode, model or effort: refused, why said."
   (agent-workspace-test-workers--crew '(("bob" nil :worker t))
     (should (equal (cadr (should-error (agent-workspace-set-role (agent "bob") "builder") :type 'user-error))
                    "bob is a worker: its role comes with its issue"))
     (cl-letf (((symbol-function 'agent-workspace--current) (lambda (&rest _) (agent "bob"))))
-      (dolist (what '("role" "mode" "model"))
+      (dolist (what '("role" "mode" "model" "effort"))
         (cl-letf (((symbol-function 'completing-read) (lambda (&rest _) what)))
           (should (equal (cadr (should-error (agent-workspace-edit) :type 'user-error))
                          (format "bob is a worker: its %s comes with its issue" what))))))
     ;; Made with none of its own either.
-    (dolist (own '((:role "builder") (:model "haiku") (:mode "plan") (:kind mock)))
+    (dolist (own '((:role "builder") (:model "haiku") (:mode "plan") (:effort "low") (:kind mock)))
       (should-error (apply #'agent-workspace-create :worker t :name "dan" own) :type 'user-error))
     (should-not (agent "dan"))))
 

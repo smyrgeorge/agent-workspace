@@ -951,7 +951,7 @@ and an agent's canvas have keys of their own only.
 | `i` / `K` / `r` | anywhere | Interrupt it / kill it (gone home) / restart it fresh |
 | `X` | anywhere | [Forget it](agents.md#what-you-do-to-one): out of the crew (asked first) |
 | `Z` | anywhere | Put it to sleep, or wake it |
-| `e` | anywhere | Change its name, colour, role, permission mode or model |
+| `e` | anywhere | Change its name, colour, role, permission mode, model or effort |
 | `d` / `M` | anywhere | Its [branch](agents.md#its-branches)'s changes / merge its branch |
 | `b` | anywhere | The [branches waiting to be merged](#the-branches-to-merge), in the stage's place (`q` back) |
 | `s` | anywhere | [The crew's pulse](#the-pulse): its pane open on the stage, the cursor in it |

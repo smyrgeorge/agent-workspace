@@ -67,8 +67,8 @@
 ;;     }
 ;;   }
 ;;
-;; What each agent is (its name, role, colour; its model and mode when not its
-;; role's; whether it's asleep; whether its loop is on
+;; What each agent is (its name, role, colour; its model, mode and effort when
+;; not its role's; whether it's asleep; whether its loop is on
 ;; (coordinator-dispatch.el); whether scaling added it (scaling.el); whether
 ;; it's pinned (pins.el); whether you hold it, and the role it had (holds.el:
 ;; hold, hold_role); its kind when not Claude Code; its open panels, by
@@ -103,8 +103,8 @@
 ;; THE PROJECT'S CREW
 ;; .agent-workspace/crew.json (`agent-workspace-project-crew-file'),
 ;; committed: the crew a fresh clone starts, in crew.json's format with the
-;; project's keys only (each agent's name, role, colour, model, mode, kind,
-;; loop and pin; the favourites; the layout's view, activity and minimap; the
+;; project's keys only (each agent's name, role, colour, model, mode, effort,
+;; kind, loop and pin; the favourites; the layout's view, activity and minimap; the
 ;; settings, talk and sources_off in them), without the agents scaling added
 ;; that you didn't pin.  What's a machine's (an agent's asleep, scaled,
 ;; panels, borrowed and hold, the monitors, the layout's selected and open)
@@ -619,6 +619,8 @@ ones read already), or nil.  Its mode is checked against its kind's
                    (mapconcat (lambda (kind) (symbol-name (car kind))) agent-workspace-kinds ", ")))
           ((and (plist-get entry :model) (not (stringp (plist-get entry :model))))
            (format "its model %s isn't a string" (funcall shown (plist-get entry :model))))
+          ((and (plist-get entry :effort) (not (stringp (plist-get entry :effort))))
+           (format "its effort %s isn't a string" (funcall shown (plist-get entry :effort))))
           ((and (plist-get entry :hold_role) (not (stringp (plist-get entry :hold_role))))
            (format "its hold_role %s isn't a string" (funcall shown (plist-get entry :hold_role))))
           (not-boolean
@@ -634,8 +636,8 @@ ones read already), or nil.  Its mode is checked against its kind's
   "ENTRY, a right agent of crew.json, as the code takes it:
 only what it says (nothing false or null, but a pin: unpinned here goes
 over the project's), its kind a symbol, its panels a list."
-  (cl-loop for key in '(:name :worker :role :colour :model :mode :asleep :loop :scaled :pinned :hold :hold_role
-                       :kind :panels :borrowed)
+  (cl-loop for key in '(:name :worker :role :colour :model :mode :effort :asleep :loop :scaled :pinned :hold
+                       :hold_role :kind :panels :borrowed)
            for value = (plist-get entry key)
            when (or (and value (not (equal value [])))
                     (and (eq key :pinned) (plist-member entry key)))
@@ -730,6 +732,8 @@ one of them that isn't here says so."
             (let ((mode (agent-workspace-agent-mode agent)))
               (and mode (not (equal mode (agent-workspace-role-mode role (agent-workspace-agent-kind agent))))
                    (list :mode mode)))
+            (let ((effort (agent-workspace-agent-effort agent)))
+              (and effort (not (equal effort (plist-get role :effort))) (list :effort effort)))
             (and (eq (agent-workspace-agent-state agent) 'asleep) (list :asleep t))
             (and (agent-workspace-agent-loop agent) (list :loop t))
             (and (agent-workspace-scaled-p agent) (list :scaled t))
@@ -1158,7 +1162,7 @@ Save PROJECT's crew as it is now in its project crew file
 \(`agent-workspace-project-crew-file', .agent-workspace/crew.json), for
 you to commit: what a fresh clone's crew starts as, under each machine's
 crew.json.  Only the project's keys: each agent's name, role, colour,
-model, mode, kind, loop and pin; the favourites; the layout's view,
+model, mode, effort, kind, loop and pin; the favourites; the layout's view,
 activity and minimap; the settings, whether its agents may talk and the
 sources off in them, but scaling's and the coordinator's, left as that
 file has them (yours are this machine's).  Never its agents' asleep, hold
@@ -1238,6 +1242,8 @@ with the issue it held, if that's still one: it goes on with it."
                                (and kind (symbolp kind) (assq kind agent-workspace-kinds) t))
                  :colour (or (plist-get entry :colour) (agent-workspace-free-colour project))
                  :model (plist-get entry :model) :mode (plist-get entry :mode)
+                 ;; A worker's is its role's.
+                 :effort (and (not worker) (plist-get entry :effort))
                  :project (agent-workspace--root project)
                  :loop (and (plist-get entry :loop) t)
                  :state (if (or asleep full) 'asleep 'waking)))

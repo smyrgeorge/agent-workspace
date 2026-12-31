@@ -701,6 +701,13 @@ what it's denied (`agent-workspace--role-deny')."
       (setf (alist-get :default-model-id config) (lambda () model)))
     (when mode
       (setf (alist-get :default-session-mode-id config) (lambda () mode)))
+    ;; Its effort, after your own options: the last one set stays.
+    (when-let* ((effort (agent-workspace-effort-of agent)))
+      (let ((options (alist-get :default-config-options config)))
+        (setf (alist-get :default-config-options config)
+              (lambda ()
+                (append (and options (funcall options))
+                        (list (cons "thought_level" effort)))))))
     (when-let* ((servers (plist-get role :mcp-servers)))
       (setf (alist-get :mcp-servers config)
             (append (bound-and-true-p agent-shell-mcp-servers) servers)))

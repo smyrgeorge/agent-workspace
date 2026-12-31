@@ -65,6 +65,7 @@ Write the tests first, then run them.
 | `deny` | Never offered: Claude Code's `disallowedTools`, another kind's own, or asked ([What holds](#what-holds-kind-by-kind)) | The same; on a kind that doesn't hold it, a warning |
 | `model` | Claude Code's `fable`, `opus`, `sonnet`, `haiku`, or a model's id (`claude-...`); another agent's own. None, or `inherit`: your default model | Claude Code's not one of `agent-workspace-models`, another's not one of its `:models`: a warning |
 | `mode` | Its permission mode: Claude Code's `default`, `acceptEdits` (or `accept-edits`), `plan`, `auto`, `dontAsk`, `bypassPermissions`; another agent's own (Codex's `read-only`...). None: `agent-workspace-permission-mode` (`auto`) for Claude Code; another kind's mode that asks if the role is denied what it doesn't hold, else its own default | Claude Code's not one: an error; another's not one of its `:modes`: a warning |
+| `effort` | Its reasoning effort: a level its model offers (`low`, `high`...). None, or `inherit`: your agent's default | Nothing: the levels are its model's. One it doesn't offer isn't set: its session stays at its agent's level |
 | `labels` | The issues it's for: their Beads labels. The crew's [workers](agents.md#workers) take them, and this role with each (not a role that `leads`) | |
 | `max` | How many of it may run at once: the workers in that role, and its fixed agents. At its max, its next issue waits. None: no limit of its own | Not a whole number above 0: an error |
 | `talks-to` | The roles it may [message](working-together.md#agents-asking-each-other) without your OK while the crew asks | Naming no role of the project's, or its own: a warning |
@@ -225,10 +226,10 @@ making its agent-shell config, and what its adapter does (its ACP server's own w
 | `cursor` | `agent-shell-cursor-make-agent-config` |
 
 - An agent follows its role's kind. Given another role (or when its role file's `kind` changes), it starts again on
-  that kind, and its own model and mode are dropped. An agent given its own kind (`:kind` in Lisp, `kind` in
+  that kind, and its own model, mode and effort are dropped. An agent given its own kind (`:kind` in Lisp, `kind` in
   `crew.json`) keeps it.
-- A [worker](agents.md#workers) has no kind, model or mode of its own: each issue's role says them, and it starts on
-  them. With no issue, it's of the kind `agent-workspace-kind`.
+- A [worker](agents.md#workers) has no kind, model, mode or effort of its own: each issue's role says them, and it
+  starts on them. With no issue, it's of the kind `agent-workspace-kind`.
 - An agent whose kind takes no system prompt is told what it is in a crew first in its first message
   ([What an agent is told](getting-started.md#what-an-agent-is-told)).
 
@@ -324,6 +325,8 @@ for permissions, the activity, the issue list. These differ:
   an error), and its agents start in `agent-workspace-permission-mode` (`auto`). Another's are checked against its
   `:modes` (a warning: they change with its adapter), and its agents start in its own default mode. No other kind's
   models are listed: they come from your account. Copilot's modes are URLs, shown by their last part (`plan`).
+- **Its `effort` is its model's.** Any kind takes it, if its session offers levels (ACP's `thought_level`). It's set as
+  the session starts, after your own options for that agent in agent-shell. `e` lists the levels a running session offers.
 
 `agent-workspace-kinds`' keys for a kind you add, or to change one: `:models`, `:modes`, `:mode`, `:rules`, `:holds`,
 `:asking-mode`, `:turn-end-meta`, `:subagent-meta`, `:command-regexp`, `:question-permission`
