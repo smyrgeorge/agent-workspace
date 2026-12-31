@@ -488,8 +488,8 @@ its filter and its folded threads as they were, following the end."
             (let ((bars 0))
               (cl-letf (((symbol-function 'agent-workspace--activity-pane-redraw)
                          (lambda (_app) (setq bars (1+ bars)))))
-                (agent-workspace-test-wait-for
-                 (lambda () (not (buffer-local-value 'agent-workspace--room-soon buffer)))))
+                (should (agent-workspace-test-wait-for
+                         (lambda () (not (buffer-local-value 'agent-workspace--room-soon buffer))))))
               (should (= bars 1)))
             (should (= redraws 0))
             (with-current-buffer buffer
@@ -1472,7 +1472,7 @@ stage; closed after."
        (cl-letf (((symbol-function 'agent-workspace--issues-refresh) #'ignore))
          (unwind-protect
              (let ((ada (agent-workspace-create :role "builder" :name "ada" :kind 'mock)))
-               (agent-workspace-test-room--until (lambda () (eq (agent-workspace-agent-state ada) 'desk)))
+               (should (agent-workspace-test-room--until (lambda () (eq (agent-workspace-agent-state ada) 'desk))))
                (let ((app (agent-workspace-open t)))
                  (ignore app)
                  (agent-workspace-test-room--open project)
@@ -1485,7 +1485,7 @@ stage; closed after."
   (let ((end (+ (float-time) (or seconds 20)))
         value)
     (while (and (not (setq value (funcall predicate))) (< (float-time) end))
-      (accept-process-output nil 0.05))
+      (accept-process-output nil 0.01))
     value))
 
 (defun agent-workspace-test-room--yours (project)

@@ -43,7 +43,7 @@
 (defun agent-workspace-test-hands--wait (predicate &optional timeout)
   (let ((end (+ (float-time) (or timeout 20))) value)
     (while (and (not (setq value (funcall predicate))) (< (float-time) end))
-      (accept-process-output nil 0.05))
+      (accept-process-output nil 0.01))
     value))
 
 (defun agent-workspace-test-hands--prompts (name)

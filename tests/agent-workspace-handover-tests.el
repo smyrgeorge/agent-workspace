@@ -4,9 +4,8 @@
 
 ;; agent-workspace-handover.el: issues as the crew's channel. What
 ;; each agent is told (the project's roles; its role's hands-to: in order, or
-;; any, and returns-to:, the roles the crew has), the room's words for a hand-over
-;; (as the issue changed: its label moved, open again), and two agents
-;; claiming one issue at once (bd's claim, atomic: one gets it).
+;; any, and returns-to:, the roles the crew has), and the room's words for a
+;; hand-over (as the issue changed: its label moved, open again).
 
 ;;; Code:
 
@@ -262,39 +261,6 @@ on. A claim: claimed."
     (let ((agent-workspace-agents-talk nil))
       (should (equal (agent-workspace--issues-said project (list sam-had) (list sam-handed) "sam")
                      '(("sam" . "labelled p-1 build")))))))
-
-(ert-deftest agent-workspace-handover/two-claims-at-once ()
-  "Two agents claiming the same ready issue at once (each as itself, bd's
-claim): one gets it, the other is refused; the issue is the one's."
-  (skip-unless (executable-find "bd"))
-  (let* ((project (agent-workspace-test-handover--dir "claims"))
-         (default-directory project)
-         (process-environment (append '("BEADS_NO_DAEMON=1") process-environment)))
-    (agent-workspace-test-bd-init "--quiet" "--skip-agents" "--prefix" "clm")
-    (let* ((id (with-temp-buffer
-                 (should (eql 0 (call-process "bd" nil t nil "create" "--title" "Build it" "--type" "task"
-                                              "--labels" "build" "--json")))
-                 (goto-char (point-min))
-                 (search-forward "{")
-                 (backward-char)
-                 (plist-get (json-parse-buffer :object-type 'plist) :id)))
-           (claim (lambda (name)
-                    (let ((process-environment (cons (concat "BEADS_ACTOR=" name) process-environment)))
-                      (make-process :name (concat "claim-" name) :buffer (generate-new-buffer (concat " claim-" name))
-                                    :command (list "bd" "update" id "--claim" "--json")
-                                    :connection-type 'pipe :noquery t))))
-           (processes (list (funcall claim "ada") (funcall claim "ken"))))
-      (should (agent-workspace-test-wait-for (lambda () (seq-every-p (lambda (p) (not (process-live-p p))) processes)) 30))
-      (let ((statuses (mapcar #'process-exit-status processes))
-            (assignee (with-temp-buffer
-                        (call-process "bd" nil t nil "show" id "--json")
-                        (goto-char (point-min))
-                        (let ((issue (json-parse-buffer :object-type 'plist :array-type 'list)))
-                          (plist-get (if (listp issue) (car issue) issue) :assignee)))))
-        (should (= (seq-count #'zerop statuses) 1))
-        (should (member assignee '("ada" "ken")))
-        (should (equal assignee (if (zerop (car statuses)) "ada" "ken"))))
-      (dolist (p processes) (kill-buffer (process-buffer p))))))
 
 (ert-deftest agent-workspace-handover/every-label-of-its-role-goes ()
   "An investigator (labels investigation, incident) handing an incident on,

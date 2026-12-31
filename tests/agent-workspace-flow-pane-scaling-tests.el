@@ -417,7 +417,7 @@ shown by itself, first.  An agent renamed since by its new name."
                         collect (list :time (- now (* (- 26 n) 7200)) :kind 'state :agent "lea" :state 'desk))
                (list (list :time (- now 60) :kind 'renamed :agent "bea" :from "a25"))))
       (agent-workspace-log-entries project)
-      (agent-workspace-test-wait-for (lambda () (not (agent-workspace--log-reading-p project))))
+      (should (agent-workspace-test-wait-for (lambda () (not (agent-workspace--log-reading-p project)))))
       (agent-workspace-test-flow-scaling--on " *bar · flow · log*" "RET")
       ;; Listed at once; folded to a line, and listed again.
       (should (equal (agent-workspace-test-flow-scaling--parts pane) '(coordinator-now scaling-now coordinator-did coordinator-did-list scaling-settings scaling-settings-list scaling-did scaling-did-list)))

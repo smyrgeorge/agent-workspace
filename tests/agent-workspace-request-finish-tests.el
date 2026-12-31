@@ -53,7 +53,7 @@ Its history says the second: in one, what came first isn't told."
   (let ((reply nil) (text-quoting-style 'grave)
         (process-environment (cons (agent-workspace-test-finish--clock) process-environment)))
     (apply #'agent-workspace-finish agent outcome (lambda (got) (setq reply got)) keys)
-    (agent-workspace-test-wait-for (lambda () reply))
+    (should (agent-workspace-test-wait-for (lambda () reply)))
     ;; What the script prints.
     (should (json-serialize reply))
     reply))
@@ -327,7 +327,7 @@ don't count."
   (let ((reply nil) (text-quoting-style 'grave)
         (process-environment (cons (agent-workspace-test-finish--clock) process-environment)))
     (apply #'agent-workspace-move default-directory id outcome (lambda (got) (setq reply got)) keys)
-    (agent-workspace-test-wait-for (lambda () reply))
+    (should (agent-workspace-test-wait-for (lambda () reply)))
     (should (json-serialize reply))
     reply))
 

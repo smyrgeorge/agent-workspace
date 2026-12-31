@@ -29,10 +29,10 @@
 # (`server') deleted or made anew by the end, the run fails, saying so.
 #
 # Stopped (TERM, INT, HUP), it ends what it started, and exits with 130:
-# each test Emacs, known by the pid it was started with, and what runs under
-# it. KILL for what TERM doesn't end: an Emacs told to end as it starts can
-# hang on macOS. (What a test leaves running, its Emacs ends as it exits:
-# the test helper.)
+# each test Emacs (and the one compiling yaml.el), known by the pid it was
+# started with, and what runs under it. KILL for what TERM doesn't end: an
+# Emacs told to end as it starts can hang on macOS. (What a test leaves
+# running, its Emacs ends as it exits: the test helper.)
 # Exit status: 0 every test as expected, 1 not, or the user's socket changed.
 
 set -o pipefail
@@ -162,6 +162,23 @@ stop() {
 run=''
 mkdir "$own/pids"
 trap stop INT TERM HUP
+
+# yaml.el, which reads a project's flows, compiled for this run where it's on
+# the load-path from source: half a second, and a flow file is read about ten
+# times as fast. By this Emacs, out of the dependency's folder: another one's
+# .elc may not load. Not compiled: its source.
+for i in "${!emacs[@]}"; do
+  [ "${emacs[i]}" = -L ] || continue
+  yaml=${emacs[i + 1]:-}/yaml.el
+  { [ -f "$yaml" ] && [ ! -f "${yaml}c" ]; } || continue
+  mkdir "$own/compiled"
+  cp "$yaml" "$own/compiled/"
+  in_own yaml "${emacs[0]}" -Q --batch -f batch-byte-compile "$own/compiled/yaml.el" >/dev/null 2>&1 </dev/null &
+  if wait_for yaml; then
+    emacs=("${emacs[0]}" -L "$own/compiled" "${emacs[@]:1}")
+  fi
+  break
+done
 
 # One Emacs, as before: its own output, its exit status.
 if [ "$JOBS" -le 1 ]; then

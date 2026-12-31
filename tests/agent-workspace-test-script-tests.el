@@ -8,6 +8,7 @@
 ;; the runs before, in the checkout's .test-times or in the file TEST_TIMES
 ;; names, shared by several checkouts; what it keeps there after a run of
 ;; every file, of a few, of one that ended without results, of two at once.
+;; yaml.el compiled for the run, by a real Emacs, and its folder left as it was.
 ;; And no process of a run left, deaf to TERM or not: one a test started, as
 ;; its Emacs (a real one) exits; all of them, the run stopped.
 
@@ -55,32 +56,34 @@ echo \"Ran $n tests, $n results as expected, 0 unexpected (2026-01-01 00:00:00+0
     (set-file-modes (expand-file-name "emacs" dir) #o755)
     dir))
 
-(defun agent-workspace-test-script--command (names)
-  "The command running the test files NAMES (default: all three)."
-  (append (list (expand-file-name "scripts/test.sh" agent-workspace-test-root) "./emacs" "--")
+(defun agent-workspace-test-script--command (names &optional args)
+  "The command running the test files NAMES (default: all three).
+ARGS: Emacs's own, before them."
+  (append (list (expand-file-name "scripts/test.sh" agent-workspace-test-root) "./emacs") args '("--")
           (mapcar (lambda (name) (format "tests/%s-tests.el" name))
                   (or names '("big" "middle" "small")))))
 
-(defun agent-workspace-test-script--environment (dir times ends &optional stay)
+(defun agent-workspace-test-script--environment (dir times ends &optional stay jobs)
   "The environment of a run in DIR: TIMES its TEST_TIMES (nil: none), ENDS
 the file whose second part ends without results (nil: none).
 STAY: (FILES . FILES-B), how many files are started before one ends, and
-before a file's second part does (nil: it ends at once)."
-  (append (list "JOBS=2" (concat "STARTED=" dir "started") (concat "ENDS=" ends)
+before a file's second part does (nil: it ends at once).
+JOBS: how many at a time (default: 2)."
+  (append (list (format "JOBS=%d" (or jobs 2)) (concat "STARTED=" dir "started") (concat "ENDS=" ends)
                 (format "STAY=%d" (or (car stay) 0)) (format "STAY_B=%d" (or (cdr stay) 0))
                 (if times (concat "TEST_TIMES=" times) "TEST_TIMES"))
           process-environment))
 
-(cl-defun agent-workspace-test-script--run (dir &key times ends names stay)
-  "Run the test files NAMES (default: all) in the checkout DIR, 2 at a time.
+(cl-defun agent-workspace-test-script--run (dir &key times ends names stay args jobs)
+  "Run the test files NAMES (default: all) in the checkout DIR.
 Two started together are noted in either order: STAY keeps one going until
-the other is.  TIMES, ENDS and STAY: see
-`agent-workspace-test-script--environment'.
+the other is.  TIMES, ENDS, STAY and JOBS: see
+`agent-workspace-test-script--environment'.  ARGS: Emacs's own.
 A plist: `:status', `:output', `:started' (the files, in order)."
   (let ((default-directory dir)
         (started (expand-file-name "started" dir))
-        (process-environment (agent-workspace-test-script--environment dir times ends stay))
-        (command (agent-workspace-test-script--command names)))
+        (process-environment (agent-workspace-test-script--environment dir times ends stay jobs))
+        (command (agent-workspace-test-script--command names args)))
     (when (file-exists-p started) (delete-file started))
     (with-temp-buffer
       (let ((status (apply #'call-process (car command) nil t nil (cdr command))))
@@ -200,6 +203,50 @@ exec '%s' \"$@\"
     (should (equal (assoc "small" (agent-workspace-test-script--times times)) '("small" . 4)))
     (should (equal (directory-files folder nil directory-files-no-dot-files-regexp) '("times")))))
 
+;; ====== YAML.EL, COMPILED ======
+
+(defun agent-workspace-test-script--yaml (jobs yaml)
+  "Run a test file that loads yaml.el, JOBS at a time, by a real Emacs.
+YAML: yaml.el's text, in a dependency's folder on the load-path.
+The file it was loaded from.  The folder is as it was."
+  (let* ((dir (agent-workspace-test-script--checkout))
+         (file (expand-file-name "yaml/yaml.el" dir)))
+    (make-directory (file-name-directory file))
+    (with-temp-file file (insert yaml))
+    (with-temp-file (expand-file-name "emacs" dir)
+      (insert (format "#!/bin/sh\nexec '%s' \"$@\"\n" (expand-file-name invocation-name invocation-directory))))
+    (with-temp-file (expand-file-name "tests/small-tests.el" dir)
+      (insert "(require 'yaml)
+(ert-deftest small/a ()
+  (write-region (concat (symbol-file 'yaml-stand-in 'defun) \"\\n\") nil (getenv \"STARTED\") t 'quiet))\n"))
+    (let ((run (agent-workspace-test-script--run
+                dir :jobs jobs :names '("small")
+                :args '("-Q" "--batch" "--eval" "(setq load-prefer-newer t)" "-L" "yaml"))))
+      (ert-info ((plist-get run :output))
+        (should (eql (plist-get run :status) 0))
+        (should (equal (directory-files (file-name-directory file) nil directory-files-no-dot-files-regexp)
+                       '("yaml.el")))
+        (should (equal (with-temp-buffer (insert-file-contents file) (buffer-string)) yaml))
+        (should (= (length (plist-get run :started)) 1))
+        (car (plist-get run :started))))))
+
+(ert-deftest agent-workspace-test-script/yaml-compiled-for-the-run ()
+  "The tests load yaml.el compiled, in Emacs of their own and in one
+\(JOBS=1): from the run's folder, gone after it."
+  (dolist (jobs '(2 1))
+    (ert-info ((format "JOBS=%d" jobs))
+      (let ((loaded (agent-workspace-test-script--yaml jobs "(defun yaml-stand-in ())\n(provide 'yaml)\n")))
+        (should (string-suffix-p "/compiled/yaml.elc" loaded))
+        (should-not (file-exists-p (file-name-directory loaded)))))))
+
+(ert-deftest agent-workspace-test-script/yaml-not-compiled ()
+  "A yaml.el that this Emacs doesn't compile: the tests load its source."
+  (should (string-suffix-p "/yaml/yaml.el"
+                           (agent-workspace-test-script--yaml
+                            2 "(eval-when-compile
+  (when (bound-and-true-p byte-compile-current-file) (error \"Not by this Emacs\")))
+(defun yaml-stand-in ())\n(provide 'yaml)\n"))))
+
 ;; ====== NO PROCESS LEFT ======
 
 (defconst agent-workspace-test-script--deaf "trap '' TERM HUP INT; echo $$ >\"$PIDS/$NAME.new\"
@@ -255,24 +302,27 @@ Emacs has exited; one another run started at the same time is not."
       (should (agent-workspace-test-script--gone-p (list (agent-workspace-test-script--pid dir "left"))))
       (should (process-live-p other)))))
 
-(defun agent-workspace-test-script--stopped (jobs stop)
+(defun agent-workspace-test-script--stopped (jobs stop &optional args)
   "A run, JOBS at a time, of a test Emacs deaf to TERM with a child as
 deaf, stopped by STOP, called with its process; another run beside it.
+ARGS: Emacs's own, a yaml/yaml.el there for them.
 Both of its processes are then gone, the other's are not."
   (agent-workspace-test-script--with-pids dir
     (let* ((emacs (concat "#!/bin/sh\nNAME=$RUN-child sh -c '"
                           (string-replace "'" "'\\''" agent-workspace-test-script--deaf)
                           "' &\nNAME=$RUN-emacs\n" agent-workspace-test-script--deaf "\n"))
-           (start (lambda (run)
+           (start (lambda (run seconds)
                     (let* ((default-directory (agent-workspace-test-script--checkout))
                            (process-environment
-                            (append (list (format "JOBS=%d" jobs) "TEST_STOP_SECONDS=2" (concat "PIDS=" dir) (concat "RUN=" run))
-                                    (agent-workspace-test-script--environment default-directory nil nil))))
+                            (append (list (format "TEST_STOP_SECONDS=%d" seconds) (concat "PIDS=" dir) (concat "RUN=" run))
+                                    (agent-workspace-test-script--environment default-directory nil nil nil jobs))))
                       (with-temp-file "emacs" (insert emacs))
+                      (make-directory "yaml")
+                      (with-temp-file "yaml/yaml.el")
                       (make-process :name "test-script" :noquery t
-                                    :command (agent-workspace-test-script--command '("small"))))))
-           (run (funcall start "mine"))
-           (other (funcall start "other"))
+                                    :command (agent-workspace-test-script--command '("small") args)))))
+           (run (funcall start "mine" 2))
+           (other (funcall start "other" 0))
            (pids (lambda (run) (mapcar (lambda (name) (agent-workspace-test-script--pid dir (concat run name)))
                                        '("-emacs" "-child"))))
            (mine (funcall pids "mine"))
@@ -285,7 +335,11 @@ Both of its processes are then gone, the other's are not."
             (should (agent-workspace-test-script--gone-p mine))
             (should (process-live-p other))
             (should (seq-every-p #'agent-workspace-test-script--alive-p others)))
-        (when (process-live-p other) (delete-process other))))))
+        ;; With TERM: killed, it would leave its folder in /tmp.
+        (when (process-live-p other)
+          (signal-process other 'TERM)
+          (agent-workspace-test-wait-for (lambda () (not (process-live-p other))) 20)
+          (delete-process other))))))
 
 (ert-deftest agent-workspace-test-script/stopped ()
   "Stopped with TERM, a run leaves none of its processes, deaf to it or not:
@@ -293,6 +347,10 @@ in Emacs of their own, and in one (JOBS=1)."
   (dolist (jobs '(2 1))
     (ert-info ((format "JOBS=%d" jobs))
       (agent-workspace-test-script--stopped jobs (lambda (run) (signal-process run 'TERM))))))
+
+(ert-deftest agent-workspace-test-script/stopped-as-it-compiles-yaml ()
+  "Stopped with TERM while its Emacs, deaf to it, compiles yaml.el."
+  (agent-workspace-test-script--stopped 2 (lambda (run) (signal-process run 'TERM)) '("-L" "yaml")))
 
 (ert-deftest agent-workspace-test-script/stopped-with-all-it-runs ()
   "Stopped by a script that sends TERM to every process of it, the deepest

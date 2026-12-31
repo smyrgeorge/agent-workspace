@@ -71,7 +71,7 @@ close, with how many came before it."
        (agent-workspace--bd-ask project actor args callback)))
     ;; Emacs isn't held: nothing came yet.
     (should-not result)
-    (agent-workspace-test-wait-for (lambda () result))
+    (should (agent-workspace-test-wait-for (lambda () result)))
     (cons result (nreverse asked))))
 
 (defun agent-workspace-test-coordinator--error (&rest args)
@@ -288,7 +288,7 @@ already in its flow isn't touched."
              (if (and (member (car args) '("dep" "update" "close")) (= (cl-incf writes) (1+ stop)))
                  (funcall callback '(1 . "Error: the disk is full"))
                (agent-workspace--bd-ask project actor args callback))))
-          (agent-workspace-test-wait-for (lambda () result))
+          (should (agent-workspace-test-wait-for (lambda () result)))
           (should (eq (plist-get result :state) (if (= stop 0) 'failed 'halfway)))
           (should (string-search "the disk is full" (plist-get result :why)))
           (should (equal (car (agent-workspace-test-coordinator--now)) "in_progress")))
@@ -553,7 +553,7 @@ changed.  No other role has the outcome."
        (lambda (project actor args callback)
          (if (equal (car args) "close") (funcall callback '(1 . "Error: disk full"))
            (agent-workspace--bd-ask project actor args callback))))
-      (agent-workspace-test-wait-for (lambda () result))
+      (should (agent-workspace-test-wait-for (lambda () result)))
       (should (eq (plist-get result :state) 'halfway))
       (should (eq (plist-get (car (agent-workspace-test-coordinator--made move)) :state) 'moved))
       (let ((issue (agent-workspace-test-coordinator--shown)))
@@ -703,7 +703,7 @@ nil from it: by the stand-in bd.  `ran' has the commands run, the last first."
   "What FUNCTION, called with ARGS and a callback, calls it with, a list."
   (let ((told nil))
     (apply function (append args (list (lambda (&rest got) (setq told got)))))
-    (agent-workspace-test-wait-for (lambda () told))
+    (should (agent-workspace-test-wait-for (lambda () told)))
     told))
 
 (ert-deftest agent-workspace-coordinator/given-back ()

@@ -64,7 +64,7 @@ its value, or nil."
   (let ((end (+ (float-time) (or timeout 20)))
         value)
     (while (and (not (setq value (funcall predicate))) (< (float-time) end))
-      (accept-process-output nil 0.05))
+      (accept-process-output nil 0.01))
     value))
 
 (defun agent-workspace-test-session--state (agent state &optional timeout)

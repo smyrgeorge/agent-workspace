@@ -176,7 +176,7 @@ commands is left, how not known; said meanwhile, as it's said."
           (should-not written)
           (when said-too
             (agent-workspace-test-flow-parts--notified ken id "completed"))
-          (agent-workspace-test-wait-for (lambda () written))
+          (should (agent-workspace-test-wait-for (lambda () written)))
           (sleep-for 0.05)
           (should (equal (mapcar (lambda (entry) (plist-get entry :ended)) written)
                          (list (unless said-too "unknown")))))))))

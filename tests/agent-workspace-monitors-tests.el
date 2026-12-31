@@ -1835,7 +1835,7 @@ called as one is read, changes, fires, its outcome known, removed."
         (setq changes nil)
         (delete-file file)
         (agent-workspace--monitors-changed project)
-        (agent-workspace-test-wait-for (lambda () changes) 3)
+        (should (agent-workspace-test-wait-for (lambda () changes) 3))
         (should (equal (mapcar (lambda (m) (list (plist-get m :name) (plist-get m :status))) changes)
                        '(("stuck-on-issue" removed))))))))
 

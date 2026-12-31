@@ -1799,8 +1799,8 @@ session starts too. Made for one with a prompt of its own: as it starts."
                           '("close: one" "close: two" "close: three" "close: four")))
              (once (lambda (agent id)
                      (should (equal (agent-workspace-test-dispatch--closed project id) "closed"))
-                     (agent-workspace-test-dispatch--wait
-                      (lambda () (memq (agent-workspace-agent-state agent) '(done desk nap))) 20)
+                     (should (agent-workspace-test-dispatch--wait
+                              (lambda () (memq (agent-workspace-agent-state agent) '(done desk nap))) 20))
                      (should-not (string-search "You hold the issue" (agent-workspace-test-dispatch--told agent)))
                      (should (seq-find (lambda (prompt) (and (string-prefix-p (format "Work on %s: " id) prompt)
                                                              (string-search "\n\nbuild, your step now:" prompt)))

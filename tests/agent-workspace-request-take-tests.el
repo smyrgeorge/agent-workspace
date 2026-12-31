@@ -32,7 +32,7 @@
   "The reply to AGENT's FUNCTION, called for WHAT, as the script prints it."
   (let ((reply nil) (text-quoting-style 'grave))
     (funcall function agent what (lambda (got) (setq reply got)))
-    (agent-workspace-test-wait-for (lambda () reply))
+    (should (agent-workspace-test-wait-for (lambda () reply)))
     (should (json-serialize reply))
     reply))
 

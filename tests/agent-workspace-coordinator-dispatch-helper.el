@@ -114,7 +114,7 @@ looping from the start, has its own tests (`agent-workspace-loop' t)."
   (let ((end (+ (float-time) (or timeout 60)))
         value)
     (while (and (not (setq value (funcall predicate))) (< (float-time) end))
-      (accept-process-output nil 0.05))
+      (accept-process-output nil 0.01))
     value))
 
 (defun agent-workspace-test-dispatch--sleep (seconds)

@@ -40,31 +40,32 @@
            (status (apply #'call-process (car command) nil t nil (cdr command))))
       (cons status (buffer-string)))))
 
-(defun agent-workspace-test-compile--waiting (name other)
+(defun agent-workspace-test-compile--waiting (name other seconds)
   "Forms noting NAME.started as they're compiled, then waiting for OTHER.started.
-They fail after 10 seconds."
+They fail after SECONDS."
   (format "(eval-when-compile
   (write-region \"\" nil \"%s.started\")
   (let ((n 0))
     (while (not (file-exists-p \"%s.started\"))
-      (when (> (setq n (1+ n)) 200) (error \"%s compiled by itself\"))
-      (sleep-for 0.05))))" name other name))
+      (when (> (setq n (1+ n)) %d) (error \"%s compiled by itself\"))
+      (sleep-for 0.05))))" name other (* 20 seconds) name))
 
 ;; ====== TESTS ======
 
 (ert-deftest agent-workspace-compile/several-at-once ()
   "JOBS files are compiled at once: two that wait for each other pass.
 With JOBS=1 the first is compiled by itself."
-  (let ((files (list (cons "a.el" (agent-workspace-test-compile--waiting "a" "b"))
-                     (cons "b.el" (agent-workspace-test-compile--waiting "b" "a")))))
-    (let* ((dir (apply #'agent-workspace-test-compile--folder files))
+  (cl-flet ((files (seconds)
+              (list (cons "a.el" (agent-workspace-test-compile--waiting "a" "b" seconds))
+                    (cons "b.el" (agent-workspace-test-compile--waiting "b" "a" seconds)))))
+    (let* ((dir (apply #'agent-workspace-test-compile--folder (files 10)))
            (run (agent-workspace-test-compile--run dir 2 "a.el" "b.el")))
       (should (equal (car run) 0))
       (should (string-match-p "^Compiled 2 files (.*, 2 at a time)$" (cdr run)))
       (should (file-exists-p (expand-file-name "a.elc" dir)))
       (should (file-exists-p (expand-file-name "b.elc" dir))))
     (let ((run (agent-workspace-test-compile--run
-                (apply #'agent-workspace-test-compile--folder files) 1 "a.el" "b.el")))
+                (apply #'agent-workspace-test-compile--folder (files 1)) 1 "a.el" "b.el")))
       (should (equal (car run) 1))
       (should (string-match-p "a compiled by itself" (cdr run)))
       (should-not (string-match-p "b compiled by itself" (cdr run))))))

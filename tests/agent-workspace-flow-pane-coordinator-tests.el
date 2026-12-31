@@ -518,7 +518,7 @@ An agent renamed since, by its name now; a reason's first line."
   (agent-workspace-test-flow-coordinator "did"
     (agent-workspace-test-flow-scaling--log project (agent-workspace-test-flow-coordinator--log (round (float-time))))
     (agent-workspace-log-entries project)
-    (agent-workspace-test-wait-for (lambda () (not (agent-workspace--log-reading-p project))))
+    (should (agent-workspace-test-wait-for (lambda () (not (agent-workspace--log-reading-p project)))))
     (should (equal (agent-workspace-test-flow-coordinator--did pane)
                    '((failed nil nil nil "bd list failed")
                      (merged "p-4" "merge → closed" "coordinator" "Merged x into main")
@@ -580,7 +580,7 @@ a click, kept so; folded, the log isn't read."
       (dotimes (_ 2)
         (agent-workspace-test-flow-scaling--log project entries)
         (agent-workspace-log-entries project)
-        (agent-workspace-test-wait-for (lambda () (not (agent-workspace--log-reading-p project))))
+        (should (agent-workspace-test-wait-for (lambda () (not (agent-workspace--log-reading-p project)))))
         (let ((rows (agent-workspace-test-flow-coordinator--did pane)))
           (should (= (length rows) 20))
           (should (equal (car rows) '(gave "p-20" "build" "ken" "why 20")))

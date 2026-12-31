@@ -216,7 +216,7 @@ Timers, redisplay and processes run meanwhile.  Its value, or nil."
   (let ((end (+ (float-time) (or timeout 10)))
         value)
     (while (and (not (setq value (funcall predicate))) (< (float-time) end))
-      (agent-workspace-test--pump 0.05))
+      (agent-workspace-test--pump 0.01))
     value))
 
 (defun agent-workspace-test-settled ()

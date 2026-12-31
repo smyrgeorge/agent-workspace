@@ -1313,7 +1313,7 @@ the issues change."
         (let ((before (funcall lines)))
           (set-frame-height (window-frame window) 60)
           (agent-workspace--resized-h (window-frame window))
-          (agent-workspace-test-wait-for (lambda () (> (funcall lines) before)))
+          (should (agent-workspace-test-wait-for (lambda () (> (funcall lines) before))))
           (setq window (get-buffer-window pane))
           (should (= (funcall lines) (funcall part)))))))
   ;; A terminal's is text, whole.

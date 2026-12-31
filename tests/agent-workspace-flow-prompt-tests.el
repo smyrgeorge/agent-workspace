@@ -78,7 +78,7 @@ Its issue's id first."
     (agent-workspace-finish agent (cadr (member "--outcome" options)) (lambda (got) (setq reply got))
                             :id (car command) :notes (cadr (member "--notes" options))
                             :to (cadr (member "--to" options)))
-    (agent-workspace-test-wait-for (lambda () reply))
+    (should (agent-workspace-test-wait-for (lambda () reply)))
     (should (eq (plist-get reply :ok) t))
     reply))
 
