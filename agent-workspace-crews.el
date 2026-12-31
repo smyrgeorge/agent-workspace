@@ -87,6 +87,7 @@
 (declare-function agent-workspace--front-matter-read "agent-workspace-roles")
 (declare-function agent-workspace--roles-read "agent-workspace-roles")
 (declare-function agent-workspace--problem-warn "agent-workspace-roles")
+(declare-function agent-workspace--starters-p "agent-workspace-roles")
 (declare-function agent-workspace--flow-names "agent-workspace-flow-starters")
 (declare-function agent-workspace--flows-reader-p "agent-workspace-flows")
 (defvar agent-workspace--roles-quiet)
@@ -218,12 +219,13 @@ ROLE nil: workers, \"worker 3\"."
   "Where PROJECT's crew files come from, in order.
 
 Where PROJECT's crew files come from, in order (a later one's replace an
-earlier one's of the same name): ((ORIGIN . FOLDER)...), ORIGIN starter,
-project or local."
-  (cons (cons 'starter agent-workspace-starter-crews-directory)
-        (when project
-          (list (cons 'project (expand-file-name agent-workspace-crews-directory project))
-                (cons 'local (expand-file-name agent-workspace-local-crews-directory project))))))
+earlier one's of the same name): ((ORIGIN . FOLDER)...), ORIGIN starter
+\(unless it turns them off), project or local."
+  (append (when (agent-workspace--starters-p project)
+            (list (cons 'starter agent-workspace-starter-crews-directory)))
+          (when project
+            (list (cons 'project (expand-file-name agent-workspace-crews-directory project))
+                  (cons 'local (expand-file-name agent-workspace-local-crews-directory project))))))
 
 (defun agent-workspace--crew-files (project)
   "PROJECT's crew files, in order: the starters, its own, then your local ones:

@@ -34,7 +34,8 @@
 ;; .agent-shell/agent-workspace/roles/ (local: .agent-shell/ is out of git),
 ;; add to them; a later place's role replaces one of the same name (starter
 ;; < project < local).  Each role knows where it comes from (:origin) and
-;; what it replaced (:replaces).
+;; what it replaced (:replaces).  A project turns the starters off, its crews'
+;; too, in its crew.json's settings: "starters": {"enabled": false}.
 ;;
 ;;   ---
 ;;   name: builder                  its file's name, if given
@@ -161,6 +162,12 @@ elsewhere).")
 
 ;; app-stage.el's, loaded after.
 (declare-function agent-workspace--headers-stale "agent-workspace-app-stage")
+
+;; saved.el's, loaded after.
+(defvar agent-workspace-project-crew-file)
+(declare-function agent-workspace--crew-file-name "agent-workspace-saved")
+(declare-function agent-workspace--crew-settings "agent-workspace-saved")
+(declare-function agent-workspace-crew-setting "agent-workspace-saved")
 
 (defvar agent-workspace--roles-cache (make-hash-table :test #'equal)
   "A project's roles, as last read.
@@ -588,16 +595,40 @@ among them, or its own (hands-to's any is every role); warnings as
 
 ;; ====== A PROJECT'S ROLES ======
 
+(defun agent-workspace--starters-p (project)
+  "Non-nil if PROJECT has the starter roles and crews.
+Unless its crew.json's settings turn them off: \"starters\": {\"enabled\":
+false}."
+  (or (not project) (agent-workspace-crew-setting project 'starters 'enabled t)))
+
+(defun agent-workspace--no-roles-reason (project)
+  "Why PROJECT has no role, and what to do, if its starters are off, or nil.
+It names the crew file that turns them off."
+  (unless (or (agent-workspace--starters-p project) (agent-workspace-roles project))
+    (format (concat "%s: its settings turn the starters off, and the project has no role without them: "
+                    "copy one with M-x agent-workspace-copy-role, "
+                    "or set \"starters\": {\"enabled\": true} there and press gR")
+            (if (plist-member (plist-get (agent-workspace--crew-settings project) :starters) :enabled)
+                (agent-workspace--crew-file-name)
+              agent-workspace-project-crew-file))))
+
+(defun agent-workspace--starters-check (project)
+  "Warn if PROJECT's starters are off and it has no role.
+As its crew is opened, on gR, and as c offers its roles."
+  (when-let* ((why (agent-workspace--no-roles-reason project)))
+    (display-warning 'agent-workspace why)))
+
 (defun agent-workspace--role-places (project)
   "Where PROJECT's roles come from, in order.
 
 Where PROJECT's roles come from, in order (a later one's replace an
-earlier one's of the same name): ((ORIGIN . FOLDER)...), ORIGIN starter,
-project or local."
-  (cons (cons 'starter agent-workspace-starter-roles-directory)
-        (when project
-          (list (cons 'project (expand-file-name agent-workspace-roles-directory project))
-                (cons 'local (expand-file-name agent-workspace-local-roles-directory project))))))
+earlier one's of the same name): ((ORIGIN . FOLDER)...), ORIGIN starter
+\(unless it turns them off), project or local."
+  (append (when (agent-workspace--starters-p project)
+            (list (cons 'starter agent-workspace-starter-roles-directory)))
+          (when project
+            (list (cons 'project (expand-file-name agent-workspace-roles-directory project))
+                  (cons 'local (expand-file-name agent-workspace-local-roles-directory project))))))
 
 (defun agent-workspace--role-files (project)
   "The role files for PROJECT, in order:
@@ -807,12 +838,16 @@ Its max: as many agents of ROLE run as the role allows."
 
 (defun agent-workspace--copy-role-sources (project where)
   "The roles that can be copied into PROJECT's roles WHERE (project or local):
-an alist of a name and its file.  Into the project's, the starters; into
-your local ones, the project's too (its own replacing a starter)."
+an alist of a name and its file.  Into the project's, the starters, those
+it turns off too; into your local ones, the project's too (its own
+replacing a starter)."
   (let (sources)
-    (dolist (file (agent-workspace--role-files project))
-      (when (or (eq (car file) 'starter) (and (eq where 'local) (eq (car file) 'project)))
-        (setf (alist-get (file-name-base (cdr file)) sources nil nil #'equal) (cdr file))))
+    ;; No project's: the starters, those PROJECT turns off too.
+    (dolist (file (append (agent-workspace--role-files nil)
+                          (when (eq where 'local)
+                            (seq-filter (lambda (file) (eq (car file) 'project))
+                                        (agent-workspace--role-files project)))))
+      (setf (alist-get (file-name-base (cdr file)) sources nil nil #'equal) (cdr file)))
     (nreverse sources)))
 
 (defun agent-workspace-copy-role (name &optional project where)

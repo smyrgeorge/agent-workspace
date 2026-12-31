@@ -119,7 +119,9 @@ nobody's; then publish. The commands followed move the issue."
       (should (string-prefix-p "Work on demo-1: Lexer\n\nIt's in the flow ticket, at its step review (a guess:" told))
       (should (string-search "\n\nreview, your step now:\n- done: on to approve, the user's step: it waits there for them, \
 no longer yours, when this step's work is done: " told))
-      (should (string-search (concat agent-workspace-command " finish demo-1 --outcome done --notes \"...\"\n") told))
+      (should (string-search (concat (agent-workspace--shell-quote agent-workspace-command)
+                                     " finish demo-1 --outcome done --notes \"...\"\n")
+                             told))
       (should (string-search "\n\nAt any step:\n- hand-back: when you can't go on with it" told))
       (agent-workspace-test-flow-prompt--no-labels told)
       ;; Not the steps it doesn't get to.
@@ -407,7 +409,9 @@ first, only in a project with flows; else the same text as without them."
     (cl-letf (((symbol-function 'agent-workspace-role)
                (lambda (agent) (cdr (assoc (agent-workspace-agent-role agent) agent-workspace-test-flows--roles))))
               ((symbol-function 'agent-workspace--project-role)
-               (lambda (_project name) (cdr (assoc name agent-workspace-test-flows--roles)))))
+               (lambda (_project name) (cdr (assoc name agent-workspace-test-flows--roles))))
+              ;; Its checkout's path may say "flow".
+              (agent-workspace-command "agent-workspace"))
       (dolist (agent-workspace-agents-talk '(t nil))
         (let ((with (agent-workspace--handover-context ken))
               (without (cl-letf (((symbol-function 'agent-workspace-flows) #'ignore))

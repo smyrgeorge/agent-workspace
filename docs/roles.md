@@ -178,6 +178,7 @@ The agent workspace knows no machines itself: an extension prepares the agent's 
 
 - A role replaces the one with the same name before it: a starter, then the project's, then yours. The picker says
   where each comes from, and what it replaced.
+- A project can [turn the starters off](#without-the-starters).
 - Your own roles are for a repository where the rest of the team doesn't use crews. `.agent-shell/` is ignored: a crew
   adds it to the repository's `.git/info/exclude`. Both folders are relative to the main checkout, so its agents'
   worktrees have them too.
@@ -186,6 +187,34 @@ The agent workspace knows no machines itself: an extension prepares the agent's 
 |---|---|
 | `M-x agent-workspace-copy-role` | Copy a role to change it: a starter into the project's roles, or a starter or a project's role into yours |
 | `M-x agent-workspace-check-roles` | Read every role, crew and [flow](working-together.md#flows) file again and list its problems, each line taking you to its file and line |
+
+### Without the starters
+
+A project can turn the starters off, its roles and [crews](#crews) alike, and see only its own:
+
+1. **Make your own roles first.** `M-x agent-workspace-copy-role` copies a starter, such as `lead`, to
+   `.agent-workspace/roles/`. Or write a new file there.
+2. **Turn the starters off** in `.agent-workspace/crew.json`, [the project's crew](agents.md#the-projects-crew):
+
+   ```json
+   "settings": {
+     "starters": { "enabled": false }
+   }
+   ```
+
+3. **Reload the crew** with `gR`. `c` offers only your own roles and crews.
+4. **Commit the file.** Everyone who opens this project sees the same list. Other projects still have the starters.
+
+To go back, remove the setting, and press `gR`.
+
+- They're on unless `enabled` is `false`. In your own `.agent-shell/agent-workspace/crew.json`, the setting wins over
+  the project's, for this machine alone.
+- `M-x agent-workspace-copy-role` still offers the starters.
+- A role you copied names others (`talks-to`, `spawns`, `hands-to`, `returns-to`). Each one the project doesn't
+  have is a warning: take it out of your copy, or copy that role too.
+- With no role left, a warning says how to copy one or turn the starters on: as the crew opens, with `gR`, and with `c`.
+- The [starter flows](#the-starter-flows) and [monitors](monitors.md#the-starters) stay: a flow does nothing until you
+  add it, and a monitor is turned off by itself.
 
 ### What the check refuses
 
@@ -399,7 +428,7 @@ Notes for you: not read.
 | Yours, for a project | `.agent-shell/agent-workspace/crews/`, out of git | `agent-workspace-local-crews-directory` |
 
 A crew replaces the one with the same name before it: a starter, then the project's, then yours. Its row in the menu
-says where it comes from.
+says where it comes from. A project that [turns the starters off](#without-the-starters) has no starter crews either.
 
 ## The starter flows
 

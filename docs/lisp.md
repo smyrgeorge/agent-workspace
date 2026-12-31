@@ -316,7 +316,7 @@ show it elsewhere. They aren't saved: after a restart, those that still hold are
 
 | Function | What it does |
 |---|---|
-| `(agent-workspace-roles &optional PROJECT)` | PROJECT's roles: an alist of a name and its role (a plist, its `:origin` `starter`, `project` or `local`, and what it `:replaces`), the starters, the project's and yours. |
+| `(agent-workspace-roles &optional PROJECT)` | PROJECT's roles: an alist of a name and its role (a plist, its `:origin` `starter`, `project` or `local`, and what it `:replaces`), the starters unless it [turns them off](roles.md#without-the-starters), the project's and yours. |
 | `(agent-workspace-roles-left-out &optional PROJECT)` | Its role files left out for their errors: `((NAME :file FILE :origin ORIGIN :message MESSAGE :error TEXT)...)`. |
 | `(agent-workspace-role-problems &optional PROJECT)` | What's wrong with its role files: `(error\|warning MESSAGE)` each. |
 | `(agent-workspace-role-read FILE)` | Reads the role FILE: `(ROLE . PROBLEMS)`, ROLE nil if it has errors. |
@@ -580,7 +580,7 @@ activity elsewhere (a chat, a notification) reads the same entries as they're po
 | `(agent-workspace-crew-read PROJECT)` | Reads its `crew.json` (JSON, never evaluated) over [the project's crew](agents.md#the-projects-crew): `(CREW . PROBLEMS)`, CREW a plist (`:agents`, `:layout`, `:messages`, `:settings`), nil without a file or with a `crew.json` that isn't a crew. |
 | `(agent-workspace-crew-saved PROJECT)` | The agents of its saved crew not running, as `crew.json` keeps them. |
 | `(agent-workspace-crew-save &optional PROJECT)` | Writes its `crew.json` now, if it changed. |
-| `(agent-workspace-crew-save-project &optional PROJECT)` | Saves its crew as it is as [the project's crew](agents.md#the-projects-crew), in `.agent-workspace/crew.json`; a user error if it doesn't run, or if that file isn't JSON. That file's [options for scaling](agents.md#its-options-for-scaling) stay as they are. A command; returns what it wrote: `(:file FILE :agents NAMES :keys KEYS :changed BOOL)`. |
+| `(agent-workspace-crew-save-project &optional PROJECT)` | Saves its crew as it is as [the project's crew](agents.md#the-projects-crew), in `.agent-workspace/crew.json`; a user error if it doesn't run, or if that file isn't JSON. That file's [options for scaling](agents.md#its-options-for-scaling), and whether it has [the starters](roles.md#without-the-starters), stay as they are. A command; returns what it wrote: `(:file FILE :agents NAMES :keys KEYS :changed BOOL)`. |
 | `(agent-workspace-crew-setting PROJECT PACKAGE KEY &optional DEFAULT)` | Your package's setting KEY for its crew (symbols), kept in its `crew.json`'s `"settings"`, else the project's crew's, or DEFAULT if neither says. A string, a number or `t`; `false` and `null` are nil, an array a vector, an object a plist. |
 | `(agent-workspace-crew-setting-set PROJECT PACKAGE KEY VALUE)` | Sets it: a string, a number, `t`, nil (`false`), a vector or a plist. Written with the crew while it runs (in a moment, only if it changed); else at once, the rest of the file as it was. |
 | `(agent-workspace-crew-setting-remove PROJECT PACKAGE KEY)` | Removes it from `crew.json`: the project's crew's again, else its default. A package left without a setting goes from the file. |
@@ -599,7 +599,7 @@ activity elsewhere (a chat, a notification) reads the same entries as they're po
 
 `messages` in the settings is the crew's own: its `talk` and `sources_off` are in CREW's `:messages`
 (`(:talk ask :sources-off (("ci" . "#reviewer")))`), not among the packages' settings.
-`scaling` and `coordinator` are the crew's too: don't name a package's settings so.
+`scaling`, `coordinator` and `starters` are the crew's too: don't name a package's settings so.
 
 A package keeps its settings for a crew in the crew's `crew.json`, by package, beside what the crew keeps there. Set by
 hand, they're read again with `gR`; each change, yours or by hand, is said to `agent-workspace-crew-setting-functions`:

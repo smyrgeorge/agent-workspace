@@ -50,7 +50,10 @@ instructions for an agent that has done nothing before.
 Before you write one:
 
 1. Start from a file there is: the project's, or a starter (`starters/roles/` of the package). A project's role replaces
-   the starter of the same name **whole**: copy the starter, then change it.
+   the starter of the same name **whole**: copy the starter, then change it. A project may have
+   [no starters](../../../docs/roles.md#without-the-starters) (`"starters": {"enabled": false}` in its `crew.json`'s
+   settings): a copied starter then warns about each role that it names and the project does not have. Take those names
+   out of the copy, or copy those roles too.
 2. Give each label to one role only: two roles with the same label take each other's issues.
 3. Say what's particular to it. Its issue is claimed for it: never tell it to claim, close, label or assign one with
    `bd`. Those commands are denied every role but a lead's, whatever its `tools` say. Its agents are already told who

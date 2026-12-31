@@ -681,8 +681,8 @@ It's in `crew.json`'s format, with the project's keys only:
 - the `favourites`;
 - the layout's `view`, `activity` and `minimap`;
 - the `settings`: `talk` and `sources_off` under `messages`, packages' own, and
-  [scaling's options](#its-options-for-scaling) and [the coordinator's](#the-coordinators-options), which only you write
-  there.
+  [scaling's options](#its-options-for-scaling), [the coordinator's](#the-coordinators-options) and whether the project
+  has [the starters](roles.md#without-the-starters) (`starters`), which only you write there.
 
 An agent's `asleep`, `scaled`, `panels`, `borrowed`, `hold` and `hold_role`, the monitors paused, and the layout's
 `selected` and `open` are each machine's: in the project's file, they're ignored.
@@ -705,8 +705,8 @@ Every change to the crew goes to your `crew.json`. Only Save as the project's cr
 row after the crews, `M-x agent-workspace-crew-save-project`, or `agent-workspace crew-save`
 ([Command line](command-line.md#crew-save)). It writes the crew as it is, the project's keys only, says what it wrote,
 and empties your `removed`: none of them is in the project's crew any more. The file's
-[options for scaling](#its-options-for-scaling) and [the coordinator's](#the-coordinators-options) stay as they are. If
-the file isn't JSON, it's refused, for you to mend. You commit it.
+[options for scaling](#its-options-for-scaling), [the coordinator's](#the-coordinators-options) and its `starters` stay
+as they are. If the file isn't JSON, it's refused, for you to mend. You commit it.
 
 It isn't a crew file of `.agent-workspace/crews/` ([Roles and crews](roles.md)): a crew file lists roles and counts,
 picked with `c` to add agents. The project's `crew.json` is the crew itself, its agents by name.

@@ -2533,6 +2533,126 @@ refused."
                                  :agents ["ada" "lea"] :keys ["agents" "layout" "settings"] :changed t))))
     (should (equal (plist-get (agent-workspace-test-saved--request "crew-save" "{}") :changed) nil))))
 
+;; ====== WITHOUT THE STARTERS ======
+
+(defconst agent-workspace-test-saved--starters-off "\"settings\": {\"starters\": {\"enabled\": false}}"
+  "A crew file's settings that turn the starters off.")
+
+(defun agent-workspace-test-saved--role (project name)
+  "PROJECT's own role NAME, written."
+  (let ((file (expand-file-name (format ".agent-workspace/roles/%s.md" name) project)))
+    (make-directory (file-name-directory file) t)
+    (with-temp-file file (insert "---\ndescription: ours\n---\nDo it.\n"))))
+
+(defun agent-workspace-test-saved--reload (project)
+  "PROJECT's crew files read again (gR), every question answered yes."
+  (cl-letf (((symbol-function 'y-or-n-p) #'always))
+    (with-current-buffer (agent-workspace--issues-buffer project)
+      (agent-workspace-crew-reload))))
+
+(ert-deftest agent-workspace-saved/the-starters-off ()
+  "A project whose settings turn the starters off has its own roles and
+crews alone, another has the starters still, and a starter can be copied
+into it; the setting gone and read again (gR), they're back, an agent of
+one added with it started.  true, or no setting: as without it."
+  (agent-workspace-test-with-four-starters
+    (agent-workspace-test-saved "starters-off"
+      (let ((other (agent-workspace-test-saved--project "starters-on"))
+            (crew (expand-file-name ".agent-workspace/crews/ours.md" project)))
+        (cl-flet ((roles (project) (mapcar #'car (agent-workspace-roles project)))
+                  (crews (project) (mapcar #'car (agent-workspace-crew-specs project))))
+          (agent-workspace-test-saved--role project "mine")
+          (make-directory (file-name-directory crew) t)
+          (with-temp-file crew (insert "---\ndescription: ours\nagents: mine\n---\n"))
+          (agent-workspace-test-saved--write-project
+           project (format "{\"agents\": [{\"name\": \"ada\", \"role\": \"mine\"}], %s}"
+                           agent-workspace-test-saved--starters-off))
+          (should-not (agent-workspace-test-warned (lambda () (agent-workspace-open t))))
+          (should (equal (roles project) '("mine")))
+          (should (equal (crews project) '("ours")))
+          (should (equal (roles other) '("builder" "investigator" "reviewer" "scribe")))
+          (should (equal (crews other) '("pair" "review")))
+          (should (equal (mapcar #'car (agent-workspace--copy-role-sources project 'project))
+                         '("builder" "investigator" "reviewer" "scribe")))
+          (should (equal (mapcar #'car (agent-workspace--copy-role-sources project 'local))
+                         '("builder" "investigator" "reviewer" "scribe" "mine")))
+          (agent-workspace-copy-role "scribe" project)
+          (should (equal (roles project) '("mine" "scribe")))
+          (agent-workspace-test-saved--write-project
+           project "{\"agents\": [{\"name\": \"ada\", \"role\": \"mine\"}, {\"name\": \"ken\", \"role\": \"builder\"}]}")
+          (agent-workspace-test-saved--reload project)
+          (should (equal (sort (roles project) #'string<) '("builder" "investigator" "mine" "reviewer" "scribe")))
+          (should (equal (sort (crews project) #'string<) '("ours" "pair" "review")))
+          ;; Not stuck, its role gone.
+          (should (agent-workspace-test-wait-for
+                   (lambda () (eq (agent-workspace-agent-state (agent-workspace-agent "ken" project)) 'desk))))
+          ;; Off again, then yours over the project's.
+          (agent-workspace-crew-setting-set project 'starters 'enabled nil)
+          (should (equal (sort (roles project) #'string<) '("mine" "scribe")))
+          (agent-workspace-crew-setting-set project 'starters 'enabled t)
+          (should (member "builder" (roles project))))))))
+
+(ert-deftest agent-workspace-saved/the-starters-off-and-no-role ()
+  "The starters off and no role in the project: a warning naming the file
+that turns them off and what to do, as the crew opens, on gR and on c;
+where only a role can be picked, that refused.  None with a role."
+  (agent-workspace-test-with-four-starters
+    (agent-workspace-test-saved "starters-off-no-role"
+      (cl-flet ((says (file function)
+                  (let ((lines (agent-workspace-test-warned function)))
+                    (should (= (length lines) 1))
+                    (should (string-search (concat "): " file ": its settings turn the starters off") (car lines)))
+                    (should (string-search "M-x agent-workspace-copy-role" (car lines)))
+                    (should (string-search "\"starters\": {\"enabled\": true}" (car lines)))))
+                (pick ()
+                  (cl-letf (((symbol-function 'completing-read) (lambda (&rest _) "Worker")))
+                    (should (eq (agent-workspace-read-role-or-crew project) 'worker)))))
+        (agent-workspace-test-saved--write-project
+         project (format "{\"agents\": [], %s}" agent-workspace-test-saved--starters-off))
+        (says ".agent-workspace/crew.json" (lambda () (agent-workspace-open t)))
+        (says ".agent-workspace/crew.json" (lambda () (agent-workspace-test-saved--reload project)))
+        (says ".agent-workspace/crew.json" #'pick)
+        (should-error (agent-workspace-read-role project) :type 'user-error)
+        ;; Yours wins, so it's the one to change.
+        (agent-workspace-crew-setting-set project 'starters 'enabled nil)
+        (says "crew.json" #'pick)
+        (agent-workspace-test-saved--role project "mine")
+        (should-not (agent-workspace-test-warned #'pick))))))
+
+(ert-deftest agent-workspace-saved/the-settings-read-without-the-agents ()
+  "The settings first asked for, by a role an agent's mode is checked
+against: read without the agents, which would ask for them again, without
+end.  A crew.json that isn't a crew: no settings, whatever the project's
+says, as its crew."
+  (agent-workspace-test-with-four-starters
+    (agent-workspace-test-saved "settings-first"
+      (agent-workspace-test-saved--role project "mine")
+      (agent-workspace-test-saved--write-project
+       project (format "{\"agents\": [{\"name\": \"ada\", \"role\": \"mine\", \"mode\": \"plan\"}], %s}"
+                       agent-workspace-test-saved--starters-off))
+      (should (equal (mapcar #'car (agent-workspace-roles project)) '("mine")))
+      (cl-flet ((forget ()
+                  (clrhash agent-workspace--crew-settings)
+                  (clrhash agent-workspace--crew-project-settings)))
+        (forget)
+        (agent-workspace-test-saved--write project "{\"agents\": 3}")
+        (should-not (agent-workspace--crew-settings-all project))
+        (delete-file (agent-workspace-test-saved--path project))
+        (forget)
+        (agent-workspace-open t)
+        (should (equal (agent-workspace-agent-mode (agent-workspace-agent "ada" project)) "plan"))))))
+
+(ert-deftest agent-workspace-saved/the-project-s-starters-left-as-they-are ()
+  "Saving the crew as the project's: whether its file turns the starters off
+is as it is there, an edit not read yet too, yours never in it."
+  (agent-workspace-test-saved "save-project-starters"
+    (agent-workspace-create :role "builder" :name "ada")
+    (agent-workspace-crew-setting-set project 'starters 'enabled t)
+    (agent-workspace-test-saved--write-project project (format "{\"agents\": [], %s}" agent-workspace-test-saved--starters-off))
+    (agent-workspace-crew-save-project project)
+    (should (equal (agent-workspace-test-saved--settings project (agent-workspace-test-saved--project-text project))
+                   '(:starters (:enabled :false))))))
+
 (provide 'agent-workspace-saved-tests)
 
 ;;; agent-workspace-saved-tests.el ends here

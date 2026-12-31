@@ -71,6 +71,8 @@
 (declare-function agent-workspace-no-crew-reason "agent-workspace-worktree")
 (declare-function agent-workspace-role-count "agent-workspace-roles")
 (declare-function agent-workspace-roles "agent-workspace-roles")
+(declare-function agent-workspace--no-roles-reason "agent-workspace-roles")
+(declare-function agent-workspace--starters-check "agent-workspace-roles")
 (declare-function agent-workspace-roles-left-out "agent-workspace-roles")
 (defvar agent-workspace-local-roles-directory)
 (defvar agent-workspace-roles-directory)
@@ -568,7 +570,10 @@ or a file left out, is refused, and asked again."
 
 A role of PROJECT's read in the minibuffer (DEFAULT selected), each a
 row of columns, grouped (see above); one with as many agents as it allows,
-or a role file left out, is refused, and asked again."
+or a role file left out, is refused, and asked again.  A user error if
+it has none, its starters turned off."
+  (when-let* ((why (agent-workspace--no-roles-reason project)))
+    (user-error "%s" why))
   (car (agent-workspace--read-pick project "Role: " default nil)))
 
 (defun agent-workspace-read-role-or-crew (project &optional default)
@@ -579,7 +584,8 @@ a role, selected), the crews after the roles (see above): the role's name,
 or (crew . NAME); `worker' for a worker; `once' for an agent for one job;
 `save' for Save as the project's crew, offered while agents run.  A role
 at its max, a crew with nothing to add, or a file left out, is refused,
-and asked again."
+and asked again.  A warning if it has no role, its starters turned off."
+  (agent-workspace--starters-check project)
   (let ((fact (agent-workspace--read-pick project "Role or crew: " default t)))
     (cond ((plist-get (cdr fact) :save) 'save)
           ((plist-get (cdr fact) :worker) 'worker)

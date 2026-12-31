@@ -156,6 +156,7 @@
 (declare-function agent-workspace-open-panels "agent-workspace-panels")
 (declare-function agent-workspace-role-count "agent-workspace-roles")
 (declare-function agent-workspace-roles "agent-workspace-roles")
+(declare-function agent-workspace--starters-check "agent-workspace-roles")
 (declare-function agent-workspace--worker-entries-move "agent-workspace-workers")
 (declare-function agent-workspace--worker-entry-becomes-p "agent-workspace-workers")
 (declare-function agent-workspace-room-post "agent-workspace-room")
@@ -375,17 +376,19 @@ name.  With a project crew file (`agent-workspace-project-crew-file')
 too, the two as one (`agent-workspace--crew-merge'); with it alone, its
 crew.  PEEK: only looked at, not as this Emacs reading it
 \(`agent-workspace--crew-seen': one changed by hand still isn't
-written)."
+written); `settings', its agents not read either: checking one asks for
+its role, and the roles for a setting (`agent-workspace--starters-p')."
   (let ((text (agent-workspace--crew-file-text (agent-workspace--crew-path project)))
-        (shared (agent-workspace--crew-file-text (agent-workspace--project-crew-path project))))
+        (shared (agent-workspace--crew-file-text (agent-workspace--project-crew-path project)))
+        (no-agents (eq peek 'settings)))
     (when (and text (not peek))
       (puthash (agent-workspace--root project) text agent-workspace--crew-seen)
       (remhash (agent-workspace--root project) agent-workspace--crew-stale-said))
     (when (or text shared)
       (pcase-let ((`(,mine . ,mine-problems)
-                   (and text (agent-workspace--crew-parse text (agent-workspace--crew-file-name) project)))
+                   (and text (agent-workspace--crew-parse text (agent-workspace--crew-file-name) project nil no-agents)))
                   (`(,ours . ,our-problems)
-                   (and shared (agent-workspace--crew-parse shared agent-workspace-project-crew-file project t))))
+                   (and shared (agent-workspace--crew-parse shared agent-workspace-project-crew-file project t no-agents))))
         ;; crew.json that isn't a crew: nothing, for you to mend, whatever
         ;; the project's says.
         (cons (cond ((and text (not mine)) nil)
@@ -397,7 +400,7 @@ written)."
   "The layout's keys a project crew file holds, as read:
 the others (selected, open) are this machine's.")
 
-(defun agent-workspace--crew-parse (text name project &optional shared)
+(defun agent-workspace--crew-parse (text name project &optional shared no-agents)
   "TEXT, a crew file of PROJECT's, read as JSON (never evaluated).
 
 TEXT, a crew file of PROJECT's, read as JSON (never evaluated): (CREW .
@@ -405,7 +408,7 @@ PROBLEMS), CREW as `agent-workspace-crew-read' gives it, nil if TEXT
 isn't JSON or isn't a crew; PROBLEMS, each \"NAME: what\".  SHARED: the
 project's crew file, whose agents' asleep, scaled, panels, borrowed and hold,
 monitors, removed, and its layout's selected and open, this machine's, are
-ignored."
+ignored.  NO-AGENTS: its agents aren't read."
   (let* ((problems nil)
          (agents nil)
          (left-out nil)
@@ -456,7 +459,7 @@ ignored."
                             why)
                    (push entry left-out))
                (push (agent-workspace--crew-entry-read entry) agents))))
-         (plist-get data :agents))
+         (unless no-agents (plist-get data :agents)))
         ;; Said, even empty: exactly those (an older file's none: its lead).
         (when (plist-member data :favourites)
           (let ((json (plist-get data :favourites)))
@@ -1084,7 +1087,7 @@ Kept in variable `agent-workspace--crew-removed', written with crew.json."
 
 ;; ====== THE PROJECT'S CREW ======
 
-(defconst agent-workspace--crew-project-kept '(:scaling :coordinator)
+(defconst agent-workspace--crew-project-kept '(:scaling :coordinator :starters)
   "The settings of a project's crew file that saving the crew there leaves.
 Yours are this machine's.")
 
@@ -1164,10 +1167,11 @@ you to commit: what a fresh clone's crew starts as, under each machine's
 crew.json.  Only the project's keys: each agent's name, role, colour,
 model, mode, effort, kind, loop and pin; the favourites; the layout's view,
 activity and minimap; the settings, whether its agents may talk and the
-sources off in them, but scaling's and the coordinator's, left as that
-file has them (yours are this machine's).  Never its agents' asleep, hold
-or panels, its monitors paused, its layout's selected or open, nor the agents
-scaling added that you didn't pin.  Its crew must run here.
+sources off in them, but scaling's, the coordinator's and the starters',
+left as that file has them (yours are this machine's).  Never its
+agents' asleep, hold or panels, its monitors paused, its layout's
+selected or open, nor the agents scaling added that you didn't pin.  Its
+crew must run here.
 crew.json's removed, the project's agents forgotten here, emptied: none
 of them is in it now.  Return what it wrote: (:file FILE
 :agents (\"ada\" \"ken\") :keys (\"agents\" \"layout\") :changed t)."
@@ -1359,6 +1363,7 @@ its layout applied."
     (when (fboundp 'agent-workspace--monitors-load)
       (agent-workspace--monitors-load project crew))
     (agent-workspace--crew-settings-load project crew)
+    (agent-workspace--starters-check project)
     (agent-workspace--scaling-check project)
     (agent-workspace--steps-limit-check project)
     (when entries
@@ -1434,6 +1439,9 @@ packages' settings (each changed told to
         (user-error "No crew in %s or %s" agent-workspace-crew-file agent-workspace-project-crew-file))
       (puthash (agent-workspace--root project) (plist-get crew :left-out) agent-workspace--crew-left-out)
       (puthash (agent-workspace--root project) (plist-get crew :removed) agent-workspace--crew-removed)
+      ;; Before its agents: the roles they may have.
+      (agent-workspace--crew-settings-load project crew)
+      (agent-workspace--starters-check project)
       (let ((entries (plist-get crew :agents))
             (agent-workspace--crew-loading t))
         (dolist (entry entries)
@@ -1483,7 +1491,6 @@ packages' settings (each changed told to
       (when (fboundp 'agent-workspace--monitors-load)
         (agent-workspace--monitors-load project crew))
       (agent-workspace--crew-messages-apply project crew)
-      (agent-workspace--crew-settings-load project crew)
       (agent-workspace--scaling-check project)
       (agent-workspace--steps-limit-check project)
       (agent-workspace--crew-save-soon project))))
@@ -1536,7 +1543,7 @@ time (only looked at), its project crew file's with them
   (let* ((root (agent-workspace--root project))
          (settings (gethash root agent-workspace--crew-settings :unread)))
     (if (eq settings :unread)
-        (let ((crew (car (agent-workspace-crew-read root t))))
+        (let ((crew (car (agent-workspace-crew-read root 'settings))))
           (puthash root (plist-get crew :project-settings) agent-workspace--crew-project-settings)
           (puthash root (plist-get crew :settings) agent-workspace--crew-settings))
       settings)))
@@ -1548,7 +1555,7 @@ first time (only looked at)."
   (let* ((root (agent-workspace--root project))
          (settings (gethash root agent-workspace--crew-project-settings :unread)))
     (if (eq settings :unread)
-        (puthash root (plist-get (car (agent-workspace-crew-read root t)) :project-settings)
+        (puthash root (plist-get (car (agent-workspace-crew-read root 'settings)) :project-settings)
                  agent-workspace--crew-project-settings)
       settings)))
 

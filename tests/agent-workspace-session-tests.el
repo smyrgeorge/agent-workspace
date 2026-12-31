@@ -639,7 +639,8 @@ option, or with several; no error then."
 repository without asking, whoever its agent program (Claude Code, Qwen Code, Copilot), and no
 other of its operations: a role with no tools too, the user's own allowed
 tools kept then."
-  (let* ((flows (format "Bash(%s flows:*)" agent-workspace-command))
+  (let* ((command (agent-workspace--shell-quote agent-workspace-command))
+         (flows (format "Bash(%s flows:*)" command))
          (allowed (lambda (tools)
                     (let ((config (agent-workspace--claude-code-rules
                                    (list (cons :session-meta '((claudeCode (options (allowedTools . ["WebSearch"]))))))
@@ -647,13 +648,13 @@ tools kept then."
                       (append (map-nested-elt config '(:session-meta claudeCode options allowedTools)) nil)))))
     (should (member flows (agent-workspace--every-role-tools)))
     (dolist (operation '("finish" "take" "repository"))
-      (should (member (format "Bash(%s %s:*)" agent-workspace-command operation) (agent-workspace--every-role-tools))))
+      (should (member (format "Bash(%s %s:*)" command operation) (agent-workspace--every-role-tools))))
     (should (agent-workspace-test-session--allowed-p
-             (concat agent-workspace-command " finish --outcome done --notes \"...\"") (agent-workspace--every-role-tools)))
+             (concat command " finish --outcome done --notes \"...\"") (agent-workspace--every-role-tools)))
     (should (equal (funcall allowed nil) (cons "WebSearch" (agent-workspace--every-role-tools))))
     (should (equal (funcall allowed '("Read")) (cons "Read" (agent-workspace--every-role-tools))))
-    (should (agent-workspace-test-session--allowed-p (concat agent-workspace-command " flows ticket") (list flows)))
-    (should-not (agent-workspace-test-session--allowed-p (concat agent-workspace-command " give p-1 --to ada")
+    (should (agent-workspace-test-session--allowed-p (concat command " flows ticket") (list flows)))
+    (should-not (agent-workspace-test-session--allowed-p (concat command " give p-1 --to ada")
                                                          (list flows)))))
 
 (ert-deftest agent-workspace-session/the-starters-tools-reach-their-agents ()
@@ -681,7 +682,7 @@ filled in)."
                      ("security" "sec" ("Edit" "Write" "NotebookEdit") ("WebFetch") ("Edit"))
                      ("profiler" "pip" ("Edit" "Write" "NotebookEdit") ("Bash(git diff:*)") ("Edit"))
                      ("lead" "lee" ("Edit" "Write" "NotebookEdit")
-                      (,(format "Bash(%s:*)" agent-workspace-command) "Bash(bd:*)"
+                      (,(format "Bash(%s:*)" (agent-workspace--shell-quote agent-workspace-command)) "Bash(bd:*)"
                        "Bash(/opt/agent\\ workflow/bin/agent-workflow:*)")
                       ("Edit" "Write" "NotebookEdit" "Bash({agent-workflow}:*)"))))
       (let ((agent-workflow-command "/opt/agent workflow/bin/agent-workflow"))
