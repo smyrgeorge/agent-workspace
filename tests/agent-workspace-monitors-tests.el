@@ -1964,16 +1964,106 @@ seen; its target gone, the starter gone, nothing failing."
                  (lambda () (not (agent-workspace-test-monitors--status project "stuck-on-issue"))) 3))
         (should-not (agent-workspace-test-watches live target))))))
 
+(ert-deftest agent-workspace-monitors/starters-folder-made-again ()
+  "The package's folder deleted, its starters' in it, and made again later, a
+folder at a time, as a package manager rebuilds it: an open crew keeps its
+starters meanwhile, none told as removed, then reads and watches the new
+ones.  One paused stays paused.  A file then removed, its folder still
+there, its monitor is gone."
+  (agent-workspace-test-monitors "starters-rebuilt"
+    (agent-workspace-test-with-watches
+      (let* ((build (directory-file-name (file-truename (agent-workspace-test-monitors--starters "rebuilt"))))
+             (package (expand-file-name "package" build))
+             (folder (expand-file-name "starters/monitors" package))
+             (agent-workspace-starter-monitors-directory (file-name-as-directory folder))
+             (file (lambda (name) (expand-file-name (concat name ".eld") folder)))
+             (fill (lambda (minutes)
+                     (dolist (name '("nudge" "stuck-on-issue"))
+                       (with-temp-file (funcall file name)
+                         (insert (format "(agent-workspace-monitor :version 1 :when (:stalled %d) :do (:send \"Why?\"))"
+                                         minutes))))))
+             (shown (lambda ()
+                      (mapcar (lambda (m) (list (plist-get m :name) (plist-get m :status) (plist-get m :when)))
+                              (agent-workspace-monitors project))))
+             ;; What a folder deleted or changed does: its watches end or are told.
+             (end (lambda ()
+                    (let ((ended (seq-remove (lambda (watch) (file-exists-p (nth 1 watch))) live)))
+                      (setq live (seq-difference live ended))
+                      (agent-workspace-test-watches-tell ended 'deleted 'stopped))))
+             (read-p (lambda ()
+                       (not (plist-get (agent-workspace--monitors-state project) :reread)))))
+        (make-directory folder t)
+        (funcall fill 20)
+        (agent-workspace-test-monitors--start project)
+        (agent-workspace-monitor-pause project "nudge")
+        (should (equal (funcall shown) '(("nudge" paused (:stalled 20)) ("stuck-on-issue" on (:stalled 20)))))
+        (setq changes nil)
+        (delete-directory package t)
+        (should (= (funcall end) 3))
+        ;; Read again without it: kept, the folder above the package's watched.
+        (should (agent-workspace-test-wait-for read-p 3))
+        (should (equal (funcall shown) '(("nudge" paused (:stalled 20)) ("stuck-on-issue" on (:stalled 20)))))
+        (should-not (seq-find (lambda (change) (eq (plist-get change :status) 'removed)) changes))
+        (should (= (length (agent-workspace-test-watches live build)) 1))
+        ;; The package's folder first, what's in it later still.
+        (make-directory package)
+        (should (= (agent-workspace-test-watches-tell (agent-workspace-test-watches live build) 'created) 1))
+        (should (agent-workspace-test-wait-for read-p 3))
+        (should-not (agent-workspace-test-watches live build))
+        (should (= (length (agent-workspace-test-watches live package)) 1))
+        (should (equal (length (funcall shown)) 2))
+        (make-directory folder t)
+        (funcall fill 30)
+        (should (= (agent-workspace-test-watches-tell (agent-workspace-test-watches live package) 'created) 1))
+        (should (agent-workspace-test-wait-for read-p 3))
+        (should (equal (funcall shown) '(("nudge" paused (:stalled 30)) ("stuck-on-issue" on (:stalled 30)))))
+        (should-not (agent-workspace-test-watches live package))
+        (dolist (watched (list folder (funcall file "nudge") (funcall file "stuck-on-issue")))
+          (should (= (length (agent-workspace-test-watches live watched)) 1)))
+        (delete-file (funcall file "stuck-on-issue"))
+        (should (= (funcall end) 1))
+        (should (agent-workspace-test-wait-for read-p 3))
+        (should (equal (funcall shown) '(("nudge" paused (:stalled 30)))))
+        ;; None wanted: none, kept ones neither.
+        (delete-directory package t)
+        (let ((agent-workspace-starter-monitors-directory nil))
+          (agent-workspace--monitors-read project)
+          (should-not (funcall shown)))
+        (agent-workspace--monitors-stop project)
+        (should-not live)))))
+
+(ert-deftest agent-workspace-monitors/a-starter-added-meanwhile ()
+  "A starter added after the starters were read, before their folder was
+watched, no watch telling: read again in a moment."
+  (agent-workspace-test-monitors "starters-meanwhile"
+    (let* ((agent-workspace-starter-monitors-directory (agent-workspace-test-monitors--starters "meanwhile"))
+           (file (expand-file-name "nudge.eld" agent-workspace-starter-monitors-directory))
+           (watch (symbol-function 'agent-workspace--monitors-watch)))
+      (agent-workspace-test-monitors--start project)
+      (cl-letf (((symbol-function 'agent-workspace--monitors-watch)
+                 (lambda (root)
+                   (unless (file-exists-p file)
+                     (with-temp-file file (insert agent-workspace-test-monitors--nudge)))
+                   (funcall watch root))))
+        (agent-workspace--monitors-read project)
+        (should-not (agent-workspace-monitors project))
+        (should (agent-workspace-test-wait-for
+                 (lambda () (agent-workspace-test-monitors--status project "nudge")) 3))))))
+
 (ert-deftest agent-workspace-monitors/no-starters-watched ()
-  "No starters' folder set, or not there: the project's still watched."
+  "No starters' folder set, or not there: the project's still watched.
+Not there, the nearest folder above it too, for it to be made."
   (agent-workspace-test-monitors "no-starters-watched"
-    (let ((file (agent-workspace-test-monitors--write project "stuck-on-issue" agent-workspace-test-monitors--stuck-on-issue)))
-      (dolist (starters (list nil (agent-workspace-test-tmp-file "awm-starters/not-there")))
+    (let ((file (agent-workspace-test-monitors--write project "stuck-on-issue" agent-workspace-test-monitors--stuck-on-issue))
+          (above (directory-file-name (agent-workspace-test-monitors--starters "not-there"))))
+      (dolist (starters (list nil (expand-file-name "not/there" above)))
         (agent-workspace-test-with-watches
           (let ((agent-workspace-starter-monitors-directory starters))
             (agent-workspace-test-monitors--start project)
             (should (equal (sort (mapcar #'cadr live) #'string<)
-                           (list (directory-file-name (file-name-directory file)) file)))
+                           (sort (append (list (directory-file-name (file-name-directory file)) file)
+                                         (when starters (list (file-truename above))))
+                                 #'string<)))
             (agent-workspace--monitors-stop project)
             (should-not live)))))))
 
