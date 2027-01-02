@@ -724,6 +724,17 @@ stay.  On again: a look to come.  Its crew closing: none."
       (agent-workspace-close project)
       (should-not (funcall timer)))))
 
+(ert-deftest agent-workspace-scaling-act/on-by-default ()
+  "No switch in crew.json: an issue waiting adds a worker all the same."
+  (agent-workspace-test-act "by-default"
+    (let ((agent-workspace-test-scaling-default t))
+      (agent-workspace-crew-setting-remove project 'scaling 'enabled)
+      (should-not (plist-get (agent-workspace--crew-settings project) :scaling))
+      (agent-workspace-test-act--issue project "hold: one" "build")
+      (agent-workspace-test-act--fetch project)
+      (agent-workspace-test-act--look project)
+      (should (agent-workspace-test-act--crew project)))))
+
 (ert-deftest agent-workspace-scaling-act/looks-by-itself ()
   "A change brings a look in a moment, a burst of them one; the look over,
 the next by the clock.  An issue filed: its agent comes and takes it, with

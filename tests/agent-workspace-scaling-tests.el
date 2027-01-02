@@ -2,7 +2,7 @@
 
 ;;; Commentary:
 
-;; agent-workspace-scaling.el: the options a crew is scaled with.  Off and
+;; agent-workspace-scaling.el: the options a crew is scaled with.  On and
 ;; the defaults with no file; crew.json's settings, yours over the
 ;; committed one's over the Emacs settings, key by key, the switch too, read
 ;; again with the file; each mistake said with its file, the next layer's
@@ -18,7 +18,7 @@
 ;; ====== HELPERS ======
 
 (defconst agent-workspace-test-scaling--defaults
-  '(:enabled nil :add-after-minutes 10 :down-to-one-after-minutes 1 :down-to-zero-after-minutes 1
+  '(:enabled t :add-after-minutes 10 :down-to-one-after-minutes 1 :down-to-zero-after-minutes 1
     :max-per-role 3 :max-agents 8 :max-test-suites 2 :exclude-roles nil :roles nil)
   "The options with no file, no switch and no setting of yours.")
 
@@ -31,6 +31,7 @@ The warnings shown are in `said', the last first."
          (agent-workspace--crew-settings (make-hash-table :test #'equal))
          (agent-workspace--crew-project-settings (make-hash-table :test #'equal))
          (agent-workspace--scaling-said (make-hash-table :test #'equal))
+         (agent-workspace-test-scaling-default t)
          (said nil))
      (cl-letf (((symbol-function 'display-warning) (lambda (_ message &rest _) (push message said))))
        ,@body)))
@@ -61,20 +62,26 @@ JSON text each, nil: no such file.  Both read again, as gR does."
 ;; ====== THE TESTS ======
 
 (ert-deftest agent-workspace-scaling/the-switch ()
-  "No file, no switch: off, the defaults, nothing said.  crew.json's switch:
-yours over the committed one, false too; a wrong one said with its file, the
-next one's instead."
+  "No file, no switch: on, the defaults, nothing said.  crew.json's switch:
+yours over the committed one, true or false; a wrong one said with its file,
+the next one's instead, on if there's none.  What reads the switch alone
+agrees."
   (pcase-dolist (`(,mine ,ours ,on ,problems)
-                 '((nil nil nil nil)
-                   ("{}" "{}" nil nil)
+                 '((nil nil t nil)
+                   ("{}" "{}" t nil)
                    ("{\"enabled\": true}" nil t nil)
+                   ("{\"enabled\": false}" nil nil nil)
+                   (nil "{\"enabled\": false}" nil nil)
+                   ("{}" "{\"enabled\": false}" nil nil)
                    (nil "{\"enabled\": true}" t nil)
                    ("{\"enabled\": false}" "{\"enabled\": true}" nil nil)
                    ("{\"enabled\": true}" "{\"enabled\": false}" t nil)
                    ("{}" "{\"enabled\": true}" t nil)
                    ("{\"enabled\": \"no\"}" "{\"enabled\": true}" t
                     ("crew.json: its settings' scaling: enabled \"no\" isn't true or false: ignored"))
-                   ("{\"enabled\": null}" nil nil
+                   ("{\"enabled\": \"no\"}" "{\"enabled\": false}" nil
+                    ("crew.json: its settings' scaling: enabled \"no\" isn't true or false: ignored"))
+                   ("{\"enabled\": null}" nil t
                     ("crew.json: its settings' scaling: enabled null isn't true or false: ignored"))
                    ("{\"enabled\": true}" "{\"enabled\": 1}" t
                     (".agent-workspace/crew.json: its settings' scaling: enabled 1 isn't true or false: ignored"))))
@@ -82,7 +89,18 @@ next one's instead."
       (agent-workspace-test-scaling--files project mine ours)
       (should (equal (agent-workspace-scaling-options project)
                      (agent-workspace-test-scaling--with :enabled on)))
+      (should (eq (agent-workspace--scaling-on-p project) on))
       (should (equal (reverse said) problems)))))
+
+(ert-deftest agent-workspace-scaling/on-with-other-options ()
+  "Options without the switch, in either file: on, with them."
+  (pcase-dolist (`(,mine ,ours) '(("{\"max_agents\": 4}" nil) (nil "{\"max_agents\": 4}")))
+    (agent-workspace-test-scaling
+      (agent-workspace-test-scaling--files project mine ours)
+      (should (equal (agent-workspace-scaling-options project)
+                     (agent-workspace-test-scaling--with :max-agents 4)))
+      (should (agent-workspace--scaling-on-p project))
+      (should-not said))))
 
 (ert-deftest agent-workspace-scaling/the-layers ()
   "Your crew.json's over the committed one's over the Emacs settings, key by
@@ -109,7 +127,7 @@ key: roles role by role, exclude_roles whole.  An edit holds once read."
         ;; Every key, in either file.
         (let ((all "{\"add_after_minutes\": 1, \"down_to_one_after_minutes\": 2, \"down_to_zero_after_minutes\": 3,
  \"max_per_role\": 4, \"max_agents\": 5, \"max_test_suites\": 6, \"exclude_roles\": [\"builder\"], \"roles\": {}}")
-              (read '(:enabled nil :add-after-minutes 1 :down-to-one-after-minutes 2
+              (read '(:enabled t :add-after-minutes 1 :down-to-one-after-minutes 2
                       :down-to-zero-after-minutes 3 :max-per-role 4 :max-agents 5 :max-test-suites 6
                       :exclude-roles ("builder")
                       :roles (("reviewer" :max 4) ("builder" :max 6) ("lead" :max 1)))))

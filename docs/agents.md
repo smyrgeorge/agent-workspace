@@ -742,6 +742,8 @@ With scaling on, a crew's pool of [workers](#workers) grows and shrinks by its q
 alone in the crew, an issue ready for a builder adds a worker, which takes it. With no more issues, the worker goes
 again, nothing of its work lost. [Pin](#pinning-one) one to keep it. Fixed agents are never added, woken or removed.
 
+It's on by default: [turn it off](#its-options-for-scaling) for everyone in a project, or for your machine alone.
+
 While [the crew is paused](working-together.md#pausing-the-crew), it adds, wakes and removes nobody.
 
 Two parts do this, each with its own job:
@@ -934,13 +936,21 @@ nobody for it, unless you hold it.
 
 ### Its options for scaling
 
-Scaling is off, unless a project's `crew.json` turns it on with `enabled`. Its other options are there too, each key
-optional:
+Scaling is on by default, and a project needs no setting for it. To turn it off, set `"enabled": false` under `scaling`,
+in the `settings` of:
+
+- the project's committed `.agent-workspace/crew.json`, for everyone;
+- your own `.agent-shell/agent-workspace/crew.json`, for this machine alone.
+
+```json
+"settings": {"scaling": {"enabled": false}}
+```
+
+Its other options are there too, each key optional:
 
 ```json
 "settings": {
   "scaling": {
-    "enabled": true,
     "add_after_minutes": 5,
     "exclude_roles": ["designer"],
     "roles": {
@@ -958,7 +968,7 @@ Each key comes from the first of these that has it:
 3. your Emacs settings, for every project (not `enabled`, which has none);
 4. its default.
 
-So your `"enabled": false` wins over the project's `true`.
+So your `enabled` wins over the project's, whether it's `true` or `false`.
 
 | Key | Option | Default | What it is |
 |---|---|---|---|

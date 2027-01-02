@@ -505,6 +505,11 @@ as crew.json names it, an until nobody knows null."
   (agent-workspace-test-request "scaled" nil (("ada" "builder"))
     (let ((scaling (lambda () (plist-get (agent-workspace-test-request--request "status" "{}") :scaling))))
       (should (equal (funcall scaling) '(:on :false)))
+      ;; Nothing said in crew.json: on.
+      (let ((agent-workspace-test-scaling-default t))
+        (should (eq (plist-get (funcall scaling) :on) t))
+        (agent-workspace-crew-setting-set project 'scaling 'enabled nil)
+        (should (equal (funcall scaling) '(:on :false))))
       (cl-letf (((symbol-function 'agent-workspace--scaling-status)
                  (lambda (_project)
                    '(:stopped nil :agents 2 :max-agents 8

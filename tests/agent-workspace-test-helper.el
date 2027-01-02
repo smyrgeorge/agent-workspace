@@ -12,7 +12,8 @@
 ;; once (tests/stand-in-bd.pl), the four first starter
 ;; roles and two crews of them (fixtures/: so a starter added doesn't
 ;; change what the tests of how roles are listed expect), no starter
-;; monitor in a crew unless a test asks, and a stand-in agent
+;; monitor in a crew unless a test asks, no scaling unless its crew.json
+;; turns it on, and a stand-in agent
 ;; (tests/stand-in.el, agent-shell's mock agent kind running it). What a
 ;; test leaves running is ended as this Emacs exits.
 
@@ -125,6 +126,23 @@
 ;; tests and the panel's set it.
 (defvar agent-workspace--activity-pane-shown)
 (setq agent-workspace--activity-pane-shown nil)
+
+;; A test's crew isn't scaled unless its crew.json says so: no worker added
+;; that the test doesn't expect, no flow's bar on the stage for scaling
+;; alone.  Its default, on, has its own tests.
+(defvar agent-workspace-test-scaling-default nil
+  "Non-nil: a crew whose crew.json doesn't say is scaled, as outside the tests.")
+
+(declare-function agent-workspace--scaling-switch "agent-workspace-scaling")
+(declare-function agent-workspace--crew-settings "agent-workspace-saved")
+(declare-function agent-workspace--crew-project-settings "agent-workspace-saved")
+
+(advice-add 'agent-workspace--scaling-on-p :before-while
+            (lambda (project)
+              (or agent-workspace-test-scaling-default
+                  (agent-workspace--scaling-switch (agent-workspace--crew-settings project))
+                  (agent-workspace--scaling-switch (agent-workspace--crew-project-settings project))))
+            '((name . agent-workspace-test-scaling-default)))
 
 ;; The stand-in agent, as agent-shell's mock agent kind runs it.
 (defconst agent-workspace-test-stand-in (expand-file-name "stand-in.el" agent-workspace-test-dir)

@@ -62,7 +62,8 @@
 ;; (.agent-workspace/crew.json), your Emacs settings
 ;; (agent-workspace-scaling-...), their defaults.  "roles" is merged role by
 ;; role, each role's key by key.  "enabled", the switch, is crew.json's
-;; alone: off, unless one of the two says so, yours first, its false too.
+;; alone: on, unless one of the two says false, yours first, its true too
+;; (`agent-workspace--scaling-on-p').
 ;;
 ;; Read as the rest of crew.json is: as the crew opens, and with gR.  Saving
 ;; the crew as the project's leaves the committed ones as they are.
@@ -329,18 +330,17 @@ SETTINGS as function `agent-workspace--crew-settings' has them."
 
 (defun agent-workspace--scaling-file-read (settings roles problem)
   "The options in SETTINGS, a crew file's: a plist of those it says right.
-SETTINGS as function `agent-workspace--crew-settings' has them; :enabled
-as `agent-workspace--scaling-switch' has it.  ROLES, its project's (an
-alist by name).  PROBLEM, a function as `format' returning nil, said of
-what's wrong."
+SETTINGS as function `agent-workspace--crew-settings' has them.  Not
+:enabled, only checked here: `agent-workspace--scaling-on-p' reads it.
+ROLES, its project's (an alist by name).  PROBLEM, a function as `format'
+returning nil, said of what's wrong."
   (cl-loop
    for (json value) on (plist-get settings :scaling) by #'cddr
    for name = (agent-workspace--scaling-key-name json)
    for (key _ type) = (agent-workspace--scaling-key-find name agent-workspace--scaling-keys)
    if (eq json :enabled)
-   append (if-let* ((switch (agent-workspace--scaling-switch settings)))
-              (list :enabled switch)
-            (funcall problem "enabled %s isn't true or false: ignored" (agent-workspace--scaling-shown value)))
+   do (unless (agent-workspace--scaling-switch settings)
+        (funcall problem "enabled %s isn't true or false: ignored" (agent-workspace--scaling-shown value)))
    else if (not key)
    do (funcall problem "unknown key %s: ignored" (agent-workspace--scaling-shown name))
    else if (pcase type
@@ -355,10 +355,11 @@ what's wrong."
                     (alist-get type agent-workspace--scaling-types))))
 
 (defun agent-workspace--scaling-on-p (project)
-  "Non-nil if PROJECT's crew.json turns scaling on.
-Its settings as they're kept in Emacs: no file read, no mistake said."
-  (eq t (or (agent-workspace--scaling-switch (agent-workspace--crew-settings project))
-            (agent-workspace--scaling-switch (agent-workspace--crew-project-settings project)))))
+  "Non-nil unless PROJECT's crew.json turns scaling off: on by default.
+Yours over the project's committed one, whichever value it has.  Its
+settings as they're kept in Emacs: no file read, no mistake said."
+  (not (eq :false (or (agent-workspace--scaling-switch (agent-workspace--crew-settings project))
+                      (agent-workspace--scaling-switch (agent-workspace--crew-project-settings project))))))
 
 (defun agent-workspace--scaling-most (project)
   "PROJECT's max_agents, as `agent-workspace-scaling-options' gives it.
@@ -422,7 +423,7 @@ OPTIONS as `agent-workspace-scaling-options' gives them; PROBLEMS, each
         (when (file-exists-p (expand-file-name agent-workspace--scaling-old-file project))
           (say "%s isn't read any more: move its options to %s, in its settings' scaling, then delete it"
                agent-workspace--scaling-old-file agent-workspace-project-crew-file))
-        (cons (append (list :enabled (eq (agent-workspace--scaling-merge :enabled layers) t))
+        (cons (append (list :enabled (agent-workspace--scaling-on-p project))
                       (cl-loop for (key) in agent-workspace--scaling-keys
                                append (list key (if (eq key :roles)
                                                     (agent-workspace--scaling-roles-merge
@@ -433,8 +434,9 @@ OPTIONS as `agent-workspace-scaling-options' gives them; PROBLEMS, each
 (defun agent-workspace-scaling-options (&optional project)
   "PROJECT's options for scaling its crew (default: the current project's).
 
-A plist: :enabled, non-nil if scaling is on, then each option, your
-crew.json's over the project's committed one, over your Emacs settings:
+A plist: :enabled, non-nil if scaling is on, as it is unless a crew.json
+turns it off, then each option, your crew.json's over the project's
+committed one, over your Emacs settings:
 
   (:enabled t :add-after-minutes 10 :down-to-one-after-minutes 1
    :down-to-zero-after-minutes 1 :max-per-role 3 :max-agents 8
