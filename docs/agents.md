@@ -611,7 +611,7 @@ It keeps:
   `"off"`), and the event sources you turned off (`sources_off`, each with whom it's off for: `["ci", "#reviewer"]`), in
   the settings, under `messages`. An older file has them in its layout: they're read there too, unless its settings say,
   and moved the next time it's written;
-- other packages' settings for the crew, by package (`"settings": {"telegram": {"threads": "on-demand"}}`): set by
+- other packages' settings for the crew, by package (`"settings": {"my-bot": {"mode": "quiet"}}`): set by
   hand or by the package ([Lisp](lisp.md#the-saved-crew)), read with the rest and written back as they are, never
   run. The [options for scaling](#its-options-for-scaling) are there too, under `scaling`, and
   [the coordinator's](#the-coordinators-options), under `coordinator`;
@@ -656,8 +656,8 @@ again, its worktree is on the branch it was on.
       "talk": "on",
       "sources_off": []
     },
-    "telegram": {
-      "threads": "on-demand"
+    "my-bot": {
+      "mode": "quiet"
     }
   }
 }

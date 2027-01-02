@@ -61,8 +61,8 @@
 ;;         "talk": "on",
 ;;         "sources_off": []
 ;;       },
-;;       "telegram": {
-;;         "threads": "on-demand"
+;;       "my-bot": {
+;;         "mode": "quiet"
 ;;       }
 ;;     }
 ;;   }
@@ -245,9 +245,9 @@ its panels in crew.json, kept there and opened once its session starts.")
   "A project's crew's settings of other packages, as crew.json has them.
 
 A project's crew's settings of other packages, as crew.json has them
-\(`agent-workspace--crew-json-as-is'): (:telegram (:threads
-\"on-demand\")).  Read the first time asked, again as its crew opens,
-its first agent is made and gR.")
+\(`agent-workspace--crew-json-as-is'): (:my-bot (:mode \"quiet\")).
+Read the first time asked, again as its crew opens, its first agent is
+made and gR.")
 
 (defvar agent-workspace--crew-project-settings (make-hash-table :test #'equal)
   "A project's crew's settings of other packages, as its project file has them.
@@ -269,7 +269,7 @@ gR.")
   "Called with a project, a package and a key, as a crew's setting changes.
 
 Called with a project (its root), a package and a key (symbols:
-`telegram', `threads') each time one of its crew's settings changes:
+`my-bot', `mode') each time one of its crew's settings changes:
 set or removed (`agent-workspace-crew-setting-set'), or read again from
 its crew.json changed by hand (gR, its crew opened).  Read it anew with
 `agent-workspace-crew-setting'.")
@@ -704,7 +704,7 @@ layout's\")."
 (defun agent-workspace--crew-settings-read (settings problem)
   "SETTINGS, crew.json's, as it is (`agent-workspace--crew-json-as-is'):
 an object of packages' settings, each an object of its own:
-\(:telegram (:threads \"on-demand\")).  What isn't an object said with
+\(:my-bot (:mode \"quiet\")).  What isn't an object said with
 PROBLEM, a function as `format', and left out."
   (if (not (agent-workspace--crew-json-object-p settings))
       (progn (funcall problem "its settings %s aren't an object, a package's settings each: ignored"
@@ -1503,10 +1503,10 @@ packages' settings (each changed told to
   "PROJECT's crew's setting KEY of PACKAGE (symbols), or DEFAULT.
 
 PROJECT's crew's setting KEY of PACKAGE (symbols), kept in its crew.json
-by package: with \"settings\": {\"telegram\": {\"threads\":
-\"on-demand\"}}, (agent-workspace-crew-setting PROJECT \\='telegram
-\\='threads \"per-agent\") is \"on-demand\"; else its project crew
-file's (`agent-workspace-project-crew-file'); DEFAULT if neither says.
+by package: with \"settings\": {\"my-bot\": {\"mode\": \"quiet\"}},
+\(agent-workspace-crew-setting PROJECT \\='my-bot \\='mode \"loud\") is
+\"quiet\"; else its project crew file's
+\(`agent-workspace-project-crew-file'); DEFAULT if neither says.
 A string, a number or t as JSON has it; false and null nil, an array a
 vector, an object a plist."
   (let ((settings (plist-get (agent-workspace--crew-settings-all project)
@@ -1520,9 +1520,9 @@ vector, an object a plist."
   "Set PROJECT's crew's setting KEY of PACKAGE (symbols) to VALUE.
 
 Set PROJECT's crew's setting KEY of PACKAGE (symbols) to VALUE, kept in
-its crew.json: (agent-workspace-crew-setting-set PROJECT \\='telegram
-\\='threads \"on-demand\") writes \"settings\": {\"telegram\":
-{\"threads\": \"on-demand\"}}.  VALUE a string, a number, t, nil
+its crew.json: (agent-workspace-crew-setting-set PROJECT \\='my-bot
+\\='mode \"quiet\") writes \"settings\": {\"my-bot\":
+{\"mode\": \"quiet\"}}.  VALUE a string, a number, t, nil
 \(false), a vector (an array) or a plist (an object).  Its crew running,
 written as crew.json is (in a moment, if it changed); else at once, the
 rest of the file as it was.  A change told to
@@ -1538,7 +1538,7 @@ gone from crew.json's settings."
 
 (defun agent-workspace--crew-settings (project)
   "PROJECT's crew's settings of other packages, as crew.json has them.
-\(:telegram (:threads \"on-demand\")): its crew.json's, read the first
+\(:my-bot (:mode \"quiet\")): its crew.json's, read the first
 time (only looked at), its project crew file's with them
 \(function `agent-workspace--crew-project-settings')."
   (let* ((root (agent-workspace--root project))
@@ -1564,9 +1564,9 @@ first time (only looked at)."
   "PROJECT's crew's settings, crew.json's over its project file's.
 
 PROJECT's crew's settings of other packages, crew.json's over its
-project crew file's, by package then key: crew.json's (:telegram
-\(:threads \"on-demand\")) over (:telegram (:threads \"per-agent\"
-:pin t)) is (:telegram (:threads \"on-demand\" :pin t))."
+project crew file's, by package then key: crew.json's (:my-bot
+\(:mode \"quiet\")) over (:my-bot (:mode \"loud\" :pin t)) is
+\(:my-bot (:mode \"quiet\" :pin t))."
   (let ((mine (agent-workspace--crew-settings project))
         (ours (agent-workspace--crew-project-settings project)))
     (append (cl-loop for (package values) on mine by #'cddr
@@ -1614,7 +1614,7 @@ them (`agent-workspace--crew-settings-all')."
                                      project (named (car pair)) (named (cdr pair))))))))
 
 (defun agent-workspace--crew-setting-key (name)
-  "NAME, a symbol (`telegram'), as crew.json's settings have it: :telegram."
+  "NAME, a symbol (`my-bot'), as crew.json's settings have it: :my-bot."
   (if (keywordp name) name (intern (concat ":" (symbol-name name)))))
 
 (defun agent-workspace--crew-setting-lisp (value)
