@@ -82,10 +82,11 @@ A named face's only if it's named for its colour."
         (eval (cadr format) t)))))
 
 (defmacro agent-workspace-test-theme (name &rest body)
-  "BODY in a new project NAME (`project'), in the dark theme, drawn for a GUI.
-A crew of ada, orange and working, and ken, blue; its app (`app') open in a
-frame 220x60 with every bar and the minimap; a flow and a monitor; an issue of
-ada's in the list; a post in the room.  Agents' sessions plain buffers; bd not run."
+  "BODY in a new project NAME (`project'), in the dark theme, as in a GUI.
+A crew of ada, orange and working, and ken, blue; its app (`app') open in
+a frame 220x60 with every bar and the minimap; a flow and a monitor; an
+issue of ada's in the list; a post in the room.  Agents' sessions plain
+buffers; bd not run."
   (declare (indent 1))
   `(agent-workspace-test-with-reset
      (let* ((project (file-name-as-directory
