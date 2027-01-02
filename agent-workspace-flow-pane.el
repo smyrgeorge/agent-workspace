@@ -39,9 +39,10 @@
 ;; Its pane: what the coordinator asks you, if it does, answered there; what
 ;; waits for you, across the flows, the longest first; the flows as one
 ;; graph (Agent UI's), each with its steps, the issues at each under it, and
-;; the arrows its outcomes make, those to another flow dashed, a legend saying
-;; what they mean under the graph; folded, a flow is a box with its issues'
-;; count; what the coordinator does and waits for (flow-pane-coordinator.el);
+;; the arrows its outcomes make, those that end it to its end box, those to
+;; another flow dashed, a legend saying what both mean under the graph;
+;; folded, a flow is a box with its issues' count; what the coordinator does
+;; and waits for (flow-pane-coordinator.el);
 ;; what scaling waits for; what the checks of the flows find, if anything
 ;; (errors, warnings, information); every issue in a flow, a row each; the
 ;; open issues in no flow, listed under a line; what the coordinator did,
@@ -763,12 +764,23 @@ them."
                      :status (cond (yours "warning") (rows "active") (t "none")))))
     (list (if nodes (append step (list :nodes nodes)) step) (and nodes t) (cdr inner))))
 
+(defun agent-workspace--flow-pane-end-id (name)
+  "The id of the end box of the flow NAME: \"ticket//end\", no step's."
+  (concat name "//end"))
+
+(defun agent-workspace--flow-pane-end (flow)
+  "FLOW's end box, a list of one node; nil if none of its outcomes ends it."
+  (when (cl-loop for (job . _) in (plist-get flow :jobs)
+                 thereis (cl-loop for (_ does . _) in (agent-workspace--flow-ways flow job)
+                                  thereis (eq does 'end)))
+    (list (list :id (agent-workspace--flow-pane-end-id (plist-get flow :name)) :label "✓ end" :status "ok"))))
+
 (defun agent-workspace--flow-pane-group (flow rows folded now prefix)
   "FLOW as a group of the graph, ROWS its issues: (GROUP . EDGES).
-Its steps, each with its issues, and those at none of them, off its path;
-FOLDED, a box with their count.  EDGES, its workflows' jobs' own.  In
-the warning colour if one waits for you.  NOW and PREFIX, as
-`agent-workspace--flow-pane-node' has them."
+Its steps, each with its issues, its end box, if it can end, and the issues
+at none of its steps, off its path; FOLDED, a box with their count.  EDGES,
+its workflows' jobs' own.  In the warning colour if one waits for you.  NOW
+and PREFIX, as `agent-workspace--flow-pane-node' has them."
   (let* ((name (plist-get flow :name))
          (steps (mapcar (pcase-lambda (`(,job . ,_))
                           (agent-workspace--flow-pane-step
@@ -786,7 +798,8 @@ the warning colour if one waits for you.  NOW and PREFIX, as
                 :status (cond ((seq-some (lambda (row) (eq (plist-get row :kind) 'yours)) rows) "warning")
                               (rows "active")
                               (t "none"))
-                :nodes (cl-loop for (step group) in steps unless group collect step)
+                :nodes (append (cl-loop for (step group) in steps unless group collect step)
+                               (agent-workspace--flow-pane-end flow))
                 :groups (append (cl-loop for (step group) in steps when group collect step)
                                 (and lost
                                      (list (list :id lost-id :label "at none of its steps" :status "warning"
@@ -794,19 +807,22 @@ the warning colour if one waits for you.  NOW and PREFIX, as
           (seq-mapcat #'caddr steps))))
 
 (defun agent-workspace--flow-pane-edges (flows)
-  "The arrows between the steps of FLOWS, as their outcomes lead.
+  "The arrows between the steps of FLOWS, and to their ends, as outcomes lead.
 Each with its outcome's name, if its step has several; two that lead to
 the same step, one arrow (\"conflict, red\").  One that leads to another
-flow goes to its step there.  One that returns work to an earlier step says
-so (:back): the steps are drawn in the flow's order, whichever have issues.
-One to another flow is dashed: the issue closes, new ones start there
+flow goes to its step there, and none to the end, though the issue closes.
+One that returns work to an earlier step says so (:back): the steps are
+drawn in the flow's order, whichever have issues.  One to another
+flow is dashed: the issue closes, new ones start there
 \(`agent-workspace--flow-pane-legend')."
   (let ((arrows nil))
     (pcase-dolist (`(,name . ,flow) flows)
       (pcase-dolist (`(,job . ,spec) (plist-get flow :jobs))
         (pcase-dolist (`(,outcome ,does . ,targets) (agent-workspace--flow-ways flow job))
-          (dolist (target targets)
+          ;; The end is no target of its way's.
+          (dolist (target (if (eq does 'end) '(end) targets))
             (when-let* ((to (pcase does
+                              ('end (agent-workspace--flow-pane-end-id name))
                               ('flow (pcase-let* ((`(,other ,at) target)
                                                   (there (cdr (assoc other flows))))
                                        (cond ((not there) nil)
@@ -871,11 +887,23 @@ move and zoom."
                                    when (member name folded) collect (concat "flow:" name)))
             (and lines (list :viewport lines)))))
 
+(defun agent-workspace--flow-pane-end-shown-p (graph)
+  "Non-nil if GRAPH shows an end box: a flow's that can end, unfolded."
+  (cl-loop for group in (plist-get graph :groups)
+           for id = (plist-get group :id)
+           for end = (agent-workspace--flow-pane-end-id (string-remove-prefix "flow:" id))
+           thereis (and (not (member id (plist-get graph :folded)))
+                        (seq-some (lambda (node) (equal (plist-get node :id) end)) (plist-get group :nodes)))))
+
 (defun agent-workspace--flow-pane-legend (graph)
-  "What GRAPH's dashed arrows mean, a component; nil if it has none."
-  (when (seq-some (lambda (edge) (plist-get edge :line)) (plist-get graph :edges))
-    (list :type "text" :id "legend" :face "muted"
-          :text "╌▷ to another flow: the issue closes, and new ones linked to it start there")))
+  "What GRAPH's end boxes and dashed arrows mean, a component.
+A line for each of the two it shows; nil if neither.  A folded flow's end
+isn't shown."
+  (when-let* ((lines (delq nil (list (and (agent-workspace--flow-pane-end-shown-p graph)
+                                          "✓ end: the issue closes")
+                                     (and (seq-some (lambda (edge) (plist-get edge :line)) (plist-get graph :edges))
+                                          "╌▷ to another flow: the issue closes, and new ones linked to it start there")))))
+    (list :type "text" :id "legend" :face "muted" :text (string-join lines "\n"))))
 
 (defun agent-workspace--flow-pane-buttons (figures folded)
   "A button for each of FIGURES' flows, folding or unfolding its box.

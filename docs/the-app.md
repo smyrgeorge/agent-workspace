@@ -523,7 +523,7 @@ did](#scaling-in-the-flows-pane).
 |---|---|
 | The coordinator asks you | [Its questions to you](#the-coordinator-in-the-flows-pane), first in the pane, a button for each answer. It asks nothing: no box |
 | Waiting for you | The issues at a step of yours that no other open issue blocks, across all the flows, the longest first: each its flow, its step, the issue it came from, for how long, its title. It's there whether their flows are folded or not, and an issue leaves it once you act (`x` [moves it on](#moving-an-issue-on-from-a-step-of-yours)). Nothing waiting: no list |
-| The flows | One graph: each flow with its steps, whose each is, the arrows between them named by their outcomes, and each issue under the step it's at. Folded, a flow is a box with its count of issues. The arrows from flow to flow are dashed (`╌▷` as text): the issue closes, and new ones linked to it start there. A line under the graph says so, when it has such an arrow. A step of yours is marked `◆`, in the warning colour. A step that's an Agent workflow workflow shows that workflow's jobs, from its file (not its runs) |
+| The flows | One graph: each flow with its steps, whose each is, the arrows between them named by their outcomes, and each issue under the step it's at. Folded, a flow is a box with its count of issues. The arrows from flow to flow are dashed (`╌▷` as text): the issue closes, and new ones linked to it start there. A flow that can end has one green box, `✓ end`, with an arrow from each step whose outcome ends it: the issue closes there. A line under the graph says what each of the two means, when it shows. A step of yours is marked `◆`, in the warning colour. A step that's an Agent workflow workflow shows that workflow's jobs, from its file (not its runs) |
 | Coordinator | [What the coordinator does and waits for](#the-coordinator-in-the-flows-pane), a block for each repository, and why |
 | Scaling now | With scaling on, [what it waits for](#scaling-in-the-flows-pane) |
 | Checks | What [the checks of the flows](working-together.md#the-flows-checked) find, the worst first: errors, warnings, then information, quieter. Each its flow, its step, what's wrong, its file and line. They find nothing: no list |
@@ -572,7 +572,7 @@ other parts are under it. It only shows: nothing on it moves an issue.
 | Click on a flow's title, or its folded box | Fold it, or unfold it |
 
 - A drag that starts on an issue moves the chart, and opens nothing. Nor does a click on a step, on how many more it has,
-  or on an empty place.
+  on a flow's end, or on an empty place.
 - The keys work with the cursor on the chart, where it is as the pane first opens. The wheel alone scrolls the pane.
 - The zoom and the place stay as the issues change.
 - A row of buttons under it, one a flow, folds and unfolds its boxes too.

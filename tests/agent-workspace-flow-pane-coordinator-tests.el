@@ -265,10 +265,10 @@ over."
 
 (ert-deftest agent-workspace-flow-pane-coordinator/now-nothing-to-say ()
   "Nothing to say: a line; the crew paused: a line, a row waiting or not;
-its issues not known: why.  The part is under the graph."
+its issues not known: why.  The part is under the graph and its legend."
   (agent-workspace-test-flow-coordinator "quiet"
     (let ((now (lambda () (agent-workspace-test-flow-coordinator--part pane 'coordinator-now))))
-      (should (equal (seq-take (agent-workspace-test-flow-scaling--parts pane) 2) '(graph coordinator-now)))
+      (should (equal (seq-take (agent-workspace-test-flow-scaling--parts pane) 3) '(graph legend coordinator-now)))
       (should (equal (string-trim (funcall now)) "Coordinator now: it has nothing to do, and waits for nothing."))
       (agent-workspace-test-flow-coordinator--issues
        project (agent-workspace-test-flow-coordinator--issue "p-1" "flow:ship review"))

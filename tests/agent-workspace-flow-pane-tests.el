@@ -710,14 +710,14 @@ step; a workflow's jobs and arrows from its own file."
                (arrows (mapcar (lambda (edge) (list (plist-get edge :from) (plist-get edge :to) (plist-get edge :label)))
                                (plist-get graph :edges))))
           (should (equal names '("alert" "renovate" "review" "ticket" "verify" "workspace-change")))
-          (should (equal (funcall steps "alert") '("investigate · investigator")))
-          (should (equal (funcall steps "verify") '("reproduce · tester")))
+          (should (equal (funcall steps "alert") '("investigate · investigator" "✓ end")))
+          (should (equal (funcall steps "verify") '("reproduce · tester" "✓ end")))
           (should (equal (funcall steps "ticket")
                          '("◆ open · you" "build · builder" "review · reviewer" "◆ approve · you"
-                           "publish · reviewer" "◆ check · you" "ready · reviewer")))
+                           "publish · reviewer" "◆ check · you" "ready · reviewer" "✓ end")))
           (should (equal (funcall steps "workspace-change")
-                         '("build · builder" "review · reviewer" "◆ decide · you" "merge · reviewer")))
-          (should (equal (funcall steps "renovate") '("renovate · workflow renovate")))
+                         '("build · builder" "review · reviewer" "◆ decide · you" "merge · reviewer" "✓ end")))
+          (should (equal (funcall steps "renovate") '("✓ end" "renovate · workflow renovate")))
           (dolist (arrow '(("alert/investigate" "ticket/open" "fix") ("alert/investigate" "verify/reproduce" "verify")
                            ("ticket/open" "ticket/build" nil) ("ticket/build" "ticket/review" nil)
                            ("ticket/review" "ticket/approve" nil) ("ticket/approve" "ticket/publish" "approved")
@@ -826,7 +826,7 @@ whichever have issues, in the picture and as text."
 (ert-deftest agent-workspace-flow-pane/arrows-to-another-flow ()
   "An arrow to another flow is dashed, folded or not, a legend saying what
 it means; one between steps, or to a step of its own flow, isn't.  One flow
-alone, or none that leads to another: no legend."
+alone, or none that leads to another: the legend says nothing of it."
   (agent-workspace-test-flow-pane "between"
     (agent-workspace-test-flow-pane--crew)
     (let* ((dashed (lambda (folded)
@@ -843,20 +843,93 @@ alone, or none that leads to another: no legend."
       (should (equal (funcall dashed names) between))
       (should (string-match-p "▸ alert +╌▷ ticket" (funcall part 'graph)))
       (should-not (string-search "─▶" (funcall part 'graph)))
+      (should-not (string-search "✓ end" (funcall part 'legend)))
       (should (string-search "╌▷ to another flow: the issue closes" (funcall part 'legend)))
       (remhash project agent-workspace--flow-pane-folded)
       (agent-workspace--flow-pane-redraw (agent-workspace--app project))
-      (should (string-match-p "investigate · investigator +╌▷ ticket › ◆ open · you" (funcall part 'graph)))
+      (should (string-match-p "investigate · investigator +─▶ ✓ end (nothing)\n +╌▷ ticket › ◆ open · you"
+                              (funcall part 'graph)))
       (should (string-match-p "build · builder +─▶ review" (funcall part 'graph)))
       (should (string-match-p "publish · reviewer +─▶ .*check" (funcall part 'graph)))
-      (should (funcall part 'legend))
+      (should (string-search "✓ end: the issue closes\n╌▷ to another flow: the issue closes" (funcall part 'legend)))
       ;; Without the flow that leads to others; one flow alone.
       (dolist (names '(("ticket" "verify") ("ticket") ("alert")))
         (setq flows (seq-filter (lambda (flow) (member (car flow) names)) agent-workspace-test-flows--data))
         (agent-workspace-test-flow-pane--fetched project (agent-workspace-test-flow-pane--issues))
         (should (string-search (car names) (funcall part 'graph)))
-        (should-not (funcall part 'legend))
+        (should (equal (string-trim (funcall part 'legend)) "✓ end: the issue closes"))
         (should-not (string-search "╌▷" (funcall part 'graph)))))))
+
+(ert-deftest agent-workspace-flow-pane/where-a-flow-ends ()
+  "One end box in each flow that can end, an arrow to it from each step with
+an outcome that ends it, named as the others; none in a flow that can't,
+and none for an outcome to another flow.  Folded, one box with its count."
+  (let* ((flows '(("investigate" :name "investigate"
+                   :jobs (("investigate" :role "investigator"
+                           :outcomes (("fix" flow ("build" "open")) ("nothing" . end)))))
+                  ("build" :name "build"
+                   :jobs (("open" :role "user" :outcomes (("go" . continue) ("drop" . end) ("old" . end)))
+                          ("build" :needs ("open") :role "builder" :outcomes (("done" . continue)))
+                          ("load" :needs ("build") :kind run :command "load.sh"
+                           :outcomes (("done" . continue) ("failed" rerun "build")))))
+                  ("last" :name "last" :jobs (("only" :role "builder" :outcomes (("done" . continue)))))
+                  ("round" :name "round"
+                   :jobs (("watch" :role "builder" :outcomes (("found" flow ("build" "open"))))))))
+         (rows '((:id "p-1" :title "One" :flow "build" :job "load" :kind queued)
+                 (:id "p-2" :title "Two" :flow "build" :job nil :kind queued)))
+         (graph (lambda (&rest folded)
+                  (agent-workspace--flow-pane-graph (list :flows flows :rows rows :now 0.0) folded "p-")))
+         (text (lambda (graph) (substring-no-properties
+                                (agent-workspace--flow-pane-text 'graph graph (agent-ui-context :width 120)))))
+         (all (funcall graph)))
+    (should (equal (mapcar (lambda (group)
+                             (cl-loop for node in (plist-get group :nodes)
+                                      when (equal (plist-get node :label) "✓ end")
+                                      collect (list (plist-get node :id) (plist-get node :status))))
+                           (plist-get all :groups))
+                   '((("investigate//end" "ok")) (("build//end" "ok")) (("last//end" "ok")) nil)))
+    (should (equal (cl-loop for edge in (plist-get all :edges)
+                            when (string-suffix-p "//end" (plist-get edge :to))
+                            collect (list (plist-get edge :from) (plist-get edge :to)
+                                          (plist-get edge :label) (plist-get edge :line)))
+                   '(("investigate/investigate" "investigate//end" "nothing" nil)
+                     ("build/open" "build//end" "drop, old" nil)
+                     ("build/load" "build//end" "done" nil)
+                     ("last/only" "last//end" nil nil))))
+    (should (equal (cl-loop for edge in (plist-get all :edges)
+                            when (plist-get edge :line) collect (list (plist-get edge :from) (plist-get edge :to)))
+                   '(("investigate/investigate" "build/open") ("round/watch" "build/open"))))
+    ;; As text: the box after the steps, and the arrows to it.
+    (let ((drawn (funcall text all)))
+      (should (string-match-p "investigate · investigator +─▶ ✓ end (nothing)\n +╌▷ build › ◆ open · you (fix)\n +✓ end\n" drawn))
+      (should (string-match-p "load · run load\\.sh +─▶ ✓ end (done), build · builder (failed)" drawn))
+      (should (string-match-p "only · builder +─▶ ✓ end\n +✓ end\n" drawn)))
+    ;; In the picture: a box each.
+    (when (libxml-available-p)
+      (should (= 3 (seq-count (lambda (text) (equal text "✓ end")) (agent-workspace-test-flow-pane--picture all)))))
+    ;; Folded, one box; the legend speaks of an end only where one shows.
+    (let ((folded (funcall graph "investigate" "build" "last")))
+      (should (string-match-p "^▸ build  2$" (funcall text folded)))
+      (should-not (string-search "✓ end" (funcall text folded)))
+      (should-not (string-search "✓ end" (plist-get (agent-workspace--flow-pane-legend folded) :text))))
+    (should (string-prefix-p "✓ end: the issue closes\n╌▷ "
+                             (plist-get (agent-workspace--flow-pane-legend (funcall graph "build" "last")) :text)))
+    (let ((flows (list (assoc "last" flows))))
+      (should (equal (plist-get (agent-workspace--flow-pane-legend
+                                 (agent-workspace--flow-pane-graph (list :flows flows :now 0.0) nil "p-"))
+                                :text)
+                     "✓ end: the issue closes"))
+      (should-not (agent-workspace--flow-pane-legend
+                   (agent-workspace--flow-pane-graph (list :flows flows :now 0.0) '("last") "p-"))))
+    ;; Nothing to click, nor for RET to act on.
+    (let ((context (agent-workspace--flow-pane-chart-context "/p/" nil)))
+      (should-not (funcall (plist-get context :click) "build//end"))
+      (should-not (funcall (plist-get context :fold) "build//end")))
+    (with-temp-buffer
+      (insert (agent-workspace--flow-pane-text 'graph all (agent-ui-context :width 120)))
+      (goto-char (point-min))
+      (re-search-forward "^ +✓ end$")
+      (should-not (get-text-property (1- (point)) 'agent-workspace-flow-spot)))))
 
 (ert-deftest agent-workspace-flow-pane/issues-on-their-steps ()
   "Unfolded, each issue under its step, with its agent and how long it's
