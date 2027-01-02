@@ -99,7 +99,9 @@ what changed: the same figures in another theme's colours."
                                 (agent-workspace--app-buffers project))))
       (if (get-buffer-window feed t)
           (agent-workspace--room-redraw project)
-        (agent-workspace--room-went-stale feed)))))
+        (agent-workspace--room-went-stale feed)))
+    ;; The line below the feed: who it goes to, in their colour.
+    (agent-workspace--compose-prompt-draw project)))
 
 (defun agent-workspace--theme-draw-all ()
   "Every open app drawn again (`agent-workspace--theme-draw')."

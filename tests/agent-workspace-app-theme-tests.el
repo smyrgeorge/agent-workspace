@@ -282,6 +282,18 @@ again, and folded meanwhile, as it's opened."
       (agent-workspace-test-theme--follows (agent-workspace-test-theme--part "feed" feed)
                                            (agent-workspace-test-theme--part "header" feed t)))))
 
+(ert-deftest agent-workspace-app-theme/the-compose-line ()
+  "The line below the Activity feed: its prompt, an overlay's, who it goes to."
+  (agent-workspace-test-theme "compose"
+    (agent-workspace-select (agent-workspace-agent "ada" project) t)
+    (agent-workspace--activity-pane-open app)
+    (let ((compose (agent-workspace--compose-buffer project)))
+      (should (get-buffer-window compose))
+      (agent-workspace-test-theme--follows
+       (cons "prompt" (lambda ()
+                        (overlay-get (buffer-local-value 'agent-workspace--compose-prompt compose)
+                                     'before-string)))))))
+
 (defun agent-workspace-test-theme--read (project)
   "PROJECT's p-1 read below its list, ada's: the reader's buffer."
   (let ((buffer (agent-workspace--reader-show project "p-1")))
@@ -409,7 +421,8 @@ once, each bar too; the Activity feed folded, then open."
       (let* ((drawn nil)
              (functions '(agent-workspace--bar-draw agent-workspace--pulse-draw agent-workspace--flow-pane-draw
                           agent-workspace--monitors-draw agent-workspace--issues-redraw agent-workspace--minimap-draw
-                          agent-workspace--sidebar-draw agent-workspace--reader-draw agent-workspace--room-redraw))
+                          agent-workspace--sidebar-draw agent-workspace--reader-draw agent-workspace--room-redraw
+                          agent-workspace--compose-prompt-draw))
              (advice (mapcar (lambda (function)
                                (cons function (lambda (&rest args) (push (cons function args) drawn))))
                              functions)))
@@ -426,6 +439,7 @@ once, each bar too; the Activity feed folded, then open."
           (should (assq 'agent-workspace--bar-draw drawn))
           (should (assq 'agent-workspace--reader-draw drawn))
           (should (assq 'agent-workspace--minimap-draw drawn))
+          (should (assq 'agent-workspace--compose-prompt-draw drawn))
           (should (equal (length drawn) (length (seq-uniq drawn)))))))))
 
 ;; ====== THE PLACES KEPT ======
