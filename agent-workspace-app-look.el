@@ -150,8 +150,8 @@ doom-one's; shadow was 1.1 to 1.9)."
   :group 'agent-workspace)
 
 ;; The steps of yours, as the issue list's badges have them.  A theme's own
-;; colour where Emacs has a face for it, else an agent's colour, which has one
-;; for a dark background and one for a light one.
+;; colour where Emacs has a face for it, else an agent's colour, in its shade
+;; for the theme.
 (defface agent-workspace-step-yellow '((t :inherit ansi-color-yellow))
   "A step's badge in the issue list, yellow (use its foreground).
 See `agent-workspace--step-faces'."

@@ -309,18 +309,21 @@ Non-nil if any changed."
            (agent-workspace--shades-save from shades)
            shades)))))
 
-(defun agent-workspace--shades-idle ()
+(defun agent-workspace--shades-idle (&optional draw)
   "The shades worked out, Emacs idle, and the open apps drawn again in them.
-Given up as soon as you type, for the next time it's idle."
+Given up as soon as you type, for the next time it's idle.  DRAW: the apps
+drawn again even if no shade changes, a run given up before this one having
+changed them, perhaps."
   (setq agent-workspace--shades-timer nil)
   (pcase (while-no-input (list (agent-workspace--shades-update)))
-    (`(,changed) (when changed (agent-workspace--theme-draw-all)))
-    (_ (agent-workspace--shades-soon))))
+    (`(,changed) (when (or changed draw) (agent-workspace--theme-draw-all)))
+    (_ (agent-workspace--shades-soon t))))
 
-(defun agent-workspace--shades-soon ()
-  "The shades to be worked out once Emacs is idle for a second."
+(defun agent-workspace--shades-soon (&optional draw)
+  "The shades to be worked out once Emacs is idle for a second.
+DRAW: as for `agent-workspace--shades-idle'."
   (unless (memq agent-workspace--shades-timer timer-idle-list)
-    (setq agent-workspace--shades-timer (run-with-idle-timer 1 nil #'agent-workspace--shades-idle))))
+    (setq agent-workspace--shades-timer (run-with-idle-timer 1 nil #'agent-workspace--shades-idle draw))))
 
 (defun agent-workspace--shades-start ()
   "The shades the file has for the theme in use; else worked out later.

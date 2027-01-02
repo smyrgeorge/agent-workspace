@@ -309,6 +309,25 @@ starts over when Emacs is next idle."
         (should-not agent-workspace--shades-timer)
         (should-not (equal (agent-workspace-test-shades--shown "pink") "#ffaed4"))))))
 
+(ert-deftest agent-workspace-shades/a-key-typed-as-the-last-face-is-set ()
+  "A run given up once it set the faces: the next one, which finds none to
+change, draws the apps again all the same."
+  (agent-workspace-test-shades 16777216
+    (let ((drawn 0) (update (symbol-function 'agent-workspace--shades-update)))
+      (cl-letf (((symbol-function 'agent-workspace--theme-draw-all) (lambda () (cl-incf drawn))))
+        (agent-workspace--shades-start)
+        (cancel-timer agent-workspace--shades-timer)
+        (cl-letf (((symbol-function 'agent-workspace--shades-update)
+                   (lambda () (funcall update) (throw throw-on-input t))))
+          (agent-workspace--shades-idle))
+        (should-not (equal (agent-workspace-test-shades--shown "pink") "#ffaed4"))
+        (should (= drawn 0))
+        (let ((timer agent-workspace--shades-timer))
+          (cancel-timer timer)
+          (apply (timer--function timer) (timer--args timer)))
+        (should (= drawn 1))
+        (should-not agent-workspace--shades-timer)))))
+
 (provide 'agent-workspace-shades-tests)
 
 ;;; agent-workspace-shades-tests.el ends here
