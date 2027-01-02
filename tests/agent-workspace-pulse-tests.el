@@ -615,6 +615,11 @@ UI; its log not read yet, \"…\"."
     (should (equal (funcall cell "cost-issues" 1 4) "on no issue"))
     (should (equal (funcall cell "returns" 0 2) "◉ reviewer → ▶ builder"))
     (should (equal (plist-get (funcall find "cost-days") :values) '(0.0 1.75)))
+    ;; Lines from 0, whatever their lowest value.
+    (dolist (id '("days" "cost-days"))
+      (should (equal (plist-get (funcall find id) :kind) "line"))
+      (should (equal (plist-get (funcall find id) :min) 0))
+      (should (equal (plist-get (funcall find id) :labels) '("Thu 17" "Fri 18"))))
     (dolist (c components)
       (should (stringp (agent-ui-render c (agent-ui-context :width 100)))))
     ;; Waiting on you first under the tiles with no hand raised too, and

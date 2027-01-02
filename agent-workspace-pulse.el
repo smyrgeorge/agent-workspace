@@ -1412,9 +1412,10 @@ asks, how long it has waited."
                            raised))))))
 
 (defun agent-workspace--pulse-charts (figures &optional width)
-  "Closed a day and cost a day, from FIGURES: two boxes side by side, bars.
+  "Closed a day and cost a day, from FIGURES: two boxes side by side, lines.
 In WIDTH columns, one under the other if they'd have under 50 each.
-The last 14 days each; their titles the busiest day, the cost over them."
+The last 14 days each, from 0 up, so that a small change doesn't look
+large; their titles the busiest day, the cost over them."
   (let* ((busiest (plist-get figures :busiest))
          (currency (plist-get (plist-get (plist-get figures :log) :usage) :currency))
          (total (apply #'+ (mapcar #'cdr (plist-get figures :cost-days)))))
@@ -1423,12 +1424,12 @@ The last 14 days each; their titles the busiest day, the cost over them."
           (list (agent-workspace--pulse-box
                  "days-box" (concat (format "Closed a day · %d days" agent-workspace--pulse-days)
                                     (if busiest (format " · busiest %s: %d" (car busiest) (cdr busiest)) ""))
-                 (list :type "chart" :id "days" :kind "bar"
+                 (list :type "chart" :id "days" :kind "line" :min 0
                        :labels (mapcar #'car (plist-get figures :days)) :values (mapcar #'cdr (plist-get figures :days))))
                 (agent-workspace--pulse-box
                  "cost-days-box" (format "Cost a day · %s in %d days"
                                          (agent-workspace--pulse-money total currency) agent-workspace--pulse-days)
-                 (list :type "chart" :id "cost-days" :kind "bar"
+                 (list :type "chart" :id "cost-days" :kind "line" :min 0
                        :labels (mapcar #'car (plist-get figures :cost-days))
                        :values (mapcar (lambda (day) (/ (round (* 100 (cdr day))) 100.0))
                                        (plist-get figures :cost-days))))))))
