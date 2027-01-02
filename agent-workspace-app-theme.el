@@ -54,6 +54,7 @@
 (require 'agent-workspace-monitors-pane)
 (require 'agent-workspace-extra-pane)
 (require 'agent-workspace-worktree-branches)
+(require 'agent-workspace-shades)
 
 (defvar agent-workspace--theme-timer nil
   "The open apps to be drawn again, a theme enabled or disabled: its timer.")
@@ -104,7 +105,9 @@ what changed: the same figures in another theme's colours."
     (agent-workspace--compose-prompt-draw project)))
 
 (defun agent-workspace--theme-draw-all ()
-  "Every open app drawn again (`agent-workspace--theme-draw')."
+  "Every open app drawn again (`agent-workspace--theme-draw').
+In the shades of the agents' colours for the theme in use."
+  (agent-workspace--shades-update)
   (mapc #'agent-workspace--theme-draw (hash-table-values agent-workspace--apps))
   (force-mode-line-update t))
 

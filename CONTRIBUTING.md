@@ -183,8 +183,9 @@ one only when there's no other way. CI runs against both packages' latest commit
 
 Agent workspace works in a terminal: every nerd icon has a glyph to fall back on (`agent-workspace-glyphs`, a role's
 `icon: md-flask ⚗`). Agents' colours are faces (`agent-workspace-colours`, `agent-workspace-colour-face`): the theme's
-ANSI faces, then 13 of our own with a colour for a dark background and one for a light one. Nothing else hard-codes a
-colour. Check a change to the app in `emacs -nw` and in a graphical frame, with a dark theme and a light one.
+ANSI faces, then 13 of our own, each in a shade worked out for the theme (`agent-workspace-shades.el`) from a colour
+for a dark background and one for a light one (`agent-workspace--fixed-colours`). Nothing else hard-codes a colour.
+Check a change to the app in `emacs -nw` and in a graphical frame, with a dark theme and a light one.
 
 A colour worked out as a line is drawn (a tint, an avatar) doesn't follow a theme change, as a face does.
 `agent-workspace-app-theme.el` draws every open app again after one: a new part of the app is drawn there too, and what

@@ -211,6 +211,29 @@ monitors' and the Activity panel's."
       (apply #'agent-workspace-test-theme--follows
              (mapcar (lambda (bar) (agent-workspace-test-theme--part (buffer-name bar) bar)) bars)))))
 
+(ert-deftest agent-workspace-app-theme/an-agent-in-its-shade ()
+  "An agent already there, its colour one of our own, is drawn in its shade
+for the new theme: worked out before the app is drawn again."
+  (agent-workspace-test-theme "shade"
+    (let ((user-emacs-directory (file-name-as-directory (make-temp-file "shades" t)))
+          (ivan (agent-workspace-create :role "builder" :name "ivan" :colour "pink")))
+      (setf (agent-workspace-agent-state ivan) 'working)
+      (agent-workspace--redraw app)
+      (unwind-protect
+          (let ((drawn (lambda ()
+                         (agent-workspace-test-theme--colours
+                          (mapconcat (lambda (window) (agent-workspace-test-theme--drawn (window-buffer window)))
+                                     (window-list) ""))))
+                (fixed (face-foreground 'agent-workspace-colour-pink nil t)))
+            (should (member fixed (funcall drawn)))
+            (cl-letf (((symbol-function 'display-color-cells) (lambda (&rest _) 16777216)))
+              (agent-workspace-test-theme--switch)
+              (let ((shade (face-foreground 'agent-workspace-colour-pink nil t)))
+                (should-not (equal shade fixed))
+                (should (member shade (funcall drawn)))
+                (should-not (member fixed (funcall drawn))))))
+        (agent-workspace--shades-use nil)))))
+
 (ert-deftest agent-workspace-app-theme/the-open-session-s-header-line ()
   "The open pane's header line, its agent's line kept as made."
   (agent-workspace-test-theme "header"

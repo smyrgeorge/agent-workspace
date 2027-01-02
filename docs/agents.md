@@ -224,11 +224,11 @@ Each agent has its own session, permission mode, worktree, colour and name.
   after its role too (`builder-ada`, as they were before) is moved as the agent's session next starts, with all it
   holds; if it can't be, it stays there, and the room says why. `.agent-shell/` stays out of git: a crew adds it to the repository's `.git/info/exclude` if no `.gitignore` does.
 - **Its colour** is one of `agent-workspace-colours`: 21, as many as the names it's given, so a crew of 21 has no
-  colour twice. The first 8 are the theme's ANSI colours, the 13 after them the agent workspace's own, each with a
-  colour for a dark theme and one for a light one. By default it's its role's, if that's free, else a free one: none of
+  colour twice. The first 8 are the theme's ANSI colours, the 13 after them the agent workspace's own, in [shades that
+  suit the theme](#the-13-colours-in-your-theme). By default it's its role's, if that's free, else a free one: none of
   the crew's, including saved agents not running. One too close to the theme's background to be seen (`black` in many
-  dark themes) is passed over. An agent that has it already, from a saved crew or another theme, keeps it, and is drawn
-  in a colour near it that can be read.
+  dark themes) is passed over. An agent that has it already, from a saved crew or another theme, keeps it, and is
+  drawn in a colour near it that can be read.
 - **Its name** goes into the issues' history: its `bd` commands run as `ada`.
 
 | Option | Default | What it does |
@@ -237,6 +237,27 @@ Each agent has its own session, permission mode, worktree, colour and name.
 | `agent-workspace-worktrees-directory` | `".agent-shell/worktrees"` | Where agents' worktrees go, in their project |
 | `agent-workspace-colours` | blue, magenta, green, yellow, cyan, red, white, black, orange, violet, teal, pink... | The colours agents get, in the order a free one is taken |
 | `agent-workspace-names` | `ada`, `grace`, `linus`, `ken`, `ivan`... | The names a new agent gets when you leave its name empty |
+
+### The 13 colours in your theme
+
+`orange` to `brown`, and the coordinator's grey, keep their name and hue in every theme. Their shade is worked out for
+the theme you use, so that each can be read on its background and isn't taken for one of the theme's 8 or for another
+agent's:
+
+- **Where each starts:** from its fixed colour, one for a dark background and one for a light one. `orange`, `violet`
+  and `teal` start from a Doom theme's own, when its hue is near the name's (doom-gruvbox's `teal` is a green).
+- **The shade it gets:** the nearest with a contrast of at least 3 on a dark background, 4.5 on a light one, and at
+  least 10 (CIEDE2000) from the theme's 8, the coordinator's grey and those before it. Its lightness, its strength
+  and, by 14 degrees at most, its hue change. In a theme with no such shade, it's the farthest from the others that
+  can be read.
+- **The coordinator's grey** changes its lightness alone. It's kept apart from the theme's `shadow` too.
+- **When:** after a theme change, before the app is drawn again. The agents already there take the new shades.
+- **Saved:** in `agent-workspace/shades.eld`, in your `user-emacs-directory`. A theme's are worked out once, and again
+  when its colours change. Delete the file whenever you like. With none saved for your theme, the app starts with the
+  fixed colours, and takes the shades once Emacs is idle for a second.
+- **Your own colour stays:** a face you or your theme set ([Agents](customization.md#agents)) is left as it is, and
+  the others keep away from it.
+- **With 256 colours or fewer** (many terminals), the fixed colours are used: they were chosen to differ there.
 
 ## Its states
 

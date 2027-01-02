@@ -124,81 +124,105 @@ as an error); then the agent workspace's own
   :type '(repeat string)
   :group 'agent-workspace)
 
+;; Past the theme's 8 ANSI colours, 13 of our own, and the coordinator's grey,
+;; no agent's.  As fixed here each is told apart from doom-one's and
+;; doom-one-light's 8 and from the others, side by side, readable on their
+;; background, and a colour of its own in a 256-colour terminal.  None of them
+;; is a red: on a bar red reads as an error.  With more colours, its shade is
+;; worked out from these for the theme in use (agent-workspace-shades.el).
+(defconst agent-workspace--fixed-colours
+  '(("coordinator" "#666b75" "#a3a8b3")
+    ("orange" "#c25602" "#fe933b")
+    ("violet" "#4a4aa3" "#8d8dff")
+    ("teal" "#157e7d" "#56b9b6")
+    ("pink" "#d04a9c" "#ffaed4")
+    ("emerald" "#0c743b" "#48ab67")
+    ("lime" "#76820f" "#e1ec6f")
+    ("rose" "#a33a55" "#e57eae")
+    ("sky" "#015a80" "#aae9ff")
+    ("lavender" "#856dbc" "#e6d1ff")
+    ("mint" "#055b48" "#90e9c0")
+    ("peach" "#ad745d" "#fdddc9")
+    ("olive" "#525008" "#999740")
+    ("brown" "#774c33" "#bca191"))
+  "The colours of our own as fixed: (NAME LIGHT DARK)...
+LIGHT: on a light background; DARK: on a dark one.")
+
+(defun agent-workspace--fixed-spec (name)
+  "The face spec of the colour of our own NAME, as fixed."
+  (pcase-let ((`(,light ,dark) (cdr (assoc name agent-workspace--fixed-colours))))
+    `((((background light)) :foreground ,light) (t :foreground ,dark))))
+
 ;; The coordinator's, no agent's: a grey, told apart from theirs by having no
 ;; hue, and lighter than shadow, which an agent not there to work is drawn in.
 (defface agent-workspace-coordinator
-  '((((background light)) :foreground "#666b75") (t :foreground "#a3a8b3"))
+  (agent-workspace--fixed-spec "coordinator")
   "The coordinator's colour.
 On its lane in the minimap, and its avatar and name in the Activity panel."
   :group 'agent-workspace)
 
-;; Past the theme's 8 ANSI colours, 13 of our own.  Each is told apart from
-;; those (doom-one's and doom-one-light's) and from the others, side by side,
-;; readable on its theme's background, and a colour of its own in a
-;; 256-colour terminal.  None of them is a red: on a bar red reads as an
-;; error.
 (defface agent-workspace-colour-orange
-  '((((background light)) :foreground "#c25602") (t :foreground "#fe933b"))
+  (agent-workspace--fixed-spec "orange")
   "An agent's colour, orange (see `agent-workspace-colours')."
   :group 'agent-workspace)
 
 (defface agent-workspace-colour-violet
-  '((((background light)) :foreground "#4a4aa3") (t :foreground "#8d8dff"))
+  (agent-workspace--fixed-spec "violet")
   "An agent's colour, violet (see `agent-workspace-colours')."
   :group 'agent-workspace)
 
 (defface agent-workspace-colour-teal
-  '((((background light)) :foreground "#157e7d") (t :foreground "#56b9b6"))
+  (agent-workspace--fixed-spec "teal")
   "An agent's colour, teal (see `agent-workspace-colours')."
   :group 'agent-workspace)
 
 (defface agent-workspace-colour-pink
-  '((((background light)) :foreground "#d04a9c") (t :foreground "#ffaed4"))
+  (agent-workspace--fixed-spec "pink")
   "An agent's colour, pink (see `agent-workspace-colours')."
   :group 'agent-workspace)
 
 (defface agent-workspace-colour-emerald
-  '((((background light)) :foreground "#0c743b") (t :foreground "#48ab67"))
+  (agent-workspace--fixed-spec "emerald")
   "An agent's colour, emerald (see `agent-workspace-colours')."
   :group 'agent-workspace)
 
 (defface agent-workspace-colour-lime
-  '((((background light)) :foreground "#76820f") (t :foreground "#e1ec6f"))
+  (agent-workspace--fixed-spec "lime")
   "An agent's colour, lime (see `agent-workspace-colours')."
   :group 'agent-workspace)
 
 (defface agent-workspace-colour-rose
-  '((((background light)) :foreground "#a33a55") (t :foreground "#e57eae"))
+  (agent-workspace--fixed-spec "rose")
   "An agent's colour, rose (see `agent-workspace-colours')."
   :group 'agent-workspace)
 
 (defface agent-workspace-colour-sky
-  '((((background light)) :foreground "#015a80") (t :foreground "#aae9ff"))
+  (agent-workspace--fixed-spec "sky")
   "An agent's colour, sky (see `agent-workspace-colours')."
   :group 'agent-workspace)
 
 (defface agent-workspace-colour-lavender
-  '((((background light)) :foreground "#856dbc") (t :foreground "#e6d1ff"))
+  (agent-workspace--fixed-spec "lavender")
   "An agent's colour, lavender (see `agent-workspace-colours')."
   :group 'agent-workspace)
 
 (defface agent-workspace-colour-mint
-  '((((background light)) :foreground "#055b48") (t :foreground "#90e9c0"))
+  (agent-workspace--fixed-spec "mint")
   "An agent's colour, mint (see `agent-workspace-colours')."
   :group 'agent-workspace)
 
 (defface agent-workspace-colour-peach
-  '((((background light)) :foreground "#ad745d") (t :foreground "#fdddc9"))
+  (agent-workspace--fixed-spec "peach")
   "An agent's colour, peach (see `agent-workspace-colours')."
   :group 'agent-workspace)
 
 (defface agent-workspace-colour-olive
-  '((((background light)) :foreground "#525008") (t :foreground "#999740"))
+  (agent-workspace--fixed-spec "olive")
   "An agent's colour, olive (see `agent-workspace-colours')."
   :group 'agent-workspace)
 
 (defface agent-workspace-colour-brown
-  '((((background light)) :foreground "#774c33") (t :foreground "#bca191"))
+  (agent-workspace--fixed-spec "brown")
   "An agent's colour, brown (see `agent-workspace-colours')."
   :group 'agent-workspace)
 
