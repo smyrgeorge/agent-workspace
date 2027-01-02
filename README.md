@@ -30,7 +30,7 @@ ready issues by themselves, hand work on to each other through the issues, and w
 - **Any agent agent-shell runs**: Claude Code by default; Codex, Gemini CLI, OpenCode, Qwen Code, Copilot, Goose and
   Cursor too.
 - **Workers**: one pool of agents with no role of their own. Each takes the role of the issue it's given, in a fresh
-  session. The pool can grow and shrink by itself, as issues wait.
+  session. The pool grows and shrinks by itself, as issues wait, unless you turn that off.
 - **Loops**: the crew's coordinator gives each free worker the next ready issue, claimed so two never get the same one. A
   worker naps when nothing is left.
 - **Fixed agents**: a lead, a scribe. Each keeps its role and its conversation, and gets only what you give it.
