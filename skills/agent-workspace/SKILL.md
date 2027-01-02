@@ -91,8 +91,8 @@ another flow, one an outcome leads to, the agent asks before it follows that out
 
 ## Scaling
 
-A crew adds and removes workers by itself, unless its `crew.json` turns that off: `agent-workspace status` says so in
-`scaling` (`on`), and what it does now for the workers (`pool`) and each role (`action`, `why`, `limit`, `until`).
+By default, a crew adds and removes workers: `agent-workspace status` says so in `scaling` (`on`), and
+what it does now for the workers (`pool`) and each role (`action`, `why`, `limit`, `until`).
 
 On:
 
