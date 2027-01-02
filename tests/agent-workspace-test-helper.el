@@ -692,6 +692,24 @@ are: batch Emacs takes the nearest of 8."
          (set-face-attribute 'default nil :background (car default) :foreground (cadr default))
          (pcase-dolist (`(,face . ,colour) before) (set-face-attribute face nil :foreground colour))))))
 
+(defun agent-workspace-test-role-colours-seen (drawn)
+  "Check that a role's colour can be read, by DRAWN, in a dark theme and a light.
+DRAWN: a function of the role's colour (\"black\"), the foreground it's drawn in.
+One lost in the background is drawn in another, readable there; one that
+stands out, in its own."
+  (pcase-dolist (`(,background ,text ,faces ,lost ,least)
+                 '(("#282c34" "#bbc2cf" ((ansi-color-black . "#282c34")) "black" 3)
+                   ;; modus-operandi's white: pale, 2.4 on its background.
+                   ("#ffffff" "#000000" ((ansi-color-white . "#a6a6a6") (ansi-color-black . "#000000")
+                                         (ansi-color-blue . "#0031a9")
+                                         (agent-workspace-colour-orange . "#c25602"))
+                    "white" 4.5)))
+    (agent-workspace-test-with-theme background text faces
+      (should (>= (agent-workspace--contrast (funcall drawn lost) background) least))
+      (dolist (colour (list "blue" "orange" (if (equal lost "black") "white" "black")))
+        (should (equal (funcall drawn colour)
+                       (face-foreground (agent-workspace-colour-face colour) nil t)))))))
+
 (provide 'agent-workspace-test-helper)
 
 ;;; agent-workspace-test-helper.el ends here

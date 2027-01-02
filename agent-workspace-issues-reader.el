@@ -519,7 +519,7 @@ nil without labels."
                        (agent-workspace--reader-chip
                         (format "%s · for the %ss" label role)
                         (if colour
-                            (list (list :foreground (face-foreground (agent-workspace-colour-face colour) nil t))
+                            (list (list :foreground (face-foreground (agent-workspace--seen-colour-face colour) nil t))
                                   'bold)
                           'bold)))
                    (agent-workspace--reader-chip label 'shadow)))

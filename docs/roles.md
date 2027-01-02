@@ -76,7 +76,7 @@ Write the tests first, then run them.
 | `repositories` | Other repositories its work changes, each `LABEL: PATH`: an issue labelled LABEL gets its agent a worktree of PATH ([Other repositories](#other-repositories)). A comma-separated line, or a YAML list | An item not `LABEL: PATH`, or two in folders of the same name: an error |
 | `runs-on` | The label of the machine its agents run on: `runs-on: heavy` ([On another machine](#on-another-machine)). None: they run here | Not one label (letters, digits, `.`, `_` and `-`): an error |
 | `icon` | A nerd icon (`md-NAME` or `cod-NAME`) for the GUI, then a glyph for a terminal | Not a nerd icon: a warning |
-| `colour` (or `color`) | Its agents' colour, while no other agent has it and it can be seen on the theme's background: one of `agent-workspace-colours`, the theme's `blue`, `magenta`, `green`, `yellow`, `cyan`, `red`, `white` or `black`, or the agent workspace's `orange`, `violet`, `teal`, `pink`, `emerald`, `lime`, `rose`, `sky`, `lavender`, `mint`, `peach`, `olive` or `brown` | Another: an error |
+| `colour` (or `color`) | Its agents' colour, while no other agent has it and it can be seen on the theme's background; the role's own icon and name are drawn in it too, or in one near it that can be read: one of `agent-workspace-colours`, the theme's `blue`, `magenta`, `green`, `yellow`, `cyan`, `red`, `white` or `black`, or the agent workspace's `orange`, `violet`, `teal`, `pink`, `emerald`, `lime`, `rose`, `sky`, `lavender`, `mint`, `peach`, `olive` or `brown` | Another: an error |
 
 Claude Code enforces `tools`, `deny` and `mode`: they're its options, not only told. Other kinds: [What holds, kind by
 kind](#what-holds-kind-by-kind). Its instructions, the text after

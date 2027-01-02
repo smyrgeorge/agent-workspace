@@ -131,6 +131,17 @@ theme's or one of the agent workspace's own."
       (should (equal (get-text-property (string-search "builder" label) 'face label)
                      (list (list :foreground fg) 'bold))))))
 
+(ert-deftest agent-workspace-pulse/a-role-s-colour-lost-in-the-background ()
+  "A role whose colour is lost in the theme's background: its icon and its
+name in one that can be read."
+  (dolist (part '("▶" "builder"))
+    (agent-workspace-test-role-colours-seen
+     (lambda (colour)
+       (let* ((label (agent-workspace--pulse-role-label
+                      "builder" (list (list "builder" :glyph "▶" :colour colour))))
+              (face (get-text-property (string-search part label) 'face label)))
+         (plist-get (if (keywordp (car face)) face (car face)) :foreground))))))
+
 (ert-deftest agent-workspace-pulse/quantiles-and-times ()
   "A quantile between the two nearest values (numpy's); a time as the
 pulse says it, coarse its first unit alone."

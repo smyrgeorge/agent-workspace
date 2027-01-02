@@ -37,6 +37,17 @@ of the theme's or one of the agent workspace's own."
                              'bold)))
         (should (stringp (face-foreground (agent-workspace-colour-face colour) nil t)))))))
 
+(ert-deftest agent-workspace-issues-reader/a-role-s-colour-lost-in-the-background ()
+  "The chip of a role whose colour is lost in the theme's background: in one
+that can be read."
+  (agent-workspace-test-role-colours-seen
+   (lambda (colour)
+     (cl-letf (((symbol-function 'agent-workspace-label-role) (lambda (&rest _) "builder"))
+               ((symbol-function 'agent-workspace--project-role) (lambda (&rest _) (list :colour colour))))
+       (plist-get (car (get-text-property
+                        0 'face (agent-workspace--reader-labels "/tmp/project/" '((labels . ["build"])))))
+                  :foreground)))))
+
 (ert-deftest agent-workspace-issues-reader/notes-split-at-each-name-and-date ()
   "Notes split at each paragraph starting NAME, DATE: (a time after it too),
 the part before the first one's NAME and DATE nil; nothing to split, one part."

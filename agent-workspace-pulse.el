@@ -1198,9 +1198,10 @@ One gone from the crew, its name muted."
              names " "))
 
 (defun agent-workspace--pulse-role-face (role specs)
-  "ROLE's colour as a face, by SPECS (the project's roles), nil if it has none."
+  "ROLE's colour as a face, by SPECS (the project's roles), nil if it has none.
+One that can be read on the theme's background, as an agent's."
   (when-let* ((colour (plist-get (cdr (assoc role specs)) :colour))
-              (face (agent-workspace-colour-face colour))
+              (face (agent-workspace--seen-colour-face colour))
               ((facep face)))
     (list :foreground (face-foreground face nil t))))
 

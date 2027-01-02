@@ -165,6 +165,17 @@ colour, one of the theme's or one of the agent workspace's own."
         (should (eq (get-text-property 0 'face icon) 'shadow))
         (should (memq 'shadow (ensure-list (get-text-property (string-search "at its max" rest) 'face rest))))))))
 
+(ert-deftest agent-workspace-new/the-role-picker-s-colour-lost-in-the-background ()
+  "The icon of a role whose colour is lost in the theme's background: in one
+that can be read."
+  (agent-workspace-test-role-colours-seen
+   (lambda (colour)
+     (plist-get (get-text-property
+                 0 'face (plist-get (agent-workspace--role-cells-1
+                                     (list "builder" :spec (list :glyph "▶" :colour colour) :count 0))
+                                    :icon))
+                :foreground))))
+
 (ert-deftest agent-workspace-new/the-role-picker-says-deny-not-held ()
   "A role whose deny its kind can't hold (neither its own rules nor a mode
 that asks): \"deny not held\" after its mode, as the check warns; one

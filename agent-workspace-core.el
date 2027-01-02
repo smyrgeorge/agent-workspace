@@ -500,13 +500,20 @@ foreground): the agent workspace's own (\"orange\":
   (let ((own (intern-soft (concat "agent-workspace-colour-" colour))))
     (if (facep own) own (intern (concat "ansi-color-" colour)))))
 
+(defun agent-workspace--seen-colour-face (colour)
+  "COLOUR's face as it's drawn, an agent's or a role's (use its foreground).
+`agent-workspace-colour-face', or for one too close to the theme's
+background to be seen (\"black\", in many dark themes), a face in the
+nearest colour that can be read there."
+  (let ((face (agent-workspace-colour-face colour)))
+    (if (agent-workspace--stands-out-p face) face (agent-workspace--readable-face face))))
+
 (defun agent-workspace-agent-face (agent)
   "AGENT's colour as a face (use its foreground).
 See `agent-workspace-colour-face'.  One too close to the theme's
 background to be seen (black, in many dark themes): a face in the nearest
 colour that can be read there.  The agent's colour stays as it is."
-  (let ((face (agent-workspace-colour-face (or (agent-workspace-agent-colour agent) "blue"))))
-    (if (agent-workspace--stands-out-p face) face (agent-workspace--readable-face face))))
+  (agent-workspace--seen-colour-face (or (agent-workspace-agent-colour agent) "blue")))
 
 ;; A WORKER
 ;; An agent with no role of its own: it takes the role of each issue it's
