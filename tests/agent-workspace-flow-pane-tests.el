@@ -775,7 +775,8 @@ drawn with what does them, in the pane, with the app's minimap there."
           (should (string-search "▌R" (buffer-string))))))))
 
 (defun agent-workspace-test-flow-pane--picture (graph)
-  "GRAPH's picture's texts, from left to right."
+  "GRAPH's picture's texts, from left to right.
+Trimmed: Emacs 29's `svg-print' writes a space before each."
   (cl-letf (((symbol-function 'create-image) (lambda (data &rest _) (list 'image :type 'svg :data data))))
     (let ((text (agent-ui-render graph (agent-ui-context :width 400 :graphic t :char-width 8 :line-height 16 :still t))))
       (with-temp-buffer
@@ -783,7 +784,8 @@ drawn with what does them, in the pane, with the app's minimap there."
                                                    'display text))
                            :data))
         (mapcar #'cdr
-                (sort (mapcar (lambda (text) (cons (string-to-number (dom-attr text 'x)) (car (dom-children text))))
+                (sort (mapcar (lambda (text) (cons (string-to-number (dom-attr text 'x))
+                                                   (string-trim (car (dom-children text)))))
                               (dom-by-tag (libxml-parse-xml-region (point-min) (point-max)) 'text))
                       (lambda (a b) (< (car a) (car b)))))))))
 
