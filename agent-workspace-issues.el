@@ -1142,17 +1142,6 @@ not for nobody now, as bd's writes and the crew's changes come."
   (dolist (project (hash-table-keys agent-workspace--apps))
     (agent-workspace--issues-redraw project)))
 
-(defvar agent-workspace--issues-theme-timer nil
-  "The issue lists to be drawn again, a theme enabled or disabled.")
-
-(defun agent-workspace--issues-theme-h (&rest _)
-  "Every open app's issue list drawn again in the theme's colours.
-Its badges' and avatars' are worked out as they're drawn.  Once, after
-all that follows a theme's change (its faces customised for it, another
-theme disabled)."
-  (unless (memq agent-workspace--issues-theme-timer timer-list)
-    (setq agent-workspace--issues-theme-timer (run-at-time 0 nil #'agent-workspace--issues-redraw-all))))
-
 (defun agent-workspace--issues-shown-h (window)
   "The issue list now shown in WINDOW: drawn, if it's stale.
 The histories of those that came to wait for you meanwhile read.

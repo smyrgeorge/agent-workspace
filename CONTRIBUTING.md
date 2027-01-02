@@ -186,6 +186,10 @@ Agent workspace works in a terminal: every nerd icon has a glyph to fall back on
 ANSI faces, then 13 of our own with a colour for a dark background and one for a light one. Nothing else hard-codes a
 colour. Check a change to the app in `emacs -nw` and in a graphical frame, with a dark theme and a light one.
 
+A colour worked out as a line is drawn (a tint, an avatar) doesn't follow a theme change, as a face does.
+`agent-workspace-app-theme.el` draws every open app again after one: a new part of the app is drawn there too, and what
+it keeps of its last drawing (a header line, what it compares with) is dropped there.
+
 ### Agents are trusted no further than their role
 
 The crew's agents run commands, and what they say about themselves isn't proof. Keep it that way:

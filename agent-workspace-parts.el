@@ -99,6 +99,7 @@
   (require 'agent-workspace-flow-pane)
   (require 'agent-workspace-room-pane)
   (require 'agent-workspace-app-sidebar)
+  (require 'agent-workspace-app-theme)
   (require 'agent-workspace-free)
   (require 'agent-workspace-issues-watch)
   (require 'agent-workspace-issues-give)
