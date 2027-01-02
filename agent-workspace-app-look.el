@@ -601,14 +601,17 @@ A terminal that doesn't say its own: white if it's a light one, else black."
 
 (defun agent-workspace--stands-out-p (face)
   "Non-nil if FACE's colour can be told from the theme's background.
-A contrast of 2, less than text wants (`agent-workspace--readable'): it's
-for a colour lost in the background, as doom-one's black (1) or a light
-theme's white (1.1), not for one that's only pale.  A FACE that isn't one,
-or whose colour Emacs doesn't know, isn't judged."
-  (let ((colour (and (facep face) (agent-ui-color face))))
+A contrast of 2, 2.5 on a light background: less than text wants
+\(`agent-workspace--readable'), as it's for a colour lost in the
+background, as doom-one's black (1) or a light theme's white (1.1,
+modus-operandi's 2.4), not for one that's only pale.  A FACE that isn't
+one, or whose colour Emacs doesn't know, isn't judged."
+  (let ((colour (and (facep face) (agent-ui-color face)))
+        (background (agent-workspace--theme-background)))
     (or (null colour)
         (not (color-name-to-rgb colour))
-        (>= (agent-workspace--contrast colour (agent-workspace--theme-background)) 2))))
+        (>= (agent-workspace--contrast colour background)
+            (if (color-dark-p (color-name-to-rgb background)) 2 2.5)))))
 
 (defun agent-workspace--readable-face (face)
   "A face in FACE's colour made readable on the theme's background.

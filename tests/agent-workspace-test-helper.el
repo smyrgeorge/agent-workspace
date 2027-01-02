@@ -658,6 +658,40 @@ Emacs's own warnings with them, one about a warning's level say."
       (prog1 (split-string (buffer-string) "\n" t)
         (kill-buffer)))))
 
+;; ====== A THEME'S COLOURS ======
+
+;; The faces' colours for real, not `agent-ui-color' replaced: which are lost
+;; in the background is the theme's to say.
+(defmacro agent-workspace-test-with-theme (background text faces &rest body)
+  "BODY with the default face BACKGROUND and TEXT, FACES' foregrounds set.
+FACES: (FACE . COLOUR)...; the other ANSI ones doom-one's, those of our
+own their colour for a dark background.  Put back after.  Colours as they
+are: batch Emacs takes the nearest of 8."
+  (declare (indent 3))
+  `(let* ((faces (append ,faces
+                         '((ansi-color-blue . "#51afef") (ansi-color-magenta . "#c678dd")
+                           (ansi-color-green . "#98be65") (ansi-color-yellow . "#ecbe7b")
+                           (ansi-color-cyan . "#46d9ff") (ansi-color-red . "#ff6c6b")
+                           (ansi-color-white . "#bbc2cf") (ansi-color-black . "#1b2229"))
+                         (mapcar (lambda (colour)
+                                   (let ((face (agent-workspace-colour-face colour)))
+                                     (cons face (plist-get (cdr (assq t (face-default-spec face))) :foreground))))
+                                 (nthcdr 8 agent-workspace-colours))))
+          (faces (seq-uniq faces (lambda (a b) (eq (car a) (car b)))))
+          (before (mapcar (lambda (face) (cons (car face) (face-attribute (car face) :foreground))) faces))
+          (default (list (face-attribute 'default :background) (face-attribute 'default :foreground))))
+     (cl-letf (((symbol-function 'color-name-to-rgb)
+                (lambda (colour &rest _)
+                  (mapcar (lambda (part) (/ part 65535.0)) (color-values-from-color-spec colour))))
+               ((symbol-function 'color-defined-p) (lambda (colour &rest _) (color-values-from-color-spec colour))))
+       (unwind-protect
+           (progn
+             (set-face-attribute 'default nil :background ,background :foreground ,text)
+             (pcase-dolist (`(,face . ,colour) faces) (set-face-attribute face nil :foreground colour))
+             ,@body)
+         (set-face-attribute 'default nil :background (car default) :foreground (cadr default))
+         (pcase-dolist (`(,face . ,colour) before) (set-face-attribute face nil :foreground colour))))))
+
 (provide 'agent-workspace-test-helper)
 
 ;;; agent-workspace-test-helper.el ends here
