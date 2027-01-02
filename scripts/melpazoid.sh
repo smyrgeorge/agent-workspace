@@ -61,7 +61,10 @@ for dir in bin skills assets; do
 done
 printf '(define-package "agent-ui" "%s" "A canvas where coding agents show their work" (quote %s))\n' \
   "$version" "$requires" >"$tmp/$pkg/agent-ui-pkg.el"
-(cd "$tmp" && tar -cf "$pkg.tar" "$pkg")
+# COPYFILE_DISABLE: macOS's tar writes a file's extended attributes as another
+# entry, ._NAME, before it, and package.el takes the tar's first entry for the
+# package's folder: it fails to install it.
+(cd "$tmp" && COPYFILE_DISABLE=1 tar -cf "$pkg.tar" "$pkg")
 # Its hash in its step's script, so that Docker's cache keeps no Agent UI
 # older than the working copy's: of its files, not of the tar, whose times
 # change each run.
